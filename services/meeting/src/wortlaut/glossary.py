@@ -131,14 +131,28 @@ def resolve_glossary_scope_owner(
     return "personal", str(principal.email).strip().lower()
 
 
+def _parse_env_glossary(settings=None) -> dict[str, tuple[str, list[str]]]:
+    """Parse `WORTLAUT_ASR_GLOSSARY` entries including optional `alias -> term` mappings."""
+    settings = settings or get_settings()
+    by_key: dict[str, tuple[str, list[str]]] = {}
+    for raw in settings.asr_glossary or []:
+        parsed = parse_bulk_glossary_input(str(raw or ""))
+        for term, aliases in parsed:
+            tkey = glossary_term_key(term)
+            if not tkey:
+                continue
+            if tkey in by_key:
+                prev_term, prev_aliases = by_key[tkey]
+                merged_aliases = normalize_glossary_aliases([*prev_aliases, *aliases], prev_term)
+                by_key[tkey] = (prev_term, merged_aliases)
+            else:
+                by_key[tkey] = (term, aliases)
+    return by_key
+
+
 def _build_global_entries(db: Session, settings=None) -> tuple[list[dict[str, Any]], list[str]]:
     settings = settings or get_settings()
-    env_terms: list[str] = list(settings.asr_glossary or [])
-    env_by_key: dict[str, str] = {}
-    for raw in env_terms:
-        clean = normalize_glossary_term(raw)
-        if clean:
-            env_by_key.setdefault(glossary_term_key(clean), clean)
+    env_by_key = _parse_env_glossary(settings)
 
     db_rows = list(
         db.scalars(
@@ -157,14 +171,15 @@ def _build_global_entries(db: Session, settings=None) -> tuple[list[dict[str, An
         seen_keys.add(row.term_key)
         if row.disabled:
             if row.term_key in env_by_key:
-                suppressed_env_terms.append(env_by_key[row.term_key])
+                suppressed_env_terms.append(env_by_key[row.term_key][0])
             continue
         aliases = normalize_glossary_aliases(
             row.aliases if isinstance(row.aliases, list) else [],
             row.term,
         )
+        env_pair = env_by_key.get(row.term_key)
         is_unchanged_env = (
-            row.term_key in env_by_key and row.term == env_by_key[row.term_key] and not aliases
+            env_pair is not None and row.term == env_pair[0] and aliases == env_pair[1]
         )
         entries.append(
             {
@@ -178,14 +193,14 @@ def _build_global_entries(db: Session, settings=None) -> tuple[list[dict[str, An
             }
         )
 
-    for tkey, env_term in env_by_key.items():
+    for tkey, (env_term, env_aliases) in env_by_key.items():
         if tkey in seen_keys or tkey in rows_by_key:
             continue
         entries.append(
             {
                 "term_key": tkey,
                 "term": env_term,
-                "aliases": [],
+                "aliases": env_aliases,
                 "source": "env",
                 "updated_at": None,
             }
@@ -248,10 +263,7 @@ def get_glossary_overview(db: Session, principal: Principal, settings=None) -> d
 
 
 def _env_term_keys(settings=None) -> set[str]:
-    settings = settings or get_settings()
-    return {
-        glossary_term_key(raw) for raw in (settings.asr_glossary or []) if glossary_term_key(raw)
-    }
+    return set(_parse_env_glossary(settings).keys())
 
 
 def _delete_or_suppress_key(
@@ -490,14 +502,19 @@ def _resolve_glossary_for_owner(
             _add_term(row.term)
 
     # 3. Remaining WORTLAUT_ASR_GLOSSARY baseline terms (unless overridden/disabled in DB)
-    for raw_env in settings.asr_glossary or []:
-        clean_env = normalize_glossary_term(raw_env)
-        ekey = glossary_term_key(clean_env)
+    env_glossary = _parse_env_glossary(settings)
+    for ekey, (env_term, _env_aliases) in env_glossary.items():
         if ekey and ekey not in global_rows:
-            _add_term(clean_env)
+            _add_term(env_term)
 
-    # Build alias -> canonical term replacements (personal overrides global)
+    # Build alias -> canonical term replacements (env baseline -> global DB -> personal DB)
     alias_replacements: dict[str, str] = {}
+    for ekey, (env_term, env_aliases) in env_glossary.items():
+        if ekey in global_rows:
+            continue
+        for al in env_aliases:
+            alias_replacements[al] = env_term
+
     for row in reversed(rows):
         if row.owner_email != "" or row.disabled:
             continue

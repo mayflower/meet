@@ -86,7 +86,11 @@ asr:
   # Optional Hugging Face repo/revision override (empty uses the backend's pinned default).
   modelRepo: ""
   modelRevision: ""
+  # Allowed ASR languages: "*" enables all model languages; restricting to expected
+  # languages (e.g. "German,English") suppresses cross-script noise and drift.
   languages: "*"
+  # Instance-wide baseline glossary (deployment-specific terms & optional alias mappings,
+  # e.g. "AcmeCorp; AcmiPay | AkmePay -> AcmePay"). Additional terms can be managed in DB/UI.
   glossary: ""
   storageClassName: ""
   cacheSize: 20Gi

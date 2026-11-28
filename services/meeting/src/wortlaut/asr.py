@@ -50,6 +50,13 @@ MIN_SINGLE_WORD_CONFIDENCE = 0.28
 MIN_SHORT_SINGLE_WORD_CONFIDENCE = 0.42
 SHORT_SINGLE_WORD_MAX_SECONDS = 0.8
 SHORT_SCRIPT_HALLUCINATION_MAX_SECONDS = 2.5
+NON_LATIN_FILLER_MAX_CHARS = 6
+NON_LATIN_FILLER_MAX_SECONDS = 6.0
+
+_PROMPT_TOKEN_RE = re.compile(r"[0-9A-Za-zÀ-ÖØ-öø-ÿ]+")
+_SENTENCE_END_PUNCT_RE = re.compile(r"[.!?…]+$")
+_TITLE_SPLIT_RE = re.compile(r"\s*(?::\s+|\s+[-–—]\s+)")
+_TITLE_STRUCTURAL_RE = re.compile(r"[:/&×]|\bvs\.?\b", re.IGNORECASE)
 
 LATIN_SCRIPT_LANGUAGES = frozenset(
     {
@@ -120,15 +127,205 @@ def _sanitize_unexpected_script_words(
             )
         ]
 
-    if (
-        primary_is_latin
-        and latin_count == 0
-        and len(accepted) <= 2
-        and duration <= SHORT_SCRIPT_HALLUCINATION_MAX_SECONDS
-    ):
-        return []
+    if primary_is_latin and latin_count == 0:
+        non_latin_script_chars = len(
+            _NON_LATIN_SCRIPT_RE.findall(re.sub(r"[\u3000-\u303f\uff01-\uffef\s]", "", joined))
+        )
+        if (len(accepted) <= 2 and duration <= SHORT_SCRIPT_HALLUCINATION_MAX_SECONDS) or (
+            non_latin_script_chars <= NON_LATIN_FILLER_MAX_CHARS
+            and duration <= NON_LATIN_FILLER_MAX_SECONDS
+        ):
+            return []
 
     return accepted
+
+
+def _norm_tokens(text: str) -> list[str]:
+    return [m.group(0).lower() for m in _PROMPT_TOKEN_RE.finditer(text or "")]
+
+
+def _sanitize_prompt_title(raw_title: str | None) -> str:
+    """Keep concise topic hints while stripping conversational question clauses that invite echo."""
+    clean = " ".join(str(raw_title or "").split())[:120].strip()
+    if not clean:
+        return ""
+    parts = [p.strip() for p in _TITLE_SPLIT_RE.split(clean) if p.strip()]
+    if len(parts) >= 2:
+        kept: list[str] = []
+        for idx, part in enumerate(parts):
+            toks = _norm_tokens(part)
+            if idx > 0 and part.endswith("?") and len(toks) >= 4:
+                continue
+            kept.append(part)
+        if kept:
+            clean = " - ".join(kept)
+    if clean.endswith("?") and len(_norm_tokens(clean)) >= 5:
+        return ""
+    return clean.rstrip("?!").strip()
+
+
+def _extract_title_echo_phrases(raw_title: str | None, raw_agenda: str | None = None) -> list[dict]:
+    phrases: list[dict] = []
+    seen: set[tuple[str, ...]] = set()
+
+    def _add(raw_piece: str, *, min_words: int, min_chars: int, structural_hint: bool = False):
+        toks = _norm_tokens(raw_piece)
+        char_len = sum(len(t) for t in toks)
+        key = tuple(toks)
+        if len(toks) < min_words or char_len < min_chars or key in seen:
+            return
+        seen.add(key)
+        phrases.append(
+            {
+                "tokens": toks,
+                "structural": structural_hint or bool(_TITLE_STRUCTURAL_RE.search(raw_piece)),
+            }
+        )
+
+    title_str = " ".join(str(raw_title or "").split())
+    if title_str:
+        _add(title_str, min_words=3, min_chars=14)
+        for part in _TITLE_SPLIT_RE.split(title_str):
+            _add(part, min_words=3, min_chars=14)
+    agenda_str = " ".join(str(raw_agenda or "").split())
+    if agenda_str:
+        for part in re.split(r"\s*[·|;\n]\s*", agenda_str):
+            _add(part, min_words=4, min_chars=20)
+    phrases.sort(key=lambda item: len(item["tokens"]), reverse=True)
+    return phrases
+
+
+def _build_prompt_echo_candidates(
+    recording: Recording | None,
+    participant_names: list[str] | None = None,
+    speaker_name: str | None = None,
+) -> dict[str, Any]:
+    meta = (
+        recording.protocol_meta
+        if recording is not None and isinstance(recording.protocol_meta, dict)
+        else {}
+    )
+    title_phrases = _extract_title_echo_phrases(
+        recording.title if recording is not None else None,
+        meta.get("calendar_agenda"),
+    )
+    full_names: list[list[str]] = []
+    seen_names: set[tuple[str, ...]] = set()
+    for raw_name in participant_names or []:
+        toks = _norm_tokens(raw_name)
+        if len(toks) >= 2 and sum(len(t) for t in toks) >= 10:
+            key = tuple(toks)
+            if key not in seen_names:
+                seen_names.add(key)
+                full_names.append(toks)
+    spk_toks = _norm_tokens(speaker_name or "")
+    speaker_full = spk_toks if len(spk_toks) >= 2 and sum(len(t) for t in spk_toks) >= 10 else None
+    if speaker_full is not None and tuple(speaker_full) not in seen_names:
+        full_names.append(speaker_full)
+    full_names.sort(key=len, reverse=True)
+    return {
+        "title_phrases": title_phrases,
+        "participant_names": full_names,
+        "speaker_name": speaker_full,
+    }
+
+
+def _strip_prompt_echo_words(
+    accepted: list[dict],
+    *,
+    candidates: dict[str, Any] | None,
+) -> list[dict]:
+    """Drop or strip verbatim system-prompt echoes (meeting title or spliced full names)."""
+    if not accepted or not candidates:
+        return accepted
+    title_phrases: list[dict] = candidates.get("title_phrases") or []
+    participant_names: list[list[str]] = candidates.get("participant_names") or []
+    speaker_name: list[str] | None = candidates.get("speaker_name")
+
+    # Map each accepted word to its normalized sub-tokens so punctuation stays attached.
+    word_tokens: list[list[str]] = [_norm_tokens(str(w.get("word") or "")) for w in accepted]
+    flat_tokens: list[tuple[str, int]] = [
+        (tok, w_idx) for w_idx, toks in enumerate(word_tokens) for tok in toks
+    ]
+    if not flat_tokens:
+        return accepted
+    seq = [tok for tok, _ in flat_tokens]
+
+    # 1. Whole-segment echo: segment consists solely of 1+ repetitions of a title/agenda phrase
+    #    (or the speaker's own full multi-word name with nothing else).
+    if speaker_name and seq == speaker_name:
+        return []
+    for phrase in title_phrases:
+        ptoks = phrase["tokens"]
+        plen = len(ptoks)
+        if (
+            plen > 0
+            and len(seq) % plen == 0
+            and all(seq[i : i + plen] == ptoks for i in range(0, len(seq), plen))
+        ):
+            return []
+        # Also catch near-verbatim single-word-substituted question echo (e.g. "Was müssen..." vs
+        # "Was brauchen...") when the whole segment has the exact same length (>=5 words) and >=75%
+        # positional token overlap with the title phrase.
+        if plen >= 5 and len(seq) == plen:
+            matches = sum(1 for a, b in zip(seq, ptoks, strict=True) if a == b)
+            if matches / plen >= 0.75:
+                return []
+
+    # 2. Embedded title/agenda echoes and sentence-isolated participant-name splices.
+    drop_word_indices: set[int] = set()
+    for phrase in title_phrases:
+        ptoks = phrase["tokens"]
+        plen = len(ptoks)
+        if plen == 0 or len(seq) < plen:
+            continue
+        match_starts: list[int] = []
+        idx = 0
+        while idx <= len(seq) - plen:
+            if seq[idx : idx + plen] == ptoks:
+                match_starts.append(idx)
+                idx += plen
+            else:
+                idx += 1
+        if not match_starts:
+            continue
+        should_strip = (
+            len(match_starts) >= 2
+            or plen >= 5
+            or (plen >= 4 and phrase.get("structural"))
+            or (plen >= 3 and phrase.get("structural") and sum(len(t) for t in ptoks) >= 20)
+        )
+        if should_strip:
+            for start_pos in match_starts:
+                for pos in range(start_pos, start_pos + plen):
+                    drop_word_indices.add(flat_tokens[pos][1])
+
+    for name_toks in participant_names:
+        nlen = len(name_toks)
+        if nlen < 2 or len(seq) < nlen + 2:
+            continue
+        idx = 0
+        while idx <= len(seq) - nlen:
+            if seq[idx : idx + nlen] == name_toks:
+                start_w = flat_tokens[idx][1]
+                end_w = flat_tokens[idx + nlen - 1][1]
+                prev_word = str(accepted[start_w - 1].get("word") or "") if start_w > 0 else ""
+                end_word = str(accepted[end_w].get("word") or "")
+                isolated_after_period = start_w > 0 and bool(
+                    _SENTENCE_END_PUNCT_RE.search(prev_word)
+                )
+                ends_sentence = bool(_SENTENCE_END_PUNCT_RE.search(end_word))
+                has_following_words = end_w + 1 < len(accepted)
+                if isolated_after_period and ends_sentence and has_following_words:
+                    for w_idx in range(start_w, end_w + 1):
+                        drop_word_indices.add(w_idx)
+                    idx += nlen
+                    continue
+            idx += 1
+
+    if not drop_word_indices:
+        return accepted
+    return [w for i, w in enumerate(accepted) if i not in drop_word_indices]
 
 
 def _is_low_confidence_hallucination(
@@ -188,6 +385,7 @@ def segment_result(
     *,
     lang_spec: str | None = None,
     primary_language: str | None = None,
+    prompt_echo_candidates: dict[str, Any] | None = None,
 ):
     words = response.get("words")
     if not isinstance(words, list) or (response.get("text") and not words):
@@ -236,6 +434,7 @@ def segment_result(
         lang_spec=lang_spec,
         primary_language=primary_language,
     )
+    accepted = _strip_prompt_echo_words(accepted, candidates=prompt_echo_candidates)
     word_confs = [w["confidence"] for w in accepted if "confidence" in w]
     if (
         truncated
@@ -319,9 +518,9 @@ def retry_job(engine, identifier: str, reason: str, permanent: bool, *, delay_se
         db.commit()
 
 
-def build_asr_context_prompt(
+def _build_asr_context_and_echo(
     db: Session, job: AsrJob, stream: AudioStream, settings=None
-) -> str | None:
+) -> tuple[str | None, dict[str, Any]]:
     settings = settings or get_settings()
     attempt = db.get(Attempt, stream.attempt_id) if stream.attempt_id else None
     recording = db.get(Recording, attempt.recording_id) if attempt else None
@@ -447,12 +646,15 @@ def build_asr_context_prompt(
                 visual_terms.extend(
                     vt for vt in (entry_kf.get("terms") or []) if isinstance(vt, str) and vt.strip()
                 )
+    concise_visual_terms = [vt for vt in visual_terms if len(vt.strip()) <= 32]
+    verbose_visual_terms = [vt for vt in visual_terms if len(vt.strip()) > 32]
     for raw_term in [
         *replacement_targets,
         *resolved_glossary_terms,
         *builtin_hints,
         *org_hints,
-        *visual_terms,
+        *concise_visual_terms,
+        *verbose_visual_terms,
     ]:
         term = " ".join(str(raw_term or "").split())[:60]
         if term and term.lower() not in seen_terms and len(glossary_terms) < 48:
@@ -489,7 +691,7 @@ def build_asr_context_prompt(
     parts: list[str] = []
     clean_title = ""
     if recording is not None and recording.title:
-        clean_title = " ".join(recording.title.split())[:120]
+        clean_title = _sanitize_prompt_title(recording.title)
         if clean_title:
             parts.append(f"{'Thema' if use_de_labels else 'Topic'}: {clean_title}")
     if recording is not None and isinstance(recording.protocol_meta, dict):
@@ -511,7 +713,7 @@ def build_asr_context_prompt(
         prior_reserve = (len(prior_part) + 3) if prior_part else 0
         glossary_label = f"{'Glossar' if use_de_labels else 'Glossary'}: "
         available = 600 - prefix_len - prior_reserve - len(glossary_label)
-        glossary_budget = min(250, available) if available >= 20 else 0
+        glossary_budget = min(320, available) if available >= 20 else 0
         glossary_line = ""
         for term in glossary_terms:
             next_val = f"{glossary_line}, {term}" if glossary_line else term
@@ -522,9 +724,26 @@ def build_asr_context_prompt(
             parts.append(f"{glossary_label}{glossary_line}")
     if prior_part:
         parts.append(prior_part)
+    speaker_name = (
+        str(job.binding.get("participant_name") or "").strip()
+        if isinstance(job.binding, dict)
+        else ""
+    )
+    echo_candidates = _build_prompt_echo_candidates(
+        recording,
+        participant_list,
+        speaker_name=speaker_name or None,
+    )
     if not parts:
-        return None
-    return " | ".join(parts)[:600]
+        return None, echo_candidates
+    return " | ".join(parts)[:600], echo_candidates
+
+
+def build_asr_context_prompt(
+    db: Session, job: AsrJob, stream: AudioStream, settings=None
+) -> str | None:
+    prompt, _ = _build_asr_context_and_echo(db, job, stream, settings)
+    return prompt
 
 
 def _resolve_primary_language(
@@ -616,7 +835,7 @@ def inference_pass(engine):
         attempt = db.get(Attempt, stream.attempt_id) if stream.attempt_id else None
         recording = db.get(Recording, attempt.recording_id) if attempt else None
         lang_spec = effective_recording_language(recording, settings)
-        context_prompt = build_asr_context_prompt(db, job, stream, settings)
+        context_prompt, echo_candidates = _build_asr_context_and_echo(db, job, stream, settings)
         primary_language = _resolve_primary_language(db, job, stream, lang_spec, settings)
         chunks = db.scalars(
             select(AudioChunk)
@@ -680,6 +899,7 @@ def inference_pass(engine):
                 payload,
                 lang_spec=lang_spec,
                 primary_language=primary_language,
+                prompt_echo_candidates=echo_candidates,
             )
             commit_result(db, identifier, result)
             outcome = "completed"

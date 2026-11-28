@@ -1614,3 +1614,292 @@ def test_calendar_agenda_extraction_and_asr_prompt_injection(database):
         assert "Thema: Architektur-Sync" in prompt
         assert "Agenda: Migration von FireHOL auf nftables" in prompt
         assert "Vorheriger Kontext: Wir schauen zuerst auf die Firewall-Regeln." in prompt
+
+
+def test_prompt_echo_filter_question_title_shaping_and_cjk_filler_hardening(database):
+    from wortlaut.asr import (
+        _build_prompt_echo_candidates,
+        _sanitize_prompt_title,
+        build_asr_context_prompt,
+        segment_result,
+    )
+    from wortlaut.models import Attempt, Recording
+
+    # 1. Conversational question suffix is stripped from prompt title; normal titles stay intact.
+    assert (
+        _sanitize_prompt_title("Engineering-Basics: Was brauchen wir in zwei Jahren noch?")
+        == "Engineering-Basics"
+    )
+    assert _sanitize_prompt_title("Was brauchen wir in zwei Jahren noch?") == ""
+    assert _sanitize_prompt_title("Architektur-Sync") == "Architektur-Sync"
+
+    now = datetime.now(UTC)
+    with Session(database) as db:
+        rec = Recording(
+            id=uuid.uuid4(),
+            idempotency_key=f"echo-{uuid.uuid4()}",
+            request_digest="d" * 64,
+            provider="google_meet",
+            meeting_url="https://meet.google.com/abc-defg-hij",
+            title="Engineering-Basics: Was brauchen wir in zwei Jahren noch?",
+            starts_at=now,
+            ends_at=now + timedelta(hours=1),
+            protocol_meta={},
+        )
+        db.add(rec)
+        db.flush()
+        att = Attempt(
+            recording_id=rec.id,
+            credential_hash="h" * 64,
+            credential_expires_at=now + timedelta(hours=1),
+        )
+        db.add(att)
+        db.flush()
+        stream = AudioStream(
+            attempt_id=att.id,
+            stream_id=uuid.uuid4(),
+            epoch=uuid.uuid4(),
+            contract={
+                "provider_source_id": "meet-rcv-1",
+                "participant_id": "spk-1",
+                "speaker_id": "spk-1",
+                "participant_name": "Alex Example",
+                "monotonic_origin_ms": 0,
+                "session_monotonic_origin_ms": 0,
+                "session_utc_origin": now.isoformat(),
+            },
+        )
+        db.add(stream)
+        db.flush()
+        job = AsrJob(
+            id="echo-job-1",
+            stream_id=stream.id,
+            start_sample=0,
+            end_sample=16000 * 4,
+            core_start=0,
+            core_end=16000 * 4,
+            binding=dict(stream.contract),
+            status="processing",
+        )
+        db.add(job)
+        db.flush()
+
+        prompt = build_asr_context_prompt(db, job, stream, get_settings())
+        assert prompt is not None
+        assert "Thema: Engineering-Basics" in prompt
+        assert "Was brauchen wir in zwei Jahren noch?" not in prompt
+
+        candidates = _build_prompt_echo_candidates(
+            rec,
+            participant_names=["Alex Example", "Clara Musterfrau"],
+            speaker_name="Alex Example",
+        )
+
+        def run_seg(text: str, *, language: str = "German", dur_s: int = 4, cand=candidates):
+            j = AsrJob(
+                id="echo-run",
+                stream_id=stream.id,
+                start_sample=0,
+                end_sample=16000 * dur_s,
+                core_start=0,
+                core_end=16000 * dur_s,
+                binding=dict(stream.contract),
+            )
+            words = [{"word": w, "confidence": 0.95} for w in text.split()]
+            return segment_result(
+                j,
+                stream,
+                {"text": text, "language": language, "words": words},
+                lang_spec="auto",
+                primary_language="German",
+                prompt_echo_candidates=cand,
+            )
+
+        # Standalone, repeated, and near-verbatim title echoes are dropped.
+        assert run_seg("Was brauchen wir in zwei Jahren noch?")["text"] == ""
+        assert (
+            run_seg("Was brauchen wir in zwei Jahren noch? Was brauchen wir in zwei Jahren noch?")[
+                "text"
+            ]
+            == ""
+        )
+        assert run_seg("Was müssen wir in zwei Jahren noch?")["text"] == ""
+
+        # Embedded title echo is stripped while real surrounding speech survives.
+        assert (
+            run_seg(
+                "Incident Response. Was brauchen wir in zwei Jahren noch? Wie gehen wir damit um?"
+            )["text"]
+            == "Incident Response. Wie gehen wir damit um?"
+        )
+
+        # Structural billing title embedded inside technical phrase is stripped.
+        rec_struct = Recording(
+            id=uuid.uuid4(),
+            idempotency_key=f"echo-s-{uuid.uuid4()}",
+            request_digest="e" * 64,
+            provider="google_meet",
+            meeting_url="https://meet.google.com/abc-defg-hij",
+            title="Abrechnung Werkvertrag vs. T&M",
+            starts_at=now,
+            ends_at=now + timedelta(hours=1),
+            protocol_meta={},
+        )
+        struct_cand = _build_prompt_echo_candidates(rec_struct)
+        assert (
+            run_seg(
+                "Managed Abrechnung Werkvertrag vs. T&M Server Vector Search.",
+                cand=struct_cand,
+            )["text"]
+            == "Managed Server Vector Search."
+        )
+
+        # Sentence-isolated full participant name splice is stripped; genuine mentions stay intact.
+        assert (
+            run_seg("Connection Pool. Clara Musterfrau. Geht weiter.")["text"]
+            == "Connection Pool. Geht weiter."
+        )
+        assert (
+            run_seg("Ich bin Alex Example und arbeite mit Clara Musterfrau zusammen.")["text"]
+            == "Ich bin Alex Example und arbeite mit Clara Musterfrau zusammen."
+        )
+        assert run_seg("Alex Example.")["text"] == ""
+
+        # Short CJK filler burst in Latin meeting (even over 4 s) is dropped; long Chinese survives.
+        assert run_seg("对，对。", language="Chinese", dur_s=4)["text"] == ""
+        assert (
+            run_seg("我们今天讨论一下这个项目的架构设计方案。", language="Chinese", dur_s=5)["text"]
+            == "我们今天讨论一下这个项目的架构设计方案。"
+        )
+
+
+def test_env_glossary_alias_mappings_and_concise_keyframe_visual_terms(
+    client, database, monkeypatch
+):
+    from wortlaut.exports import _normalize_keyframe_context_entry, export_data
+    from wortlaut.models import Attempt, Recording
+    from wortlaut.oidc import issue_user_session_token
+    from wortlaut.settings import Settings, get_settings
+
+    # Env glossary parser preserves arrow alias mappings alongside plain terms.
+    s_alias = Settings(
+        database_url="postgresql://u:p@localhost/db",
+        api_token="tok",
+        asr_glossary="AcmeCorp; AcmiPay | AkmePay -> AcmePay\nCloudSync",
+    )
+    assert s_alias.asr_glossary == ["AcmeCorp", "AcmiPay | AkmePay -> AcmePay", "CloudSync"]
+
+    # Concise visual brand/product prefix extracted and ordered ahead of verbose descriptions.
+    verbose_term = "Long descriptive marketing headline without separator"
+    norm_kf = _normalize_keyframe_context_entry(
+        {
+            "view": "Product catalog overview",
+            "items": ["Catalog"],
+            "terms": [
+                "ACME X1 – modular fixture for modern workplaces and offices",
+                verbose_term,
+                "REVIO",
+            ],
+        }
+    )
+    assert norm_kf is not None
+    assert "ACME X1" in norm_kf["terms"]
+    assert norm_kf["terms"].index("ACME X1") < norm_kf["terms"].index(verbose_term)
+    assert norm_kf["terms"].index("REVIO") < norm_kf["terms"].index(verbose_term)
+
+    monkeypatch.setenv("WORTLAUT_ASR_GLOSSARY", "AcmeCorp; AcmiPay | AkmePay -> AcmePay")
+    monkeypatch.setenv("WORTLAUT_OIDC_ALLOWED_DOMAINS", '["example.org"]')
+    monkeypatch.setenv("WORTLAUT_OIDC_ADMIN_EMAILS", '["admin@example.org"]')
+    get_settings.cache_clear()
+    try:
+        admin_token, _ = issue_user_session_token(
+            sub="sub-admin-alias", email="admin@example.org", name="Admin"
+        )
+        admin_hdr = {"Authorization": f"Bearer {admin_token}"}
+        overview = client.get("/v1/glossary", headers=admin_hdr)
+        assert overview.status_code == 200
+        by_term = {e["term"]: e for e in overview.json()["global_entries"]}
+        assert by_term["AcmePay"]["source"] == "env"
+        assert by_term["AcmePay"]["aliases"] == ["AcmiPay", "AkmePay"]
+
+        now = datetime.now(UTC)
+        with Session(database) as db:
+            rec = Recording(
+                id=uuid.uuid4(),
+                idempotency_key=f"env-alias-{uuid.uuid4()}",
+                request_digest="f" * 64,
+                provider="google_meet",
+                meeting_url="https://meet.google.com/abc-defg-hij",
+                title="Env Glossary Test",
+                starts_at=now,
+                ends_at=now + timedelta(hours=1),
+                participation="ended",
+                processing="completed",
+                protocol_meta={},
+            )
+            db.add(rec)
+            db.flush()
+            att = Attempt(
+                recording_id=rec.id,
+                credential_hash="h" * 64,
+                credential_expires_at=now + timedelta(hours=2),
+            )
+            db.add(att)
+            db.flush()
+            stream = AudioStream(
+                attempt_id=att.id,
+                stream_id=uuid.uuid4(),
+                epoch=uuid.uuid4(),
+                contract={
+                    "provider_source_id": "meet-rcv-1",
+                    "source_kind": "speaker",
+                    "participant_id": "spk-a",
+                    "speaker_id": "spk-a",
+                    "participant_name": "Alice",
+                    "attribution_unknown": False,
+                    "session_utc_origin": now.isoformat(),
+                    "monotonic_origin_ms": 0,
+                    "session_monotonic_origin_ms": 0,
+                },
+            )
+            db.add(stream)
+            db.flush()
+            job = AsrJob(
+                id=str(uuid.uuid4()),
+                stream_id=stream.id,
+                start_sample=0,
+                end_sample=32000,
+                core_start=0,
+                core_end=32000,
+                status="completed",
+                binding=dict(stream.contract),
+            )
+            db.add(job)
+            db.flush()
+            db.add(
+                TranscriptSegment(
+                    id=job.id,
+                    result={
+                        "id": job.id,
+                        "stream_id": str(stream.stream_id),
+                        "epoch": str(stream.epoch),
+                        "provider_source_id": "meet-rcv-1",
+                        "source_kind": "speaker",
+                        "participant_id": "spk-a",
+                        "speaker_id": "spk-a",
+                        "participant_name": "Alice",
+                        "attribution_unknown": False,
+                        "session_utc_origin": now.isoformat(),
+                        "start": 0.0,
+                        "end": 2.0,
+                        "confidence": 0.92,
+                        "text": "Wir nutzen AcmiPay und AkmePay.",
+                        "words": [],
+                    },
+                )
+            )
+            db.commit()
+            exported = export_data(db, rec)
+            assert exported["segments"][0]["text"] == "Wir nutzen AcmePay und AcmePay."
+    finally:
+        get_settings.cache_clear()

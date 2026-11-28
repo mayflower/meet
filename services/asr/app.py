@@ -95,6 +95,8 @@ PEAK_CEILING = 0.8912509381337456  # -1 dBFS peak limit to prevent clipping
 MIN_SPEECH_LANG_PROB = 0.02
 SHORT_CLIP_MAX_SECONDS = 2.5
 SHORT_CLIP_PRIMARY_PRIOR_NATS = 1.5
+LONG_CLIP_PRIMARY_PRIOR_NATS = 0.6
+CROSS_SCRIPT_SHORT_CLIP_MAX_SECONDS = 3.5
 MAX_BYTES = RATE * 2 * 32
 # Generation budget: the language prefix plus a generous speech rate. A
 # transcript that reaches the budget without an end token is reported as
@@ -226,35 +228,58 @@ def apply_language_step_gate(
         masked[:, none_token_id] = scores[:, none_token_id]
         return masked
 
+    # In unrestricted (`*`) mode during an established Latin-script meeting,
+    # non-speech breaths/coughs still concentrate >98% probability on CJK
+    # language tokens and emit short filler hallucinations (`嗯。`, `对，对。`).
+    # Suppress short clips whose acoustic mass across all Latin languages is
+    # below MIN_SPEECH_LANG_PROB while leaving genuine longer multilingual
+    # speech untouched.
+    if (
+        none_token_id is not None
+        and duration is not None
+        and duration < CROSS_SCRIPT_SHORT_CLIP_MAX_SECONDS
+        and primary_language in LATIN_SCRIPT_LANGUAGES
+        and any(lang not in LATIN_SCRIPT_LANGUAGES for lang in allowed_lang_ids)
+    ):
+        p_latin = sum(
+            float(probs[0, tid])
+            for lang, tid in allowed_lang_ids.items()
+            if lang in LATIN_SCRIPT_LANGUAGES
+        )
+        if p_latin + p_kin < MIN_SPEECH_LANG_PROB:
+            masked = torch.full_like(scores, float("-inf"))
+            masked[:, none_token_id] = scores[:, none_token_id]
+            return masked
+
     adjusted = scores.clone()
     german_id = allowed_lang_ids.get("German")
     if german_id is not None and p_kin > 0.0:
         p_de = max(float(probs[0, german_id]), 1e-12)
         adjusted[0, german_id] = scores[0, german_id] + math.log(1.0 + p_kin / p_de)
 
-    if (
-        duration is not None
-        and duration < SHORT_CLIP_MAX_SECONDS
-        and primary_language
-        and primary_language in allowed_lang_ids
-        and len(allowed_lang_ids) > 1
-    ):
-        # Tilt relative odds among allowed languages toward primary_language
-        # while preserving total allowed-language probability mass vs `None`.
-        max_a = max(float(adjusted[0, tid]) for tid in allowed_lang_ids.values())
-        w_before = sum(
-            math.exp(float(adjusted[0, tid]) - max_a) for tid in allowed_lang_ids.values()
+    if primary_language and primary_language in allowed_lang_ids and len(allowed_lang_ids) > 1:
+        prior_nats = (
+            SHORT_CLIP_PRIMARY_PRIOR_NATS
+            if duration is not None and duration < SHORT_CLIP_MAX_SECONDS
+            else (LONG_CLIP_PRIMARY_PRIOR_NATS if duration is not None else 0.0)
         )
-        prim_id = allowed_lang_ids[primary_language]
-        adjusted[0, prim_id] = adjusted[0, prim_id] + SHORT_CLIP_PRIMARY_PRIOR_NATS
-        max_b = max(float(adjusted[0, tid]) for tid in allowed_lang_ids.values())
-        w_after = sum(
-            math.exp(float(adjusted[0, tid]) - max_b) for tid in allowed_lang_ids.values()
-        )
-        if w_before > 0.0 and w_after > 0.0:
-            norm_shift = (max_a + math.log(w_before)) - (max_b + math.log(w_after))
-            for tid in allowed_lang_ids.values():
-                adjusted[0, tid] = adjusted[0, tid] + norm_shift
+        if prior_nats > 0.0:
+            # Tilt relative odds among allowed languages toward primary_language
+            # while preserving total allowed-language probability mass vs `None`.
+            max_a = max(float(adjusted[0, tid]) for tid in allowed_lang_ids.values())
+            w_before = sum(
+                math.exp(float(adjusted[0, tid]) - max_a) for tid in allowed_lang_ids.values()
+            )
+            prim_id = allowed_lang_ids[primary_language]
+            adjusted[0, prim_id] = adjusted[0, prim_id] + prior_nats
+            max_b = max(float(adjusted[0, tid]) for tid in allowed_lang_ids.values())
+            w_after = sum(
+                math.exp(float(adjusted[0, tid]) - max_b) for tid in allowed_lang_ids.values()
+            )
+            if w_before > 0.0 and w_after > 0.0:
+                norm_shift = (max_a + math.log(w_before)) - (max_b + math.log(w_after))
+                for tid in allowed_lang_ids.values():
+                    adjusted[0, tid] = adjusted[0, tid] + norm_shift
 
     masked = torch.full_like(adjusted, float("-inf"))
     keep = list(allowed_lang_ids.values())

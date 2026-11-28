@@ -1353,3 +1353,105 @@ def test_onnx_gpu_errors_model_loading_guard_and_backend_language_validation(mon
     assert fatal.json() == {"detail": "GPU unavailable"}
     assert client.get("/health/ready").status_code == 503
     assert client.get("/health/live").status_code == 503
+
+
+def test_unrestricted_cross_script_breath_suppression_and_long_clip_primary_prior(monkeypatch):
+    service = load_service("cross_script_gate_fixture")
+
+    class FakeTensor:
+        def __init__(self, arr, floating=True):
+            self.arr = np.array(arr, dtype=np.float64 if floating else np.int64)
+            self._floating = floating
+
+        def float(self):
+            return self
+
+        def clone(self):
+            return FakeTensor(self.arr.copy(), self._floating)
+
+        def __getitem__(self, idx):
+            val = self.arr[idx]
+            if np.ndim(val) == 0:
+                return float(val) if self._floating else int(val)
+            return FakeTensor(val, self._floating)
+
+        def __setitem__(self, idx, value):
+            self.arr[idx] = value.arr if isinstance(value, FakeTensor) else value
+
+    def fake_softmax(tensor, dim=-1):
+        shifted = tensor.arr - np.max(tensor.arr, axis=dim, keepdims=True)
+        exps = np.exp(shifted)
+        return FakeTensor(exps / np.sum(exps, axis=dim, keepdims=True))
+
+    def fake_full_like(tensor, fill_value):
+        return FakeTensor(np.full_like(tensor.arr, fill_value, dtype=np.float64))
+
+    monkeypatch.setitem(
+        sys.modules,
+        "torch",
+        SimpleNamespace(
+            inference_mode=nullcontext,
+            softmax=fake_softmax,
+            full_like=fake_full_like,
+        ),
+    )
+
+    all_ids = {"German": 12, "English": 13, "Chinese": 16, "Japanese": 17}
+
+    # 1. Unrestricted `*` mode in an established German meeting: short CJK breath (2.0 s,
+    #    P(Latin) = 0.004 < 0.02) is suppressed to None (11).
+    breath = np.full((1, 20), 1e-6)
+    breath[0, 16] = 0.94
+    breath[0, 12] = 0.002
+    breath[0, 13] = 0.002
+    breath[0, 11] = 0.01
+    gated_short = service.apply_language_step_gate(
+        FakeTensor(np.log(breath)),
+        all_ids,
+        11,
+        (),
+        duration=2.0,
+        primary_language="German",
+    )
+    assert int(np.argmax(gated_short.arr[0])) == 11
+
+    # 2. Longer genuine Chinese utterance (5.0 s) is NOT suppressed even in a German meeting.
+    gated_long_zh = service.apply_language_step_gate(
+        FakeTensor(np.log(breath)),
+        all_ids,
+        11,
+        (),
+        duration=5.0,
+        primary_language="German",
+    )
+    assert int(np.argmax(gated_long_zh.arr[0])) == 16
+
+    # 3. Longer clip (8.0 s) with borderline English drift stays German due to gentle primary prior.
+    drift = np.full((1, 20), 1e-6)
+    drift[0, 13] = 0.54
+    drift[0, 12] = 0.43
+    drift[0, 11] = 0.01
+    gated_drift = service.apply_language_step_gate(
+        FakeTensor(np.log(drift)),
+        {"German": 12, "English": 13},
+        11,
+        (),
+        duration=8.0,
+        primary_language="German",
+    )
+    assert int(np.argmax(gated_drift.arr[0])) == 12
+
+    # 4. Genuine English clip (8.0 s, P(English)=0.92) still switches cleanly to English.
+    real_en = np.full((1, 20), 1e-6)
+    real_en[0, 13] = 0.92
+    real_en[0, 12] = 0.05
+    real_en[0, 11] = 0.01
+    gated_real_en = service.apply_language_step_gate(
+        FakeTensor(np.log(real_en)),
+        {"German": 12, "English": 13},
+        11,
+        (),
+        duration=8.0,
+        primary_language="German",
+    )
+    assert int(np.argmax(gated_real_en.arr[0])) == 13

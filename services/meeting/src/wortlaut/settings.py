@@ -202,7 +202,15 @@ class Settings(BaseSettings):
                     raise ValueError("WORTLAUT_ASR_GLOSSARY JSON value must be a list")
                 raw_items = parsed
             else:
-                raw_items = re.split(r"[,;\n]+", stripped)
+                raw_items = []
+                for raw_line in stripped.splitlines():
+                    line = raw_line.strip()
+                    if not line:
+                        continue
+                    if re.search(r"->|=>|→", line):
+                        raw_items.extend(s.strip() for s in line.split(";") if s.strip())
+                    else:
+                        raw_items.extend(s.strip() for s in re.split(r"[,;]+", line) if s.strip())
         elif isinstance(value, (list, tuple, set)):
             raw_items = list(value)
         else:
@@ -210,8 +218,12 @@ class Settings(BaseSettings):
         cleaned: list[str] = []
         seen: set[str] = set()
         for item in raw_items:
-            term = " ".join(str(item).split())[:80]
-            if term and term.lower() not in seen and len(cleaned) < 128:
+            raw_str = " ".join(str(item).split())
+            if not raw_str:
+                continue
+            limit = 240 if re.search(r"->|=>|→", raw_str) else 80
+            term = raw_str[:limit]
+            if term and term.lower() not in seen and len(cleaned) < 250:
                 seen.add(term.lower())
                 cleaned.append(term)
         return cleaned

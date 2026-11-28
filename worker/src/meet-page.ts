@@ -2644,8 +2644,12 @@ function install(config: MeetCaptureConfig) {
     },
     activity: ({level, provider_source_id, participant_id, participant_name, speaker_id}) => {
       if (provider_source_id && level >= 0.025) {
-        sourceLastVoicedAt.set(provider_source_id, performance.now());
+        const nowPerf = performance.now();
+        sourceLastVoicedAt.set(provider_source_id, nowPerf);
         if (config.provider === 'webex' && updateWebexActiveSpeakerBindings()) {
+          void inspectReceivers();
+        } else if (!participant_id && !speaker_id && nowPerf - lastUnboundInspectAt >= 80) {
+          lastUnboundInspectAt = nowPerf;
           void inspectReceivers();
         }
       }
@@ -2663,6 +2667,12 @@ function install(config: MeetCaptureConfig) {
     error: (reason) => { state.reason = reason; }};
 
   const MIN_RTP_VOICE_LEVEL = 0.004;
+  let lastUnboundInspectAt = -Infinity;
+
+  function rtpTimestampNewer(a: number, b: number): boolean {
+    const diff = (a - b) >>> 0;
+    return diff > 0 && diff < 0x80000000;
+  }
 
   function classifyRecentRtpSources(items: RTCRtpContributingSource[]): {
     sources: number[];
@@ -2689,17 +2699,39 @@ function install(config: MeetCaptureConfig) {
       refTs - item.timestamp <= windowMs;
 
     if (Number.isFinite(maxVoicedTs) && (!Number.isFinite(maxTs) || maxTs - maxVoicedTs <= 120)) {
-      const voiced = items
-        .filter(
-          (item) =>
-            typeof item.audioLevel === 'number' &&
-            Number.isFinite(item.audioLevel) &&
-            item.audioLevel >= MIN_RTP_VOICE_LEVEL &&
-            withinMs(item, maxVoicedTs, 60),
-        )
-        .map((item) => item.source);
-      if (voiced.length > 0) {
-        return {sources: voiced, onlySilent: false};
+      const freshVoiced = items.filter(
+        (item) =>
+          typeof item.audioLevel === 'number' &&
+          Number.isFinite(item.audioLevel) &&
+          item.audioLevel >= MIN_RTP_VOICE_LEVEL &&
+          withinMs(item, maxVoicedTs, 60),
+      );
+      if (freshVoiced.length > 0) {
+        // On pooled SFU receivers (Teams/Meet), getContributingSources() keeps CSRCs
+        // from prior RTP packets for up to 10 s. Two CSRCs are only genuinely mixed
+        // when they share the latest RTP packet timestamp (or fall within <1 Opus frame
+        // when rtpTimestamp is omitted); sequential 20 ms handoff packets belong strictly
+        // to the newest speaker.
+        const withRtpTs = freshVoiced.filter(
+          (item) => typeof item.rtpTimestamp === 'number' && Number.isFinite(item.rtpTimestamp) && item.rtpTimestamp > 0,
+        );
+        if (withRtpTs.length === freshVoiced.length) {
+          let latestRtpTs = withRtpTs[0].rtpTimestamp;
+          for (let i = 1; i < withRtpTs.length; i += 1) {
+            if (rtpTimestampNewer(withRtpTs[i].rtpTimestamp, latestRtpTs)) {
+              latestRtpTs = withRtpTs[i].rtpTimestamp;
+            }
+          }
+          return {
+            sources: withRtpTs.filter((item) => item.rtpTimestamp === latestRtpTs).map((item) => item.source),
+            onlySilent: false,
+          };
+        }
+        const simultaneous = freshVoiced.filter((item) => withinMs(item, maxVoicedTs, 15));
+        if (simultaneous.length > 0) {
+          return {sources: simultaneous.map((item) => item.source), onlySilent: false};
+        }
+        return {sources: freshVoiced.map((item) => item.source), onlySilent: false};
       }
     }
 
