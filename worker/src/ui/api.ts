@@ -991,17 +991,36 @@ export async function disconnectCalendarConnection(
   );
 }
 
+export async function updateCalendarConnection(
+  token: string,
+  connectionId: string,
+  payload: {
+    skip_private_events?: boolean;
+    skip_one_on_one?: boolean;
+  }
+): Promise<CalendarConnectionInfo> {
+  return apiRequest(
+    `/v1/calendar/oauth/connections/${encodeURIComponent(connectionId)}`,
+    token,
+    {
+      method: 'PATCH',
+      body: JSON.stringify(payload),
+    }
+  );
+}
+
 export async function toggleCalendarSyncedEvent(
   token: string,
   eventId: string,
-  enabled: boolean
+  enabled: boolean,
+  scope: 'event' | 'series' = 'event'
 ): Promise<CalendarSyncedEventInfo> {
   return apiRequest(
     `/v1/calendar/oauth/events/${encodeURIComponent(eventId)}/toggle`,
     token,
     {
       method: 'POST',
-      body: JSON.stringify({ enabled }),
+      body: JSON.stringify({ enabled, scope }),
     }
   );
 }

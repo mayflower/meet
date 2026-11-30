@@ -295,14 +295,22 @@ export interface CalendarConnectionInfo {
   owner_email: string;
   last_synced_at: string | null;
   sync_error: string | null;
+  skip_private_events?: boolean;
+  skip_one_on_one?: boolean;
   created_at: string;
 }
+
+export type CalendarSkipReason = 'series_muted' | 'private' | 'one_on_one';
 
 export interface CalendarSyncedEventInfo {
   id: string;
   connection_id: string;
   calendar_provider: 'google' | 'microsoft';
   external_event_id: string;
+  series_id?: string | null;
+  is_private?: boolean;
+  attendee_count?: number | null;
+  template_id?: string | null;
   title: string | null;
   starts_at: string;
   ends_at: string;
@@ -313,6 +321,8 @@ export interface CalendarSyncedEventInfo {
   status: string;
   auto_record: boolean;
   user_override: boolean | null;
+  series_auto_record?: boolean | null;
+  skip_reason?: CalendarSkipReason | null;
   recording_id: string | null;
   recording_participation: ParticipationState | null;
   recording_processing?: ProcessingState | null;

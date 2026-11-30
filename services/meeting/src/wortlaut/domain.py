@@ -19,6 +19,7 @@ from wortlaut.models import (
     AudioStream,
     CalendarConnection,
     CalendarEntry,
+    CalendarSeriesRule,
     CalendarSyncedEvent,
     Recording,
     TranscriptSegment,
@@ -250,7 +251,15 @@ def query_calendar_overview(
 
     ics_items.sort(key=_ics_sort_key)
 
-    connections = [connection_json(c) for c in db.scalars(conn_query).all()]
+    conn_rows = db.scalars(conn_query).all()
+    conn_map = {c.id: c for c in conn_rows}
+    connections = [connection_json(c) for c in conn_rows]
+    series_rule_map: dict[tuple[uuid.UUID, str], CalendarSeriesRule] = {}
+    if conn_map:
+        for rule in db.scalars(
+            select(CalendarSeriesRule).where(CalendarSeriesRule.connection_id.in_(conn_map.keys()))
+        ).all():
+            series_rule_map[(rule.connection_id, rule.series_id)] = rule
     if include_past and synced_past_limit > 0:
         upcoming_rows = db.scalars(
             synced_base.where(CalendarSyncedEvent.ends_at >= now)
@@ -311,7 +320,17 @@ def query_calendar_overview(
                 ):
                     rec = cand
                     break
-        synced_events.append(synced_event_json(ev, rec))
+        series_rule = (
+            series_rule_map.get((ev.connection_id, ev.series_id)) if ev.series_id else None
+        )
+        synced_events.append(
+            synced_event_json(
+                ev,
+                rec,
+                conn=conn_map.get(ev.connection_id),
+                series_rule=series_rule,
+            )
+        )
 
     return {
         "events": ics_items,

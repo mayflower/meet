@@ -18,6 +18,7 @@ import httpx
 from cryptography.fernet import Fernet, InvalidToken, MultiFernet
 from fastapi import HTTPException
 from sqlalchemy import or_, select
+from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.orm import Session
 
 from wortlaut.controller import request_cancellation
@@ -28,6 +29,7 @@ from wortlaut.models import (
     Attempt,
     AudioStream,
     CalendarConnection,
+    CalendarSeriesRule,
     CalendarSyncedEvent,
     Recording,
     TranscriptSegment,
@@ -41,6 +43,7 @@ from wortlaut.validation import (
 )
 
 CalendarOAuthProvider = Literal["google", "microsoft"]
+CalendarToggleScope = Literal["event", "series"]
 
 GOOGLE_TOKEN_URL = "https://oauth2.googleapis.com/token"  # noqa: S105
 GOOGLE_CALENDARS_BASE_URL = "https://www.googleapis.com/calendar/v3/calendars"
@@ -165,8 +168,56 @@ def connection_json(conn: CalendarConnection) -> dict:
         "owner_email": conn.owner_email,
         "last_synced_at": conn.last_synced_at.isoformat() if conn.last_synced_at else None,
         "sync_error": conn.sync_error,
+        "skip_private_events": bool(getattr(conn, "skip_private_events", False)),
+        "skip_one_on_one": bool(getattr(conn, "skip_one_on_one", False)),
         "created_at": conn.created_at.isoformat() if conn.created_at else None,
     }
+
+
+def _compute_event_auto_record(
+    conn: CalendarConnection,
+    *,
+    default_auto_record: bool,
+    is_private: bool,
+    attendee_count: int | None,
+    user_override: bool | None,
+    series_rule: CalendarSeriesRule | None,
+) -> tuple[bool, str | None]:
+    """Evaluate effective auto-record state and optional skip reason in deterministic precedence."""
+    if user_override is not None:
+        return bool(user_override), None
+    if series_rule is not None and series_rule.auto_record is not None:
+        return bool(series_rule.auto_record), (None if series_rule.auto_record else "series_muted")
+    if getattr(conn, "skip_private_events", False) and is_private:
+        return False, "private"
+    if (
+        getattr(conn, "skip_one_on_one", False)
+        and attendee_count is not None
+        and attendee_count <= 2
+    ):
+        return False, "one_on_one"
+    return bool(default_auto_record), None
+
+
+def _resolve_event_skip_reason(
+    ev: CalendarSyncedEvent,
+    conn: CalendarConnection | None,
+    series_rule: CalendarSeriesRule | None,
+) -> str | None:
+    if ev.auto_record or ev.user_override is not None:
+        return None
+    if series_rule is not None and series_rule.auto_record is False:
+        return "series_muted"
+    if conn is not None:
+        if getattr(conn, "skip_private_events", False) and ev.is_private:
+            return "private"
+        if (
+            getattr(conn, "skip_one_on_one", False)
+            and ev.attendee_count is not None
+            and ev.attendee_count <= 2
+        ):
+            return "one_on_one"
+    return None
 
 
 def build_protocol_reader_url(recording: Recording | None) -> str | None:
@@ -186,7 +237,13 @@ def build_protocol_reader_url(recording: Recording | None) -> str | None:
     return f"{base_url}/ui#view=meetings&id={recording.id}&token=wortlaut-read-{recording.id}.{sig}"
 
 
-def synced_event_json(ev: CalendarSyncedEvent, recording: Recording | None = None) -> dict:
+def synced_event_json(
+    ev: CalendarSyncedEvent,
+    recording: Recording | None = None,
+    *,
+    conn: CalendarConnection | None = None,
+    series_rule: CalendarSeriesRule | None = None,
+) -> dict:
     protocol_url: str | None = None
     calendar_link_synced_at: str | None = None
     calendar_link_error: str | None = None
@@ -209,6 +266,10 @@ def synced_event_json(ev: CalendarSyncedEvent, recording: Recording | None = Non
         "connection_id": str(ev.connection_id),
         "calendar_provider": ev.calendar_provider,
         "external_event_id": ev.external_event_id,
+        "series_id": ev.series_id,
+        "is_private": bool(ev.is_private),
+        "attendee_count": ev.attendee_count,
+        "template_id": ev.template_id or (series_rule.template_id if series_rule else None),
         "title": ev.title,
         "starts_at": ev.starts_at.isoformat(),
         "ends_at": ev.ends_at.isoformat(),
@@ -219,6 +280,8 @@ def synced_event_json(ev: CalendarSyncedEvent, recording: Recording | None = Non
         "status": ev.status,
         "auto_record": ev.auto_record,
         "user_override": ev.user_override,
+        "series_auto_record": series_rule.auto_record if series_rule is not None else None,
+        "skip_reason": _resolve_event_skip_reason(ev, conn, series_rule),
         "recording_id": rec_id,
         "recording_participation": rec_part,
         "recording_processing": rec_proc,
@@ -673,10 +736,17 @@ def _parse_google_items(
         agenda = extract_calendar_agenda(
             item.get("description") if isinstance(item.get("description"), str) else None
         )
+        series_id = str(item.get("recurringEventId") or "").strip()[:512] or None
+        visibility = str(item.get("visibility") or "").strip().lower()
+        is_private = visibility in ("private", "confidential")
+        attendee_count = 1 + len(other_attendees)
         parsed.append(
             {
                 "external_event_id": ext_id[:512],
                 "ical_uid": str(item.get("iCalUID") or "")[:512] or None,
+                "series_id": series_id,
+                "is_private": is_private,
+                "attendee_count": attendee_count,
                 "title": title,
                 "agenda": agenda,
                 "starts_at": starts_at,
@@ -792,10 +862,17 @@ def _parse_microsoft_items(
             else (item.get("bodyPreview") if isinstance(item.get("bodyPreview"), str) else None)
         )
         agenda = extract_calendar_agenda(raw_ms_desc)
+        series_id = str(item.get("seriesMasterId") or "").strip()[:512] or None
+        sensitivity = str(item.get("sensitivity") or "").strip().lower()
+        is_private = sensitivity in ("private", "confidential")
+        attendee_count = 1 + len(other_attendees)
         parsed.append(
             {
                 "external_event_id": ext_id[:512],
                 "ical_uid": str(item.get("iCalUId") or "")[:512] or None,
+                "series_id": series_id,
+                "is_private": is_private,
+                "attendee_count": attendee_count,
                 "title": title,
                 "agenda": agenda,
                 "starts_at": starts_at,
@@ -895,6 +972,8 @@ def _reconcile_synced_event_recording(
     attendee_emails: list[str] | None = None,
     attendee_names: list[str] | None = None,
     agenda: str | None = None,
+    *,
+    allow_reactivate: bool = False,
 ) -> Recording | None:
     recording = db.get(Recording, ev.recording_id) if ev.recording_id else None
     if recording is not None and recording.metadata_deleted_at is not None:
@@ -1001,16 +1080,17 @@ def _reconcile_synced_event_recording(
 
     _merge_recording_attendees(recording, all_emails, all_names, agenda=agenda)
 
+    can_reactivate = bool(ev.user_override is True or allow_reactivate)
     if (
         recording.participation != "ended"
-        or (recording.cancelled_at is not None and ev.user_override is True)
+        or (recording.cancelled_at is not None and can_reactivate)
     ) and recording.active_attempt_id is None:
         recording.starts_at = ev.starts_at
         recording.ends_at = ev.ends_at
         recording.title = ev.title
         recording.provider = ev.meeting_provider
         recording.meeting_url = ev.meeting_url
-        if recording.cancelled_at is not None and ev.user_override is True:
+        if recording.cancelled_at is not None and can_reactivate:
             recording.cancelled_at = None
             recording.audio_closed_at = None
             recording.processing_finished_at = None
@@ -1098,6 +1178,13 @@ def apply_synced_events(
     window_start = now - timedelta(minutes=15)
     window_end = now + timedelta(days=settings.calendar_horizon_days)
 
+    series_rules = {
+        r.series_id: r
+        for r in db.scalars(
+            select(CalendarSeriesRule).where(CalendarSeriesRule.connection_id == conn.id)
+        ).all()
+    }
+
     seen_ext_ids: set[str] = set()
     synced: list[CalendarSyncedEvent] = []
     for item in sorted(raw_ext_list(raw_events), key=lambda x: x["external_event_id"]):
@@ -1113,7 +1200,19 @@ def apply_synced_events(
         )
         is_self = bool(item["is_self_organized"])
         default_auto = bool(item.get("default_auto_record", is_self))
+        series_id = item.get("series_id")
+        is_private = bool(item.get("is_private", False))
+        attendee_count = item.get("attendee_count")
+        series_rule = series_rules.get(series_id) if series_id else None
         if ev is None:
+            effective_auto, _ = _compute_event_auto_record(
+                conn,
+                default_auto_record=default_auto,
+                is_private=is_private,
+                attendee_count=attendee_count,
+                user_override=None,
+                series_rule=series_rule,
+            )
             ev = CalendarSyncedEvent(
                 connection_id=conn.id,
                 owner_sub=conn.owner_sub,
@@ -1121,6 +1220,10 @@ def apply_synced_events(
                 calendar_provider=conn.provider,
                 external_event_id=ext_id,
                 ical_uid=item["ical_uid"],
+                series_id=series_id,
+                is_private=is_private,
+                attendee_count=attendee_count,
+                template_id=series_rule.template_id if series_rule else None,
                 title=item["title"],
                 starts_at=item["starts_at"],
                 ends_at=item["ends_at"],
@@ -1130,13 +1233,18 @@ def apply_synced_events(
                 meeting_url=item["meeting_url"],
                 status=item["status"],
                 user_override=None,
-                auto_record=default_auto,
+                auto_record=effective_auto,
                 updated_at=now,
             )
             db.add(ev)
             db.flush()
         else:
             ev.ical_uid = item["ical_uid"]
+            ev.series_id = series_id
+            ev.is_private = is_private
+            ev.attendee_count = attendee_count
+            if ev.template_id is None and series_rule is not None and series_rule.template_id:
+                ev.template_id = series_rule.template_id
             ev.title = item["title"]
             ev.starts_at = item["starts_at"]
             ev.ends_at = item["ends_at"]
@@ -1145,9 +1253,15 @@ def apply_synced_events(
             ev.meeting_provider = item["meeting_provider"]
             ev.meeting_url = item["meeting_url"]
             ev.status = item["status"]
-            ev.auto_record = (
-                bool(ev.user_override) if ev.user_override is not None else default_auto
+            effective_auto, _ = _compute_event_auto_record(
+                conn,
+                default_auto_record=default_auto,
+                is_private=is_private,
+                attendee_count=attendee_count,
+                user_override=ev.user_override,
+                series_rule=series_rule,
             )
+            ev.auto_record = effective_auto
             ev.updated_at = now
         event_attendees = item.get("attendee_emails") or []
         event_attendee_names = item.get("attendee_names") or []
@@ -1159,6 +1273,7 @@ def apply_synced_events(
             attendee_emails=event_attendees,
             attendee_names=event_attendee_names,
             agenda=event_agenda,
+            allow_reactivate=bool(series_rule is not None and series_rule.auto_record is True),
         )
         if event_attendees or event_attendee_names or event_agenda:
             matching_recs = db.scalars(
@@ -1225,7 +1340,12 @@ def raw_ext_list(items: list[dict]) -> list[dict]:
 
 
 def toggle_synced_event(
-    db: Session, principal: Principal, event_id: uuid.UUID, enabled: bool
+    db: Session,
+    principal: Principal,
+    event_id: uuid.UUID,
+    enabled: bool,
+    *,
+    scope: CalendarToggleScope = "event",
 ) -> dict:
     ev_peek = db.get(CalendarSyncedEvent, event_id)
     if ev_peek is None:
@@ -1243,6 +1363,97 @@ def toggle_synced_event(
     )
     if conn is None:
         raise HTTPException(404, "Synced calendar event not found")
+    now = datetime.now(UTC)
+
+    if scope == "series":
+        target_snap = db.get(CalendarSyncedEvent, event_id)
+        if target_snap is None or target_snap.connection_id != conn.id:
+            raise HTTPException(404, "Synced calendar event not found")
+        if not target_snap.series_id:
+            raise HTTPException(400, "Event is not part of a recurring series")
+        series_id = target_snap.series_id
+        target_starts_at = target_snap.starts_at
+
+        db.execute(
+            pg_insert(CalendarSeriesRule)
+            .values(
+                id=uuid.uuid4(),
+                connection_id=conn.id,
+                series_id=series_id,
+                auto_record=enabled,
+                updated_at=now,
+            )
+            .on_conflict_do_update(
+                index_elements=["connection_id", "series_id"],
+                set_={"auto_record": enabled, "updated_at": now},
+            )
+        )
+        rule = db.scalar(
+            select(CalendarSeriesRule)
+            .where(
+                CalendarSeriesRule.connection_id == conn.id,
+                CalendarSeriesRule.series_id == series_id,
+            )
+            .with_for_update()
+        )
+
+        # Lock all upcoming occurrences in canonical id ASC order to prevent deadlocks:
+        # earlier upcoming occurrences are pinned with their current auto_record value so
+        # subsequent sync passes respect "this & future in series" without mutating them.
+        occurrences = db.scalars(
+            select(CalendarSyncedEvent)
+            .where(
+                CalendarSyncedEvent.connection_id == conn.id,
+                CalendarSyncedEvent.series_id == series_id,
+                or_(
+                    CalendarSyncedEvent.id == event_id,
+                    CalendarSyncedEvent.ends_at > now,
+                ),
+            )
+            .order_by(CalendarSyncedEvent.id.asc())
+            .with_for_update(key_share=True)
+        ).all()
+        target_ev: CalendarSyncedEvent | None = None
+        target_recording: Recording | None = None
+        for occ in occurrences:
+            if occ.id == event_id:
+                target_ev = occ
+                occ.user_override = None
+                occ.auto_record = enabled
+                occ.updated_at = now
+                target_recording = _reconcile_synced_event_recording(
+                    db, occ, now, allow_reactivate=enabled
+                )
+            elif (
+                occ.status == "confirmed"
+                and occ.user_override is None
+                and occ.ends_at > now
+                and occ.starts_at < target_starts_at
+            ):
+                if occ.auto_record != enabled:
+                    occ.user_override = occ.auto_record
+                    occ.updated_at = now
+            elif (
+                occ.status == "confirmed"
+                and occ.user_override is None
+                and occ.ends_at > now
+                and occ.starts_at >= target_starts_at
+            ):
+                # Never disturb an already-active or ended recording on sibling occurrences.
+                existing_rec = db.get(Recording, occ.recording_id) if occ.recording_id else None
+                if existing_rec is not None and (
+                    existing_rec.participation != "scheduled"
+                    or existing_rec.active_attempt_id is not None
+                ):
+                    continue
+                occ.auto_record = enabled
+                occ.updated_at = now
+                _reconcile_synced_event_recording(db, occ, now, allow_reactivate=enabled)
+        if target_ev is None:
+            raise HTTPException(404, "Synced calendar event not found")
+        db.commit()
+        return synced_event_json(target_ev, target_recording, conn=conn, series_rule=rule)
+
     ev = db.scalar(
         select(CalendarSyncedEvent)
         .where(CalendarSyncedEvent.id == event_id)
@@ -1250,13 +1461,96 @@ def toggle_synced_event(
     )
     if ev is None:
         raise HTTPException(404, "Synced calendar event not found")
-    now = datetime.now(UTC)
+    rule = (
+        db.scalar(
+            select(CalendarSeriesRule).where(
+                CalendarSeriesRule.connection_id == conn.id,
+                CalendarSeriesRule.series_id == ev.series_id,
+            )
+        )
+        if ev.series_id
+        else None
+    )
     ev.user_override = enabled
     ev.auto_record = enabled
     ev.updated_at = now
     recording = _reconcile_synced_event_recording(db, ev, now)
     db.commit()
-    return synced_event_json(ev, recording)
+    return synced_event_json(ev, recording, conn=conn, series_rule=rule)
+
+
+def update_calendar_connection_settings(
+    db: Session,
+    principal: Principal,
+    connection_id: uuid.UUID,
+    *,
+    skip_private_events: bool | None = None,
+    skip_one_on_one: bool | None = None,
+) -> dict:
+    conn = db.scalar(
+        select(CalendarConnection)
+        .where(CalendarConnection.id == connection_id)
+        .with_for_update(key_share=True)
+    )
+    if conn is None:
+        raise HTTPException(404, "Calendar connection not found")
+    owner_email = _effective_owner_email(principal)
+    if not principal.is_admin and conn.owner_email.lower() != owner_email:
+        raise HTTPException(404, "Calendar connection not found")
+
+    prev_skip_private = bool(conn.skip_private_events)
+    prev_skip_one_on_one = bool(conn.skip_one_on_one)
+    if skip_private_events is not None:
+        conn.skip_private_events = bool(skip_private_events)
+    if skip_one_on_one is not None:
+        conn.skip_one_on_one = bool(skip_one_on_one)
+
+    now = datetime.now(UTC)
+    series_rules = {
+        r.series_id: r
+        for r in db.scalars(
+            select(CalendarSeriesRule).where(CalendarSeriesRule.connection_id == conn.id)
+        ).all()
+    }
+    upcoming = db.scalars(
+        select(CalendarSyncedEvent)
+        .where(
+            CalendarSyncedEvent.connection_id == conn.id,
+            CalendarSyncedEvent.status == "confirmed",
+            CalendarSyncedEvent.ends_at > now,
+            CalendarSyncedEvent.user_override.is_(None),
+        )
+        .order_by(CalendarSyncedEvent.id.asc())
+        .with_for_update(key_share=True)
+    ).all()
+    for ev in upcoming:
+        rule = series_rules.get(ev.series_id) if ev.series_id else None
+        if rule is not None and rule.auto_record is not None:
+            continue
+        existing_rec = db.get(Recording, ev.recording_id) if ev.recording_id else None
+        if existing_rec is not None and (
+            existing_rec.participation != "scheduled" or existing_rec.active_attempt_id is not None
+        ):
+            continue
+        was_skipped_by_conn = (prev_skip_private and ev.is_private) or (
+            prev_skip_one_on_one and ev.attendee_count is not None and ev.attendee_count <= 2
+        )
+        should_skip = (conn.skip_private_events and ev.is_private) or (
+            conn.skip_one_on_one and ev.attendee_count is not None and ev.attendee_count <= 2
+        )
+        if should_skip and ev.auto_record:
+            ev.auto_record = False
+            ev.updated_at = now
+            _reconcile_synced_event_recording(db, ev, now)
+        elif (
+            was_skipped_by_conn and not should_skip and not ev.auto_record and ev.is_self_organized
+        ):
+            ev.auto_record = True
+            ev.updated_at = now
+            _reconcile_synced_event_recording(db, ev, now, allow_reactivate=True)
+
+    db.commit()
+    return connection_json(conn)
 
 
 def calendar_oauth_pass(engine) -> bool:

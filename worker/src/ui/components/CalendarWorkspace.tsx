@@ -10,6 +10,7 @@ import {
   Link2,
   Mail,
   RefreshCw,
+  Repeat,
   Trash2,
 } from 'lucide-react';
 import { Layout, LayoutContent, LayoutHeader } from '@astryxdesign/core/Layout';
@@ -38,6 +39,7 @@ import {
   startCalendarOAuthConnect,
   syncCalendarConnection,
   toggleCalendarSyncedEvent,
+  updateCalendarConnection,
 } from '../api';
 import { useI18n, type UiLang } from '../i18n';
 import type {
@@ -156,6 +158,10 @@ export function CalendarWorkspace({
   const [copiedProtocolId, setCopiedProtocolId] = useState<string | null>(null);
   const [oauthBusy, setOauthBusy] = useState<string | null>(null);
   const [oauthError, setOauthError] = useState<string | null>(null);
+  const [pendingSeriesToggle, setPendingSeriesToggle] = useState<{
+    ev: CalendarSyncedEventInfo;
+    enabled: boolean;
+  } | null>(null);
   const [showPastSynced, setShowPastSynced] = useState(false);
   const [showPastIcs, setShowPastIcs] = useState(false);
   const nowMs = Date.now();
@@ -206,6 +212,7 @@ export function CalendarWorkspace({
 
   const handleSyncConnection = async (connectionId: string) => {
     setOauthError(null);
+    setPendingSeriesToggle(null);
     setOauthBusy(`sync-${connectionId}`);
     try {
       await syncCalendarConnection(token, connectionId);
@@ -219,6 +226,7 @@ export function CalendarWorkspace({
 
   const handleDisconnectConnection = async (connectionId: string) => {
     setOauthError(null);
+    setPendingSeriesToggle(null);
     setOauthBusy(`disconnect-${connectionId}`);
     try {
       await disconnectCalendarConnection(token, connectionId);
@@ -230,20 +238,59 @@ export function CalendarWorkspace({
     }
   };
 
-  const handleToggleSyncedEvent = async (
-    ev: CalendarSyncedEventInfo,
-    enabled: boolean
+  const handleUpdateConnectionSetting = async (
+    conn: CalendarConnectionInfo,
+    patch: { skip_private_events?: boolean; skip_one_on_one?: boolean }
   ) => {
     setOauthError(null);
-    setOauthBusy(`toggle-${ev.id}`);
+    setPendingSeriesToggle(null);
+    setOauthBusy(`settings-${conn.id}`);
     try {
-      await toggleCalendarSyncedEvent(token, ev.id, enabled);
+      await updateCalendarConnection(token, conn.id, patch);
       onRefreshCalendar();
     } catch (err) {
       setOauthError(err instanceof Error ? err.message : String(err));
     } finally {
       setOauthBusy(null);
     }
+  };
+
+  const handleToggleSyncedEvent = async (
+    ev: CalendarSyncedEventInfo,
+    enabled: boolean,
+    explicitScope?: 'event' | 'series'
+  ) => {
+    if (ev.series_id && !explicitScope) {
+      setOauthError(null);
+      setPendingSeriesToggle({ ev, enabled });
+      return;
+    }
+    setOauthError(null);
+    setPendingSeriesToggle(null);
+    setOauthBusy(`toggle-${ev.id}`);
+    try {
+      await toggleCalendarSyncedEvent(
+        token,
+        ev.id,
+        enabled,
+        explicitScope ?? 'event'
+      );
+      onRefreshCalendar();
+    } catch (err) {
+      setOauthError(err instanceof Error ? err.message : String(err));
+    } finally {
+      setOauthBusy(null);
+    }
+  };
+
+  const formatSkipReasonLabel = (
+    ev: CalendarSyncedEventInfo
+  ): string | null => {
+    if (ev.auto_record || !ev.skip_reason) return null;
+    if (ev.skip_reason === 'private') return tr('Privat', 'Private');
+    if (ev.skip_reason === 'one_on_one') return '1:1';
+    if (ev.skip_reason === 'series_muted') return tr('Serie aus', 'Series off');
+    return null;
   };
 
   const syncedColumns: TableColumn<SyncedEventRow>[] = [
@@ -293,25 +340,41 @@ export function CalendarWorkspace({
       key: 'title',
       header: tr('Termin', 'Meeting'),
       width: proportional(3.2, { minWidth: 260 }),
-      renderCell: (ev) => (
-        <HStack gap={2} vAlign="center" wrap="nowrap">
-          <span className="shrink-0">
-            <ProviderBadge provider={ev.meeting_provider} />
-          </span>
-          <Text type="body" weight="semibold" color="primary" maxLines={1}>
-            {ev.title || tr('Kalendertermin', 'Calendar event')}
-          </Text>
-          {hasMultipleConnections && (
+      renderCell: (ev) => {
+        const skipLabel = formatSkipReasonLabel(ev);
+        return (
+          <HStack gap={2} vAlign="center" wrap="nowrap">
             <span className="shrink-0">
-              <Token
-                size="sm"
-                color="gray"
-                label={ev.calendar_provider === 'google' ? 'Google' : 'M365'}
-              />
+              <ProviderBadge provider={ev.meeting_provider} />
             </span>
-          )}
-        </HStack>
-      ),
+            <Text type="body" weight="semibold" color="primary" maxLines={1}>
+              {ev.title || tr('Kalendertermin', 'Calendar event')}
+            </Text>
+            {ev.series_id && (
+              <span
+                className="shrink-0 text-[var(--color-text-secondary)]"
+                title={tr('Terminserie', 'Recurring series')}
+              >
+                <Repeat className="h-3.5 w-3.5" />
+              </span>
+            )}
+            {skipLabel && (
+              <span className="shrink-0">
+                <Token size="sm" color="gray" label={skipLabel} />
+              </span>
+            )}
+            {hasMultipleConnections && (
+              <span className="shrink-0">
+                <Token
+                  size="sm"
+                  color="gray"
+                  label={ev.calendar_provider === 'google' ? 'Google' : 'M365'}
+                />
+              </span>
+            )}
+          </HStack>
+        );
+      },
     },
     {
       key: 'organizer_email',
@@ -562,80 +625,122 @@ export function CalendarWorkspace({
           </HStack>
 
           {conn ? (
-            <HStack justify="between" vAlign="center" wrap="wrap" gap={2}>
-              <VStack gap={0.5}>
-                <Text type="supporting" weight="semibold" color="primary">
-                  {conn.account_email}
-                </Text>
-                {conn.sync_error ? (
-                  <Text type="supporting" color="secondary">
-                    {conn.sync_error}
+            <VStack gap={2}>
+              <HStack justify="between" vAlign="center" wrap="wrap" gap={2}>
+                <VStack gap={0.5}>
+                  <Text type="supporting" weight="semibold" color="primary">
+                    {conn.account_email}
                   </Text>
-                ) : conn.last_synced_at ? (
-                  <Text
-                    type="supporting"
-                    color="secondary"
-                    hasTabularNumbers
-                  >
-                    {tr('Sync', 'Synced')}:{' '}
-                    {new Date(conn.last_synced_at).toLocaleTimeString(localeTag, {
-                      hour: '2-digit',
-                      minute: '2-digit',
-                    })}
-                  </Text>
-                ) : null}
-              </VStack>
+                  {conn.sync_error ? (
+                    <Text type="supporting" color="secondary">
+                      {conn.sync_error}
+                    </Text>
+                  ) : conn.last_synced_at ? (
+                    <Text
+                      type="supporting"
+                      color="secondary"
+                      hasTabularNumbers
+                    >
+                      {tr('Sync', 'Synced')}:{' '}
+                      {new Date(conn.last_synced_at).toLocaleTimeString(
+                        localeTag,
+                        {
+                          hour: '2-digit',
+                          minute: '2-digit',
+                        }
+                      )}
+                    </Text>
+                  ) : null}
+                </VStack>
 
-              <HStack gap={1.5} vAlign="center">
-                {needsWriteUpgrade && (
+                <HStack gap={1.5} vAlign="center">
+                  {needsWriteUpgrade && (
+                    <Button
+                      variant="primary"
+                      size="sm"
+                      isLoading={oauthBusy === `connect-${provider}`}
+                      isDisabled={oauthBusy !== null}
+                      icon={<Link2 className="h-3.5 w-3.5" />}
+                      label={tr(
+                        'Schreibzugriff aktivieren',
+                        'Enable write access'
+                      )}
+                      onClick={() => handleConnectOAuth(provider)}
+                    />
+                  )}
                   <Button
-                    variant="primary"
+                    variant="secondary"
                     size="sm"
-                    isLoading={oauthBusy === `connect-${provider}`}
+                    isLoading={oauthBusy === `sync-${conn.id}`}
                     isDisabled={oauthBusy !== null}
-                    icon={<Link2 className="h-3.5 w-3.5" />}
-                    label={tr(
-                      'Schreibzugriff aktivieren',
-                      'Enable write access'
-                    )}
-                    onClick={() => handleConnectOAuth(provider)}
+                    icon={<RefreshCw className="h-3.5 w-3.5" />}
+                    label={tr('Synchronisieren', 'Sync')}
+                    onClick={() => handleSyncConnection(conn.id)}
                   />
-                )}
-                <Button
-                  variant="secondary"
-                  size="sm"
-                  isLoading={oauthBusy === `sync-${conn.id}`}
-                  isDisabled={oauthBusy !== null}
-                  icon={<RefreshCw className="h-3.5 w-3.5" />}
-                  label={tr('Synchronisieren', 'Sync')}
-                  onClick={() => handleSyncConnection(conn.id)}
-                />
-                <MoreMenu
-                  size="sm"
-                  variant="ghost"
-                  alignment="end"
-                  label={tr('Konto-Aktionen', 'Account actions')}
-                  items={[
-                    {
-                      id: 'reconnect',
-                      label: tr(
-                        'Berechtigung erneuern',
-                        'Reconnect permissions'
-                      ),
-                      icon: <Link2 className="h-3.5 w-3.5" />,
-                      onClick: () => handleConnectOAuth(provider),
-                    },
-                    {
-                      id: 'disconnect',
-                      label: tr('Verbindung trennen', 'Disconnect'),
-                      variant: 'destructive',
-                      icon: <Trash2 className="h-3.5 w-3.5" />,
-                      onClick: () => handleDisconnectConnection(conn.id),
-                    },
-                  ]}
-                />
+                  <MoreMenu
+                    size="sm"
+                    variant="ghost"
+                    alignment="end"
+                    label={tr('Konto-Aktionen', 'Account actions')}
+                    items={[
+                      {
+                        id: 'reconnect',
+                        label: tr(
+                          'Berechtigung erneuern',
+                          'Reconnect permissions'
+                        ),
+                        icon: <Link2 className="h-3.5 w-3.5" />,
+                        onClick: () => handleConnectOAuth(provider),
+                      },
+                      {
+                        id: 'disconnect',
+                        label: tr('Verbindung trennen', 'Disconnect'),
+                        variant: 'destructive',
+                        icon: <Trash2 className="h-3.5 w-3.5" />,
+                        onClick: () => handleDisconnectConnection(conn.id),
+                      },
+                    ]}
+                  />
+                </HStack>
               </HStack>
-            </HStack>
+
+              <div className="pt-2 border-t border-[var(--color-border)]">
+                <HStack gap={4} wrap="wrap" vAlign="center">
+                  <div data-testid={`skip-private-switch-${provider}`}>
+                    <Switch
+                      size="sm"
+                      value={Boolean(conn.skip_private_events)}
+                      isDisabled={oauthBusy !== null}
+                      label={tr(
+                        'Private Termine überspringen',
+                        'Skip private events'
+                      )}
+                      onChange={(checked) =>
+                        handleUpdateConnectionSetting(conn, {
+                          skip_private_events: checked,
+                        })
+                      }
+                    />
+                  </div>
+                  <div data-testid={`skip-1on1-switch-${provider}`}>
+                    <Switch
+                      size="sm"
+                      value={Boolean(conn.skip_one_on_one)}
+                      isDisabled={oauthBusy !== null}
+                      label={tr(
+                        '1:1-Termine überspringen',
+                        'Skip 1:1 meetings'
+                      )}
+                      onChange={(checked) =>
+                        handleUpdateConnectionSetting(conn, {
+                          skip_one_on_one: checked,
+                        })
+                      }
+                    />
+                  </div>
+                </HStack>
+              </div>
+            </VStack>
           ) : (
             <HStack justify="between" vAlign="center" wrap="wrap" gap={2}>
               <Text type="supporting" color="secondary">
@@ -774,23 +879,111 @@ export function CalendarWorkspace({
                     </Text>
                   </HStack>
 
+                  {pendingSeriesToggle && (
+                    <div
+                      data-testid="series-toggle-prompt"
+                      className="rounded-lg border border-[var(--color-border)] bg-[var(--color-background-surface)] px-3.5 py-2.5"
+                    >
+                      <HStack
+                        justify="between"
+                        vAlign="center"
+                        wrap="wrap"
+                        gap={2}
+                      >
+                        <HStack gap={2} vAlign="center">
+                          <Repeat className="h-4 w-4 shrink-0 text-[var(--color-text-secondary)]" />
+                          <Text type="supporting" color="primary">
+                            <strong className="font-semibold">
+                              {pendingSeriesToggle.ev.title ||
+                                tr('Terminserie', 'Recurring series')}
+                            </strong>{' '}
+                            —{' '}
+                            {pendingSeriesToggle.enabled
+                              ? tr(
+                                  'Aufnahme aktivieren für:',
+                                  'Enable recording for:'
+                                )
+                              : tr(
+                                  'Aufnahme deaktivieren für:',
+                                  'Disable recording for:'
+                                )}
+                          </Text>
+                        </HStack>
+                        <HStack gap={1.5} wrap="wrap" vAlign="center">
+                          <div data-testid="series-toggle-event-btn">
+                            <Button
+                              variant="secondary"
+                              size="sm"
+                              isDisabled={oauthBusy !== null}
+                              label={tr('Nur diesen Termin', 'Only this event')}
+                              onClick={() =>
+                                handleToggleSyncedEvent(
+                                  pendingSeriesToggle.ev,
+                                  pendingSeriesToggle.enabled,
+                                  'event'
+                                )
+                              }
+                            />
+                          </div>
+                          <div data-testid="series-toggle-series-btn">
+                            <Button
+                              variant="primary"
+                              size="sm"
+                              isDisabled={oauthBusy !== null}
+                              label={tr(
+                                'Diese & künftige (Serie)',
+                                'This & future in series'
+                              )}
+                              onClick={() =>
+                                handleToggleSyncedEvent(
+                                  pendingSeriesToggle.ev,
+                                  pendingSeriesToggle.enabled,
+                                  'series'
+                                )
+                              }
+                            />
+                          </div>
+                          <Button
+                            variant="ghost"
+                            size="sm"
+                            label={tr('Abbrechen', 'Cancel')}
+                            onClick={() => setPendingSeriesToggle(null)}
+                          />
+                        </HStack>
+                      </HStack>
+                    </div>
+                  )}
+
                   {upcomingSyncedEvents.length > 0 ? (
                     <>
                       <div className="md:hidden divide-y divide-[var(--color-border)] rounded-lg border border-[var(--color-border)] bg-[var(--color-background-surface)]">
                         {upcomingSyncedEvents.map((ev) => {
                           const toggleBusy = oauthBusy === `toggle-${ev.id}`;
+                          const skipLabel = formatSkipReasonLabel(ev);
                           return (
                             <div key={ev.id} className="p-3.5">
                               <HStack justify="between" vAlign="start" gap={3}>
                                 <VStack gap={1} className="min-w-0 flex-1">
-                                  <Text
-                                    type="body"
-                                    weight="semibold"
-                                    color="primary"
-                                  >
-                                    {ev.title ||
-                                      tr('Kalendertermin', 'Calendar event')}
-                                  </Text>
+                                  <HStack gap={1.5} vAlign="center" wrap="wrap">
+                                    <Text
+                                      type="body"
+                                      weight="semibold"
+                                      color="primary"
+                                    >
+                                      {ev.title ||
+                                        tr('Kalendertermin', 'Calendar event')}
+                                    </Text>
+                                    {ev.series_id && (
+                                      <Repeat className="h-3.5 w-3.5 shrink-0 text-[var(--color-text-secondary)]" />
+                                    )}
+                                    {skipLabel && (
+                                      <Token
+                                        size="sm"
+                                        color="gray"
+                                        label={skipLabel}
+                                      />
+                                    )}
+                                  </HStack>
                                   <HStack gap={2} vAlign="center" wrap="wrap">
                                     <ProviderBadge
                                       provider={ev.meeting_provider}

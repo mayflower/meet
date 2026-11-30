@@ -44,6 +44,7 @@ from wortlaut.asr import finalize_processing, inference_pass, keyframe_context_p
 from wortlaut.calendar import imap_pass, import_mail
 from wortlaut.calendar_oauth import (
     CalendarOAuthProvider,
+    CalendarToggleScope,
     apply_synced_events,
     calendar_oauth_pass,
     connection_json,
@@ -53,6 +54,7 @@ from wortlaut.calendar_oauth import (
     snapshot_connection,
     synced_event_json,
     toggle_synced_event,
+    update_calendar_connection_settings,
 )
 from wortlaut.controller import controller_pass, new_attempt, request_cancellation
 from wortlaut.database import get_engine, session
@@ -126,6 +128,7 @@ from wortlaut.models import (
     AudioStream,
     CalendarConnection,
     CalendarEntry,
+    CalendarSeriesRule,
     CalendarSyncedEvent,
     Delivery,
     Recording,
@@ -303,6 +306,12 @@ class CalendarOAuthExchangeRequest(BaseModel):
 
 class CalendarEventToggleRequest(BaseModel):
     enabled: bool
+    scope: CalendarToggleScope = "event"
+
+
+class CalendarConnectionUpdateRequest(BaseModel):
+    skip_private_events: bool | None = None
+    skip_one_on_one: bool | None = None
 
 
 class GlossaryUpsertRequest(BaseModel):
@@ -1081,11 +1090,40 @@ def calendar_oauth_sync_now(connection_id: uuid.UUID, db: Db, principal: AuthPri
     if conn is None:
         raise HTTPException(404, "Calendar connection not found")
     synced = apply_synced_events(db, conn, raw_events, updated_snap, sync_error, now)
+    series_rule_map = {
+        r.series_id: r
+        for r in db.scalars(
+            select(CalendarSeriesRule).where(CalendarSeriesRule.connection_id == conn.id)
+        ).all()
+    }
     db.commit()
     return {
         "connection": connection_json(conn),
-        "synced_events": [synced_event_json(ev) for ev in synced],
+        "synced_events": [
+            synced_event_json(
+                ev,
+                conn=conn,
+                series_rule=series_rule_map.get(ev.series_id) if ev.series_id else None,
+            )
+            for ev in synced
+        ],
     }
+
+
+@app.patch("/v1/calendar/oauth/connections/{connection_id}")
+def calendar_oauth_update_connection(
+    connection_id: uuid.UUID,
+    body: CalendarConnectionUpdateRequest,
+    db: Db,
+    principal: AuthPrincipal,
+):
+    return update_calendar_connection_settings(
+        db,
+        principal,
+        connection_id,
+        skip_private_events=body.skip_private_events,
+        skip_one_on_one=body.skip_one_on_one,
+    )
 
 
 @app.delete("/v1/calendar/oauth/connections/{connection_id}")
@@ -1127,7 +1165,7 @@ def calendar_oauth_toggle_event(
     db: Db,
     principal: AuthPrincipal,
 ):
-    return toggle_synced_event(db, principal, event_id, body.enabled)
+    return toggle_synced_event(db, principal, event_id, body.enabled, scope=body.scope)
 
 
 @app.get("/metrics", dependencies=[Depends(api_auth)])

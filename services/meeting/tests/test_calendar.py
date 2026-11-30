@@ -1147,3 +1147,328 @@ def test_calendar_writeback_sanitizes_injected_urls_and_controls():
     assert "phish.example" not in html_out
     assert "javascript:alert" not in html_out
     assert "[link removed]" in html_out
+
+
+def test_calendar_oauth_series_toggle_skip_defaults_and_multi_attendee_safety(client, database):
+    from datetime import timedelta
+
+    from test_recordings import API
+
+    import wortlaut.calendar_oauth as cal_oauth
+    from wortlaut.models import (
+        CalendarConnection,
+        CalendarSeriesRule,
+        CalendarSyncedEvent,
+        Recording,
+    )
+
+    now = datetime.now(UTC)
+    s1 = now + timedelta(hours=2)
+    e1 = s1 + timedelta(minutes=30)
+    s2 = now + timedelta(days=1, hours=2)
+    e2 = s2 + timedelta(minutes=30)
+    s3 = now + timedelta(days=2, hours=2)
+    e3 = s3 + timedelta(minutes=30)
+
+    with Session(database) as db:
+        alice_conn = CalendarConnection(
+            owner_sub="alice-sub",
+            owner_email="alice@example.org",
+            provider="google",
+            account_email="alice@example.org",
+            encrypted_refresh_token=cal_oauth.encrypt_secret("alice-ref"),
+        )
+        bob_conn = CalendarConnection(
+            owner_sub="bob-sub",
+            owner_email="bob@example.org",
+            provider="microsoft",
+            account_email="bob@example.org",
+            encrypted_refresh_token=cal_oauth.encrypt_secret("bob-ref"),
+        )
+        db.add_all([alice_conn, bob_conn])
+        db.flush()
+        alice_conn_id = alice_conn.id
+        bob_conn_id = bob_conn.id
+
+        # Parse real Google v3 payloads (recurring 3-person sync, private 3-person sync, 1:1 + bot)
+        google_raw = cal_oauth._parse_google_items(
+            alice_conn,
+            [
+                {
+                    "id": "g-daily-1",
+                    "recurringEventId": "g-series-daily",
+                    "summary": "Scrum Daily",
+                    "visibility": "default",
+                    "start": {"dateTime": s1.isoformat()},
+                    "end": {"dateTime": e1.isoformat()},
+                    "hangoutLink": "https://meet.google.com/ser-daly-aaa",
+                    "organizer": {"email": "alice@example.org", "self": True},
+                    "attendees": [
+                        {"email": "alice@example.org", "self": True, "responseStatus": "accepted"},
+                        {"email": "bob@example.org", "responseStatus": "accepted"},
+                        {"email": "carol@example.org", "responseStatus": "accepted"},
+                        {"email": "room-1@resource.calendar.google.com", "resource": True},
+                        {"email": "fred@fireflies.ai", "displayName": "Fireflies Notetaker"},
+                    ],
+                },
+                {
+                    "id": "g-daily-2",
+                    "recurringEventId": "g-series-daily",
+                    "summary": "Scrum Daily",
+                    "visibility": "default",
+                    "start": {"dateTime": s2.isoformat()},
+                    "end": {"dateTime": e2.isoformat()},
+                    "hangoutLink": "https://meet.google.com/ser-daly-bbb",
+                    "organizer": {"email": "alice@example.org", "self": True},
+                    "attendees": [
+                        {"email": "alice@example.org", "self": True, "responseStatus": "accepted"},
+                        {"email": "bob@example.org", "responseStatus": "accepted"},
+                        {"email": "carol@example.org", "responseStatus": "accepted"},
+                    ],
+                },
+                {
+                    "id": "g-private-1",
+                    "summary": "Confidential Review",
+                    "visibility": "private",
+                    "start": {"dateTime": (s1 + timedelta(hours=2)).isoformat()},
+                    "end": {"dateTime": (e1 + timedelta(hours=2)).isoformat()},
+                    "hangoutLink": "https://meet.google.com/prv-call-ccc",
+                    "organizer": {"email": "alice@example.org", "self": True},
+                    "attendees": [
+                        {"email": "alice@example.org", "self": True, "responseStatus": "accepted"},
+                        {"email": "bob@example.org", "responseStatus": "accepted"},
+                        {"email": "carol@example.org", "responseStatus": "accepted"},
+                    ],
+                },
+                {
+                    "id": "g-1on1-1",
+                    "summary": "Alice / Bob Sync",
+                    "visibility": "default",
+                    "start": {"dateTime": (s1 + timedelta(hours=4)).isoformat()},
+                    "end": {"dateTime": (e1 + timedelta(hours=4)).isoformat()},
+                    "hangoutLink": "https://meet.google.com/one-sync-ddd",
+                    "organizer": {"email": "alice@example.org", "self": True},
+                    "attendees": [
+                        {"email": "alice@example.org", "self": True, "responseStatus": "accepted"},
+                        {"email": "bob@example.org", "responseStatus": "accepted"},
+                        {"email": "bot@wortlaut.cloud", "displayName": "wortlaut"},
+                    ],
+                },
+            ],
+        )
+        # Verify Google parsing extracted series_id, visibility, and filtered attendee_count
+        by_ext = {item["external_event_id"]: item for item in google_raw}
+        assert by_ext["g-daily-1"]["series_id"] == "g-series-daily"
+        assert by_ext["g-daily-1"]["is_private"] is False
+        assert by_ext["g-daily-1"]["attendee_count"] == 3
+        assert by_ext["g-private-1"]["series_id"] is None
+        assert by_ext["g-private-1"]["is_private"] is True
+        assert by_ext["g-1on1-1"]["attendee_count"] == 2
+
+        cal_oauth.apply_synced_events(
+            db, alice_conn, google_raw, cal_oauth.snapshot_connection(alice_conn), None, now
+        )
+
+        # Parse real Microsoft Graph payload sharing g-daily-1's meeting URL so Bob also records it
+        ms_raw = cal_oauth._parse_microsoft_items(
+            bob_conn,
+            [
+                {
+                    "id": "ms-daily-1",
+                    "seriesMasterId": "ms-master-daily",
+                    "subject": "Scrum Daily",
+                    "sensitivity": "confidential",
+                    "start": {"dateTime": s1.isoformat(), "timeZone": "UTC"},
+                    "end": {"dateTime": e1.isoformat(), "timeZone": "UTC"},
+                    "onlineMeeting": {"joinUrl": "https://meet.google.com/ser-daly-aaa"},
+                    "organizer": {"emailAddress": {"address": "bob@example.org", "name": "Bob"}},
+                    "isOrganizer": True,
+                    "attendees": [
+                        {
+                            "type": "required",
+                            "emailAddress": {"address": "alice@example.org", "name": "Alice"},
+                            "status": {"response": "accepted"},
+                        },
+                        {
+                            "type": "resource",
+                            "emailAddress": {"address": "conf-room@example.org", "name": "Room"},
+                            "status": {"response": "accepted"},
+                        },
+                    ],
+                }
+            ],
+        )
+        assert ms_raw[0]["series_id"] == "ms-master-daily"
+        assert ms_raw[0]["is_private"] is True
+        assert ms_raw[0]["attendee_count"] == 2
+        cal_oauth.apply_synced_events(
+            db, bob_conn, ms_raw, cal_oauth.snapshot_connection(bob_conn), None, now
+        )
+        db.commit()
+
+        alice_evs = {
+            e.external_event_id: e
+            for e in db.scalars(
+                select(CalendarSyncedEvent).where(
+                    CalendarSyncedEvent.connection_id == alice_conn_id
+                )
+            ).all()
+        }
+        daily1_id = alice_evs["g-daily-1"].id
+        daily2_id = alice_evs["g-daily-2"].id
+        private1_id = alice_evs["g-private-1"].id
+        one1_id = alice_evs["g-1on1-1"].id
+        shared_rec_id = alice_evs["g-daily-1"].recording_id
+        assert shared_rec_id is not None
+
+    # 1. Toggling non-recurring event with scope=series returns 400
+    bad_scope = client.post(
+        f"/v1/calendar/oauth/events/{private1_id}/toggle",
+        headers=API,
+        json={"enabled": False, "scope": "series"},
+    )
+    assert bad_scope.status_code == 400
+
+    # 2. Toggling recurring event with scope=series mutes both g-daily-1 and g-daily-2
+    #    while preserving the shared canonical recording because Bob still records g-daily-1!
+    mute_resp = client.post(
+        f"/v1/calendar/oauth/events/{daily1_id}/toggle",
+        headers=API,
+        json={"enabled": False, "scope": "series"},
+    )
+    assert mute_resp.status_code == 200
+    mute_body = mute_resp.json()
+    assert mute_body["auto_record"] is False
+    assert mute_body["series_auto_record"] is False
+    assert mute_body["skip_reason"] == "series_muted"
+
+    with Session(database) as db:
+        ev2 = db.get(CalendarSyncedEvent, daily2_id)
+        assert ev2 is not None and ev2.auto_record is False
+        assert ev2.recording_id is None
+        shared_rec = db.get(Recording, shared_rec_id)
+        assert shared_rec is not None and shared_rec.cancelled_at is None
+        rule = db.scalar(
+            select(CalendarSeriesRule).where(
+                CalendarSeriesRule.connection_id == alice_conn_id,
+                CalendarSeriesRule.series_id == "g-series-daily",
+            )
+        )
+        assert rule is not None and rule.auto_record is False
+
+        # 3. Newly synced future occurrence (g-daily-3) automatically inherits muted series rule
+        alice_conn_row = db.get(CalendarConnection, alice_conn_id)
+        assert alice_conn_row is not None
+        future_raw = cal_oauth._parse_google_items(
+            alice_conn_row,
+            [
+                {
+                    "id": "g-daily-3",
+                    "recurringEventId": "g-series-daily",
+                    "summary": "Scrum Daily",
+                    "start": {"dateTime": s3.isoformat()},
+                    "end": {"dateTime": e3.isoformat()},
+                    "hangoutLink": "https://meet.google.com/ser-daly-eee",
+                    "organizer": {"email": "alice@example.org", "self": True},
+                    "attendees": [
+                        {"email": "alice@example.org", "self": True, "responseStatus": "accepted"},
+                        {"email": "bob@example.org", "responseStatus": "accepted"},
+                        {"email": "carol@example.org", "responseStatus": "accepted"},
+                    ],
+                }
+            ],
+        )
+        # Keep existing events in sync payload so they aren't marked cancelled
+        full_sync = [*google_raw, *future_raw]
+        cal_oauth.apply_synced_events(
+            db,
+            alice_conn_row,
+            full_sync,
+            cal_oauth.snapshot_connection(alice_conn_row),
+            None,
+            now,
+        )
+        db.commit()
+        ev3 = db.scalar(
+            select(CalendarSyncedEvent).where(
+                CalendarSyncedEvent.connection_id == alice_conn_id,
+                CalendarSyncedEvent.external_event_id == "g-daily-3",
+            )
+        )
+        assert ev3 is not None
+        assert ev3.auto_record is False
+        assert ev3.recording_id is None
+
+    # 4. PATCH connection skip defaults skips private & 1:1 events immediately
+    patch_conn = client.patch(
+        f"/v1/calendar/oauth/connections/{alice_conn_id}",
+        headers=API,
+        json={"skip_private_events": True, "skip_one_on_one": True},
+    )
+    assert patch_conn.status_code == 200
+    assert patch_conn.json()["skip_private_events"] is True
+    assert patch_conn.json()["skip_one_on_one"] is True
+
+    cal_overview = client.get("/v1/calendar", headers=API)
+    assert cal_overview.status_code == 200
+    synced_by_id = {ev["id"]: ev for ev in cal_overview.json()["synced_events"]}
+    assert synced_by_id[str(private1_id)]["auto_record"] is False
+    assert synced_by_id[str(private1_id)]["skip_reason"] == "private"
+    assert synced_by_id[str(one1_id)]["auto_record"] is False
+    assert synced_by_id[str(one1_id)]["skip_reason"] == "one_on_one"
+    assert synced_by_id[str(daily1_id)]["skip_reason"] == "series_muted"
+
+    # 5. Explicit single-event override wins over connection skip_private_events
+    override_priv = client.post(
+        f"/v1/calendar/oauth/events/{private1_id}/toggle",
+        headers=API,
+        json={"enabled": True, "scope": "event"},
+    )
+    assert override_priv.status_code == 200
+    assert override_priv.json()["auto_record"] is True
+    assert override_priv.json()["skip_reason"] is None
+
+    # 6. Re-enable series on daily1, then mute "this & future" starting at daily2:
+    #    daily1 (earlier) must stay auto_record=True even after a subsequent sync pass!
+    reenable = client.post(
+        f"/v1/calendar/oauth/events/{daily1_id}/toggle",
+        headers=API,
+        json={"enabled": True, "scope": "series"},
+    )
+    assert reenable.status_code == 200
+    assert reenable.json()["auto_record"] is True
+
+    mute_from_daily2 = client.post(
+        f"/v1/calendar/oauth/events/{daily2_id}/toggle",
+        headers=API,
+        json={"enabled": False, "scope": "series"},
+    )
+    assert mute_from_daily2.status_code == 200
+    assert mute_from_daily2.json()["auto_record"] is False
+
+    with Session(database) as db:
+        alice_conn_row = db.get(CalendarConnection, alice_conn_id)
+        assert alice_conn_row is not None
+        cal_oauth.apply_synced_events(
+            db,
+            alice_conn_row,
+            full_sync,
+            cal_oauth.snapshot_connection(alice_conn_row),
+            None,
+            now,
+        )
+        db.commit()
+        ev1_after = db.get(CalendarSyncedEvent, daily1_id)
+        ev2_after = db.get(CalendarSyncedEvent, daily2_id)
+        ev3_after = db.scalar(
+            select(CalendarSyncedEvent).where(
+                CalendarSyncedEvent.connection_id == alice_conn_id,
+                CalendarSyncedEvent.external_event_id == "g-daily-3",
+            )
+        )
+        assert ev1_after is not None and ev1_after.auto_record is True
+        assert ev2_after is not None and ev2_after.auto_record is False
+        assert ev3_after is not None and ev3_after.auto_record is False
+
+    # Clean up unused variable warning check
+    assert bob_conn_id != alice_conn_id

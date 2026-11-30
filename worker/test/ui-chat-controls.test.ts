@@ -1692,3 +1692,256 @@ test('Web-UI hybrid notes scratchpad autosaves, preserves open state on toggle, 
     await new Promise<void>((resolve) => server.close(() => resolve()));
   }
 });
+
+test('Web-UI calendar workspace supports skip-private/1:1 switches and recurring series toggle scope (#35)', async () => {
+  const workerRoot = fileURLToPath(new URL('..', import.meta.url));
+  const uiDistDir = join(workerRoot, 'dist', 'ui');
+  await build({
+    root: workerRoot,
+    configFile: fileURLToPath(new URL('../vite.ui.config.ts', import.meta.url)),
+    logLevel: 'silent',
+  });
+
+  const connId = randomUUID();
+  const seriesEvId = randomUUID();
+  const privateEvId = randomUUID();
+  let skipPrivate = false;
+  let skipOneOnOne = false;
+  let seriesAutoRecord = true;
+  const recordedCalls: Array<{kind: string; body: Record<string, unknown>}> = [];
+
+  const bootPayload = {
+    failureReasons: {},
+    instance: {
+      assistantName: 'wortlaut',
+      defaultLocale: 'de',
+      botEmail: null,
+      providers: {
+        google_meet: true,
+        google_meet_auth_session: false,
+        teams: false,
+        webex: false,
+        zoom: false,
+      },
+      mail: {imapEnabled: false, smtpEnabled: false, senderAuth: 'gateway', allowedDomains: []},
+      limits: {maxActiveMeetings: 15, lobbyTimeoutSeconds: 600, emptyRoomTimeoutSeconds: 300},
+      retention: {audioHours: 24, transcriptDays: 30},
+      oidc: {enabled: false, issuer: '', clientId: 'wortlaut', allowedDomains: []},
+      calendarOAuth: {
+        googleEnabled: true,
+        microsoftEnabled: false,
+        googleClientId: 'g-cal-id',
+        microsoftClientId: '',
+        microsoftTenantId: 'common',
+      },
+      privacyUrl: '/privacy',
+      enable_keyframes: true,
+      llmSummaryEnabled: false,
+      llmModel: '',
+    },
+  };
+  const uiHtml = `<!DOCTYPE html>
+<html lang="de" data-theme="dark" data-astryx-theme="stone">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>wortlaut Calendar Series Test</title>
+  <link rel="stylesheet" href="/sdk/ui/app.css">
+</head>
+<body>
+  <div id="root"></div>
+  <script>window.__WORTLAUT_BOOT__ = ${JSON.stringify(bootPayload)};</script>
+  <script type="module" src="/sdk/ui/app.js"></script>
+</body>
+</html>`;
+
+  const futureStart = new Date(Date.now() + 2 * 3600 * 1000).toISOString();
+  const futureEnd = new Date(Date.now() + 2.5 * 3600 * 1000).toISOString();
+  const futureStart2 = new Date(Date.now() + 4 * 3600 * 1000).toISOString();
+  const futureEnd2 = new Date(Date.now() + 4.5 * 3600 * 1000).toISOString();
+
+  const makeCalendar = () => ({
+    events: [],
+    connections: [
+      {
+        id: connId,
+        provider: 'google',
+        account_email: 'alice@example.org',
+        owner_email: 'alice@example.org',
+        last_synced_at: new Date().toISOString(),
+        sync_error: null,
+        skip_private_events: skipPrivate,
+        skip_one_on_one: skipOneOnOne,
+        created_at: new Date().toISOString(),
+      },
+    ],
+    synced_events: [
+      {
+        id: seriesEvId,
+        connection_id: connId,
+        calendar_provider: 'google',
+        external_event_id: 'g-daily-1',
+        series_id: 'g-series-daily',
+        is_private: false,
+        attendee_count: 4,
+        title: 'Scrum Daily',
+        starts_at: futureStart,
+        ends_at: futureEnd,
+        organizer_email: 'alice@example.org',
+        is_self_organized: true,
+        meeting_provider: 'google_meet',
+        meeting_url: 'https://meet.google.com/ser-ui-test',
+        status: 'confirmed',
+        auto_record: seriesAutoRecord,
+        user_override: null,
+        series_auto_record: seriesAutoRecord ? null : false,
+        skip_reason: seriesAutoRecord ? null : 'series_muted',
+        recording_id: null,
+        recording_participation: null,
+      },
+      {
+        id: privateEvId,
+        connection_id: connId,
+        calendar_provider: 'google',
+        external_event_id: 'g-priv-1',
+        series_id: null,
+        is_private: true,
+        attendee_count: 2,
+        title: 'Privates 1:1',
+        starts_at: futureStart2,
+        ends_at: futureEnd2,
+        organizer_email: 'alice@example.org',
+        is_self_organized: true,
+        meeting_provider: 'google_meet',
+        meeting_url: 'https://meet.google.com/prv-ui-test',
+        status: 'confirmed',
+        auto_record: !skipPrivate && !skipOneOnOne,
+        user_override: null,
+        series_auto_record: null,
+        skip_reason: skipPrivate ? 'private' : skipOneOnOne ? 'one_on_one' : null,
+        recording_id: null,
+        recording_participation: null,
+      },
+    ],
+  });
+
+  const server = createServer(async (req, res) => {
+    const u = new URL(req.url ?? '/', 'http://127.0.0.1');
+    if (u.pathname === '/ui') {
+      res.writeHead(200, {'Content-Type': 'text/html; charset=utf-8'});
+      res.end(uiHtml);
+      return;
+    }
+    if (u.pathname.startsWith('/sdk/ui/')) {
+      const rel = normalize(u.pathname.slice('/sdk/ui/'.length)).replace(/^(\.\.(\/|\\|$))+/, '');
+      const fullPath = join(uiDistDir, rel);
+      try {
+        const bytes = await readFile(fullPath);
+        res.writeHead(200, {
+          'Content-Type': MIME_BY_EXT[extname(fullPath)] ?? 'application/octet-stream',
+        });
+        res.end(bytes);
+      } catch {
+        res.writeHead(404);
+        res.end();
+      }
+      return;
+    }
+    if (u.pathname === '/health/ready') {
+      res.writeHead(200, {'Content-Type': 'application/json'});
+      res.end(JSON.stringify({status: 'ready'}));
+      return;
+    }
+    if (u.pathname === '/v1/recordings' && req.method === 'GET') {
+      res.writeHead(200, {'Content-Type': 'application/json'});
+      res.end(JSON.stringify({items: [], next_cursor: null}));
+      return;
+    }
+    if (u.pathname === '/v1/calendar' && req.method === 'GET') {
+      res.writeHead(200, {'Content-Type': 'application/json'});
+      res.end(JSON.stringify(makeCalendar()));
+      return;
+    }
+    if (u.pathname === `/v1/calendar/oauth/connections/${connId}` && req.method === 'PATCH') {
+      let body = '';
+      for await (const chunk of req) body += chunk;
+      const parsed = JSON.parse(body || '{}') as {
+        skip_private_events?: boolean;
+        skip_one_on_one?: boolean;
+      };
+      if (typeof parsed.skip_private_events === 'boolean') skipPrivate = parsed.skip_private_events;
+      if (typeof parsed.skip_one_on_one === 'boolean') skipOneOnOne = parsed.skip_one_on_one;
+      recordedCalls.push({kind: 'patch_conn', body: parsed});
+      res.writeHead(200, {'Content-Type': 'application/json'});
+      res.end(JSON.stringify(makeCalendar().connections[0]));
+      return;
+    }
+    if (u.pathname === `/v1/calendar/oauth/events/${seriesEvId}/toggle` && req.method === 'POST') {
+      let body = '';
+      for await (const chunk of req) body += chunk;
+      const parsed = JSON.parse(body || '{}') as {enabled?: boolean; scope?: string};
+      seriesAutoRecord = Boolean(parsed.enabled);
+      recordedCalls.push({kind: 'toggle_ev', body: parsed});
+      res.writeHead(200, {'Content-Type': 'application/json'});
+      res.end(JSON.stringify(makeCalendar().synced_events[0]));
+      return;
+    }
+    res.writeHead(404);
+    res.end();
+  });
+
+  server.listen(0, '127.0.0.1');
+  await once(server, 'listening');
+  const addr = server.address();
+  assert.ok(addr && typeof addr === 'object');
+  const baseUrl = `http://127.0.0.1:${addr.port}`;
+
+  const browser = await chromium.launch({headless: true, chromiumSandbox: true});
+  try {
+    const context = await browser.newContext({viewport: {width: 1280, height: 800}});
+    const page = await context.newPage();
+    await page.goto(`${baseUrl}/ui#view=calendar&token=operator-secret-token`);
+
+    // 1. Toggle skip-private switch on Google Calendar connection
+    const skipPrivInput = page.locator('[data-testid="skip-private-switch-google"] input[type="checkbox"]');
+    await skipPrivInput.waitFor({state: 'attached', timeout: 5000});
+    const patchDone = page.waitForResponse(
+      (res) => res.url().includes(`/v1/calendar/oauth/connections/${connId}`) && res.request().method() === 'PATCH',
+      {timeout: 5000},
+    );
+    await skipPrivInput.click({force: true});
+    await patchDone;
+    assert.equal(skipPrivate, true);
+    await page
+      .locator('tr', {hasText: 'Privates 1:1'})
+      .getByText('Privat', {exact: true})
+      .waitFor({state: 'visible', timeout: 5000});
+
+    // 2. Toggle recurring Scrum Daily -> opens series scope prompt -> pick "Diese & künftige (Serie)"
+    const dailyRow = page.locator('tr', {hasText: 'Scrum Daily'}).first();
+    await dailyRow.waitFor({state: 'visible', timeout: 5000});
+    await dailyRow.locator('input[type="checkbox"]').click({force: true});
+
+    const prompt = page.locator('[data-testid="series-toggle-prompt"]');
+    await prompt.waitFor({state: 'visible', timeout: 5000});
+
+    const toggleDone = page.waitForResponse(
+      (res) => res.url().includes(`/v1/calendar/oauth/events/${seriesEvId}/toggle`) && res.status() === 200,
+      {timeout: 5000},
+    );
+    await page.locator('[data-testid="series-toggle-series-btn"] button').click();
+    await toggleDone;
+
+    const toggleCall = recordedCalls.find((c) => c.kind === 'toggle_ev');
+    assert.ok(toggleCall);
+    assert.equal(toggleCall.body.enabled, false);
+    assert.equal(toggleCall.body.scope, 'series');
+    await dailyRow.getByText('Serie aus', {exact: true}).waitFor({state: 'visible', timeout: 5000});
+
+    await context.close();
+  } finally {
+    await browser.close();
+    server.closeAllConnections();
+    await new Promise<void>((resolve) => server.close(() => resolve()));
+  }
+});

@@ -261,7 +261,31 @@ class CalendarConnection(Base):
     )
     last_synced_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     sync_error: Mapped[str | None] = mapped_column(String(128), nullable=True)
+    skip_private_events: Mapped[bool] = mapped_column(Boolean, default=False)
+    skip_one_on_one: Mapped[bool] = mapped_column(Boolean, default=False)
     created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=lambda: datetime.now(UTC), server_default=func.now()
+    )
+
+
+class CalendarSeriesRule(Base):
+    __tablename__ = "calendar_series_rules"
+    __table_args__ = (
+        UniqueConstraint(
+            "connection_id",
+            "series_id",
+            name="uq_calendar_series_rules_conn_series",
+        ),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)
+    connection_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("calendar_connections.id", ondelete="CASCADE"), index=True
+    )
+    series_id: Mapped[str] = mapped_column(String(512))
+    auto_record: Mapped[bool | None] = mapped_column(Boolean, nullable=True)
+    template_id: Mapped[str | None] = mapped_column(String(120), nullable=True)
+    updated_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), default=lambda: datetime.now(UTC), server_default=func.now()
     )
 
@@ -274,6 +298,7 @@ class CalendarSyncedEvent(Base):
             "external_event_id",
             name="uq_calendar_synced_events_conn_ext",
         ),
+        Index("ix_calendar_synced_events_conn_series", "connection_id", "series_id"),
         CheckConstraint(
             "calendar_provider IN ('google', 'microsoft')",
             name="calendar_synced_events_cal_provider",
@@ -293,6 +318,10 @@ class CalendarSyncedEvent(Base):
     calendar_provider: Mapped[str] = mapped_column(String(32))
     external_event_id: Mapped[str] = mapped_column(String(512))
     ical_uid: Mapped[str | None] = mapped_column(String(512), nullable=True)
+    series_id: Mapped[str | None] = mapped_column(String(512), nullable=True)
+    is_private: Mapped[bool] = mapped_column(Boolean, default=False)
+    attendee_count: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    template_id: Mapped[str | None] = mapped_column(String(120), nullable=True)
     title: Mapped[str | None] = mapped_column(String(200), nullable=True)
     starts_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), index=True)
     ends_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
