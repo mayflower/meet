@@ -56,6 +56,7 @@ from wortlaut.calendar_oauth import (
     synced_event_json,
     toggle_synced_event,
     update_calendar_connection_settings,
+    update_synced_event_template,
 )
 from wortlaut.controller import controller_pass, new_attempt, request_cancellation
 from wortlaut.database import get_engine, session
@@ -169,6 +170,14 @@ from wortlaut.retention import retention_pass
 from wortlaut.settings import get_settings
 from wortlaut.storage import ObjectConflict, get_storage
 from wortlaut.telemetry import record_worker_status_telemetry
+from wortlaut.templates import (
+    create_summary_template,
+    delete_summary_template,
+    list_summary_templates,
+    resolve_summary_template,
+    update_summary_template,
+    validate_template_draft,
+)
 from wortlaut.ui import render_privacy, render_ui
 from wortlaut.validation import Provider, normalize_meeting_url
 from wortlaut.webex import WebexUnavailable, guest_token
@@ -315,6 +324,46 @@ class CalendarConnectionUpdateRequest(BaseModel):
     skip_one_on_one: bool | None = None
 
 
+class CalendarEventTemplateRequest(BaseModel):
+    template_id: str | None = Field(default=None, max_length=120)
+    scope: CalendarToggleScope = "event"
+
+
+class SummaryTemplateSectionInput(BaseModel):
+    title: str = Field(min_length=1, max_length=80)
+    instruction: str = Field(min_length=1, max_length=400)
+
+
+class SummaryTemplateCreateRequest(BaseModel):
+    name: str = Field(min_length=1, max_length=80)
+    when_to_use: str = Field(default="", max_length=300)
+    auto_select: bool = False
+    summary_guidance: str = Field(default="", max_length=300)
+    sections: list[SummaryTemplateSectionInput] = Field(min_length=1, max_length=8)
+    slug: str | None = Field(default=None, max_length=80)
+
+
+class SummaryTemplateUpdateRequest(BaseModel):
+    name: str | None = Field(default=None, max_length=80)
+    when_to_use: str | None = Field(default=None, max_length=300)
+    auto_select: bool | None = None
+    summary_guidance: str | None = Field(default=None, max_length=300)
+    sections: list[SummaryTemplateSectionInput] | None = Field(default=None, max_length=8)
+
+
+class SummaryTemplatePreviewRequest(BaseModel):
+    recording_id: uuid.UUID
+    name: str = Field(min_length=1, max_length=80)
+    when_to_use: str = Field(default="", max_length=300)
+    auto_select: bool = False
+    summary_guidance: str = Field(default="", max_length=300)
+    sections: list[SummaryTemplateSectionInput] = Field(min_length=1, max_length=8)
+
+
+class SummaryGenerateRequest(BaseModel):
+    template_id: str | None = Field(default=None, max_length=120)
+
+
 class GlossaryUpsertRequest(BaseModel):
     scope: GlossaryScopeInput = "auto"
     term: str | None = Field(default=None, max_length=200)
@@ -336,6 +385,7 @@ class RecordingRequest(BaseModel):
     title: str | None = Field(default=None, max_length=200)
     guest_name: str | None = Field(default=None, max_length=120)
     language: str | None = Field(default=None, max_length=200)
+    template_id: str | None = Field(default=None, max_length=120)
 
     @model_validator(mode="after")
     def valid(self):
@@ -987,6 +1037,8 @@ def create_recording(
         payload.pop("guest_name", None)
     if body.language is None:
         payload.pop("language", None)
+    if body.template_id is None:
+        payload.pop("template_id", None)
     digest = hashlib.sha256(json.dumps(payload, sort_keys=True).encode()).hexdigest()
     existing = db.scalar(select(Recording).where(Recording.idempotency_key == idempotency_key))
     if existing:
@@ -1000,13 +1052,18 @@ def create_recording(
         meta["owner_name"] = " ".join(principal.name.split())[:120]
     if body.language is not None:
         meta["asr_language"] = body.language
+    if body.template_id is not None and body.template_id.strip():
+        resolved_tpl = resolve_summary_template(db, body.template_id)
+        if resolved_tpl is None:
+            raise HTTPException(404, "Summary template not found")
+        meta["template_id"] = resolved_tpl.id
     recording = Recording(
         idempotency_key=idempotency_key,
         request_digest=digest,
         owner_sub=principal.sub,
         owner_email=principal.email.lower() if principal.email else None,
         protocol_meta=meta,
-        **body.model_dump(exclude={"language"}),
+        **body.model_dump(exclude={"language", "template_id"}),
     )
     db.add(recording)
     try:
@@ -1097,12 +1154,22 @@ def calendar_oauth_sync_now(connection_id: uuid.UUID, db: Db, principal: AuthPri
             select(CalendarSeriesRule).where(CalendarSeriesRule.connection_id == conn.id)
         ).all()
     }
+    linked_rec_ids = [ev.recording_id for ev in synced if ev.recording_id]
+    rec_by_id = (
+        {
+            r.id: r
+            for r in db.scalars(select(Recording).where(Recording.id.in_(linked_rec_ids))).all()
+        }
+        if linked_rec_ids
+        else {}
+    )
     db.commit()
     return {
         "connection": connection_json(conn),
         "synced_events": [
             synced_event_json(
                 ev,
+                rec_by_id.get(ev.recording_id) if ev.recording_id else None,
                 conn=conn,
                 series_rule=series_rule_map.get(ev.series_id) if ev.series_id else None,
             )
@@ -1176,6 +1243,119 @@ def calendar_oauth_previous_context(
     principal: AuthPrincipal,
 ):
     return get_previous_series_context(db, principal, event_id)
+
+
+@app.patch("/v1/calendar/oauth/events/{event_id}/template")
+def calendar_oauth_update_event_template(
+    event_id: uuid.UUID,
+    body: CalendarEventTemplateRequest,
+    db: Db,
+    principal: AuthPrincipal,
+):
+    return update_synced_event_template(db, principal, event_id, body.template_id, scope=body.scope)
+
+
+@app.get("/v1/summary-templates")
+def get_summary_templates_endpoint(
+    db: Db,
+    principal: AuthPrincipal,
+    lang: Literal["de", "en"] | None = None,
+):
+    effective_lang = lang or get_settings().default_locale
+    return list_summary_templates(db, principal, lang=effective_lang)
+
+
+@app.post("/v1/summary-templates")
+def create_summary_template_endpoint(
+    body: SummaryTemplateCreateRequest,
+    db: Db,
+    principal: AuthPrincipal,
+):
+    return create_summary_template(
+        db,
+        principal,
+        name=body.name,
+        when_to_use=body.when_to_use,
+        auto_select=body.auto_select,
+        summary_guidance=body.summary_guidance,
+        sections=[s.model_dump() for s in body.sections],
+        slug=body.slug,
+    )
+
+
+@app.post("/v1/summary-templates/preview")
+def preview_summary_template_endpoint(
+    body: SummaryTemplatePreviewRequest,
+    db: Db,
+    principal: AuthPrincipal,
+):
+    if not get_settings().llm_summary_configured():
+        raise HTTPException(
+            503, "KI-Zusammenfassung ist deaktiviert (WORTLAUT_ENABLE_LLM_SUMMARY=false)"
+        )
+    recording = db.get(Recording, body.recording_id)
+    if recording is None or not can_access_recording(db, principal, recording):
+        raise HTTPException(404, "Recording not found")
+    if recording.transcript_deleted_at:
+        raise HTTPException(410, "Transcript retention expired")
+    draft = validate_template_draft(
+        name=body.name,
+        when_to_use=body.when_to_use,
+        auto_select=body.auto_select,
+        summary_guidance=body.summary_guidance,
+        sections=[s.model_dump() for s in body.sections],
+    )
+    try:
+        summary = generate_protocol_summary(
+            db,
+            body.recording_id,
+            draft_template=draft,
+            dry_run=True,
+        )
+    except LookupError as exc:
+        if type(exc) is LookupError:
+            raise HTTPException(404, "Recording not found") from None
+        raise HTTPException(502, f"Vorlagen-Vorschau fehlgeschlagen ({type(exc).__name__})") from (
+            None
+        )
+    except ValueError as exc:
+        raise HTTPException(409, str(exc)) from None
+    except Exception as exc:
+        reason = (
+            str(exc)
+            if isinstance(exc, RuntimeError) and str(exc).startswith(("ollama_", "llm_"))
+            else type(exc).__name__
+        )
+        raise HTTPException(502, f"Vorlagen-Vorschau fehlgeschlagen ({reason})") from None
+    return {"summary": summary}
+
+
+@app.patch("/v1/summary-templates/{template_id}")
+def update_summary_template_endpoint(
+    template_id: str,
+    body: SummaryTemplateUpdateRequest,
+    db: Db,
+    principal: AuthPrincipal,
+):
+    return update_summary_template(
+        db,
+        principal,
+        template_id,
+        name=body.name,
+        when_to_use=body.when_to_use,
+        auto_select=body.auto_select,
+        summary_guidance=body.summary_guidance,
+        sections=[s.model_dump() for s in body.sections] if body.sections is not None else None,
+    )
+
+
+@app.delete("/v1/summary-templates/{template_id}")
+def delete_summary_template_endpoint(
+    template_id: str,
+    db: Db,
+    principal: AuthPrincipal,
+):
+    return delete_summary_template(db, principal, template_id)
 
 
 @app.get("/metrics", dependencies=[Depends(api_auth)])
@@ -1985,6 +2165,7 @@ class ProtocolUpdateRequest(BaseModel):
     language: str | None = Field(default=None, max_length=200)
     notes: str | None = Field(default=None, max_length=20000)
     blend_notes_in_summary: bool | None = None
+    template_id: str | None = Field(default=None, max_length=120)
     summary: ProtocolSummaryInput | None = None
     speaker_overrides: dict[str, str] | None = None
     term_replacements: dict[str, str] | None = None
@@ -2004,6 +2185,15 @@ def update_recording_protocol(
         raise HTTPException(404, "Recording not found")
     if recording.metadata_deleted_at or recording.transcript_deleted_at:
         raise HTTPException(410, "Recording retention expired")
+    resolved_template_id: str | None = None
+    if body.template_id is not None:
+        if body.template_id.strip():
+            resolved_tpl = resolve_summary_template(db, body.template_id)
+            if resolved_tpl is None:
+                raise HTTPException(404, "Summary template not found")
+            resolved_template_id = resolved_tpl.id
+        else:
+            resolved_template_id = ""
     meta = dict(recording.protocol_meta or {})
     try:
         meta = apply_protocol_metadata_fields(
@@ -2016,6 +2206,8 @@ def update_recording_protocol(
             notes=body.notes,
             has_notes=body.notes is not None,
             blend_notes_in_summary=body.blend_notes_in_summary,
+            template_id=resolved_template_id,
+            has_template_id=body.template_id is not None,
             speaker_overrides=body.speaker_overrides,
             term_replacements=body.term_replacements,
         )
@@ -2090,13 +2282,20 @@ def update_recording_protocol(
             cleaned_actions.append(item)
 
         if cleaned_summary_text or cleaned_decisions or cleaned_topics or cleaned_actions:
-            meta["summary"] = {
+            raw_prev_summary = meta.get("summary")
+            prev_summary: dict = raw_prev_summary if isinstance(raw_prev_summary, dict) else {}
+            updated_summary: dict = {
                 "summary": cleaned_summary_text,
                 "decisions": cleaned_decisions,
                 "topics": cleaned_topics,
                 "action_items": cleaned_actions,
                 "generated_at": datetime.now(UTC).isoformat(),
             }
+            if prev_summary.get("template_id"):
+                updated_summary["template_id"] = prev_summary["template_id"]
+            if prev_summary.get("template_name"):
+                updated_summary["template_name"] = prev_summary["template_name"]
+            meta["summary"] = updated_summary
         else:
             meta.pop("summary", None)
     if body.segment_edits is not None:
@@ -2160,6 +2359,7 @@ def create_recording_summary(
     recording_id: uuid.UUID,
     db: Db,
     principal: AuthPrincipal,
+    body: SummaryGenerateRequest | None = None,
 ):
     if not get_settings().llm_summary_configured():
         raise HTTPException(
@@ -2170,10 +2370,17 @@ def create_recording_summary(
         raise HTTPException(404, "Recording not found")
     if recording.transcript_deleted_at:
         raise HTTPException(410, "Transcript retention expired")
+    req_template_id = body.template_id if body is not None else None
     try:
-        summary = generate_protocol_summary(db, recording_id)
-    except LookupError:
-        raise HTTPException(404, "Recording not found") from None
+        summary = generate_protocol_summary(db, recording_id, template_id=req_template_id)
+    except LookupError as exc:
+        if type(exc) is LookupError:
+            if str(exc) == "template_not_found":
+                raise HTTPException(404, "Summary template not found") from None
+            raise HTTPException(404, "Recording not found") from None
+        raise HTTPException(
+            502, f"KI-Zusammenfassung fehlgeschlagen ({type(exc).__name__})"
+        ) from None
     except ValueError as exc:
         raise HTTPException(409, str(exc)) from None
     except Exception as exc:

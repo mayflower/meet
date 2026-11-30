@@ -1,4 +1,4 @@
-import React, { useRef, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   ArrowRight,
   Calendar,
@@ -192,7 +192,22 @@ export function RecordingSidebar({
   const submittingRef = useRef(false);
   const [quickJoinError, setQuickJoinError] = useState<string | null>(null);
   const [calendarBusyId, setCalendarBusyId] = useState<string | null>(null);
+  const [pendingSeriesToggle, setPendingSeriesToggle] = useState<{
+    ev: CalendarSyncedEventInfo;
+    enabled: boolean;
+  } | null>(null);
   const prevSeries = usePreviousSeriesContext(token);
+
+  useEffect(() => {
+    if (!pendingSeriesToggle) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setPendingSeriesToggle(null);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [pendingSeriesToggle]);
 
   const detectedProvider = detectProviderFromUrl(meetingUrl);
 
@@ -239,12 +254,29 @@ export function RecordingSidebar({
 
   const handleToggleUpcomingEvent = async (
     ev: CalendarSyncedEventInfo,
-    enabled: boolean
+    enabled: boolean,
+    explicitScope?: 'event' | 'series'
   ) => {
     if (!token) return;
+    if (ev.series_id && !explicitScope) {
+      setQuickJoinError(null);
+      prevSeries.close();
+      if (pendingSeriesToggle?.ev.id === ev.id && enabled === ev.auto_record) {
+        setPendingSeriesToggle(null);
+        return;
+      }
+      setPendingSeriesToggle({ ev, enabled });
+      return;
+    }
+    setPendingSeriesToggle(null);
     setCalendarBusyId(`toggle-${ev.id}`);
     try {
-      await toggleCalendarSyncedEvent(token, ev.id, enabled);
+      await toggleCalendarSyncedEvent(
+        token,
+        ev.id,
+        enabled,
+        explicitScope ?? 'event'
+      );
       onRefreshCalendar?.();
     } catch (err) {
       setQuickJoinError(err instanceof Error ? err.message : String(err));
@@ -462,13 +494,17 @@ export function RecordingSidebar({
       width: pixel(115),
       renderCell: (ev) => {
         const toggleBusy = calendarBusyId === `toggle-${ev.id}`;
+        const effectiveValue =
+          pendingSeriesToggle?.ev.id === ev.id
+            ? pendingSeriesToggle.enabled
+            : ev.auto_record;
         return (
           <Switch
             size="sm"
-            value={ev.auto_record}
+            value={effectiveValue}
             isLoading={toggleBusy}
             isDisabled={calendarBusyId !== null}
-            label={ev.auto_record ? tr('An', 'On') : tr('Aus', 'Off')}
+            label={effectiveValue ? tr('An', 'On') : tr('Aus', 'Off')}
             onChange={(checked) => handleToggleUpcomingEvent(ev, checked)}
           />
         );
@@ -509,7 +545,10 @@ export function RecordingSidebar({
                   icon={<History className="h-3.5 w-3.5" />}
                   label={tr('Letzte Sitzung', 'Last session')}
                   tooltip={tr('Letzte Sitzung anzeigen', 'Show last session')}
-                  onClick={() => prevSeries.toggleEvent(ev)}
+                  onClick={() => {
+                    setPendingSeriesToggle(null);
+                    prevSeries.toggleEvent(ev);
+                  }}
                 />
               </span>
             )}
@@ -745,6 +784,81 @@ export function RecordingSidebar({
                     )}
                   </HStack>
 
+                  {pendingSeriesToggle && (
+                    <section
+                      data-testid="home-series-scope-prompt"
+                      aria-label={tr(
+                        'Geltungsbereich für Terminserie wählen',
+                        'Choose scope for recurring series'
+                      )}
+                      className="rounded-lg border border-[var(--color-border)] bg-[var(--color-background-surface)] p-3"
+                    >
+                      <HStack
+                        justify="between"
+                        vAlign="center"
+                        wrap="wrap"
+                        gap={2}
+                      >
+                        <HStack gap={2} vAlign="center">
+                          <Repeat className="h-4 w-4 shrink-0 text-[var(--color-text-secondary)]" />
+                          <Text type="supporting" color="primary">
+                            <strong>
+                              {pendingSeriesToggle.ev.title ||
+                                tr('Terminserie', 'Recurring event')}
+                            </strong>
+                            :{' '}
+                            {pendingSeriesToggle.enabled
+                              ? tr(
+                                  'Aufnahme aktivieren für…',
+                                  'Enable recording for…'
+                                )
+                              : tr(
+                                  'Aufnahme deaktivieren für…',
+                                  'Disable recording for…'
+                                )}
+                          </Text>
+                        </HStack>
+                        <HStack gap={1.5} wrap="wrap">
+                          <Button
+                            variant="secondary"
+                            size="sm"
+                            isDisabled={calendarBusyId !== null}
+                            label={tr('Nur diesen Termin', 'This event only')}
+                            onClick={() =>
+                              handleToggleUpcomingEvent(
+                                pendingSeriesToggle.ev,
+                                pendingSeriesToggle.enabled,
+                                'event'
+                              )
+                            }
+                          />
+                          <Button
+                            variant="primary"
+                            size="sm"
+                            isDisabled={calendarBusyId !== null}
+                            label={tr(
+                              'Alle zukünftigen dieser Serie',
+                              'All future events in series'
+                            )}
+                            onClick={() =>
+                              handleToggleUpcomingEvent(
+                                pendingSeriesToggle.ev,
+                                pendingSeriesToggle.enabled,
+                                'series'
+                              )
+                            }
+                          />
+                          <Button
+                            variant="ghost"
+                            size="sm"
+                            label={tr('Abbrechen', 'Cancel')}
+                            onClick={() => setPendingSeriesToggle(null)}
+                          />
+                        </HStack>
+                      </HStack>
+                    </section>
+                  )}
+
                   {prevSeries.openEvent && (
                     <PreviousSeriesContextCard
                       event={prevSeries.openEvent}
@@ -761,6 +875,10 @@ export function RecordingSidebar({
                     {upcomingSyncedEvents.map((ev) => {
                       const toggleBusy = calendarBusyId === `toggle-${ev.id}`;
                       const skipLabel = formatCalendarSkipReasonLabel(ev, lang);
+                      const effectiveValue =
+                        pendingSeriesToggle?.ev.id === ev.id
+                          ? pendingSeriesToggle.enabled
+                          : ev.auto_record;
                       return (
                         <div key={ev.id} className="p-3">
                           <HStack justify="between" vAlign="start" gap={3}>
@@ -811,18 +929,23 @@ export function RecordingSidebar({
                                     size="sm"
                                     icon={<History className="h-3.5 w-3.5" />}
                                     label={tr('Letzte Sitzung', 'Last session')}
-                                    onClick={() => prevSeries.toggleEvent(ev)}
+                                    onClick={() => {
+                                      setPendingSeriesToggle(null);
+                                      prevSeries.toggleEvent(ev);
+                                    }}
                                   />
                                 )}
                               </HStack>
                             </VStack>
                             <Switch
                               size="sm"
-                              value={ev.auto_record}
+                              value={effectiveValue}
                               isLoading={toggleBusy}
                               isDisabled={calendarBusyId !== null}
                               label={
-                                ev.auto_record ? tr('An', 'On') : tr('Aus', 'Off')
+                                effectiveValue
+                                  ? tr('An', 'On')
+                                  : tr('Aus', 'Off')
                               }
                               onChange={(checked) =>
                                 handleToggleUpcomingEvent(ev, checked)

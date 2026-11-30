@@ -210,6 +210,33 @@ export interface ProtocolSummary {
   action_items: ProtocolActionItem[];
   model?: string;
   generated_at?: string;
+  template_id?: string | null;
+  template_name?: string | null;
+}
+
+export interface SummaryTemplateSection {
+  title: string;
+  instruction: string;
+}
+
+export interface SummaryTemplateItem {
+  id: string;
+  slug: string;
+  name: string;
+  when_to_use: string;
+  auto_select: boolean;
+  summary_guidance: string;
+  sections: SummaryTemplateSection[];
+  is_builtin: boolean;
+  created_by_email: string | null;
+  can_edit: boolean;
+  created_at: string | null;
+  updated_at: string | null;
+}
+
+export interface SummaryTemplateListResponse {
+  templates: SummaryTemplateItem[];
+  can_create: boolean;
 }
 
 export interface PauseWindow {
@@ -243,6 +270,7 @@ export interface TranscriptExport {
   last_known_audio_utc: string | null;
   audio_available?: boolean;
   summary?: ProtocolSummary | null;
+  template_id?: string | null;
   notes?: string;
   blend_notes_in_summary?: boolean;
   speaker_overrides?: Record<string, string>;

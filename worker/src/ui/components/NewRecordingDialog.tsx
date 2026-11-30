@@ -23,7 +23,7 @@ import {
   validateMeetingUrlClient,
 } from '../api';
 import { buildAsrLanguageOptions, useI18n } from '../i18n';
-import type { RecordingSummary } from '../types';
+import type { RecordingSummary, SummaryTemplateItem } from '../types';
 import { ProviderBadge } from './ui/primitives';
 
 export interface NewRecordingDialogProps {
@@ -31,6 +31,7 @@ export interface NewRecordingDialogProps {
   onOpenChange: (open: boolean) => void;
   token: string;
   initialTab?: 'link' | 'ics';
+  summaryTemplates?: SummaryTemplateItem[];
   onCreatedRecording: (recordingId: string) => void;
   onImportedCalendar: (recordingId: string | null) => void;
 }
@@ -59,6 +60,7 @@ export function NewRecordingDialog({
   onOpenChange,
   token,
   initialTab = 'link',
+  summaryTemplates = [],
   onCreatedRecording,
   onImportedCalendar,
 }: NewRecordingDialogProps) {
@@ -74,6 +76,7 @@ export function NewRecordingDialog({
   const [title, setTitle] = useState('');
   const [guestName, setGuestName] = useState('');
   const [asrLanguage, setAsrLanguage] = useState<string>(defaultAsrLang);
+  const [templateId, setTemplateId] = useState<string>('__auto__');
   const [joinMode, setJoinMode] = useState<'live' | 'scheduled'>('live');
   const [durationMin, setDurationMin] = useState('60');
   const [startsAt, setStartsAt] = useState('');
@@ -183,9 +186,13 @@ export function NewRecordingDialog({
         title: title.trim().slice(0, 240) || null,
         guest_name: guestName.trim().slice(0, 120) || null,
         language: asrLanguage || 'auto',
+        ...(templateId && templateId !== '__auto__'
+          ? { template_id: templateId }
+          : {}),
       });
       setMeetingUrl('');
       setTitle('');
+      setTemplateId('__auto__');
       onCreatedRecording(created.id);
       onOpenChange(false);
     } catch (err) {
@@ -382,6 +389,29 @@ export function NewRecordingDialog({
                         onChange={setAsrLanguage}
                       />
                     </div>
+
+                    {summaryTemplates.length > 0 && (
+                      <div id="modal-template-field">
+                        <Selector
+                          label={tr('Protokoll-Vorlage', 'Protocol template')}
+                          options={[
+                            {
+                              value: '__auto__',
+                              label: tr(
+                                'Automatisch / Standard',
+                                'Automatic / Default'
+                              ),
+                            },
+                            ...summaryTemplates.map((tpl) => ({
+                              value: tpl.id,
+                              label: tpl.name,
+                            })),
+                          ]}
+                          value={templateId}
+                          onChange={setTemplateId}
+                        />
+                      </div>
+                    )}
 
                     {joinMode === 'scheduled' && (
                       <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">

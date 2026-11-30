@@ -30,6 +30,7 @@ import { IconButton } from '@astryxdesign/core/IconButton';
 import { EmptyState } from '@astryxdesign/core/EmptyState';
 import { Button } from '@astryxdesign/core/Button';
 import { Banner } from '@astryxdesign/core/Banner';
+import { Selector } from '@astryxdesign/core/Selector';
 import { Switch } from '@astryxdesign/core/Switch';
 import {
   ATTRIBUTION_STATUS_LABELS,
@@ -55,6 +56,7 @@ import type {
   ProtocolSummary,
   RecordingKeyframe,
   SourceSummary,
+  SummaryTemplateItem,
   TranscriptSegment,
 } from '../types';
 import { LiveWaveform } from './ui/primitives';
@@ -96,6 +98,8 @@ export interface TranscriptTabProps {
   timeOriginUtc?: string | null;
   audioAvailable?: boolean;
   summary?: ProtocolSummary | null;
+  pinnedTemplateId?: string | null;
+  summaryTemplates?: SummaryTemplateItem[];
   notes?: string;
   blendNotesInSummary?: boolean;
   termReplacements?: Record<string, string>;
@@ -295,6 +299,8 @@ export function TranscriptTab({
   timeOriginUtc,
   audioAvailable = false,
   summary,
+  pinnedTemplateId = null,
+  summaryTemplates = [],
   notes = '',
   blendNotesInSummary = true,
   termReplacements = {},
@@ -320,6 +326,17 @@ export function TranscriptTab({
 
   // AI Summary, Decisions & manual To-Do editor state
   const [generatingSummary, setGeneratingSummary] = useState(false);
+  const [selectedTemplateId, setSelectedTemplateId] = useState<string>(
+    () => summary?.template_id || pinnedTemplateId || '__auto__'
+  );
+  const templateUserPickedRef = useRef(false);
+  const effectiveSelectedTemplateId =
+    selectedTemplateId === '__auto__'
+      ? '__auto__'
+      : summaryTemplates.length > 0 &&
+          !summaryTemplates.some((tpl) => tpl.id === selectedTemplateId)
+        ? '__auto__'
+        : selectedTemplateId;
   const [summaryError, setSummaryError] = useState<string | null>(null);
   const [editingSummary, setEditingSummary] = useState(false);
   const [summaryDraft, setSummaryDraft] = useState('');
@@ -364,6 +381,16 @@ export function TranscriptTab({
   const activeRecordingIdRef = useRef(recordingId);
   activeRecordingIdRef.current = recordingId;
   const notesSaveSeqRef = useRef(0);
+  const inFlightNotesSaveRef = useRef<{
+    seq: number;
+    recId: string;
+    value: string;
+    promise: Promise<boolean>;
+  } | null>(null);
+  const latestTokenRef = useRef(token);
+  latestTokenRef.current = token;
+  const latestIsOperatorRef = useRef(isOperator);
+  latestIsOperatorRef.current = isOperator;
   const notesSectionRef = useRef<HTMLElement | null>(null);
 
   // Audio snippet playback state
@@ -433,6 +460,10 @@ export function TranscriptTab({
     lastSavedNotesRef.current = notes;
     setNotesExpanded(notes.trim().length > 0);
     setBlendNotes(blendNotesInSummary);
+    templateUserPickedRef.current = false;
+    setSelectedTemplateId(
+      summary?.template_id || pinnedTemplateId || '__auto__'
+    );
     setNotesSaveState('idle');
     setNotesDirtySinceSummary(false);
     for (const url of createdKeyframeUrlsRef.current.values()) {
@@ -443,6 +474,28 @@ export function TranscriptTab({
     keyframeErrorsRef.current.clear();
     setKeyframeBlobUrls({});
     setKeyframeErrors({});
+    return () => {
+      if (notesTimerRef.current !== null) {
+        window.clearTimeout(notesTimerRef.current);
+        notesTimerRef.current = null;
+      }
+      const pendingNotes = notesDraftRef.current;
+      const inflight = inFlightNotesSaveRef.current;
+      const alreadySavingSame =
+        inflight !== null &&
+        inflight.recId === recordingId &&
+        inflight.value === pendingNotes;
+      if (
+        latestTokenRef.current &&
+        latestIsOperatorRef.current &&
+        pendingNotes !== lastSavedNotesRef.current &&
+        !alreadySavingSame
+      ) {
+        void updateRecordingProtocol(latestTokenRef.current, recordingId, {
+          notes: pendingNotes,
+        }).catch(() => {});
+      }
+    };
   }, [recordingId]);
 
   useEffect(() => {
@@ -458,6 +511,14 @@ export function TranscriptTab({
   useEffect(() => {
     setBlendNotes(blendNotesInSummary);
   }, [blendNotesInSummary]);
+
+  useEffect(() => {
+    if (!templateUserPickedRef.current) {
+      setSelectedTemplateId(
+        summary?.template_id || pinnedTemplateId || '__auto__'
+      );
+    }
+  }, [summary?.template_id, pinnedTemplateId]);
 
   useEffect(() => {
     return () => {
@@ -944,31 +1005,52 @@ export function TranscriptTab({
       }
       if (value === lastSavedNotesRef.current) return true;
       const targetRecId = recordingId;
+      const inflight = inFlightNotesSaveRef.current;
+      if (
+        inflight &&
+        inflight.recId === targetRecId &&
+        inflight.value === value
+      ) {
+        return inflight.promise;
+      }
       const seq = ++notesSaveSeqRef.current;
       setNotesSaveState('saving');
-      try {
-        await updateRecordingProtocol(token, targetRecId, { notes: value });
-        if (
-          activeRecordingIdRef.current !== targetRecId ||
-          seq !== notesSaveSeqRef.current
-        ) {
+      const savePromise = (async (): Promise<boolean> => {
+        try {
+          await updateRecordingProtocol(token, targetRecId, { notes: value });
+          if (
+            activeRecordingIdRef.current !== targetRecId ||
+            seq !== notesSaveSeqRef.current
+          ) {
+            return true;
+          }
+          lastSavedNotesRef.current = value;
+          setNotesSaveState('saved');
+          setNotesDirtySinceSummary(true);
+          onProtocolUpdated?.();
           return true;
+        } catch (err) {
+          if (
+            activeRecordingIdRef.current === targetRecId &&
+            seq === notesSaveSeqRef.current
+          ) {
+            setNotesSaveState('error');
+            setSummaryError(err instanceof Error ? err.message : String(err));
+          }
+          return false;
+        } finally {
+          if (inFlightNotesSaveRef.current?.seq === seq) {
+            inFlightNotesSaveRef.current = null;
+          }
         }
-        lastSavedNotesRef.current = value;
-        setNotesSaveState('saved');
-        setNotesDirtySinceSummary(true);
-        onProtocolUpdated?.();
-        return true;
-      } catch (err) {
-        if (
-          activeRecordingIdRef.current === targetRecId &&
-          seq === notesSaveSeqRef.current
-        ) {
-          setNotesSaveState('error');
-          setSummaryError(err instanceof Error ? err.message : String(err));
-        }
-        return false;
-      }
+      })();
+      inFlightNotesSaveRef.current = {
+        seq,
+        recId: targetRecId,
+        value,
+        promise: savePromise,
+      };
+      return savePromise;
     },
     [token, isOperator, recordingId, onProtocolUpdated]
   );
@@ -1012,7 +1094,13 @@ export function TranscriptTab({
         const saved = await saveNotesNow(notesDraftRef.current);
         if (!saved) return;
       }
-      await generateRecordingSummary(token, recordingId);
+      await generateRecordingSummary(
+        token,
+        recordingId,
+        effectiveSelectedTemplateId === '__auto__'
+          ? undefined
+          : effectiveSelectedTemplateId
+      );
       setEditingSummary(false);
       setNotesDirtySinceSummary(false);
       onProtocolUpdated?.();
@@ -1402,25 +1490,68 @@ export function TranscriptTab({
         <section className="pb-4 border-b border-[var(--color-border)]">
           <VStack gap={3}>
             <HStack justify="between" vAlign="center" wrap="wrap" gap={2}>
-              <Heading level={2}>
-                {tr('Zusammenfassung', 'Summary')}
-              </Heading>
+              <HStack gap={2} vAlign="center" wrap="wrap">
+                <Heading level={2}>
+                  {tr('Zusammenfassung', 'Summary')}
+                </Heading>
+                {summary?.template_name &&
+                  summary.template_id &&
+                  summary.template_id !== 'default' && (
+                    <Token
+                      size="sm"
+                      color="blue"
+                      label={summary.template_name}
+                    />
+                  )}
+              </HStack>
 
               {isOperator && !editingSummary && (
                 <HStack gap={1.5} vAlign="center" wrap="wrap">
+                  {llmSummaryEnabled &&
+                    segments.length > 0 &&
+                    summaryTemplates.length > 0 && (
+                      <div
+                        className="w-44 max-w-full"
+                        data-testid="summary-template-selector"
+                      >
+                        <Selector
+                          size="sm"
+                          label={tr('Vorlage', 'Template')}
+                          isLabelHidden
+                          isDisabled={generatingSummary}
+                          value={effectiveSelectedTemplateId}
+                          onChange={(val) => {
+                            templateUserPickedRef.current = true;
+                            setSelectedTemplateId(val);
+                          }}
+                          options={[
+                            {
+                              value: '__auto__',
+                              label: tr('Automatisch / Serie', 'Auto / Series'),
+                            },
+                            ...summaryTemplates.map((tpl) => ({
+                              value: tpl.id,
+                              label: tpl.name,
+                            })),
+                          ]}
+                        />
+                      </div>
+                    )}
                   {llmSummaryEnabled && segments.length > 0 && (
-                    <Button
-                      variant={summary ? 'ghost' : 'secondary'}
-                      size="sm"
-                      isLoading={generatingSummary}
-                      icon={<Sparkles className="h-3.5 w-3.5" />}
-                      label={
-                        summary
-                          ? tr('Neu erstellen', 'Regenerate')
-                          : tr('KI-Zusammenfassung', 'AI summary')
-                      }
-                      onClick={handleGenerateSummary}
-                    />
+                    <div data-testid="regenerate-summary-btn">
+                      <Button
+                        variant={summary ? 'ghost' : 'secondary'}
+                        size="sm"
+                        isLoading={generatingSummary}
+                        icon={<Sparkles className="h-3.5 w-3.5" />}
+                        label={
+                          summary
+                            ? tr('Neu erstellen', 'Regenerate')
+                            : tr('KI-Zusammenfassung', 'AI summary')
+                        }
+                        onClick={handleGenerateSummary}
+                      />
+                    </div>
                   )}
                   <Button
                     variant="ghost"

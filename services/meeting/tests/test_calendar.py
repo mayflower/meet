@@ -2058,3 +2058,81 @@ def test_calendar_previous_series_context_lookup_filtering_and_access_control(
     assert prev_u["summary"] == "Matched via URL window."
     assert prev_u["decisions"] == []
     assert prev_u["action_items"] == []
+
+    # 5. Direct meeting_url fallback when calendar was newly connected (no prior synced event)
+    #    finds an unlinked completed recording on that URL, without leaking across series.
+    with Session(database) as db:
+        conn_row2 = db.scalar(
+            select(CalendarConnection).where(CalendarConnection.owner_sub == "alice-ctx-sub")
+        )
+        assert conn_row2 is not None
+        direct_rec = Recording(
+            idempotency_key=f"ctx-direct-{uuid.uuid4().hex[:10]}",
+            request_digest=f"ctx-direct-dig-{uuid.uuid4().hex[:10]}",
+            owner_sub="alice-ctx-sub",
+            owner_email="alice@example.org",
+            provider="google_meet",
+            meeting_url="https://meet.google.com/ctx-direct-only",
+            title="New OAuth Series",
+            starts_at=now - timedelta(days=5),
+            ends_at=now - timedelta(days=5) + timedelta(minutes=30),
+            participation="ended",
+            processing="completed",
+            protocol_meta={
+                "summary": {"summary": "Prior manual session.", "decisions": [], "action_items": []}
+            },
+        )
+        db.add(direct_rec)
+        db.flush()
+        ev_newly_synced = CalendarSyncedEvent(
+            connection_id=conn_row2.id,
+            owner_sub="alice-ctx-sub",
+            owner_email="alice@example.org",
+            calendar_provider="google",
+            external_event_id="new-oauth-ser-1",
+            series_id="g-series-new-oauth",
+            title="New OAuth Series",
+            starts_at=now + timedelta(hours=3),
+            ends_at=now + timedelta(hours=4),
+            organizer_email="alice@example.org",
+            is_self_organized=True,
+            meeting_provider="google_meet",
+            meeting_url="https://meet.google.com/ctx-direct-only",
+            status="confirmed",
+            default_auto_record=True,
+            auto_record=True,
+        )
+        db.add(ev_newly_synced)
+        db.flush()
+        newly_synced_id = ev_newly_synced.id
+        direct_rec_id = direct_rec.id
+        db.commit()
+
+    resp_direct = client.get(
+        f"/v1/calendar/oauth/events/{newly_synced_id}/previous-context", headers=API
+    )
+    assert resp_direct.status_code == 200
+    prev_d = resp_direct.json()["previous"]
+    assert prev_d is not None
+    assert prev_d["previous_recording_id"] == str(direct_rec_id)
+    assert prev_d["summary"] == "Prior manual session."
+
+    # 6. Historical completed recording stays linked if its past event is later marked cancelled,
+    #    and single-event toggles reject past events with 400.
+    with Session(database) as db:
+        past_ev = db.scalar(
+            select(CalendarSyncedEvent).where(CalendarSyncedEvent.external_event_id == "arch-1")
+        )
+        assert past_ev is not None
+        past_ev_id = past_ev.id
+        past_ev.status = "cancelled"
+        cal_oauth._reconcile_synced_event_recording(db, past_ev, now)
+        assert past_ev.recording_id == valid_rec_id
+        db.rollback()
+
+    past_toggle = client.post(
+        f"/v1/calendar/oauth/events/{past_ev_id}/toggle",
+        headers=API,
+        json={"enabled": False, "scope": "event"},
+    )
+    assert past_toggle.status_code == 400

@@ -1622,7 +1622,17 @@ test('Web-UI hybrid notes scratchpad autosaves, preserves open state on toggle, 
       return;
     }
     if (u.pathname === `/v1/recordings/${recordingId}/summary` && req.method === 'POST') {
-      events.push({kind: 'summary', payload: {notesAtCall: storedNotes, blendAtCall: storedBlend}});
+      let body = '';
+      for await (const chunk of req) body += chunk;
+      const parsedBody = body ? (JSON.parse(body) as Record<string, unknown>) : {};
+      events.push({
+        kind: 'summary',
+        payload: {
+          notesAtCall: storedNotes,
+          blendAtCall: storedBlend,
+          templateIdAtCall: parsedBody.template_id ?? null,
+        },
+      });
       res.writeHead(200, {'Content-Type': 'application/json'});
       res.end(JSON.stringify({summary: makeTranscript().summary}));
       return;
@@ -1679,11 +1689,17 @@ test('Web-UI hybrid notes scratchpad autosaves, preserves open state on toggle, 
     await page.getByRole('button', {name: 'Zusammenfassung aktualisieren'}).click();
     await summaryDone;
 
-    // Notes PATCH must have flushed BEFORE POST /summary saw them
+    // Notes PATCH must have flushed BEFORE POST /summary saw them, deduplicated to 1 PATCH,
+    // and Auto / Series mode must NOT force an explicit template_id="default" override.
     const summaryEv = events.find((e) => e.kind === 'summary');
     assert.ok(summaryEv);
     assert.equal(summaryEv.payload?.notesAtCall, '- DB-Lock-Risiko vor Rollout klären');
     assert.equal(summaryEv.payload?.blendAtCall, true);
+    assert.equal(summaryEv.payload?.templateIdAtCall, null);
+    const notePatches = events.filter(
+      (e) => e.kind === 'patch' && e.payload?.notes === '- DB-Lock-Risiko vor Rollout klären',
+    );
+    assert.equal(notePatches.length, 1);
 
     await context.close();
   } finally {
@@ -2066,6 +2082,399 @@ test('Web-UI calendar workspace supports skip-private/1:1 switches and recurring
     await homePrevCard.waitFor({state: 'visible', timeout: 5000});
     await homePrevCard.locator('[data-testid="previous-series-open-btn"] button').click();
     await page.waitForFunction((id) => window.location.hash.includes(id), prevRecId, {timeout: 5000});
+
+    await context.close();
+  } finally {
+    await browser.close();
+    server.closeAllConnections();
+    await new Promise<void>((resolve) => server.close(() => resolve()));
+  }
+});
+
+test('Web-UI templates workspace supports duplicate, dry-run preview, creation, and recording template regeneration (#34)', async () => {
+  const workerRoot = fileURLToPath(new URL('..', import.meta.url));
+  const uiDistDir = join(workerRoot, 'dist', 'ui');
+  await build({
+    root: workerRoot,
+    configFile: fileURLToPath(new URL('../vite.ui.config.ts', import.meta.url)),
+    logLevel: 'silent',
+  });
+
+  const recId = randomUUID();
+  const customTplId = randomUUID();
+  let templates: Array<Record<string, unknown>> = [
+    {
+      id: 'default',
+      slug: 'default',
+      name: 'Standard-Protokoll',
+      when_to_use: 'Allgemeine Besprechungen.',
+      auto_select: false,
+      summary_guidance: '',
+      sections: [],
+      is_builtin: true,
+      created_by_email: null,
+      can_edit: false,
+      created_at: null,
+      updated_at: null,
+    },
+    {
+      id: 'scrum_daily',
+      slug: 'scrum_daily',
+      name: 'Scrum Daily',
+      when_to_use: 'Tägliche Standups mit Blocker-Liste.',
+      auto_select: false,
+      summary_guidance: 'Fokus auf Sprint-Fortschritt.',
+      sections: [
+        {title: 'Blocker & Abhängigkeiten', instruction: 'Liste alle Hindernisse auf.'},
+      ],
+      is_builtin: true,
+      created_by_email: null,
+      can_edit: false,
+      created_at: null,
+      updated_at: null,
+    },
+  ];
+  let activeSummary: Record<string, unknown> = {
+    summary: 'Initiale Standard-Zusammenfassung.',
+    decisions: [],
+    topics: [{title: 'Allgemein', details: 'Status besprochen.'}],
+    action_items: [],
+    template_id: 'default',
+    template_name: 'Standard-Protokoll',
+  };
+  const calls: Array<{kind: string; body: Record<string, unknown>}> = [];
+
+  const bootPayload = {
+    failureReasons: {},
+    instance: {
+      assistantName: 'wortlaut',
+      defaultLocale: 'de',
+      botEmail: null,
+      providers: {
+        google_meet: true,
+        google_meet_auth_session: false,
+        teams: false,
+        webex: false,
+        zoom: false,
+      },
+      mail: {imapEnabled: false, smtpEnabled: false, senderAuth: 'gateway', allowedDomains: []},
+      limits: {maxActiveMeetings: 15, lobbyTimeoutSeconds: 600, emptyRoomTimeoutSeconds: 300},
+      retention: {audioHours: 24, transcriptDays: 30},
+      oidc: {enabled: false, issuer: '', clientId: 'wortlaut', allowedDomains: []},
+      calendarOAuth: {
+        googleEnabled: false,
+        microsoftEnabled: false,
+        googleClientId: '',
+        microsoftClientId: '',
+        microsoftTenantId: 'common',
+      },
+      privacyUrl: '/privacy',
+      enable_keyframes: true,
+      llmSummaryEnabled: true,
+      llmModel: 'qwen3.8:latest',
+    },
+  };
+  const uiHtml = `<!DOCTYPE html>
+<html lang="de" data-theme="dark" data-astryx-theme="stone">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>wortlaut Templates Test</title>
+  <link rel="stylesheet" href="/sdk/ui/app.css">
+</head>
+<body>
+  <div id="root"></div>
+  <script>window.__WORTLAUT_BOOT__ = ${JSON.stringify(bootPayload)};</script>
+  <script type="module" src="/sdk/ui/app.js"></script>
+</body>
+</html>`;
+
+  const recItem = {
+    id: recId,
+    provider: 'google_meet',
+    title: 'Team Daily Standup',
+    guest_name: 'wortlaut',
+    language: 'de',
+    starts_at: '2026-11-29T09:00:00Z',
+    ends_at: '2026-11-29T09:15:00Z',
+    participation: 'ended',
+    processing: 'completed',
+    processing_error: null,
+    participation_reason: 'normal',
+    cancelled_at: null,
+    audio_deleted_at: null,
+    transcript_deleted_at: null,
+    metadata_deleted_at: null,
+    active_attempt_id: null,
+    calendar_entry_id: null,
+    calendar_conflict: false,
+    recurrence_key: null,
+    attempts: [],
+    audio: [],
+    ingest: {durable_sample_count: 160000, durable_chunk_count: 2, duration_seconds: 10, last_audio_activity: null},
+    delivery: null,
+    live_status: null,
+    opted_out_speakers: [],
+  };
+
+  const server = createServer(async (req, res) => {
+    const u = new URL(req.url ?? '/', 'http://127.0.0.1');
+    if (u.pathname === '/ui') {
+      res.writeHead(200, {'Content-Type': 'text/html; charset=utf-8'});
+      res.end(uiHtml);
+      return;
+    }
+    if (u.pathname.startsWith('/sdk/ui/')) {
+      const rel = normalize(u.pathname.slice('/sdk/ui/'.length)).replace(/^(\.\.(\/|\\|$))+/, '');
+      const fullPath = join(uiDistDir, rel);
+      try {
+        const bytes = await readFile(fullPath);
+        res.writeHead(200, {
+          'Content-Type': MIME_BY_EXT[extname(fullPath)] ?? 'application/octet-stream',
+        });
+        res.end(bytes);
+      } catch {
+        res.writeHead(404);
+        res.end();
+      }
+      return;
+    }
+    if (u.pathname === '/health/ready') {
+      res.writeHead(200, {'Content-Type': 'application/json'});
+      res.end(JSON.stringify({status: 'ready'}));
+      return;
+    }
+    if (u.pathname === '/v1/recordings' && req.method === 'GET') {
+      res.writeHead(200, {'Content-Type': 'application/json'});
+      res.end(JSON.stringify({items: [recItem], next_cursor: null}));
+      return;
+    }
+    if (u.pathname === `/v1/recordings/${recId}` && req.method === 'GET') {
+      res.writeHead(200, {'Content-Type': 'application/json'});
+      res.end(JSON.stringify(recItem));
+      return;
+    }
+    if (u.pathname === `/v1/recordings/${recId}/transcript` && req.method === 'GET') {
+      res.writeHead(200, {'Content-Type': 'application/json'});
+      res.end(
+        JSON.stringify({
+          recording_id: recId,
+          provider: 'google_meet',
+          title: 'Team Daily Standup',
+          guest_name: 'wortlaut',
+          language: 'de',
+          participation: 'ended',
+          participation_reason: 'normal',
+          processing: 'completed',
+          processing_error: null,
+          scheduled_period: {start: '2026-11-29T09:00:00Z', end: '2026-11-29T09:15:00Z'},
+          time_origin_utc: '2026-11-29T09:00:00Z',
+          last_known_audio_utc: '2026-11-29T09:10:00Z',
+          audio_available: false,
+          summary: activeSummary,
+          template_id: null,
+          sources_summary: [],
+          segments: [
+            {
+              id: 'seg-tpl-1',
+              stream_id: randomUUID(),
+              start: 5,
+              end: 10,
+              text: 'API-Deployment ist wegen Migration blockiert.',
+              speaker_label: 'Alice',
+              participant_name: 'Alice',
+              attribution_unknown: false,
+            },
+          ],
+          keyframes: [],
+          quality: {
+            no_audio_received: false,
+            has_audio_gaps: false,
+            audio_clock_interrupted: false,
+            capture_end_unknown: false,
+            attribution_unknown: false,
+            source_coverage: 'verified',
+            incomplete_drain: false,
+            unprocessed_audio: false,
+            failed_asr_ranges: [],
+          },
+        }),
+      );
+      return;
+    }
+    if (u.pathname === `/v1/recordings/${recId}/summary` && req.method === 'POST') {
+      let body = '';
+      for await (const chunk of req) body += chunk;
+      const parsed = JSON.parse(body || '{}') as {template_id?: string};
+      calls.push({kind: 'regen_summary', body: parsed});
+      const chosen = templates.find((t) => t.id === parsed.template_id);
+      activeSummary = {
+        summary: 'Sprint-Blocker zusammengefasst.',
+        decisions: [],
+        topics: [{title: 'Blocker & Abhängigkeiten', details: 'Migration offen.'}],
+        action_items: [],
+        template_id: parsed.template_id || 'default',
+        template_name: (chosen?.name as string) || 'Scrum Daily',
+      };
+      res.writeHead(200, {'Content-Type': 'application/json'});
+      res.end(JSON.stringify({summary: activeSummary}));
+      return;
+    }
+    if (u.pathname === '/v1/summary-templates' && req.method === 'GET') {
+      res.writeHead(200, {'Content-Type': 'application/json'});
+      res.end(JSON.stringify({templates, can_create: true}));
+      return;
+    }
+    if (u.pathname === '/v1/summary-templates/preview' && req.method === 'POST') {
+      let body = '';
+      for await (const chunk of req) body += chunk;
+      const parsed = JSON.parse(body || '{}') as Record<string, unknown>;
+      calls.push({kind: 'preview', body: parsed});
+      res.writeHead(200, {'Content-Type': 'application/json'});
+      res.end(
+        JSON.stringify({
+          summary: {
+            summary: 'Vorschau-Ergebnis für Entwurf.',
+            decisions: [{text: 'Rollout am Freitag freigegeben'}],
+            topics: [{title: 'Blocker & Abhängigkeiten', details: 'Live-Preview-Treffer.'}],
+            action_items: [{owner: 'Alice', task: 'Smoke-Test abschließen', due: 'morgen'}],
+            template_id: 'preview',
+            template_name: String(parsed.name || 'Draft'),
+          },
+        }),
+      );
+      return;
+    }
+    if (u.pathname === '/v1/summary-templates' && req.method === 'POST') {
+      let body = '';
+      for await (const chunk of req) body += chunk;
+      const parsed = JSON.parse(body || '{}') as Record<string, unknown>;
+      calls.push({kind: 'create_tpl', body: parsed});
+      const created = {
+        id: customTplId,
+        slug: 'mein-daily',
+        name: parsed.name,
+        when_to_use: parsed.when_to_use || '',
+        auto_select: Boolean(parsed.auto_select),
+        summary_guidance: parsed.summary_guidance || '',
+        sections: parsed.sections || [],
+        is_builtin: false,
+        created_by_email: 'alice@example.org',
+        can_edit: true,
+        created_at: new Date().toISOString(),
+        updated_at: new Date().toISOString(),
+      };
+      templates = [...templates, created];
+      res.writeHead(200, {'Content-Type': 'application/json'});
+      res.end(JSON.stringify(created));
+      return;
+    }
+    if (u.pathname === `/v1/summary-templates/${customTplId}` && req.method === 'DELETE') {
+      calls.push({kind: 'delete_tpl', body: {id: customTplId}});
+      templates = templates.filter((t) => t.id !== customTplId);
+      res.writeHead(200, {'Content-Type': 'application/json'});
+      res.end(JSON.stringify({deleted: true, id: customTplId}));
+      return;
+    }
+    if (u.pathname === '/v1/calendar' && req.method === 'GET') {
+      res.writeHead(200, {'Content-Type': 'application/json'});
+      res.end(JSON.stringify({events: [], connections: [], synced_events: []}));
+      return;
+    }
+    if (u.pathname === '/v1/glossary' && req.method === 'GET') {
+      res.writeHead(200, {'Content-Type': 'application/json'});
+      res.end(JSON.stringify({can_edit_global: true, has_personal_scope: false, default_scope: 'global', global_entries: [], personal_entries: [], effective_count: 0}));
+      return;
+    }
+    if (u.pathname === '/v1/mcp/grants' && req.method === 'GET') {
+      res.writeHead(200, {'Content-Type': 'application/json'});
+      res.end(JSON.stringify({endpoint: '/mcp', grants: []}));
+      return;
+    }
+    res.writeHead(404);
+    res.end();
+  });
+
+  server.listen(0, '127.0.0.1');
+  await once(server, 'listening');
+  const addr = server.address();
+  assert.ok(addr && typeof addr === 'object');
+  const baseUrl = `http://127.0.0.1:${addr.port}`;
+
+  const browser = await chromium.launch({headless: true, chromiumSandbox: true});
+  try {
+    const context = await browser.newContext({viewport: {width: 1280, height: 800}});
+    const page = await context.newPage();
+
+    // 1. Open Templates workspace, duplicate Scrum Daily, run dry-run preview, save new template
+    await page.goto(`${baseUrl}/ui#view=templates&token=operator-secret-token`);
+    await page.locator('[data-testid="duplicate-template-btn-scrum_daily"] button').click();
+    const editor = page.locator('[data-testid="template-editor-form"]');
+    await editor.waitFor({state: 'visible', timeout: 5000});
+
+    await page.locator('[data-testid="template-name-input"] input').fill('Mein Team Daily');
+    const previewDone = page.waitForResponse(
+      (res) => res.url().includes('/v1/summary-templates/preview') && res.status() === 200,
+      {timeout: 5000},
+    );
+    await page.locator('[data-testid="template-preview-btn"] button').click();
+    await previewDone;
+    await page
+      .locator('[data-testid="template-preview-result"]')
+      .getByText('Live-Preview-Treffer.')
+      .waitFor({state: 'visible', timeout: 5000});
+    await page
+      .locator('[data-testid="template-preview-result"]')
+      .getByText('Rollout am Freitag freigegeben')
+      .waitFor({state: 'visible', timeout: 5000});
+    await page
+      .locator('[data-testid="template-preview-result"]')
+      .getByText('Smoke-Test abschließen')
+      .waitFor({state: 'visible', timeout: 5000});
+
+    const createDone = page.waitForResponse(
+      (res) => res.url().endsWith('/v1/summary-templates') && res.request().method() === 'POST',
+      {timeout: 5000},
+    );
+    await page.locator('[data-testid="save-template-btn"] button').click();
+    await createDone;
+    assert.equal(calls.find((c) => c.kind === 'create_tpl')?.body.name, 'Mein Team Daily');
+
+    // Verify two-step delete confirmation works without instant deletion on first click
+    await page.getByRole('button', {name: 'Löschen'}).click();
+    assert.equal(calls.some((c) => c.kind === 'delete_tpl'), false);
+    const confirmDeleteBtn = page.locator(
+      '[data-testid="confirm-delete-template-btn-mein-daily"] button',
+    );
+    await confirmDeleteBtn.waitFor({state: 'visible', timeout: 5000});
+    const deleteDone = page.waitForResponse(
+      (res) =>
+        res.url().includes(`/v1/summary-templates/${customTplId}`) &&
+        res.request().method() === 'DELETE',
+      {timeout: 5000},
+    );
+    await confirmDeleteBtn.click();
+    await deleteDone;
+    assert.equal(calls.some((c) => c.kind === 'delete_tpl'), true);
+
+    // 2. Open recording detail, switch template dropdown to Scrum Daily, regenerate summary
+    await page.goto(`${baseUrl}/ui#view=meetings&id=${recId}&token=operator-secret-token`);
+    const selectorTrigger = page.locator('[data-testid="summary-template-selector"] button');
+    await selectorTrigger.waitFor({state: 'visible', timeout: 5000});
+    await selectorTrigger.click();
+    await page.getByRole('option', {name: 'Scrum Daily'}).click();
+
+    const regenDone = page.waitForResponse(
+      (res) => res.url().includes(`/v1/recordings/${recId}/summary`) && res.status() === 200,
+      {timeout: 5000},
+    );
+    await page.locator('[data-testid="regenerate-summary-btn"] button').click();
+    await regenDone;
+
+    const regenCall = calls.find((c) => c.kind === 'regen_summary');
+    assert.ok(regenCall);
+    assert.equal(regenCall.body.template_id, 'scrum_daily');
+    await page.getByText('Sprint-Blocker zusammengefasst.').waitFor({state: 'visible', timeout: 5000});
 
     await context.close();
   } finally {

@@ -6,6 +6,7 @@ import {
   FileText,
   HelpCircle,
   KeyRound,
+  LayoutTemplate,
   Monitor,
   Moon,
   Plus,
@@ -35,7 +36,13 @@ import type { AuthMode } from '../types';
 import { useI18n, type UiLang } from '../i18n';
 import { useThemeMode, type ThemeMode } from './ui/primitives';
 
-export type NavSection = 'meetings' | 'calendar' | 'glossary' | 'mcp' | 'system';
+export type NavSection =
+  | 'meetings'
+  | 'calendar'
+  | 'glossary'
+  | 'templates'
+  | 'mcp'
+  | 'system';
 
 export interface HeaderBarProps {
   healthy: boolean;
@@ -51,6 +58,7 @@ export interface HeaderBarProps {
   calendarConnectedCount?: number;
   glossaryCount?: number;
   glossaryTooltip?: string;
+  templatesCount?: number;
   mcpGrantCount?: number;
   onOpenNewRecording: () => void;
   onOpenAuthDialog: () => void;
@@ -214,6 +222,7 @@ export function HeaderBar({
   calendarConnectedCount = 0,
   glossaryCount = 0,
   glossaryTooltip,
+  templatesCount = 0,
   mcpGrantCount = 0,
   onOpenNewRecording,
   onOpenAuthDialog,
@@ -404,6 +413,17 @@ export function HeaderBar({
                 <span title={glossaryTooltip}>
                   <Token size="sm" label={String(glossaryCount)} />
                 </span>
+              ) : undefined
+            }
+          />
+          <SideNavItem
+            label={tr('Vorlagen', 'Templates')}
+            icon={<LayoutTemplate className="h-4 w-4" />}
+            isSelected={activeNav === 'templates'}
+            onClick={() => onChangeNav('templates')}
+            endContent={
+              templatesCount > 0 ? (
+                <Token size="sm" label={String(templatesCount)} />
               ) : undefined
             }
           />

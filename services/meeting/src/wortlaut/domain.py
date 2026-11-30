@@ -148,10 +148,12 @@ def apply_protocol_metadata_fields(
     notes: str | None = None,
     has_notes: bool = False,
     blend_notes_in_summary: bool | None = None,
+    template_id: str | None = None,
+    has_template_id: bool = False,
     speaker_overrides: dict[str, str] | None = None,
     term_replacements: dict[str, str] | None = None,
 ) -> dict[str, Any]:
-    """Apply shared title, ASR language, notes, speaker_overrides, and term_replacements edits."""
+    """Apply shared title, ASR language, notes, template, speaker, and term edits."""
     if has_title and title is not None:
         recording.title = " ".join(str(title).split())[:200] or None
     if has_language and language is not None:
@@ -168,6 +170,12 @@ def apply_protocol_metadata_fields(
         meta["notes"] = str(notes)[:20000]
     if blend_notes_in_summary is not None:
         meta["blend_notes_in_summary"] = bool(blend_notes_in_summary)
+    if has_template_id:
+        clean_tpl = str(template_id or "").strip()[:120]
+        if clean_tpl:
+            meta["template_id"] = clean_tpl
+        else:
+            meta.pop("template_id", None)
     if speaker_overrides is not None:
         cur_speakers = dict(meta.get("speaker_overrides") or {})
         for k, v in speaker_overrides.items():

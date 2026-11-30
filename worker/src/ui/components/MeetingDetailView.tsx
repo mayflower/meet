@@ -62,6 +62,7 @@ import {
   type AuthMode,
   type CalendarConnectionInfo,
   type RecordingDetail,
+  type SummaryTemplateItem,
   type TranscriptExport,
 } from '../types';
 import { DiagnosticsTab } from './DiagnosticsTab';
@@ -74,6 +75,7 @@ export interface MeetingDetailViewProps {
   recording: RecordingDetail | null;
   transcript: TranscriptExport | null;
   calendarConnections?: CalendarConnectionInfo[];
+  summaryTemplates?: SummaryTemplateItem[];
   focusKeyframeId?: string | null;
   focusTimestampSeconds?: number | null;
   isLoading: boolean;
@@ -91,6 +93,7 @@ export function MeetingDetailView({
   recording,
   transcript,
   calendarConnections = [],
+  summaryTemplates = [],
   focusKeyframeId,
   focusTimestampSeconds,
   isLoading,
@@ -1133,6 +1136,8 @@ export function MeetingDetailView({
                     timeOriginUtc={timeOriginUtc}
                     audioAvailable={Boolean(transcript.audio_available)}
                     summary={transcript.summary}
+                    pinnedTemplateId={transcript.template_id ?? null}
+                    summaryTemplates={summaryTemplates}
                     notes={transcript.notes ?? ''}
                     blendNotesInSummary={transcript.blend_notes_in_summary ?? true}
                     termReplacements={transcript.term_replacements}

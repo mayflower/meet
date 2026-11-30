@@ -24,6 +24,7 @@ import { Card } from '@astryxdesign/core/Card';
 import { Button } from '@astryxdesign/core/Button';
 import { IconButton } from '@astryxdesign/core/IconButton';
 import { MoreMenu } from '@astryxdesign/core/MoreMenu';
+import { Selector } from '@astryxdesign/core/Selector';
 import { Switch } from '@astryxdesign/core/Switch';
 import { Token } from '@astryxdesign/core/Token';
 import { Banner } from '@astryxdesign/core/Banner';
@@ -43,6 +44,7 @@ import {
   syncCalendarConnection,
   toggleCalendarSyncedEvent,
   updateCalendarConnection,
+  updateCalendarEventTemplate,
 } from '../api';
 import { useI18n, type UiLang } from '../i18n';
 import type {
@@ -50,6 +52,7 @@ import type {
   CalendarEvent,
   CalendarSyncedEventInfo,
   PreviousSeriesContext,
+  SummaryTemplateItem,
 } from '../types';
 import { ProviderBadge, StatusIndicator } from './ui/primitives';
 
@@ -58,6 +61,7 @@ export interface CalendarWorkspaceProps {
   events: CalendarEvent[];
   connections: CalendarConnectionInfo[];
   syncedEvents: CalendarSyncedEventInfo[];
+  summaryTemplates?: SummaryTemplateItem[];
   loadError?: string | null;
   onRefreshCalendar: () => void;
   onSelectRecording: (recordingId: string) => void;
@@ -422,6 +426,7 @@ export function CalendarWorkspace({
   events,
   connections,
   syncedEvents,
+  summaryTemplates = [],
   loadError = null,
   onRefreshCalendar,
   onSelectRecording,
@@ -587,6 +592,27 @@ export function CalendarWorkspace({
     }
   };
 
+  const handleUpdateSeriesTemplate = async (
+    ev: CalendarSyncedEventInfo,
+    nextVal: string
+  ) => {
+    setOauthError(null);
+    setOauthBusy(`tpl-${ev.id}`);
+    try {
+      await updateCalendarEventTemplate(
+        token,
+        ev.id,
+        nextVal === '__auto__' ? null : nextVal,
+        ev.series_id ? 'series' : 'event'
+      );
+      onRefreshCalendar();
+    } catch (err) {
+      setOauthError(err instanceof Error ? err.message : String(err));
+    } finally {
+      setOauthBusy(null);
+    }
+  };
+
   const formatSkipReasonLabel = (
     ev: CalendarSyncedEventInfo
   ): string | null => formatCalendarSkipReasonLabel(ev, lang);
@@ -728,6 +754,58 @@ export function CalendarWorkspace({
         </Text>
       ),
     },
+    ...(summaryTemplates.length > 0
+      ? [
+          {
+            key: 'template_id',
+            header: tr('Vorlage', 'Template'),
+            width: pixel(165),
+            renderCell: (ev: SyncedEventRow) => {
+              if (
+                !ev.series_id ||
+                ev.status === 'cancelled' ||
+                isPastCalendarSlot(ev.ends_at, nowMs)
+              ) {
+                return (
+                  <Text type="supporting" color="secondary">
+                    –
+                  </Text>
+                );
+              }
+              return (
+                <div
+                  className="w-36 max-w-full"
+                  data-testid={`series-template-selector-${ev.id}`}
+                >
+                  <Selector
+                    size="sm"
+                    label={tr('Serien-Vorlage', 'Series template')}
+                    isLabelHidden
+                    isDisabled={oauthBusy !== null}
+                    value={
+                      ev.template_id &&
+                      summaryTemplates.some((tpl) => tpl.id === ev.template_id)
+                        ? ev.template_id
+                        : '__auto__'
+                    }
+                    onChange={(val) => handleUpdateSeriesTemplate(ev, val)}
+                    options={[
+                      {
+                        value: '__auto__',
+                        label: tr('Auto / Standard', 'Auto / Default'),
+                      },
+                      ...summaryTemplates.map((tpl) => ({
+                        value: tpl.id,
+                        label: tpl.name,
+                      })),
+                    ]}
+                  />
+                </div>
+              );
+            },
+          } satisfies TableColumn<SyncedEventRow>,
+        ]
+      : []),
     {
       key: 'recording_id',
       header: tr('Protokoll', 'Protocol'),
@@ -1370,6 +1448,54 @@ export function CalendarWorkspace({
                                             prevSeries.toggleEvent(ev);
                                           }}
                                         />
+                                      )}
+                                    {ev.series_id &&
+                                      ev.status !== 'cancelled' &&
+                                      summaryTemplates.length > 0 && (
+                                        <div
+                                          className="w-44 max-w-full"
+                                          data-testid={`calendar-series-template-mobile-${ev.id}`}
+                                        >
+                                          <Selector
+                                            size="sm"
+                                            label={tr(
+                                              'Serien-Vorlage',
+                                              'Series template'
+                                            )}
+                                            isLabelHidden
+                                            isDisabled={oauthBusy !== null}
+                                            value={
+                                              ev.template_id &&
+                                              summaryTemplates.some(
+                                                (tpl) =>
+                                                  tpl.id === ev.template_id
+                                              )
+                                                ? ev.template_id
+                                                : '__auto__'
+                                            }
+                                            onChange={(val) =>
+                                              handleUpdateSeriesTemplate(
+                                                ev,
+                                                val
+                                              )
+                                            }
+                                            options={[
+                                              {
+                                                value: '__auto__',
+                                                label: tr(
+                                                  'Auto / Standard',
+                                                  'Auto / Default'
+                                                ),
+                                              },
+                                              ...summaryTemplates.map(
+                                                (tpl) => ({
+                                                  value: tpl.id,
+                                                  label: tpl.name,
+                                                })
+                                              ),
+                                            ]}
+                                          />
+                                        </div>
                                       )}
                                   </HStack>
                                 </VStack>

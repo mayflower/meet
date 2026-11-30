@@ -17,6 +17,9 @@ import type {
   RecordingKeyframe,
   RecordingSummary,
   SourceSummary,
+  SummaryTemplateItem,
+  SummaryTemplateListResponse,
+  SummaryTemplateSection,
   TranscriptExport,
   TranscriptSegment,
 } from './types';
@@ -541,7 +544,13 @@ export function exitReaderModeToAccount(): string {
   return getSavedAccountToken();
 }
 
-export type UiNavView = 'meetings' | 'calendar' | 'glossary' | 'mcp' | 'system';
+export type UiNavView =
+  | 'meetings'
+  | 'calendar'
+  | 'glossary'
+  | 'templates'
+  | 'mcp'
+  | 'system';
 
 export function readNavStateFromHash(): {
   view: UiNavView;
@@ -578,6 +587,7 @@ export function readNavStateFromHash(): {
   const view: UiNavView =
     rawView === 'calendar' ||
     rawView === 'glossary' ||
+    rawView === 'templates' ||
     rawView === 'mcp' ||
     rawView === 'system'
       ? rawView
@@ -1036,6 +1046,90 @@ export async function fetchCalendarEventPreviousContext(
   );
 }
 
+export async function updateCalendarEventTemplate(
+  token: string,
+  eventId: string,
+  templateId: string | null,
+  scope: 'event' | 'series' = 'series'
+): Promise<CalendarSyncedEventInfo> {
+  return apiRequest(
+    `/v1/calendar/oauth/events/${encodeURIComponent(eventId)}/template`,
+    token,
+    {
+      method: 'PATCH',
+      body: JSON.stringify({ template_id: templateId, scope }),
+    }
+  );
+}
+
+export async function fetchSummaryTemplates(
+  token: string,
+  lang?: 'de' | 'en'
+): Promise<SummaryTemplateListResponse> {
+  const qs = lang ? `?lang=${encodeURIComponent(lang)}` : '';
+  return apiRequest(`/v1/summary-templates${qs}`, token);
+}
+
+export async function createSummaryTemplate(
+  token: string,
+  payload: {
+    name: string;
+    when_to_use?: string;
+    auto_select?: boolean;
+    summary_guidance?: string;
+    sections: SummaryTemplateSection[];
+    slug?: string | null;
+  }
+): Promise<SummaryTemplateItem> {
+  return apiRequest('/v1/summary-templates', token, {
+    method: 'POST',
+    body: JSON.stringify(payload),
+  });
+}
+
+export async function updateSummaryTemplate(
+  token: string,
+  templateId: string,
+  payload: {
+    name?: string;
+    when_to_use?: string;
+    auto_select?: boolean;
+    summary_guidance?: string;
+    sections?: SummaryTemplateSection[];
+  }
+): Promise<SummaryTemplateItem> {
+  return apiRequest(`/v1/summary-templates/${encodeURIComponent(templateId)}`, token, {
+    method: 'PATCH',
+    body: JSON.stringify(payload),
+  });
+}
+
+export async function deleteSummaryTemplate(
+  token: string,
+  templateId: string
+): Promise<{ deleted: boolean; id: string }> {
+  return apiRequest(`/v1/summary-templates/${encodeURIComponent(templateId)}`, token, {
+    method: 'DELETE',
+  });
+}
+
+export async function previewSummaryTemplate(
+  token: string,
+  payload: {
+    recording_id: string;
+    name: string;
+    when_to_use?: string;
+    auto_select?: boolean;
+    summary_guidance?: string;
+    sections: SummaryTemplateSection[];
+  }
+): Promise<{ summary: ProtocolSummary }> {
+  return apiRequest('/v1/summary-templates/preview', token, {
+    method: 'POST',
+    body: JSON.stringify(payload),
+  });
+}
+
 export async function createRecording(
   token: string,
   payload: {
@@ -1045,6 +1139,7 @@ export async function createRecording(
     title?: string | null;
     guest_name?: string | null;
     language?: string | null;
+    template_id?: string | null;
   }
 ): Promise<RecordingSummary> {
   const key = 'ui-' + (crypto.randomUUID ? crypto.randomUUID() : String(Date.now()));
@@ -1141,6 +1236,7 @@ export async function updateRecordingProtocol(
     language?: string | null;
     notes?: string | null;
     blend_notes_in_summary?: boolean;
+    template_id?: string | null;
     summary?: {
       summary: string;
       decisions?: Array<{ text: string; timestamp?: string; offset_seconds?: number }>;
@@ -1205,13 +1301,15 @@ export async function deleteGlossaryEntry(
 
 export async function generateRecordingSummary(
   token: string,
-  recordingId: string
+  recordingId: string,
+  templateId?: string | null
 ): Promise<{ summary: ProtocolSummary }> {
   return apiRequest(
     `/v1/recordings/${encodeURIComponent(recordingId)}/summary`,
     token,
     {
       method: 'POST',
+      ...(templateId ? { body: JSON.stringify({ template_id: templateId }) } : {}),
     }
   );
 }

@@ -1048,19 +1048,22 @@ def _reconcile_synced_event_recording(
 
     should_record = ev.status == "confirmed" and ev.auto_record
     if not should_record:
-        if recording is not None and recording.participation != "ended":
-            other_active = db.scalar(
-                select(CalendarSyncedEvent.id)
-                .where(
-                    CalendarSyncedEvent.recording_id == recording.id,
-                    CalendarSyncedEvent.id != ev.id,
-                    CalendarSyncedEvent.status == "confirmed",
-                    CalendarSyncedEvent.auto_record.is_(True),
+        if recording is not None:
+            if recording.participation == "ended" and recording.cancelled_at is None:
+                return recording
+            if recording.participation != "ended":
+                other_active = db.scalar(
+                    select(CalendarSyncedEvent.id)
+                    .where(
+                        CalendarSyncedEvent.recording_id == recording.id,
+                        CalendarSyncedEvent.id != ev.id,
+                        CalendarSyncedEvent.status == "confirmed",
+                        CalendarSyncedEvent.auto_record.is_(True),
+                    )
+                    .limit(1)
                 )
-                .limit(1)
-            )
-            if other_active is None:
-                request_cancellation(recording, now)
+                if other_active is None:
+                    request_cancellation(recording, now)
         ev.recording_id = None
         return None
 
@@ -1121,6 +1124,8 @@ def _reconcile_synced_event_recording(
                     init_meta["attendee_names"] = sorted(all_names)[:32]
                 if agenda:
                     init_meta["calendar_agenda"] = agenda[:240]
+                if ev.template_id:
+                    init_meta["template_id"] = ev.template_id
                 recording = Recording(
                     idempotency_key=idemp_key,
                     request_digest=idemp_hash,
@@ -1157,6 +1162,16 @@ def _reconcile_synced_event_recording(
             recording.participation_reason = None
             recording.participation = "scheduled"
             recording.processing = "pending"
+    if (
+        ev.template_id
+        and recording.participation == "scheduled"
+        and recording.cancelled_at is None
+        and recording.metadata_deleted_at is None
+    ):
+        cur_meta = dict(recording.protocol_meta or {})
+        if not cur_meta.get("template_id"):
+            cur_meta["template_id"] = ev.template_id
+            recording.protocol_meta = cur_meta
     return recording
 
 
@@ -1433,7 +1448,11 @@ def toggle_synced_event(
     now = datetime.now(UTC)
 
     if scope == "series":
-        target_snap = db.get(CalendarSyncedEvent, event_id)
+        target_snap = db.scalar(
+            select(CalendarSyncedEvent)
+            .where(CalendarSyncedEvent.id == event_id)
+            .execution_options(populate_existing=True)
+        )
         if target_snap is None or target_snap.connection_id != conn.id:
             raise HTTPException(404, "Synced calendar event not found")
         if not target_snap.series_id:
@@ -1490,7 +1509,22 @@ def toggle_synced_event(
             )
             .order_by(CalendarSyncedEvent.id.asc())
             .with_for_update(key_share=True)
+            .execution_options(populate_existing=True)
         ).all()
+        occ_rec_ids = sorted({occ.recording_id for occ in occurrences if occ.recording_id})
+        locked_recs = (
+            {
+                rec.id: rec
+                for rec in db.scalars(
+                    select(Recording)
+                    .where(Recording.id.in_(occ_rec_ids))
+                    .order_by(Recording.id.asc())
+                    .with_for_update()
+                ).all()
+            }
+            if occ_rec_ids
+            else {}
+        )
         target_ev: CalendarSyncedEvent | None = None
         target_recording: Recording | None = None
         for occ in occurrences:
@@ -1527,7 +1561,7 @@ def toggle_synced_event(
                 and occ.starts_at >= target_starts_at
             ):
                 # Never disturb an already-active or ended recording on sibling occurrences.
-                existing_rec = db.get(Recording, occ.recording_id) if occ.recording_id else None
+                existing_rec = locked_recs.get(occ.recording_id) if occ.recording_id else None
                 if existing_rec is not None and (
                     existing_rec.participation != "scheduled"
                     or existing_rec.active_attempt_id is not None
@@ -1545,9 +1579,14 @@ def toggle_synced_event(
         select(CalendarSyncedEvent)
         .where(CalendarSyncedEvent.id == event_id)
         .with_for_update(key_share=True)
+        .execution_options(populate_existing=True)
     )
-    if ev is None:
+    if ev is None or ev.connection_id != conn.id:
         raise HTTPException(404, "Synced calendar event not found")
+    if ev.status == "cancelled":
+        raise HTTPException(400, "Cannot toggle a cancelled calendar event")
+    if ev.ends_at <= now:
+        raise HTTPException(400, "Cannot toggle a past calendar event")
     rule = (
         db.scalar(
             select(CalendarSeriesRule).where(
@@ -1558,12 +1597,182 @@ def toggle_synced_event(
         if ev.series_id
         else None
     )
+    if ev.recording_id:
+        db.scalar(select(Recording).where(Recording.id == ev.recording_id).with_for_update())
     ev.user_override = enabled
     ev.auto_record = enabled
     ev.updated_at = now
     recording = _reconcile_synced_event_recording(db, ev, now)
     db.commit()
     return synced_event_json(ev, recording, conn=conn, series_rule=rule)
+
+
+def _propagate_template_to_scheduled_recordings(
+    db: Session,
+    rec_ids: list[uuid.UUID],
+    clean_tpl_id: str | None,
+) -> dict[uuid.UUID, Recording]:
+    unique_ids = sorted(set(rec_ids))
+    if not unique_ids:
+        return {}
+    locked_recs = db.scalars(
+        select(Recording)
+        .where(Recording.id.in_(unique_ids))
+        .order_by(Recording.id.asc())
+        .with_for_update()
+    ).all()
+    out: dict[uuid.UUID, Recording] = {}
+    for rec in locked_recs:
+        if rec.metadata_deleted_at is not None:
+            continue
+        if rec.participation == "scheduled" and rec.cancelled_at is None:
+            meta = dict(rec.protocol_meta or {})
+            if clean_tpl_id:
+                meta["template_id"] = clean_tpl_id
+            else:
+                meta.pop("template_id", None)
+            rec.protocol_meta = meta
+        out[rec.id] = rec
+    return out
+
+
+def update_synced_event_template(
+    db: Session,
+    principal: Principal,
+    event_id: uuid.UUID,
+    template_id: str | None,
+    *,
+    scope: CalendarToggleScope = "event",
+) -> dict:
+    """Pin or clear a protocol summary template on a synced event or recurring calendar series."""
+    ev_peek = db.get(CalendarSyncedEvent, event_id)
+    if ev_peek is None:
+        raise HTTPException(404, "Synced calendar event not found")
+    owner_email = _effective_owner_email(principal)
+    if not principal.is_admin and ev_peek.owner_email.lower() != owner_email:
+        raise HTTPException(404, "Synced calendar event not found")
+
+    clean_tpl_id: str | None = None
+    if template_id is not None and str(template_id).strip():
+        from wortlaut.templates import resolve_summary_template
+
+        resolved_tpl = resolve_summary_template(db, template_id)
+        if resolved_tpl is None:
+            raise HTTPException(404, "Summary template not found")
+        clean_tpl_id = resolved_tpl.id
+
+    conn = db.scalar(
+        select(CalendarConnection)
+        .where(CalendarConnection.id == ev_peek.connection_id)
+        .with_for_update(key_share=True)
+    )
+    if conn is None:
+        raise HTTPException(404, "Synced calendar event not found")
+    now = datetime.now(UTC)
+
+    if scope == "series":
+        target_snap = db.scalar(
+            select(CalendarSyncedEvent)
+            .where(CalendarSyncedEvent.id == event_id)
+            .execution_options(populate_existing=True)
+        )
+        if target_snap is None or target_snap.connection_id != conn.id:
+            raise HTTPException(404, "Synced calendar event not found")
+        if not target_snap.series_id:
+            raise HTTPException(400, "Event is not part of a recurring series")
+        if target_snap.status == "cancelled":
+            raise HTTPException(400, "Cannot update template on a cancelled calendar event")
+        if target_snap.ends_at <= now:
+            raise HTTPException(400, "Cannot update template on a past calendar event")
+        series_id = target_snap.series_id
+
+        db.execute(
+            pg_insert(CalendarSeriesRule)
+            .values(
+                id=uuid.uuid4(),
+                connection_id=conn.id,
+                series_id=series_id,
+                template_id=clean_tpl_id,
+                updated_at=now,
+            )
+            .on_conflict_do_update(
+                index_elements=["connection_id", "series_id"],
+                set_={"template_id": clean_tpl_id, "updated_at": now},
+            )
+        )
+        rule = db.scalar(
+            select(CalendarSeriesRule)
+            .where(
+                CalendarSeriesRule.connection_id == conn.id,
+                CalendarSeriesRule.series_id == series_id,
+            )
+            .with_for_update()
+        )
+        occurrences = db.scalars(
+            select(CalendarSyncedEvent)
+            .where(
+                CalendarSyncedEvent.connection_id == conn.id,
+                CalendarSyncedEvent.series_id == series_id,
+                or_(
+                    CalendarSyncedEvent.id == event_id,
+                    CalendarSyncedEvent.ends_at > now,
+                ),
+            )
+            .order_by(CalendarSyncedEvent.id.asc())
+            .with_for_update(key_share=True)
+            .execution_options(populate_existing=True)
+        ).all()
+        target_ev: CalendarSyncedEvent | None = None
+        rec_ids_to_update: list[uuid.UUID] = []
+        for occ in occurrences:
+            if occ.id == event_id:
+                target_ev = occ
+                occ.template_id = clean_tpl_id
+                occ.updated_at = now
+                if occ.recording_id:
+                    rec_ids_to_update.append(occ.recording_id)
+            elif occ.status == "confirmed" and occ.ends_at > now:
+                occ.template_id = clean_tpl_id
+                occ.updated_at = now
+                if occ.recording_id:
+                    rec_ids_to_update.append(occ.recording_id)
+        if target_ev is None:
+            raise HTTPException(404, "Synced calendar event not found")
+        rec_map = _propagate_template_to_scheduled_recordings(db, rec_ids_to_update, clean_tpl_id)
+        target_rec = rec_map.get(target_ev.recording_id) if target_ev.recording_id else None
+        db.commit()
+        return synced_event_json(target_ev, target_rec, conn=conn, series_rule=rule)
+
+    ev = db.scalar(
+        select(CalendarSyncedEvent)
+        .where(CalendarSyncedEvent.id == event_id)
+        .with_for_update(key_share=True)
+        .execution_options(populate_existing=True)
+    )
+    if ev is None or ev.connection_id != conn.id:
+        raise HTTPException(404, "Synced calendar event not found")
+    if ev.status == "cancelled":
+        raise HTTPException(400, "Cannot update template on a cancelled calendar event")
+    if ev.ends_at <= now:
+        raise HTTPException(400, "Cannot update template on a past calendar event")
+    rule = (
+        db.scalar(
+            select(CalendarSeriesRule).where(
+                CalendarSeriesRule.connection_id == conn.id,
+                CalendarSeriesRule.series_id == ev.series_id,
+            )
+        )
+        if ev.series_id
+        else None
+    )
+    ev.template_id = clean_tpl_id
+    ev.updated_at = now
+    rec_map = _propagate_template_to_scheduled_recordings(
+        db, [ev.recording_id] if ev.recording_id else [], clean_tpl_id
+    )
+    rec = rec_map.get(ev.recording_id) if ev.recording_id else None
+    db.commit()
+    return synced_event_json(ev, rec, conn=conn, series_rule=rule)
 
 
 def update_calendar_connection_settings(
@@ -1608,11 +1817,25 @@ def update_calendar_connection_settings(
         .order_by(CalendarSyncedEvent.id.asc())
         .with_for_update(key_share=True)
     ).all()
+    upcoming_rec_ids = sorted({ev.recording_id for ev in upcoming if ev.recording_id})
+    locked_recs = (
+        {
+            rec.id: rec
+            for rec in db.scalars(
+                select(Recording)
+                .where(Recording.id.in_(upcoming_rec_ids))
+                .order_by(Recording.id.asc())
+                .with_for_update()
+            ).all()
+        }
+        if upcoming_rec_ids
+        else {}
+    )
     for ev in upcoming:
         rule = series_rules.get(ev.series_id) if ev.series_id else None
         if _series_rule_applies(rule, ev.starts_at):
             continue
-        existing_rec = db.get(Recording, ev.recording_id) if ev.recording_id else None
+        existing_rec = locked_recs.get(ev.recording_id) if ev.recording_id else None
         if existing_rec is not None and (
             existing_rec.participation != "scheduled" or existing_rec.active_attempt_id is not None
         ):
@@ -1722,8 +1945,6 @@ def get_previous_series_context(
         .order_by(CalendarSyncedEvent.starts_at.desc(), CalendarSyncedEvent.id.desc())
         .limit(25)
     ).all()
-    if not prior_events:
-        return {"previous": None}
 
     linked_ids = [
         pe.recording_id
@@ -1748,6 +1969,8 @@ def get_previous_series_context(
         for pe in prior_events
         if (pe.recording_id is None or pe.recording_id not in rec_by_id) and pe.meeting_url
     }
+    if ev.meeting_url:
+        unlinked_urls.add(ev.meeting_url)
     url_candidates: dict[str, list[Recording]] = {}
     if unlinked_urls:
         url_stmt = (
@@ -1780,6 +2003,27 @@ def get_previous_series_context(
                     and can_access_recording(db, principal, cand)
                 ):
                     return _format_previous_series_context(prior_ev, cand)
+
+    # Fallback for newly connected calendars or manually/.ics-recorded prior sessions
+    # sharing the series meeting URL, while excluding recordings explicitly linked to
+    # another calendar series (e.g. a reused personal room URL).
+    if ev.meeting_url:
+        direct_candidates = url_candidates.get(ev.meeting_url, [])
+        if direct_candidates:
+            other_series_rec_ids = set(
+                db.scalars(
+                    select(CalendarSyncedEvent.recording_id).where(
+                        CalendarSyncedEvent.recording_id.in_([c.id for c in direct_candidates]),
+                        CalendarSyncedEvent.series_id.is_not(None),
+                        CalendarSyncedEvent.series_id != ev.series_id,
+                    )
+                ).all()
+            )
+            for cand in direct_candidates:
+                if cand.id in other_series_rec_ids:
+                    continue
+                if can_access_recording(db, principal, cand):
+                    return _format_previous_series_context(ev, cand)
 
     return {"previous": None}
 

@@ -18,6 +18,7 @@ import {
   fetchMcpGrants,
   fetchRecordingDetail,
   fetchRecordings,
+  fetchSummaryTemplates,
   fetchTranscript,
   formatRecordingTitle,
   getSavedAccountToken,
@@ -48,6 +49,7 @@ import {
   type QuickStatusFilter,
 } from './components/RecordingSidebar';
 import { SystemView } from './components/SystemView';
+import { TemplatesWorkspace } from './components/TemplatesWorkspace';
 import { WelcomeLandingView } from './components/WelcomeLandingView';
 import { UiErrorBoundary, useThemeMode } from './components/ui/primitives';
 import { useI18n } from './i18n';
@@ -426,6 +428,15 @@ export function App() {
     retry: false,
   });
 
+  // Shared protocol summary templates query (operator only)
+  const summaryTemplatesQuery = useQuery({
+    queryKey: ['summaryTemplates', token, lang],
+    queryFn: () => fetchSummaryTemplates(token, lang),
+    enabled: authMode.kind === 'operator',
+    retry: false,
+  });
+  const summaryTemplates = summaryTemplatesQuery.data?.templates || [];
+
   // Active recording detail + transcript (stop polling once recording is ended & settled)
   const activeRecordingId =
     authMode.kind === 'reader' ? authMode.recordingId : selectedId;
@@ -657,6 +668,29 @@ export function App() {
         },
       },
       {
+        id: 'nav:templates',
+        label: tr(
+          'Zu Protokoll-Vorlagen wechseln',
+          'Go to Protocol Templates'
+        ),
+        auxiliaryData: {
+          group: 'Navigation',
+          keywords: [
+            'vorlagen',
+            'templates',
+            'protokoll',
+            'zusammenfassung',
+            'summary',
+            'scrum',
+            'retrospektive',
+          ],
+          action: () => {
+            setSelectedId(null);
+            setActiveNav('templates');
+          },
+        },
+      },
+      {
         id: 'nav:mcp',
         label: tr(
           'Zu MCP & KI-Clients wechseln',
@@ -840,6 +874,7 @@ export function App() {
                   )
               : undefined
           }
+          templatesCount={summaryTemplates.length}
           mcpGrantCount={mcpGrantsQuery.data?.grants.length || 0}
           onOpenNewRecording={() => handleOpenNewModal('link')}
           onOpenAuthDialog={() => setAuthDialogOpen(true)}
@@ -861,10 +896,12 @@ export function App() {
             events={calendarEvents}
             connections={calendarConnections}
             syncedEvents={calendarSyncedEvents}
+            summaryTemplates={summaryTemplates}
             loadError={nonAuthErrorText(calendarQuery.error)}
-            onRefreshCalendar={() =>
-              queryClient.invalidateQueries({ queryKey: ['calendar'] })
-            }
+            onRefreshCalendar={() => {
+              queryClient.invalidateQueries({ queryKey: ['calendar'] });
+              queryClient.invalidateQueries({ queryKey: ['recordings'] });
+            }}
             onSelectRecording={handleOpenRecording}
             onOpenImportModal={() => handleOpenNewModal('ics')}
           />
@@ -876,6 +913,19 @@ export function App() {
             loadError={nonAuthErrorText(glossaryQuery.error)}
             onRefresh={() => {
               queryClient.invalidateQueries({ queryKey: ['glossary'] });
+              queryClient.invalidateQueries({ queryKey: ['transcript'] });
+            }}
+          />
+        ) : activeNav === 'templates' ? (
+          <TemplatesWorkspace
+            token={token}
+            templates={summaryTemplates}
+            recordings={rawRecordings}
+            isLoading={summaryTemplatesQuery.isLoading}
+            loadError={nonAuthErrorText(summaryTemplatesQuery.error)}
+            onRefresh={() => {
+              queryClient.invalidateQueries({ queryKey: ['summaryTemplates'] });
+              queryClient.invalidateQueries({ queryKey: ['calendar'] });
               queryClient.invalidateQueries({ queryKey: ['transcript'] });
             }}
           />
@@ -904,6 +954,7 @@ export function App() {
             recording={detailQuery.data || null}
             transcript={transcriptQuery.data || null}
             calendarConnections={calendarConnections}
+            summaryTemplates={summaryTemplates}
             focusKeyframeId={focusKeyframeId}
             focusTimestampSeconds={focusTimestampSeconds}
             isLoading={detailQuery.isLoading || transcriptQuery.isLoading}
@@ -967,9 +1018,10 @@ export function App() {
               setSelectedId(null);
               setActiveNav('calendar');
             }}
-            onRefreshCalendar={() =>
-              queryClient.invalidateQueries({ queryKey: ['calendar'] })
-            }
+            onRefreshCalendar={() => {
+              queryClient.invalidateQueries({ queryKey: ['calendar'] });
+              queryClient.invalidateQueries({ queryKey: ['recordings'] });
+            }}
             onCreatedRecording={(id) => {
               handleManualRefresh();
               handleOpenRecording(id);
@@ -1002,6 +1054,7 @@ export function App() {
         onOpenChange={setNewRecordingOpen}
         token={token}
         initialTab={newRecordingTab}
+        summaryTemplates={summaryTemplates}
         onCreatedRecording={(id) => {
           handleManualRefresh();
           handleOpenRecording(id);

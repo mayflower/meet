@@ -456,6 +456,27 @@ class GlossaryEntry(Base):
     )
 
 
+class SummaryTemplate(Base):
+    __tablename__ = "summary_templates"
+    __table_args__ = (UniqueConstraint("slug", name="uq_summary_templates_slug"),)
+
+    id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)
+    slug: Mapped[str] = mapped_column(String(80))
+    name: Mapped[str] = mapped_column(String(80))
+    when_to_use: Mapped[str] = mapped_column(String(300), default="")
+    auto_select: Mapped[bool] = mapped_column(Boolean, default=False)
+    summary_guidance: Mapped[str] = mapped_column(String(300), default="")
+    sections: Mapped[list] = mapped_column(JSONB, default=list)
+    is_builtin: Mapped[bool] = mapped_column(Boolean, default=False)
+    created_by_email: Mapped[str] = mapped_column(String(320), index=True, default="")
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=lambda: datetime.now(UTC), server_default=func.now()
+    )
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=lambda: datetime.now(UTC), server_default=func.now()
+    )
+
+
 class ProtocolChunk(Base):
     __tablename__ = "protocol_chunks"
     __table_args__ = (
