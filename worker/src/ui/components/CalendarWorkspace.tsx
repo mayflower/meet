@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import {
   ArrowRight,
   Calendar,
@@ -90,6 +90,19 @@ export function isPastCalendarSlot(
   return endsAt != null && new Date(endsAt).getTime() < nowMs;
 }
 
+export function formatCalendarSkipReasonLabel(
+  ev: CalendarSyncedEventInfo,
+  lang: UiLang
+): string | null {
+  if (ev.auto_record || !ev.skip_reason) return null;
+  if (ev.skip_reason === 'private') return lang === 'en' ? 'Private' : 'Privat';
+  if (ev.skip_reason === 'one_on_one') return '1:1';
+  if (ev.skip_reason === 'series_muted') {
+    return lang === 'en' ? 'Series off' : 'Serie aus';
+  }
+  return null;
+}
+
 function formatCalendarSlot(
   startsAt: string | null,
   endsAt: string | null | undefined,
@@ -162,9 +175,25 @@ export function CalendarWorkspace({
     ev: CalendarSyncedEventInfo;
     enabled: boolean;
   } | null>(null);
+  const seriesPromptRef = useRef<HTMLElement | null>(null);
   const [showPastSynced, setShowPastSynced] = useState(false);
   const [showPastIcs, setShowPastIcs] = useState(false);
   const nowMs = Date.now();
+
+  useEffect(() => {
+    if (!pendingSeriesToggle) return;
+    seriesPromptRef.current?.scrollIntoView({
+      behavior: 'smooth',
+      block: 'nearest',
+    });
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setPendingSeriesToggle(null);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [pendingSeriesToggle]);
 
   const upcomingSyncedEvents = syncedEvents
     .filter((ev) => !isPastCalendarSlot(ev.ends_at, nowMs))
@@ -244,7 +273,11 @@ export function CalendarWorkspace({
   ) => {
     setOauthError(null);
     setPendingSeriesToggle(null);
-    setOauthBusy(`settings-${conn.id}`);
+    const busyKey =
+      patch.skip_private_events !== undefined
+        ? `settings-${conn.id}-private`
+        : `settings-${conn.id}-1on1`;
+    setOauthBusy(busyKey);
     try {
       await updateCalendarConnection(token, conn.id, patch);
       onRefreshCalendar();
@@ -262,6 +295,10 @@ export function CalendarWorkspace({
   ) => {
     if (ev.series_id && !explicitScope) {
       setOauthError(null);
+      if (pendingSeriesToggle?.ev.id === ev.id && enabled === ev.auto_record) {
+        setPendingSeriesToggle(null);
+        return;
+      }
       setPendingSeriesToggle({ ev, enabled });
       return;
     }
@@ -285,13 +322,7 @@ export function CalendarWorkspace({
 
   const formatSkipReasonLabel = (
     ev: CalendarSyncedEventInfo
-  ): string | null => {
-    if (ev.auto_record || !ev.skip_reason) return null;
-    if (ev.skip_reason === 'private') return tr('Privat', 'Private');
-    if (ev.skip_reason === 'one_on_one') return '1:1';
-    if (ev.skip_reason === 'series_muted') return tr('Serie aus', 'Series off');
-    return null;
-  };
+  ): string | null => formatCalendarSkipReasonLabel(ev, lang);
 
   const syncedColumns: TableColumn<SyncedEventRow>[] = [
     {
@@ -324,13 +355,17 @@ export function CalendarWorkspace({
           );
         }
         const toggleBusy = oauthBusy === `toggle-${ev.id}`;
+        const effectiveValue =
+          pendingSeriesToggle?.ev.id === ev.id
+            ? pendingSeriesToggle.enabled
+            : ev.auto_record;
         return (
           <Switch
             size="sm"
-            value={ev.auto_record}
+            value={effectiveValue}
             isLoading={toggleBusy}
             isDisabled={oauthBusy !== null}
-            label={ev.auto_record ? tr('An', 'On') : tr('Aus', 'Off')}
+            label={effectiveValue ? tr('An', 'On') : tr('Aus', 'Off')}
             onChange={(checked) => handleToggleSyncedEvent(ev, checked)}
           />
         );
@@ -710,6 +745,7 @@ export function CalendarWorkspace({
                     <Switch
                       size="sm"
                       value={Boolean(conn.skip_private_events)}
+                      isLoading={oauthBusy === `settings-${conn.id}-private`}
                       isDisabled={oauthBusy !== null}
                       label={tr(
                         'Private Termine überspringen',
@@ -726,6 +762,7 @@ export function CalendarWorkspace({
                     <Switch
                       size="sm"
                       value={Boolean(conn.skip_one_on_one)}
+                      isLoading={oauthBusy === `settings-${conn.id}-1on1`}
                       isDisabled={oauthBusy !== null}
                       label={tr(
                         '1:1-Termine überspringen',
@@ -880,8 +917,10 @@ export function CalendarWorkspace({
                   </HStack>
 
                   {pendingSeriesToggle && (
-                    <div
+                    <section
+                      ref={seriesPromptRef}
                       data-testid="series-toggle-prompt"
+                      aria-label={tr('Serienauswahl', 'Series scope selection')}
                       className="rounded-lg border border-[var(--color-border)] bg-[var(--color-background-surface)] px-3.5 py-2.5"
                     >
                       <HStack
@@ -951,7 +990,7 @@ export function CalendarWorkspace({
                           />
                         </HStack>
                       </HStack>
-                    </div>
+                    </section>
                   )}
 
                   {upcomingSyncedEvents.length > 0 ? (
@@ -960,6 +999,10 @@ export function CalendarWorkspace({
                         {upcomingSyncedEvents.map((ev) => {
                           const toggleBusy = oauthBusy === `toggle-${ev.id}`;
                           const skipLabel = formatSkipReasonLabel(ev);
+                          const effectiveValue =
+                            pendingSeriesToggle?.ev.id === ev.id
+                              ? pendingSeriesToggle.enabled
+                              : ev.auto_record;
                           return (
                             <div key={ev.id} className="p-3.5">
                               <HStack justify="between" vAlign="start" gap={3}>
@@ -1005,11 +1048,11 @@ export function CalendarWorkspace({
                                 {ev.status !== 'cancelled' && (
                                   <Switch
                                     size="sm"
-                                    value={ev.auto_record}
+                                    value={effectiveValue}
                                     isLoading={toggleBusy}
                                     isDisabled={oauthBusy !== null}
                                     label={
-                                      ev.auto_record
+                                      effectiveValue
                                         ? tr('An', 'On')
                                         : tr('Aus', 'Off')
                                     }

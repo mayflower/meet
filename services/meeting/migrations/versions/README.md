@@ -1,7 +1,7 @@
 # Alembic Migration Versions (`services/meeting/migrations/versions`)
 
 ## Overview
-Linear chain of 32 PostgreSQL Alembic schema revisions (`0001` through `0032`) defining all durable tables, constraints, indexes, and data backfills for the `wortlaut` meeting service. Covers recordings, exclusive capture attempts, per-source audio streams/chunks/controls, ASR jobs and transcript segments, calendar IMAP and OAuth2 sync (including recurring series rules and skip defaults), SMTP delivery tracking, MCP OAuth 2.1 clients/grants, screen-share keyframes, domain glossary entries, and hybrid full-text/embedding protocol RAG chunks.
+Linear chain of 33 PostgreSQL Alembic schema revisions (`0001` through `0033`) defining all durable tables, constraints, indexes, and data backfills for the `wortlaut` meeting service. Covers recordings, exclusive capture attempts, per-source audio streams/chunks/controls, ASR jobs and transcript segments, calendar IMAP and OAuth2 sync (including recurring series rules and skip defaults), SMTP delivery tracking, MCP OAuth 2.1 clients/grants, screen-share keyframes, domain glossary entries, and hybrid full-text/embedding protocol RAG chunks.
 
 ## Interface
 - **Revision Chain (`revision` ← `down_revision`) & Schema Evolution**:
@@ -37,15 +37,16 @@ Linear chain of 32 PostgreSQL Alembic schema revisions (`0001` through `0032`) d
   - `[0030_glossary_entries.py:upgrade]` (`0030` ← `0029`): Creates `glossary_entries` (unique `uq_glossary_entries_owner_term (owner_email, term_key)`, `ix_glossary_entries_owner_email`).
   - `[0031_protocol_rag_chunks.py:upgrade]` (`0031` ← `0030`): Creates `protocol_chunks` (FK `recording_id` CASCADE, unique `uq_protocol_chunks_rec_idx (recording_id, chunk_index)`, check `protocol_chunks_kind` IN `('decision', 'action_item', 'summary', 'topic', 'notes', 'slide', 'transcript')`, `search_tsv` `TSVECTOR` with GIN index `ix_protocol_chunks_search_tsv`, raw `LargeBinary` `embedding`).
   - `[0032_calendar_series_rules.py:upgrade]` (`0032` ← `0031`): Adds `calendar_connections.{skip_private_events, skip_one_on_one}`, `calendar_synced_events.{series_id, is_private, attendee_count, template_id}` + `ix_calendar_synced_events_conn_series`, and creates `calendar_series_rules` (FK `connection_id` CASCADE, unique `uq_calendar_series_rules_conn_series`).
+  - `[0033_calendar_series_effective_from.py:upgrade]` (`0033` ← `0032`): Adds `calendar_series_rules.effective_from` and `calendar_synced_events.default_auto_record` (with backfill from existing self-organized synced events).
 
 ## Invariants
-- **Single linear migration history**: Every revision chains strictly from `0001` to head `0032` with `branch_labels = None` and `depends_on = None` (no divergent heads).
+- **Single linear migration history**: Every revision chains strictly from `0001` to head `0033` with `branch_labels = None` and `depends_on = None` (no divergent heads).
 - **PostgreSQL-native features**: Uses PostgreSQL `JSONB`, `TSVECTOR`, GIN indexes (`ix_protocol_chunks_search_tsv`), partial indexes (`ix_audio_streams_active_attempt`), and `CHECK` constraints (`recordings_provider`, `calendar_connections_provider`, `calendar_synced_events_cal_provider`, `calendar_synced_events_mtg_provider`, `protocol_chunks_kind`) without requiring `pgvector`.
 - **Irreversible occurrence split**: `[0009_occurrences.py:downgrade]` intentionally raises `RuntimeError` because expanding series occurrences into per-occurrence recordings cannot be collapsed back cleanly.
-- **ORM parity**: Resulting schema at revision `0031` must match `wortlaut.models.Base.metadata`.
+- **ORM parity**: Resulting schema at revision `0033` must match `wortlaut.models.Base.metadata`.
 
 ## Side Effects
-- Executes DDL (`CREATE/DROP TABLE`, `ADD/DROP COLUMN`, `CREATE/DROP INDEX`, `CHECK`/`UNIQUE`/`FK` constraints) and in-place data backfills (`[0005_retention.py:upgrade]`, `[0009_occurrences.py:upgrade]`, `[0014_processing.py:upgrade]`) against the configured PostgreSQL database.
+- Executes DDL (`CREATE/DROP TABLE`, `ADD/DROP COLUMN`, `CREATE/DROP INDEX`, `CHECK`/`UNIQUE`/`FK` constraints) and in-place data backfills (`[0005_retention.py:upgrade]`, `[0009_occurrences.py:upgrade]`, `[0014_processing.py:upgrade]`, `[0033_calendar_series_effective_from.py:upgrade]`) against the configured PostgreSQL database.
 
 ## Verification
 - Run: `uv run --directory services/meeting pytest`

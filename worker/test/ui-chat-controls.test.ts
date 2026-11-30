@@ -1917,12 +1917,18 @@ test('Web-UI calendar workspace supports skip-private/1:1 switches and recurring
       .getByText('Privat', {exact: true})
       .waitFor({state: 'visible', timeout: 5000});
 
-    // 2. Toggle recurring Scrum Daily -> opens series scope prompt -> pick "Diese & künftige (Serie)"
+    // 2. Toggle recurring Scrum Daily -> opens series scope prompt -> Escape cancels cleanly
     const dailyRow = page.locator('tr', {hasText: 'Scrum Daily'}).first();
     await dailyRow.waitFor({state: 'visible', timeout: 5000});
     await dailyRow.locator('input[type="checkbox"]').click({force: true});
 
     const prompt = page.locator('[data-testid="series-toggle-prompt"]');
+    await prompt.waitFor({state: 'visible', timeout: 5000});
+    await page.keyboard.press('Escape');
+    await prompt.waitFor({state: 'hidden', timeout: 5000});
+
+    // Re-open series prompt and pick "Diese & künftige (Serie)"
+    await dailyRow.locator('input[type="checkbox"]').click({force: true});
     await prompt.waitFor({state: 'visible', timeout: 5000});
 
     const toggleDone = page.waitForResponse(
@@ -1937,6 +1943,19 @@ test('Web-UI calendar workspace supports skip-private/1:1 switches and recurring
     assert.equal(toggleCall.body.enabled, false);
     assert.equal(toggleCall.body.scope, 'series');
     await dailyRow.getByText('Serie aus', {exact: true}).waitFor({state: 'visible', timeout: 5000});
+
+    // 3. Home dashboard upcoming calendar preview also shows skip-reason badges
+    await page.goto(`${baseUrl}/ui#view=meetings&token=operator-secret-token`);
+    const upcomingSection = page.locator('#upcoming-calendar-section');
+    await upcomingSection.waitFor({state: 'visible', timeout: 5000});
+    await upcomingSection
+      .locator('tr', {hasText: 'Scrum Daily'})
+      .getByText('Serie aus', {exact: true})
+      .waitFor({state: 'visible', timeout: 5000});
+    await upcomingSection
+      .locator('tr', {hasText: 'Privates 1:1'})
+      .getByText('Privat', {exact: true})
+      .waitFor({state: 'visible', timeout: 5000});
 
     await context.close();
   } finally {

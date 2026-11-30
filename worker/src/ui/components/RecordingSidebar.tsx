@@ -6,6 +6,7 @@ import {
   FolderOpen,
   Play,
   RefreshCw,
+  Repeat,
   Search,
   SlidersHorizontal,
   Tag,
@@ -43,7 +44,10 @@ import {
   toggleCalendarSyncedEvent,
   validateMeetingUrlClient,
 } from '../api';
-import { isPastCalendarSlot } from './CalendarWorkspace';
+import {
+  formatCalendarSkipReasonLabel,
+  isPastCalendarSlot,
+} from './CalendarWorkspace';
 import { buildAsrLanguageOptions, useI18n, type UiLang } from '../i18n';
 import {
   formatBotDisplayName,
@@ -469,16 +473,32 @@ export function RecordingSidebar({
       key: 'title',
       header: tr('Termin', 'Meeting'),
       width: proportional(3, { minWidth: 260 }),
-      renderCell: (ev) => (
-        <HStack gap={2} vAlign="center" wrap="nowrap">
-          <span className="shrink-0">
-            <ProviderBadge provider={ev.meeting_provider} />
-          </span>
-          <Text type="body" weight="semibold" color="primary" maxLines={1}>
-            {ev.title || tr('Kalendertermin', 'Calendar event')}
-          </Text>
-        </HStack>
-      ),
+      renderCell: (ev) => {
+        const skipLabel = formatCalendarSkipReasonLabel(ev, lang);
+        return (
+          <HStack gap={2} vAlign="center" wrap="nowrap">
+            <span className="shrink-0">
+              <ProviderBadge provider={ev.meeting_provider} />
+            </span>
+            <Text type="body" weight="semibold" color="primary" maxLines={1}>
+              {ev.title || tr('Kalendertermin', 'Calendar event')}
+            </Text>
+            {ev.series_id && (
+              <span
+                className="shrink-0 text-[var(--color-text-secondary)]"
+                title={tr('Terminserie', 'Recurring series')}
+              >
+                <Repeat className="h-3.5 w-3.5" />
+              </span>
+            )}
+            {skipLabel && (
+              <span className="shrink-0">
+                <Token size="sm" color="gray" label={skipLabel} />
+              </span>
+            )}
+          </HStack>
+        );
+      },
     },
     {
       key: 'starts_at',
@@ -707,13 +727,31 @@ export function RecordingSidebar({
                   <div className="md:hidden divide-y divide-[var(--color-border)] rounded-lg border border-[var(--color-border)] bg-[var(--color-background-surface)]">
                     {upcomingSyncedEvents.map((ev) => {
                       const toggleBusy = calendarBusyId === `toggle-${ev.id}`;
+                      const skipLabel = formatCalendarSkipReasonLabel(ev, lang);
                       return (
                         <div key={ev.id} className="p-3">
                           <HStack justify="between" vAlign="start" gap={3}>
                             <VStack gap={1} className="min-w-0 flex-1">
-                              <Text type="body" weight="semibold" color="primary">
-                                {ev.title || tr('Kalendertermin', 'Calendar event')}
-                              </Text>
+                              <HStack gap={1.5} vAlign="center" wrap="wrap">
+                                <Text
+                                  type="body"
+                                  weight="semibold"
+                                  color="primary"
+                                >
+                                  {ev.title ||
+                                    tr('Kalendertermin', 'Calendar event')}
+                                </Text>
+                                {ev.series_id && (
+                                  <Repeat className="h-3.5 w-3.5 shrink-0 text-[var(--color-text-secondary)]" />
+                                )}
+                                {skipLabel && (
+                                  <Token
+                                    size="sm"
+                                    color="gray"
+                                    label={skipLabel}
+                                  />
+                                )}
+                              </HStack>
                               <HStack gap={2} vAlign="center" wrap="wrap">
                                 <ProviderBadge
                                   provider={ev.meeting_provider}

@@ -1472,3 +1472,344 @@ def test_calendar_oauth_series_toggle_skip_defaults_and_multi_attendee_safety(cl
 
     # Clean up unused variable warning check
     assert bob_conn_id != alice_conn_id
+
+
+def test_calendar_series_effective_from_ms_guest_count_unconfirmed_and_authz(client, database):
+    from datetime import timedelta
+
+    from fastapi import HTTPException
+    from test_recordings import API
+
+    import wortlaut.calendar_oauth as cal_oauth
+    from wortlaut.models import CalendarConnection, CalendarSeriesRule, CalendarSyncedEvent
+    from wortlaut.oidc import Principal
+
+    now = datetime.now(UTC)
+    s1 = now + timedelta(hours=2)
+    e1 = s1 + timedelta(minutes=30)
+    s2 = now + timedelta(days=1, hours=2)
+    e2 = s2 + timedelta(minutes=30)
+    s3 = now + timedelta(days=2, hours=2)
+    e3 = s3 + timedelta(minutes=30)
+
+    with Session(database) as db:
+        alice_ms = CalendarConnection(
+            owner_sub="alice-ms-sub",
+            owner_email="alice@example.org",
+            provider="microsoft",
+            account_email="alice@example.org",
+            encrypted_refresh_token=cal_oauth.encrypt_secret("alice-ms-ref"),
+            skip_private_events=True,
+        )
+        db.add(alice_ms)
+        db.flush()
+        conn_id = alice_ms.id
+
+        # Microsoft Graph guest invites omit organizer from attendees array:
+        # 1) 3-person guest invite (organizer Bob + Alice + Carol) -> attendee_count == 3 (NOT 1:1!)
+        # 2) 1:1 guest invite (organizer Bob + Alice) -> attendee_count == 2
+        # 3) Self-organized private event with UNCONFIRMED attendee (needsAction)
+        # 4) Self-organized private event with CONFIRMED attendee (accepted)
+        # 5) 3-occurrence recurring series (#1, #2, #3)
+        ms_items = cal_oauth._parse_microsoft_items(
+            alice_ms,
+            [
+                {
+                    "id": "ms-guest-3p",
+                    "subject": "Architecture Triad",
+                    "sensitivity": "normal",
+                    "start": {"dateTime": s1.isoformat(), "timeZone": "UTC"},
+                    "end": {"dateTime": e1.isoformat(), "timeZone": "UTC"},
+                    "onlineMeeting": {"joinUrl": "https://meet.google.com/tri-adms-aaa"},
+                    "organizer": {"emailAddress": {"address": "bob@example.org", "name": "Bob"}},
+                    "isOrganizer": False,
+                    "attendees": [
+                        {
+                            "type": "required",
+                            "emailAddress": {"address": "alice@example.org", "name": "Alice"},
+                            "status": {"response": "accepted"},
+                        },
+                        {
+                            "type": "required",
+                            "emailAddress": {"address": "carol@example.org", "name": "Carol"},
+                            "status": {"response": "accepted"},
+                        },
+                    ],
+                },
+                {
+                    "id": "ms-guest-1on1",
+                    "subject": "Bob / Alice 1:1",
+                    "sensitivity": "normal",
+                    "start": {"dateTime": (s1 + timedelta(hours=1)).isoformat(), "timeZone": "UTC"},
+                    "end": {"dateTime": (e1 + timedelta(hours=1)).isoformat(), "timeZone": "UTC"},
+                    "onlineMeeting": {"joinUrl": "https://meet.google.com/one-onms-bbb"},
+                    "organizer": {"emailAddress": {"address": "bob@example.org", "name": "Bob"}},
+                    "isOrganizer": False,
+                    "attendees": [
+                        {
+                            "type": "required",
+                            "emailAddress": {"address": "alice@example.org", "name": "Alice"},
+                            "status": {"response": "accepted"},
+                        },
+                    ],
+                },
+                {
+                    "id": "ms-priv-unconfirmed",
+                    "subject": "Private Unconfirmed",
+                    "sensitivity": "private",
+                    "start": {"dateTime": (s1 + timedelta(hours=2)).isoformat(), "timeZone": "UTC"},
+                    "end": {"dateTime": (e1 + timedelta(hours=2)).isoformat(), "timeZone": "UTC"},
+                    "onlineMeeting": {"joinUrl": "https://meet.google.com/prv-uncf-ccc"},
+                    "organizer": {
+                        "emailAddress": {"address": "alice@example.org", "name": "Alice"}
+                    },
+                    "isOrganizer": True,
+                    "attendees": [
+                        {
+                            "type": "required",
+                            "emailAddress": {"address": "bob@example.org", "name": "Bob"},
+                            "status": {"response": "none"},
+                        },
+                        {
+                            "type": "required",
+                            "emailAddress": {"address": "carol@example.org", "name": "Carol"},
+                            "status": {"response": "notResponded"},
+                        },
+                    ],
+                },
+                {
+                    "id": "ms-priv-confirmed",
+                    "subject": "Private Confirmed",
+                    "sensitivity": "private",
+                    "start": {"dateTime": (s1 + timedelta(hours=3)).isoformat(), "timeZone": "UTC"},
+                    "end": {"dateTime": (e1 + timedelta(hours=3)).isoformat(), "timeZone": "UTC"},
+                    "onlineMeeting": {"joinUrl": "https://meet.google.com/prv-conf-ddd"},
+                    "organizer": {
+                        "emailAddress": {"address": "alice@example.org", "name": "Alice"}
+                    },
+                    "isOrganizer": True,
+                    "attendees": [
+                        {
+                            "type": "required",
+                            "emailAddress": {"address": "bob@example.org", "name": "Bob"},
+                            "status": {"response": "accepted"},
+                        },
+                        {
+                            "type": "required",
+                            "emailAddress": {"address": "carol@example.org", "name": "Carol"},
+                            "status": {"response": "accepted"},
+                        },
+                    ],
+                },
+                {
+                    "id": "ms-ser-1",
+                    "seriesMasterId": "ms-series-weekly",
+                    "subject": "Weekly Sync",
+                    "sensitivity": "normal",
+                    "start": {"dateTime": s1.isoformat(), "timeZone": "UTC"},
+                    "end": {"dateTime": e1.isoformat(), "timeZone": "UTC"},
+                    "onlineMeeting": {"joinUrl": "https://meet.google.com/ser-wkly-aaa"},
+                    "organizer": {
+                        "emailAddress": {"address": "alice@example.org", "name": "Alice"}
+                    },
+                    "isOrganizer": True,
+                    "attendees": [
+                        {
+                            "type": "required",
+                            "emailAddress": {"address": "bob@example.org", "name": "Bob"},
+                            "status": {"response": "accepted"},
+                        },
+                        {
+                            "type": "required",
+                            "emailAddress": {"address": "carol@example.org", "name": "Carol"},
+                            "status": {"response": "accepted"},
+                        },
+                    ],
+                },
+                {
+                    "id": "ms-ser-2",
+                    "seriesMasterId": "ms-series-weekly",
+                    "subject": "Weekly Sync",
+                    "sensitivity": "normal",
+                    "start": {"dateTime": s2.isoformat(), "timeZone": "UTC"},
+                    "end": {"dateTime": e2.isoformat(), "timeZone": "UTC"},
+                    "onlineMeeting": {"joinUrl": "https://meet.google.com/ser-wkly-bbb"},
+                    "organizer": {
+                        "emailAddress": {"address": "alice@example.org", "name": "Alice"}
+                    },
+                    "isOrganizer": True,
+                    "attendees": [
+                        {
+                            "type": "required",
+                            "emailAddress": {"address": "bob@example.org", "name": "Bob"},
+                            "status": {"response": "accepted"},
+                        },
+                        {
+                            "type": "required",
+                            "emailAddress": {"address": "carol@example.org", "name": "Carol"},
+                            "status": {"response": "accepted"},
+                        },
+                    ],
+                },
+                {
+                    "id": "ms-ser-3",
+                    "seriesMasterId": "ms-series-weekly",
+                    "subject": "Weekly Sync",
+                    "sensitivity": "normal",
+                    "start": {"dateTime": s3.isoformat(), "timeZone": "UTC"},
+                    "end": {"dateTime": e3.isoformat(), "timeZone": "UTC"},
+                    "onlineMeeting": {"joinUrl": "https://meet.google.com/ser-wkly-ccc"},
+                    "organizer": {
+                        "emailAddress": {"address": "alice@example.org", "name": "Alice"}
+                    },
+                    "isOrganizer": True,
+                    "attendees": [
+                        {
+                            "type": "required",
+                            "emailAddress": {"address": "bob@example.org", "name": "Bob"},
+                            "status": {"response": "accepted"},
+                        },
+                        {
+                            "type": "required",
+                            "emailAddress": {"address": "carol@example.org", "name": "Carol"},
+                            "status": {"response": "accepted"},
+                        },
+                    ],
+                },
+                {
+                    "id": "ms-ser-cancelled",
+                    "seriesMasterId": "ms-series-weekly",
+                    "subject": "Weekly Sync",
+                    "isCancelled": True,
+                    "start": {"dateTime": (s3 + timedelta(days=1)).isoformat(), "timeZone": "UTC"},
+                    "end": {"dateTime": (e3 + timedelta(days=1)).isoformat(), "timeZone": "UTC"},
+                    "onlineMeeting": {"joinUrl": "https://meet.google.com/ser-wkly-ddd"},
+                    "organizer": {
+                        "emailAddress": {"address": "alice@example.org", "name": "Alice"}
+                    },
+                    "isOrganizer": True,
+                    "attendees": [
+                        {
+                            "type": "required",
+                            "emailAddress": {"address": "bob@example.org", "name": "Bob"},
+                            "status": {"response": "accepted"},
+                        },
+                    ],
+                },
+            ],
+        )
+        by_ext = {item["external_event_id"]: item for item in ms_items}
+        assert by_ext["ms-guest-3p"]["attendee_count"] == 3
+        assert by_ext["ms-guest-1on1"]["attendee_count"] == 2
+        assert by_ext["ms-priv-unconfirmed"]["default_auto_record"] is False
+        assert by_ext["ms-priv-confirmed"]["default_auto_record"] is True
+
+        cal_oauth.apply_synced_events(
+            db, alice_ms, ms_items, cal_oauth.snapshot_connection(alice_ms), None, now
+        )
+        db.commit()
+
+        evs = {
+            e.external_event_id: e
+            for e in db.scalars(
+                select(CalendarSyncedEvent).where(CalendarSyncedEvent.connection_id == conn_id)
+            ).all()
+        }
+        unconf_id = evs["ms-priv-unconfirmed"].id
+        conf_id = evs["ms-priv-confirmed"].id
+        ser1_id = evs["ms-ser-1"].id
+        ser2_id = evs["ms-ser-2"].id
+        ser3_id = evs["ms-ser-3"].id
+        ser_cancelled_id = evs["ms-ser-cancelled"].id
+
+    # 1. Turning OFF skip_private_events must NOT enable unconfirmed self-organized event,
+    #    while confirmed private event DOES turn back ON.
+    resp = client.patch(
+        f"/v1/calendar/oauth/connections/{conn_id}",
+        headers=API,
+        json={"skip_private_events": False},
+    )
+    assert resp.status_code == 200
+    with Session(database) as db:
+        ev_unconf = db.get(CalendarSyncedEvent, unconf_id)
+        ev_conf = db.get(CalendarSyncedEvent, conf_id)
+        assert ev_unconf is not None and ev_unconf.auto_record is False
+        assert ev_unconf.recording_id is None
+        assert ev_conf is not None and ev_conf.auto_record is True
+        assert ev_conf.recording_id is not None
+
+    # 2. Mute "this & future" from #3, then change mind and mute "this & future" from #1:
+    #    #1 and #2 were NOT polluted with user_override, so #1, #2, #3 ALL become False!
+    mute_from_3 = client.post(
+        f"/v1/calendar/oauth/events/{ser3_id}/toggle",
+        headers=API,
+        json={"enabled": False, "scope": "series"},
+    )
+    assert mute_from_3.status_code == 200
+    with Session(database) as db:
+        assert db.get(CalendarSyncedEvent, ser1_id).user_override is None
+        assert db.get(CalendarSyncedEvent, ser2_id).user_override is None
+        assert db.get(CalendarSyncedEvent, ser3_id).auto_record is False
+        rule = db.scalar(
+            select(CalendarSeriesRule).where(
+                CalendarSeriesRule.connection_id == conn_id,
+                CalendarSeriesRule.series_id == "ms-series-weekly",
+            )
+        )
+        assert rule is not None and rule.effective_from == s3
+
+    mute_from_1 = client.post(
+        f"/v1/calendar/oauth/events/{ser1_id}/toggle",
+        headers=API,
+        json={"enabled": False, "scope": "series"},
+    )
+    assert mute_from_1.status_code == 200
+    with Session(database) as db:
+        assert db.get(CalendarSyncedEvent, ser1_id).auto_record is False
+        assert db.get(CalendarSyncedEvent, ser2_id).auto_record is False
+        assert db.get(CalendarSyncedEvent, ser3_id).auto_record is False
+
+    # 3. Re-enable "this & future" from #2: #1 stays False (pinned),
+    #    #2 & #3 become True even after a subsequent sync.
+    reenable_from_2 = client.post(
+        f"/v1/calendar/oauth/events/{ser2_id}/toggle",
+        headers=API,
+        json={"enabled": True, "scope": "series"},
+    )
+    assert reenable_from_2.status_code == 200
+    with Session(database) as db:
+        conn_row = db.get(CalendarConnection, conn_id)
+        assert conn_row is not None
+        cal_oauth.apply_synced_events(
+            db, conn_row, ms_items, cal_oauth.snapshot_connection(conn_row), None, now
+        )
+        db.commit()
+        assert db.get(CalendarSyncedEvent, ser1_id).auto_record is False
+        assert db.get(CalendarSyncedEvent, ser2_id).auto_record is True
+        assert db.get(CalendarSyncedEvent, ser3_id).auto_record is True
+
+    # 4. Cancelled occurrence with scope="series" returns 400
+    cancelled_resp = client.post(
+        f"/v1/calendar/oauth/events/{ser_cancelled_id}/toggle",
+        headers=API,
+        json={"enabled": False, "scope": "series"},
+    )
+    assert cancelled_resp.status_code == 400
+
+    # 5. Non-admin other user receives 404 on PATCH connection & series toggle
+    bob_principal = Principal(
+        kind="user",
+        sub="bob-sub",
+        email="bob@example.org",
+        name="Bob",
+        is_admin=False,
+    )
+    with Session(database) as db:
+        with pytest.raises(HTTPException) as exc_conn:
+            cal_oauth.update_calendar_connection_settings(
+                db, bob_principal, conn_id, skip_one_on_one=True
+            )
+        assert exc_conn.value.status_code == 404
+        with pytest.raises(HTTPException) as exc_toggle:
+            cal_oauth.toggle_synced_event(db, bob_principal, ser1_id, False, scope="series")
+        assert exc_toggle.value.status_code == 404

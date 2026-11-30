@@ -284,6 +284,7 @@ class CalendarSeriesRule(Base):
     )
     series_id: Mapped[str] = mapped_column(String(512))
     auto_record: Mapped[bool | None] = mapped_column(Boolean, nullable=True)
+    effective_from: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     template_id: Mapped[str | None] = mapped_column(String(120), nullable=True)
     updated_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), default=lambda: datetime.now(UTC), server_default=func.now()
@@ -330,6 +331,7 @@ class CalendarSyncedEvent(Base):
     meeting_provider: Mapped[str] = mapped_column(String(32))
     meeting_url: Mapped[str] = mapped_column(String(2048))
     status: Mapped[str] = mapped_column(String(32), default="confirmed")
+    default_auto_record: Mapped[bool] = mapped_column(Boolean, default=False)
     auto_record: Mapped[bool] = mapped_column(Boolean, default=False)
     user_override: Mapped[bool | None] = mapped_column(Boolean, nullable=True)
     recording_id: Mapped[uuid.UUID | None] = mapped_column(
