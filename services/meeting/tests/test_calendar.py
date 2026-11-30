@@ -2136,3 +2136,161 @@ def test_calendar_previous_series_context_lookup_filtering_and_access_control(
         json={"enabled": False, "scope": "event"},
     )
     assert past_toggle.status_code == 400
+
+    # 7. Disconnecting one user's calendar must NOT cancel a shared team recording
+    #    still linked by another user's active calendar connection, and mid-meeting sync
+    #    must NOT kill an already-capturing recording when is_private flips on a confirmed event.
+    with Session(database) as db:
+        conn_a = CalendarConnection(
+            owner_sub="sub-a",
+            owner_email="a@example.org",
+            provider="google",
+            account_email="a@example.org",
+            encrypted_refresh_token=cal_oauth.encrypt_secret("ref-a"),
+            skip_private_events=True,
+        )
+        conn_b = CalendarConnection(
+            owner_sub="sub-b",
+            owner_email="b@example.org",
+            provider="google",
+            account_email="b@example.org",
+            encrypted_refresh_token=cal_oauth.encrypt_secret("ref-b"),
+        )
+        db.add_all([conn_a, conn_b])
+        db.flush()
+        shared_rec = Recording(
+            idempotency_key=f"shared-disc-{uuid.uuid4().hex[:10]}",
+            request_digest=f"shared-disc-dig-{uuid.uuid4().hex[:10]}",
+            owner_sub="sub-a",
+            owner_email="a@example.org",
+            provider="google_meet",
+            meeting_url="https://meet.google.com/shared-team-call",
+            title="Shared Team Call",
+            starts_at=now + timedelta(hours=1),
+            ends_at=now + timedelta(hours=2),
+            participation="scheduled",
+            processing="pending",
+        )
+        live_rec = Recording(
+            idempotency_key=f"live-sync-{uuid.uuid4().hex[:10]}",
+            request_digest=f"live-sync-dig-{uuid.uuid4().hex[:10]}",
+            owner_sub="sub-a",
+            owner_email="a@example.org",
+            provider="google_meet",
+            meeting_url="https://meet.google.com/live-capturing-call",
+            title="Live Call",
+            starts_at=now - timedelta(minutes=5),
+            ends_at=now + timedelta(minutes=25),
+            participation="capturing",
+            processing="pending",
+        )
+        db.add_all([shared_rec, live_rec])
+        db.flush()
+        db.add_all(
+            [
+                CalendarSyncedEvent(
+                    connection_id=conn_a.id,
+                    owner_sub="sub-a",
+                    owner_email="a@example.org",
+                    calendar_provider="google",
+                    external_event_id="shared-a",
+                    title="Shared Team Call",
+                    starts_at=shared_rec.starts_at,
+                    ends_at=shared_rec.ends_at,
+                    organizer_email="a@example.org",
+                    is_self_organized=True,
+                    meeting_provider="google_meet",
+                    meeting_url=shared_rec.meeting_url,
+                    status="confirmed",
+                    default_auto_record=True,
+                    auto_record=True,
+                    recording_id=shared_rec.id,
+                ),
+                CalendarSyncedEvent(
+                    connection_id=conn_b.id,
+                    owner_sub="sub-b",
+                    owner_email="b@example.org",
+                    calendar_provider="google",
+                    external_event_id="shared-b",
+                    title="Shared Team Call",
+                    starts_at=shared_rec.starts_at,
+                    ends_at=shared_rec.ends_at,
+                    organizer_email="a@example.org",
+                    is_self_organized=False,
+                    meeting_provider="google_meet",
+                    meeting_url=shared_rec.meeting_url,
+                    status="confirmed",
+                    default_auto_record=False,
+                    auto_record=True,
+                    user_override=True,
+                    recording_id=shared_rec.id,
+                ),
+                CalendarSyncedEvent(
+                    connection_id=conn_a.id,
+                    owner_sub="sub-a",
+                    owner_email="a@example.org",
+                    calendar_provider="google",
+                    external_event_id="live-a",
+                    title="Live Call",
+                    starts_at=live_rec.starts_at,
+                    ends_at=live_rec.ends_at,
+                    organizer_email="a@example.org",
+                    is_self_organized=True,
+                    meeting_provider="google_meet",
+                    meeting_url=live_rec.meeting_url,
+                    status="confirmed",
+                    default_auto_record=True,
+                    auto_record=True,
+                    recording_id=live_rec.id,
+                ),
+            ]
+        )
+        conn_a_id = conn_a.id
+        shared_rec_id = shared_rec.id
+        live_rec_id = live_rec.id
+        db.commit()
+
+        # Mid-meeting sync flips is_private=True -> live capturing recording stays untouched!
+        snap_a = cal_oauth.snapshot_connection(conn_a)
+        cal_oauth.apply_synced_events(
+            db,
+            conn_a,
+            [
+                {
+                    "external_event_id": "live-a",
+                    "ical_uid": None,
+                    "series_id": None,
+                    "is_private": True,
+                    "attendee_count": 3,
+                    "title": "Live Call",
+                    "agenda": None,
+                    "starts_at": live_rec.starts_at,
+                    "ends_at": live_rec.ends_at,
+                    "organizer_email": "a@example.org",
+                    "attendee_emails": ["a@example.org"],
+                    "attendee_names": ["A"],
+                    "is_self_organized": True,
+                    "default_auto_record": True,
+                    "meeting_provider": "google_meet",
+                    "meeting_url": live_rec.meeting_url,
+                    "status": "confirmed",
+                }
+            ],
+            snap_a,
+            None,
+            now,
+        )
+        db.commit()
+        live_after = db.get(Recording, live_rec_id)
+        assert live_after is not None
+        assert live_after.cancelled_at is None
+        assert live_after.participation == "capturing"
+
+    # Disconnecting conn_a must keep shared_rec scheduled because conn_b still references it
+    disc_resp = client.delete(f"/v1/calendar/oauth/connections/{conn_a_id}", headers=API)
+    assert disc_resp.status_code == 200
+    with Session(database) as db:
+        shared_after = db.get(Recording, shared_rec_id)
+        assert shared_after is not None
+        assert shared_after.cancelled_at is None
+        assert shared_after.participation == "scheduled"

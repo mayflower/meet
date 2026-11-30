@@ -750,11 +750,11 @@ def delete_summary_template(
         ).all()
         for lev in locked_events:
             lev.template_id = None
-    # Also clear dangling template pins on scheduled recordings in canonical Recording.id ASC order.
+    # Also clear dangling template pins on non-ended recordings in canonical Recording.id ASC order.
     locked_recs = db.scalars(
         select(Recording)
         .where(
-            Recording.participation == "scheduled",
+            Recording.participation != "ended",
             Recording.cancelled_at.is_(None),
             Recording.metadata_deleted_at.is_(None),
             Recording.protocol_meta["template_id"].astext.in_(refs),

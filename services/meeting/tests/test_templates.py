@@ -543,29 +543,41 @@ def test_summary_template_preview_regeneration_autoselect_series_pin_and_exports
         assert srec_after is not None
         assert (srec_after.protocol_meta or {}).get("template_id") is None
 
-        # Active (capturing) recording also receives updated series template before call ends
+        # Active (capturing) recording also receives updated series template before call ends,
+        # and deleting a custom template pinned to a capturing recording clears its pin too.
         srec_after.participation = "capturing"
         db.commit()
+
+    cap_tpl_resp = client.post(
+        "/v1/summary-templates",
+        headers=API,
+        json={
+            "name": "Temp Capturing Template",
+            "sections": [{"title": "Live", "instruction": "Capture live items."}],
+        },
+    )
+    assert cap_tpl_resp.status_code == 200
+    cap_tpl_id = cap_tpl_resp.json()["id"]
 
     pin_capturing = client.patch(
         f"/v1/calendar/oauth/events/{ev1_id}/template",
         headers=API,
-        json={"template_id": "retrospective", "scope": "series"},
+        json={"template_id": cap_tpl_id, "scope": "series"},
     )
     assert pin_capturing.status_code == 200
     with Session(database) as db:
         srec_cap = db.get(Recording, sched_rec_id)
         assert srec_cap is not None
-        assert (srec_cap.protocol_meta or {}).get("template_id") == "retrospective"
-        srec_cap.participation = "scheduled"
-        db.commit()
+        assert (srec_cap.protocol_meta or {}).get("template_id") == cap_tpl_id
 
-    clear_cap = client.patch(
-        f"/v1/calendar/oauth/events/{ev1_id}/template",
-        headers=API,
-        json={"template_id": None, "scope": "series"},
-    )
-    assert clear_cap.status_code == 200
+    del_cap_tpl = client.delete(f"/v1/summary-templates/{cap_tpl_id}", headers=API)
+    assert del_cap_tpl.status_code == 200
+    with Session(database) as db:
+        srec_cap_after = db.get(Recording, sched_rec_id)
+        assert srec_cap_after is not None
+        assert (srec_cap_after.protocol_meta or {}).get("template_id") is None
+        srec_cap_after.participation = "scheduled"
+        db.commit()
 
     # 5. Auto-select falls back conservatively to "default" when LLM errors or returns unknown ID
     with Session(database) as db:

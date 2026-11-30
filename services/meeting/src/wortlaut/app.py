@@ -1219,7 +1219,18 @@ def calendar_oauth_disconnect(connection_id: uuid.UUID, db: Db, principal: AuthP
                 .with_for_update(key_share=True)
             )
             if rec and rec.participation == "scheduled" and rec.cancelled_at is None:
-                request_cancellation(rec, now)
+                other_active = db.scalar(
+                    select(CalendarSyncedEvent.id)
+                    .where(
+                        CalendarSyncedEvent.recording_id == rec.id,
+                        CalendarSyncedEvent.connection_id != conn.id,
+                        CalendarSyncedEvent.status == "confirmed",
+                        CalendarSyncedEvent.auto_record.is_(True),
+                    )
+                    .limit(1)
+                )
+                if other_active is None:
+                    request_cancellation(rec, now)
     db.execute(delete(CalendarSyncedEvent).where(CalendarSyncedEvent.connection_id == conn.id))
     db.delete(conn)
     db.commit()

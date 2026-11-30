@@ -1339,6 +1339,22 @@ def apply_synced_events(
                 series_rule=series_rule,
                 starts_at=item["starts_at"],
             )
+            if (
+                ev.status == "confirmed"
+                and ev.auto_record
+                and not effective_auto
+                and ev.recording_id is not None
+            ):
+                active_rec = db.get(Recording, ev.recording_id)
+                if (
+                    active_rec is not None
+                    and active_rec.cancelled_at is None
+                    and (
+                        active_rec.participation != "scheduled"
+                        or active_rec.active_attempt_id is not None
+                    )
+                ):
+                    effective_auto = True
             ev.auto_record = effective_auto
             ev.updated_at = now
         event_attendees = item.get("attendee_emails") or []

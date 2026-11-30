@@ -377,7 +377,10 @@ export function TranscriptTab({
   const notesFocusedRef = useRef(false);
   const lastSavedNotesRef = useRef(notes);
   const pendingLocalNotesRef = useRef<string | null>(null);
+  const pendingLocalNotesAtRef = useRef(0);
   const prevServerNotesRef = useRef(notes);
+  const latestServerNotesRef = useRef(notes);
+  latestServerNotesRef.current = notes;
   const notesDraftRef = useRef(notes);
   notesDraftRef.current = notesDraft;
   const activeRecordingIdRef = useRef(recordingId);
@@ -393,6 +396,8 @@ export function TranscriptTab({
   latestTokenRef.current = token;
   const latestIsOperatorRef = useRef(isOperator);
   latestIsOperatorRef.current = isOperator;
+  const latestOnProtocolUpdatedRef = useRef(onProtocolUpdated);
+  latestOnProtocolUpdatedRef.current = onProtocolUpdated;
   const notesSectionRef = useRef<HTMLElement | null>(null);
 
   // Audio snippet playback state
@@ -461,6 +466,7 @@ export function TranscriptTab({
     setNotesDraft(notes);
     lastSavedNotesRef.current = notes;
     pendingLocalNotesRef.current = null;
+    pendingLocalNotesAtRef.current = 0;
     prevServerNotesRef.current = notes;
     setNotesExpanded(notes.trim().length > 0);
     setBlendNotes(blendNotesInSummary);
@@ -497,7 +503,11 @@ export function TranscriptTab({
       ) {
         void updateRecordingProtocol(latestTokenRef.current, recordingId, {
           notes: pendingNotes,
-        }).catch(() => {});
+        })
+          .then(() => {
+            latestOnProtocolUpdatedRef.current?.();
+          })
+          .catch(() => {});
       }
     };
   }, [recordingId]);
@@ -506,15 +516,24 @@ export function TranscriptTab({
     if (pendingLocalNotesRef.current !== null) {
       if (notes === pendingLocalNotesRef.current) {
         pendingLocalNotesRef.current = null;
+        pendingLocalNotesAtRef.current = 0;
         prevServerNotesRef.current = notes;
+        return;
       }
-      return;
+      if (Date.now() - pendingLocalNotesAtRef.current < 15_000) {
+        return;
+      }
+      pendingLocalNotesRef.current = null;
+      pendingLocalNotesAtRef.current = 0;
     }
     const serverChanged = notes !== prevServerNotesRef.current;
     prevServerNotesRef.current = notes;
+    const hasUnsavedLocalDraft =
+      notesDraftRef.current !== lastSavedNotesRef.current;
     if (
       serverChanged &&
       !notesFocusedRef.current &&
+      !hasUnsavedLocalDraft &&
       notes !== lastSavedNotesRef.current
     ) {
       setNotesDraft(notes);
@@ -1020,7 +1039,13 @@ export function TranscriptTab({
         window.clearTimeout(notesTimerRef.current);
         notesTimerRef.current = null;
       }
-      if (value === lastSavedNotesRef.current) return true;
+      if (value === lastSavedNotesRef.current) {
+        if (value === latestServerNotesRef.current) {
+          pendingLocalNotesRef.current = null;
+          pendingLocalNotesAtRef.current = 0;
+        }
+        return true;
+      }
       const targetRecId = recordingId;
       const inflight = inFlightNotesSaveRef.current;
       if (
@@ -1032,6 +1057,7 @@ export function TranscriptTab({
       }
       const seq = ++notesSaveSeqRef.current;
       pendingLocalNotesRef.current = value;
+      pendingLocalNotesAtRef.current = Date.now();
       setNotesSaveState('saving');
       const savePromise = (async (): Promise<boolean> => {
         try {
@@ -1043,6 +1069,7 @@ export function TranscriptTab({
             return true;
           }
           lastSavedNotesRef.current = value;
+          pendingLocalNotesAtRef.current = Date.now();
           setNotesSaveState('saved');
           setNotesDirtySinceSummary(true);
           onProtocolUpdated?.();
@@ -1074,7 +1101,13 @@ export function TranscriptTab({
   );
 
   const handleNotesChange = (value: string) => {
-    pendingLocalNotesRef.current = value;
+    if (value === latestServerNotesRef.current) {
+      pendingLocalNotesRef.current = null;
+      pendingLocalNotesAtRef.current = 0;
+    } else {
+      pendingLocalNotesRef.current = value;
+      pendingLocalNotesAtRef.current = Date.now();
+    }
     setNotesDraft(value);
     setNotesSaveState('idle');
     if (notesTimerRef.current !== null) {
