@@ -847,6 +847,12 @@ def _merge_mcp_summary_fields(
         "action_items": action_items,
         "generated_at": datetime.now(UTC).isoformat(),
     }
+    if cur.get("model"):
+        merged["model"] = cur["model"]
+    if cur.get("template_id"):
+        merged["template_id"] = cur["template_id"]
+    if cur.get("template_name"):
+        merged["template_name"] = cur["template_name"]
     return True, merged
 
 

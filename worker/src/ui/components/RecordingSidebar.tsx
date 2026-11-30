@@ -837,8 +837,8 @@ export function RecordingSidebar({
                             size="sm"
                             isDisabled={calendarBusyId !== null}
                             label={tr(
-                              'Alle zukünftigen dieser Serie',
-                              'All future events in series'
+                              'Diese & künftige (Serie)',
+                              'This & future in series'
                             )}
                             onClick={() =>
                               handleToggleUpcomingEvent(

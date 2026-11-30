@@ -1625,7 +1625,7 @@ def _propagate_template_to_scheduled_recordings(
     for rec in locked_recs:
         if rec.metadata_deleted_at is not None:
             continue
-        if rec.participation == "scheduled" and rec.cancelled_at is None:
+        if rec.participation != "ended" and rec.cancelled_at is None:
             meta = dict(rec.protocol_meta or {})
             if clean_tpl_id:
                 meta["template_id"] = clean_tpl_id

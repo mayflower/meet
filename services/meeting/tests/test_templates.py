@@ -330,8 +330,26 @@ def test_summary_template_preview_regeneration_autoselect_series_pin_and_exports
         txt_text, _ = render_export(exported, "txt")
         json_text, _ = render_export(exported, "json")
         assert "Blocker & Risiken" in md_text
+        assert "- **Vorlage:** Scrum Daily" in md_text
         assert "Migration 0034 heute pruefen" in txt_text
+        assert "Vorlage:   Scrum Daily" in txt_text
         assert '"template_id": "scrum_daily"' in json_text
+
+        # MCP summary edits preserve template attribution & model metadata
+        from wortlaut.mcp_server import _merge_mcp_summary_fields
+
+        touched, merged_mcp = _merge_mcp_summary_fields(
+            exported["summary"],
+            {"summary_text": "Aktualisierte MCP-Zusammenfassung."},
+            origin_utc=exported.get("time_origin_utc"),
+            segments=exported["segments"],
+            keyframes=exported.get("keyframes") or [],
+        )
+        assert touched is True
+        assert merged_mcp is not None
+        assert merged_mcp["template_id"] == "scrum_daily"
+        assert merged_mcp["template_name"] == "Scrum Daily"
+        assert merged_mcp.get("model") == exported["summary"].get("model")
 
     # 3. Create auto_select=True custom template -> unpinned recording picks it via LLM auto-select
     create_tpl = client.post(
@@ -524,6 +542,30 @@ def test_summary_template_preview_regeneration_autoselect_series_pin_and_exports
         srec_after = db.get(Recording, sched_rec_id)
         assert srec_after is not None
         assert (srec_after.protocol_meta or {}).get("template_id") is None
+
+        # Active (capturing) recording also receives updated series template before call ends
+        srec_after.participation = "capturing"
+        db.commit()
+
+    pin_capturing = client.patch(
+        f"/v1/calendar/oauth/events/{ev1_id}/template",
+        headers=API,
+        json={"template_id": "retrospective", "scope": "series"},
+    )
+    assert pin_capturing.status_code == 200
+    with Session(database) as db:
+        srec_cap = db.get(Recording, sched_rec_id)
+        assert srec_cap is not None
+        assert (srec_cap.protocol_meta or {}).get("template_id") == "retrospective"
+        srec_cap.participation = "scheduled"
+        db.commit()
+
+    clear_cap = client.patch(
+        f"/v1/calendar/oauth/events/{ev1_id}/template",
+        headers=API,
+        json={"template_id": None, "scope": "series"},
+    )
+    assert clear_cap.status_code == 200
 
     # 5. Auto-select falls back conservatively to "default" when LLM errors or returns unknown ID
     with Session(database) as db:

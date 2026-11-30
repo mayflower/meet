@@ -1928,6 +1928,13 @@ def render_export(data, format):
     notes_text = str(data.get("notes") or "").strip()
     summary_data = data.get("summary") if isinstance(data.get("summary"), dict) else None
     summary_text = str(summary_data.get("summary") or "").strip() if summary_data else ""
+    summary_template_name = (
+        _single_line(summary_data.get("template_name"))
+        if summary_data
+        and summary_data.get("template_name")
+        and summary_data.get("template_id") != "default"
+        else ""
+    )
     decisions = [
         d
         for d in ((summary_data.get("decisions") if summary_data else None) or [])
@@ -1970,6 +1977,8 @@ def render_export(data, format):
         ]
         if total_speech > 0:
             lines.append(f"- **Erfasste Sprechzeit:** {format_duration_de(total_speech)}")
+        if summary_template_name:
+            lines.append(f"- **Vorlage:** {summary_template_name}")
         if pause_windows_list:
             lines.append(f"- **Off-the-Record-Pausen:** {len(pause_windows_list)}")
         lines.append("")
@@ -2110,6 +2119,7 @@ def render_export(data, format):
             f"WORTPROTOKOLL · {title}",
             f"Plattform: {human_provider} ({data['provider']})",
             f"Termin:    {human_period}",
+            *([f"Vorlage:   {summary_template_name}"] if summary_template_name else []),
             "-" * 72,
             "",
         ]

@@ -376,6 +376,8 @@ export function TranscriptTab({
   const notesTimerRef = useRef<number | null>(null);
   const notesFocusedRef = useRef(false);
   const lastSavedNotesRef = useRef(notes);
+  const pendingLocalNotesRef = useRef<string | null>(null);
+  const prevServerNotesRef = useRef(notes);
   const notesDraftRef = useRef(notes);
   notesDraftRef.current = notesDraft;
   const activeRecordingIdRef = useRef(recordingId);
@@ -458,6 +460,8 @@ export function TranscriptTab({
     notesFocusedRef.current = false;
     setNotesDraft(notes);
     lastSavedNotesRef.current = notes;
+    pendingLocalNotesRef.current = null;
+    prevServerNotesRef.current = notes;
     setNotesExpanded(notes.trim().length > 0);
     setBlendNotes(blendNotesInSummary);
     templateUserPickedRef.current = false;
@@ -499,7 +503,20 @@ export function TranscriptTab({
   }, [recordingId]);
 
   useEffect(() => {
-    if (!notesFocusedRef.current && notes !== lastSavedNotesRef.current) {
+    if (pendingLocalNotesRef.current !== null) {
+      if (notes === pendingLocalNotesRef.current) {
+        pendingLocalNotesRef.current = null;
+        prevServerNotesRef.current = notes;
+      }
+      return;
+    }
+    const serverChanged = notes !== prevServerNotesRef.current;
+    prevServerNotesRef.current = notes;
+    if (
+      serverChanged &&
+      !notesFocusedRef.current &&
+      notes !== lastSavedNotesRef.current
+    ) {
       setNotesDraft(notes);
       lastSavedNotesRef.current = notes;
       if (notes.trim().length > 0) {
@@ -1014,6 +1031,7 @@ export function TranscriptTab({
         return inflight.promise;
       }
       const seq = ++notesSaveSeqRef.current;
+      pendingLocalNotesRef.current = value;
       setNotesSaveState('saving');
       const savePromise = (async (): Promise<boolean> => {
         try {
@@ -1056,6 +1074,7 @@ export function TranscriptTab({
   );
 
   const handleNotesChange = (value: string) => {
+    pendingLocalNotesRef.current = value;
     setNotesDraft(value);
     setNotesSaveState('idle');
     if (notesTimerRef.current !== null) {

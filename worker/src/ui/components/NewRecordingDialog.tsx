@@ -77,6 +77,11 @@ export function NewRecordingDialog({
   const [guestName, setGuestName] = useState('');
   const [asrLanguage, setAsrLanguage] = useState<string>(defaultAsrLang);
   const [templateId, setTemplateId] = useState<string>('__auto__');
+  const effectiveTemplateId =
+    templateId === '__auto__' ||
+    summaryTemplates.some((tpl) => tpl.id === templateId)
+      ? templateId
+      : '__auto__';
   const [joinMode, setJoinMode] = useState<'live' | 'scheduled'>('live');
   const [durationMin, setDurationMin] = useState('60');
   const [startsAt, setStartsAt] = useState('');
@@ -92,6 +97,7 @@ export function NewRecordingDialog({
     if (open) {
       setTab(initialTab);
       setError(null);
+      setTemplateId('__auto__');
       const defaults = buildDefaultScheduleRange();
       setMinDateTime(defaults.min);
       if (!startsAt) setStartsAt(defaults.start);
@@ -186,8 +192,8 @@ export function NewRecordingDialog({
         title: title.trim().slice(0, 240) || null,
         guest_name: guestName.trim().slice(0, 120) || null,
         language: asrLanguage || 'auto',
-        ...(templateId && templateId !== '__auto__'
-          ? { template_id: templateId }
+        ...(effectiveTemplateId && effectiveTemplateId !== '__auto__'
+          ? { template_id: effectiveTemplateId }
           : {}),
       });
       setMeetingUrl('');
@@ -407,7 +413,7 @@ export function NewRecordingDialog({
                               label: tpl.name,
                             })),
                           ]}
-                          value={templateId}
+                          value={effectiveTemplateId}
                           onChange={setTemplateId}
                         />
                       </div>
