@@ -1705,6 +1705,7 @@ test('Web-UI calendar workspace supports skip-private/1:1 switches and recurring
   const connId = randomUUID();
   const seriesEvId = randomUUID();
   const privateEvId = randomUUID();
+  const prevRecId = randomUUID();
   let skipPrivate = false;
   let skipOneOnOne = false;
   let seriesAutoRecord = true;
@@ -1886,6 +1887,101 @@ test('Web-UI calendar workspace supports skip-private/1:1 switches and recurring
       res.end(JSON.stringify(makeCalendar().synced_events[0]));
       return;
     }
+    if (
+      u.pathname === `/v1/calendar/oauth/events/${seriesEvId}/previous-context` &&
+      req.method === 'GET'
+    ) {
+      res.writeHead(200, {'Content-Type': 'application/json'});
+      res.end(
+        JSON.stringify({
+          previous: {
+            previous_recording_id: prevRecId,
+            title: 'Scrum Daily',
+            starts_at: new Date(Date.now() - 24 * 3600 * 1000).toISOString(),
+            summary: 'Team abgestimmt auf Release-Planung.',
+            decisions: [{text: 'Rollout am Donnerstag 10:00 Uhr'}],
+            action_items: [{owner: 'Alice', task: 'Release-Notes finalisieren', due: 'Mittwoch'}],
+          },
+        }),
+      );
+      return;
+    }
+    if (u.pathname === `/v1/recordings/${prevRecId}` && req.method === 'GET') {
+      res.writeHead(200, {'Content-Type': 'application/json'});
+      res.end(
+        JSON.stringify({
+          id: prevRecId,
+          provider: 'google_meet',
+          title: 'Scrum Daily',
+          guest_name: 'wortlaut',
+          language: 'de',
+          starts_at: new Date(Date.now() - 24 * 3600 * 1000).toISOString(),
+          ends_at: new Date(Date.now() - 23.5 * 3600 * 1000).toISOString(),
+          participation: 'ended',
+          processing: 'completed',
+          processing_error: null,
+          participation_reason: 'normal',
+          cancelled_at: null,
+          audio_deleted_at: null,
+          transcript_deleted_at: null,
+          metadata_deleted_at: null,
+          active_attempt_id: null,
+          calendar_entry_id: null,
+          calendar_conflict: false,
+          recurrence_key: null,
+          attempts: [],
+          audio: [],
+          ingest: {durable_sample_count: 16000, durable_chunk_count: 1, duration_seconds: 1, last_audio_activity: null},
+          delivery: null,
+          live_status: null,
+          opted_out_speakers: [],
+        }),
+      );
+      return;
+    }
+    if (u.pathname === `/v1/recordings/${prevRecId}/transcript` && req.method === 'GET') {
+      res.writeHead(200, {'Content-Type': 'application/json'});
+      res.end(
+        JSON.stringify({
+          recording_id: prevRecId,
+          provider: 'google_meet',
+          title: 'Scrum Daily',
+          guest_name: 'wortlaut',
+          language: 'de',
+          participation: 'ended',
+          participation_reason: 'normal',
+          processing: 'completed',
+          processing_error: null,
+          scheduled_period: {
+            start: new Date(Date.now() - 24 * 3600 * 1000).toISOString(),
+            end: new Date(Date.now() - 23.5 * 3600 * 1000).toISOString(),
+          },
+          last_known_audio_utc: null,
+          audio_available: false,
+          summary: {
+            summary: 'Team abgestimmt auf Release-Planung.',
+            decisions: [{text: 'Rollout am Donnerstag 10:00 Uhr'}],
+            topics: [],
+            action_items: [{owner: 'Alice', task: 'Release-Notes finalisieren', due: 'Mittwoch'}],
+          },
+          sources_summary: [],
+          segments: [],
+          keyframes: [],
+          quality: {
+            no_audio_received: false,
+            has_audio_gaps: false,
+            audio_clock_interrupted: false,
+            capture_end_unknown: false,
+            attribution_unknown: false,
+            source_coverage: 'verified',
+            incomplete_drain: false,
+            unprocessed_audio: false,
+            failed_asr_ranges: [],
+          },
+        }),
+      );
+      return;
+    }
     res.writeHead(404);
     res.end();
   });
@@ -1944,7 +2040,16 @@ test('Web-UI calendar workspace supports skip-private/1:1 switches and recurring
     assert.equal(toggleCall.body.scope, 'series');
     await dailyRow.getByText('Serie aus', {exact: true}).waitFor({state: 'visible', timeout: 5000});
 
-    // 3. Home dashboard upcoming calendar preview also shows skip-reason badges
+    // 3. Expand "Letzte Sitzung" context card on recurring event (#38), verify content & Escape
+    await page.locator(`[data-testid="previous-context-btn-${seriesEvId}"] button`).click();
+    const prevCard = page.locator('[data-testid="previous-series-context-card"]');
+    await prevCard.waitFor({state: 'visible', timeout: 5000});
+    await prevCard.getByText('Rollout am Donnerstag 10:00 Uhr').waitFor({state: 'visible', timeout: 5000});
+    await prevCard.getByText('Release-Notes finalisieren').waitFor({state: 'visible', timeout: 5000});
+    await page.keyboard.press('Escape');
+    await prevCard.waitFor({state: 'hidden', timeout: 5000});
+
+    // 4. Home dashboard upcoming calendar preview shows skip-reason badges + "Letzte Sitzung" card
     await page.goto(`${baseUrl}/ui#view=meetings&token=operator-secret-token`);
     const upcomingSection = page.locator('#upcoming-calendar-section');
     await upcomingSection.waitFor({state: 'visible', timeout: 5000});
@@ -1956,6 +2061,11 @@ test('Web-UI calendar workspace supports skip-private/1:1 switches and recurring
       .locator('tr', {hasText: 'Privates 1:1'})
       .getByText('Privat', {exact: true})
       .waitFor({state: 'visible', timeout: 5000});
+    await upcomingSection.locator(`[data-testid="home-previous-context-btn-${seriesEvId}"] button`).click();
+    const homePrevCard = upcomingSection.locator('[data-testid="previous-series-context-card"]');
+    await homePrevCard.waitFor({state: 'visible', timeout: 5000});
+    await homePrevCard.locator('[data-testid="previous-series-open-btn"] button').click();
+    await page.waitForFunction((id) => window.location.hash.includes(id), prevRecId, {timeout: 5000});
 
     await context.close();
   } finally {

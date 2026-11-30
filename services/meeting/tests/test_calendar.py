@@ -1813,3 +1813,248 @@ def test_calendar_series_effective_from_ms_guest_count_unconfirmed_and_authz(cli
         with pytest.raises(HTTPException) as exc_toggle:
             cal_oauth.toggle_synced_event(db, bob_principal, ser1_id, False, scope="series")
         assert exc_toggle.value.status_code == 404
+
+
+def test_calendar_previous_series_context_lookup_filtering_and_access_control(
+    client, database, monkeypatch
+):
+    from datetime import timedelta
+
+    from fastapi import HTTPException
+
+    import wortlaut.calendar_oauth as cal_oauth
+    from wortlaut.models import CalendarConnection, CalendarSyncedEvent
+    from wortlaut.oidc import Principal
+
+    now = datetime.now(UTC)
+
+    with Session(database) as db:
+        conn = CalendarConnection(
+            owner_sub="alice-ctx-sub",
+            owner_email="alice@example.org",
+            provider="google",
+            account_email="alice@example.org",
+            encrypted_refresh_token=cal_oauth.encrypt_secret("alice-ctx-ref"),
+        )
+        db.add(conn)
+        db.flush()
+
+        def make_rec(
+            key: str,
+            starts: datetime,
+            *,
+            processing: str = "completed",
+            cancelled: bool = False,
+            expired: bool = False,
+            deleted: bool = False,
+            summary: dict | None = None,
+            title: str = "Weekly Architecture",
+        ) -> Recording:
+            rec = Recording(
+                idempotency_key=f"prev-ctx-{key}-{uuid.uuid4().hex[:8]}",
+                request_digest=f"digest-{key}-{uuid.uuid4().hex[:8]}",
+                owner_sub="alice-ctx-sub",
+                owner_email="alice@example.org",
+                provider="google_meet",
+                meeting_url="https://meet.google.com/ctx-prev-aaa",
+                title=title,
+                starts_at=starts,
+                ends_at=starts + timedelta(minutes=30),
+                participation="ended",
+                processing=processing,
+                cancelled_at=(starts + timedelta(minutes=5)) if cancelled else None,
+                transcript_deleted_at=now if expired else None,
+                metadata_deleted_at=now if deleted else None,
+                protocol_meta={"summary": summary} if summary else {},
+            )
+            db.add(rec)
+            db.flush()
+            return rec
+
+        rec_valid_older = make_rec(
+            "valid-older",
+            now - timedelta(days=21),
+            summary={
+                "summary": "Aligned on migration 0033 rollout.",
+                "decisions": [
+                    {"text": "Keep series rules zero-extra-table for context", "timestamp": "02:10"}
+                ],
+                "action_items": [
+                    {
+                        "owner": "Alice",
+                        "task": "Verify M365 guest attendee count",
+                        "due": "Friday",
+                    }
+                ],
+            },
+        )
+        rec_cancelled = make_rec(
+            "cancelled",
+            now - timedelta(days=14),
+            cancelled=True,
+            summary={"summary": "Cancelled session must be ignored."},
+        )
+        rec_expired = make_rec(
+            "expired",
+            now - timedelta(days=7),
+            expired=True,
+            summary={"summary": "Expired transcript must be ignored."},
+        )
+        rec_pending = make_rec(
+            "pending",
+            now - timedelta(days=3),
+            processing="pending",
+            summary={"summary": "Incomplete session must be ignored."},
+        )
+
+        def make_ev(
+            ext_id: str,
+            starts: datetime,
+            *,
+            series_id: str | None = "g-series-arch",
+            recording_id: uuid.UUID | None = None,
+            title: str = "Weekly Architecture",
+        ) -> CalendarSyncedEvent:
+            ev = CalendarSyncedEvent(
+                connection_id=conn.id,
+                owner_sub="alice-ctx-sub",
+                owner_email="alice@example.org",
+                calendar_provider="google",
+                external_event_id=ext_id,
+                series_id=series_id,
+                title=title,
+                starts_at=starts,
+                ends_at=starts + timedelta(minutes=30),
+                organizer_email="alice@example.org",
+                is_self_organized=True,
+                meeting_provider="google_meet",
+                meeting_url="https://meet.google.com/ctx-prev-aaa",
+                status="confirmed",
+                default_auto_record=True,
+                auto_record=True,
+                recording_id=recording_id,
+            )
+            db.add(ev)
+            db.flush()
+            return ev
+
+        make_ev("arch-1", now - timedelta(days=21), recording_id=rec_valid_older.id)
+        make_ev("arch-2", now - timedelta(days=14), recording_id=rec_cancelled.id)
+        make_ev("arch-3", now - timedelta(days=7), recording_id=rec_expired.id)
+        make_ev("arch-4", now - timedelta(days=3), recording_id=rec_pending.id)
+        ev_upcoming = make_ev("arch-5", now + timedelta(hours=2), recording_id=None)
+        ev_single = make_ev("single-1", now + timedelta(hours=4), series_id=None)
+        ev_fresh_series = make_ev("fresh-1", now + timedelta(hours=6), series_id="g-series-fresh")
+
+        upcoming_id = ev_upcoming.id
+        single_id = ev_single.id
+        fresh_id = ev_fresh_series.id
+        valid_rec_id = rec_valid_older.id
+        db.commit()
+
+    # 1. Upcoming recurring event skips cancelled, expired, and pending recordings
+    #    and returns the latest completed recording's summary, decisions, and action items.
+    resp = client.get(f"/v1/calendar/oauth/events/{upcoming_id}/previous-context", headers=API)
+    assert resp.status_code == 200
+    body = resp.json()
+    prev = body["previous"]
+    assert prev is not None
+    assert prev["previous_recording_id"] == str(valid_rec_id)
+    assert prev["title"] == "Weekly Architecture"
+    assert prev["summary"] == "Aligned on migration 0033 rollout."
+    assert len(prev["decisions"]) == 1
+    assert prev["decisions"][0]["text"] == "Keep series rules zero-extra-table for context"
+    assert len(prev["action_items"]) == 1
+    assert prev["action_items"][0]["owner"] == "Alice"
+    assert prev["action_items"][0]["task"] == "Verify M365 guest attendee count"
+    assert prev["action_items"][0]["due"] == "Friday"
+
+    # 2. Non-recurring event & recurring series with no prior recordings return {"previous": null}
+    resp_single = client.get(f"/v1/calendar/oauth/events/{single_id}/previous-context", headers=API)
+    assert resp_single.status_code == 200
+    assert resp_single.json() == {"previous": None}
+
+    resp_fresh = client.get(f"/v1/calendar/oauth/events/{fresh_id}/previous-context", headers=API)
+    assert resp_fresh.status_code == 200
+    assert resp_fresh.json() == {"previous": None}
+
+    # 3. Cross-user non-admin receives 404; inaccessible recordings are skipped
+    #    by can_access_recording.
+    bob = Principal(kind="user", sub="bob-ctx", email="bob@example.org", name="Bob", is_admin=False)
+    alice = Principal(
+        kind="user", sub="alice-ctx-sub", email="alice@example.org", name="Alice", is_admin=False
+    )
+    with Session(database) as db:
+        with pytest.raises(HTTPException) as exc_404:
+            cal_oauth.get_previous_series_context(db, bob, upcoming_id)
+        assert exc_404.value.status_code == 404
+
+        with monkeypatch.context() as mp:
+            mp.setattr(cal_oauth, "can_access_recording", lambda _db, _p, _r: False)
+            denied_res = cal_oauth.get_previous_series_context(db, alice, upcoming_id)
+            assert denied_res == {"previous": None}
+
+    # 4. Unlinked prior occurrence (recording_id=None, e.g. recorded via Quick-Join or colleague)
+    #    falls back to (meeting_url, +-1h) match and tolerates malformed non-list summary fields.
+    with Session(database) as db:
+        unlinked_start = now - timedelta(days=2)
+        unlinked_rec = Recording(
+            idempotency_key=f"prev-ctx-unlinked-{uuid.uuid4().hex[:8]}",
+            request_digest=f"digest-unlinked-{uuid.uuid4().hex[:8]}",
+            owner_sub="alice-ctx-sub",
+            owner_email="alice@example.org",
+            provider="google_meet",
+            meeting_url="https://meet.google.com/ctx-prev-aaa",
+            title="Weekly Architecture (Quick-Join)",
+            starts_at=unlinked_start,
+            ends_at=unlinked_start + timedelta(minutes=30),
+            participation="ended",
+            processing="completed",
+            protocol_meta={
+                "summary": {
+                    "summary": "Matched via URL window.",
+                    "decisions": "not-a-list",
+                    "action_items": {"bad": "shape"},
+                }
+            },
+        )
+        db.add(unlinked_rec)
+        db.flush()
+        unlinked_rec_id = unlinked_rec.id
+        conn_row = db.scalar(
+            select(CalendarConnection).where(CalendarConnection.owner_sub == "alice-ctx-sub")
+        )
+        assert conn_row is not None
+        db.add(
+            CalendarSyncedEvent(
+                connection_id=conn_row.id,
+                owner_sub="alice-ctx-sub",
+                owner_email="alice@example.org",
+                calendar_provider="google",
+                external_event_id="arch-4b-unlinked",
+                series_id="g-series-arch",
+                title="Weekly Architecture",
+                starts_at=unlinked_start,
+                ends_at=unlinked_start + timedelta(minutes=30),
+                organizer_email="alice@example.org",
+                is_self_organized=False,
+                meeting_provider="google_meet",
+                meeting_url="https://meet.google.com/ctx-prev-aaa",
+                status="confirmed",
+                default_auto_record=False,
+                auto_record=False,
+                recording_id=None,
+            )
+        )
+        db.commit()
+
+    resp_unlinked = client.get(
+        f"/v1/calendar/oauth/events/{upcoming_id}/previous-context", headers=API
+    )
+    assert resp_unlinked.status_code == 200
+    prev_u = resp_unlinked.json()["previous"]
+    assert prev_u is not None
+    assert prev_u["previous_recording_id"] == str(unlinked_rec_id)
+    assert prev_u["summary"] == "Matched via URL window."
+    assert prev_u["decisions"] == []
+    assert prev_u["action_items"] == []

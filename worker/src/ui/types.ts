@@ -332,6 +332,19 @@ export interface CalendarSyncedEventInfo {
   calendar_link_provider?: 'google' | 'microsoft' | null;
 }
 
+export interface PreviousSeriesContext {
+  previous_recording_id: string;
+  title: string | null;
+  starts_at: string;
+  summary: string | null;
+  decisions: ProtocolDecisionItem[];
+  action_items: ProtocolActionItem[];
+}
+
+export interface PreviousSeriesContextResponse {
+  previous: PreviousSeriesContext | null;
+}
+
 export interface UserIdentity {
   sub: string;
   email: string;

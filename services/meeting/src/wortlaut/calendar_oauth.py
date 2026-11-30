@@ -34,7 +34,7 @@ from wortlaut.models import (
     Recording,
     TranscriptSegment,
 )
-from wortlaut.oidc import Principal
+from wortlaut.oidc import Principal, can_access_recording
 from wortlaut.settings import derive_subkey, get_settings
 from wortlaut.validation import (
     extract_calendar_agenda,
@@ -1633,6 +1633,155 @@ def update_calendar_connection_settings(
 
     db.commit()
     return connection_json(conn)
+
+
+def _format_previous_series_context(prior_ev: CalendarSyncedEvent, rec: Recording) -> dict:
+    meta = rec.protocol_meta if isinstance(rec.protocol_meta, dict) else {}
+    raw_summary_obj = meta.get("summary")
+    summary_obj: dict = raw_summary_obj if isinstance(raw_summary_obj, dict) else {}
+    raw_summary = summary_obj.get("summary")
+    summary_text = (
+        str(raw_summary).strip() if isinstance(raw_summary, str) and raw_summary.strip() else None
+    )
+
+    raw_decisions = summary_obj.get("decisions")
+    decisions: list[dict] = []
+    for item in (raw_decisions if isinstance(raw_decisions, list) else [])[:10]:
+        if isinstance(item, dict):
+            text_val = str(item.get("text") or "").strip()
+            if not text_val:
+                continue
+            entry: dict = {"text": text_val}
+            ts_val = item.get("timestamp")
+            if isinstance(ts_val, str) and ts_val.strip():
+                entry["timestamp"] = ts_val.strip()
+            off_val = item.get("offset_seconds")
+            if isinstance(off_val, (int, float)) and not isinstance(off_val, bool):
+                entry["offset_seconds"] = float(off_val)
+            decisions.append(entry)
+        elif isinstance(item, str) and item.strip():
+            decisions.append({"text": item.strip()})
+
+    raw_actions = summary_obj.get("action_items")
+    action_items: list[dict] = []
+    for item in (raw_actions if isinstance(raw_actions, list) else [])[:15]:
+        if not isinstance(item, dict):
+            continue
+        task_val = str(item.get("task") or "").strip()
+        if not task_val:
+            continue
+        owner_val = str(item.get("owner") or "").strip()
+        a_entry: dict = {"owner": owner_val, "task": task_val}
+        due_val = item.get("due")
+        if isinstance(due_val, str) and due_val.strip():
+            a_entry["due"] = due_val.strip()
+        ts_val = item.get("timestamp")
+        if isinstance(ts_val, str) and ts_val.strip():
+            a_entry["timestamp"] = ts_val.strip()
+        off_val = item.get("offset_seconds")
+        if isinstance(off_val, (int, float)) and not isinstance(off_val, bool):
+            a_entry["offset_seconds"] = float(off_val)
+        action_items.append(a_entry)
+
+    return {
+        "previous": {
+            "previous_recording_id": str(rec.id),
+            "title": rec.title or prior_ev.title,
+            "starts_at": rec.starts_at.isoformat(),
+            "summary": summary_text,
+            "decisions": decisions,
+            "action_items": action_items,
+        }
+    }
+
+
+def get_previous_series_context(
+    db: Session,
+    principal: Principal,
+    event_id: uuid.UUID,
+) -> dict:
+    """Return read-only summary, decisions, and action items from the latest prior session."""
+    ev = db.get(CalendarSyncedEvent, event_id)
+    if ev is None:
+        raise HTTPException(404, "Synced calendar event not found")
+    owner_email = _effective_owner_email(principal)
+    if not principal.is_admin and ev.owner_email.lower() != owner_email:
+        raise HTTPException(404, "Synced calendar event not found")
+    if not ev.series_id:
+        return {"previous": None}
+
+    prior_events = db.scalars(
+        select(CalendarSyncedEvent)
+        .where(
+            CalendarSyncedEvent.connection_id == ev.connection_id,
+            CalendarSyncedEvent.series_id == ev.series_id,
+            CalendarSyncedEvent.id != ev.id,
+            CalendarSyncedEvent.status == "confirmed",
+            CalendarSyncedEvent.starts_at < ev.starts_at,
+        )
+        .order_by(CalendarSyncedEvent.starts_at.desc(), CalendarSyncedEvent.id.desc())
+        .limit(25)
+    ).all()
+    if not prior_events:
+        return {"previous": None}
+
+    linked_ids = [
+        pe.recording_id
+        for pe in prior_events
+        if pe.recording_id is not None and pe.recording_id != ev.recording_id
+    ]
+    rec_by_id: dict[uuid.UUID, Recording] = {}
+    if linked_ids:
+        for rec in db.scalars(
+            select(Recording).where(
+                Recording.id.in_(linked_ids),
+                Recording.processing == "completed",
+                Recording.cancelled_at.is_(None),
+                Recording.metadata_deleted_at.is_(None),
+                Recording.transcript_deleted_at.is_(None),
+            )
+        ).all():
+            rec_by_id[rec.id] = rec
+
+    unlinked_urls = {
+        pe.meeting_url
+        for pe in prior_events
+        if (pe.recording_id is None or pe.recording_id not in rec_by_id) and pe.meeting_url
+    }
+    url_candidates: dict[str, list[Recording]] = {}
+    if unlinked_urls:
+        url_stmt = (
+            select(Recording)
+            .where(
+                Recording.meeting_url.in_(unlinked_urls),
+                Recording.processing == "completed",
+                Recording.cancelled_at.is_(None),
+                Recording.metadata_deleted_at.is_(None),
+                Recording.transcript_deleted_at.is_(None),
+                Recording.starts_at < ev.starts_at,
+            )
+            .order_by(Recording.starts_at.desc(), Recording.id.desc())
+            .limit(50)
+        )
+        if ev.recording_id is not None:
+            url_stmt = url_stmt.where(Recording.id != ev.recording_id)
+        for cand in db.scalars(url_stmt).all():
+            url_candidates.setdefault(cand.meeting_url, []).append(cand)
+
+    for prior_ev in prior_events:
+        linked_rec = rec_by_id.get(prior_ev.recording_id) if prior_ev.recording_id else None
+        if linked_rec is not None and can_access_recording(db, principal, linked_rec):
+            return _format_previous_series_context(prior_ev, linked_rec)
+        if prior_ev.meeting_url:
+            for cand in url_candidates.get(prior_ev.meeting_url, ()):
+                if (
+                    cand.starts_at <= prior_ev.ends_at + timedelta(hours=1)
+                    and cand.ends_at >= prior_ev.starts_at - timedelta(hours=1)
+                    and can_access_recording(db, principal, cand)
+                ):
+                    return _format_previous_series_context(prior_ev, cand)
+
+    return {"previous": None}
 
 
 def calendar_oauth_pass(engine) -> bool:

@@ -50,6 +50,7 @@ from wortlaut.calendar_oauth import (
     connection_json,
     exchange_calendar_oauth_code,
     fetch_connection_events_unlocked,
+    get_previous_series_context,
     publish_protocol_link_to_calendar_events,
     snapshot_connection,
     synced_event_json,
@@ -1166,6 +1167,15 @@ def calendar_oauth_toggle_event(
     principal: AuthPrincipal,
 ):
     return toggle_synced_event(db, principal, event_id, body.enabled, scope=body.scope)
+
+
+@app.get("/v1/calendar/oauth/events/{event_id}/previous-context")
+def calendar_oauth_previous_context(
+    event_id: uuid.UUID,
+    db: Db,
+    principal: AuthPrincipal,
+):
+    return get_previous_series_context(db, principal, event_id)
 
 
 @app.get("/metrics", dependencies=[Depends(api_auth)])

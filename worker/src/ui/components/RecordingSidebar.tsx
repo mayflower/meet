@@ -4,6 +4,7 @@ import {
   Calendar,
   CalendarPlus,
   FolderOpen,
+  History,
   Play,
   RefreshCw,
   Repeat,
@@ -18,6 +19,7 @@ import { Text } from '@astryxdesign/core/Text';
 import { HStack } from '@astryxdesign/core/HStack';
 import { VStack } from '@astryxdesign/core/VStack';
 import { Button } from '@astryxdesign/core/Button';
+import { IconButton } from '@astryxdesign/core/IconButton';
 import { Switch } from '@astryxdesign/core/Switch';
 import { Token } from '@astryxdesign/core/Token';
 import { TextInput } from '@astryxdesign/core/TextInput';
@@ -47,6 +49,8 @@ import {
 import {
   formatCalendarSkipReasonLabel,
   isPastCalendarSlot,
+  PreviousSeriesContextCard,
+  usePreviousSeriesContext,
 } from './CalendarWorkspace';
 import { buildAsrLanguageOptions, useI18n, type UiLang } from '../i18n';
 import {
@@ -188,6 +192,7 @@ export function RecordingSidebar({
   const submittingRef = useRef(false);
   const [quickJoinError, setQuickJoinError] = useState<string | null>(null);
   const [calendarBusyId, setCalendarBusyId] = useState<string | null>(null);
+  const prevSeries = usePreviousSeriesContext(token);
 
   const detectedProvider = detectProviderFromUrl(meetingUrl);
 
@@ -491,6 +496,23 @@ export function RecordingSidebar({
                 <Repeat className="h-3.5 w-3.5" />
               </span>
             )}
+            {token && ev.series_id && (
+              <span
+                className="shrink-0"
+                data-testid={`home-previous-context-btn-${ev.id}`}
+              >
+                <IconButton
+                  variant={
+                    prevSeries.openEvent?.id === ev.id ? 'secondary' : 'ghost'
+                  }
+                  size="sm"
+                  icon={<History className="h-3.5 w-3.5" />}
+                  label={tr('Letzte Sitzung', 'Last session')}
+                  tooltip={tr('Letzte Sitzung anzeigen', 'Show last session')}
+                  onClick={() => prevSeries.toggleEvent(ev)}
+                />
+              </span>
+            )}
             {skipLabel && (
               <span className="shrink-0">
                 <Token size="sm" color="gray" label={skipLabel} />
@@ -723,6 +745,17 @@ export function RecordingSidebar({
                     )}
                   </HStack>
 
+                  {prevSeries.openEvent && (
+                    <PreviousSeriesContextCard
+                      event={prevSeries.openEvent}
+                      loading={prevSeries.loading}
+                      error={prevSeries.error}
+                      context={prevSeries.context}
+                      onClose={prevSeries.close}
+                      onSelectRecording={onSelectRecording}
+                    />
+                  )}
+
                   {/* Mobile stacked rows (< md) */}
                   <div className="md:hidden divide-y divide-[var(--color-border)] rounded-lg border border-[var(--color-border)] bg-[var(--color-background-surface)]">
                     {upcomingSyncedEvents.map((ev) => {
@@ -768,6 +801,19 @@ export function RecordingSidebar({
                                     lang
                                   )}
                                 </Text>
+                                {token && ev.series_id && (
+                                  <Button
+                                    variant={
+                                      prevSeries.openEvent?.id === ev.id
+                                        ? 'secondary'
+                                        : 'ghost'
+                                    }
+                                    size="sm"
+                                    icon={<History className="h-3.5 w-3.5" />}
+                                    label={tr('Letzte Sitzung', 'Last session')}
+                                    onClick={() => prevSeries.toggleEvent(ev)}
+                                  />
+                                )}
                               </HStack>
                             </VStack>
                             <Switch

@@ -10,6 +10,7 @@ import type {
   GlossaryScope,
   InstanceInfo,
   McpGrantsResponse,
+  PreviousSeriesContextResponse,
   ProtocolSummary,
   Provider,
   RecordingDetail,
@@ -1022,6 +1023,16 @@ export async function toggleCalendarSyncedEvent(
       method: 'POST',
       body: JSON.stringify({ enabled, scope }),
     }
+  );
+}
+
+export async function fetchCalendarEventPreviousContext(
+  token: string,
+  eventId: string
+): Promise<PreviousSeriesContextResponse> {
+  return apiRequest(
+    `/v1/calendar/oauth/events/${encodeURIComponent(eventId)}/previous-context`,
+    token
   );
 }
 
