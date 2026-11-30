@@ -244,6 +244,7 @@ export interface TranscriptExport {
   audio_available?: boolean;
   summary?: ProtocolSummary | null;
   notes?: string;
+  blend_notes_in_summary?: boolean;
   speaker_overrides?: Record<string, string>;
   term_replacements?: Record<string, string>;
   opted_out_speakers?: string[];

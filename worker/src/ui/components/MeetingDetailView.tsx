@@ -1133,6 +1133,8 @@ export function MeetingDetailView({
                     timeOriginUtc={timeOriginUtc}
                     audioAvailable={Boolean(transcript.audio_available)}
                     summary={transcript.summary}
+                    notes={transcript.notes ?? ''}
+                    blendNotesInSummary={transcript.blend_notes_in_summary ?? true}
                     termReplacements={transcript.term_replacements}
                     segments={transcript.segments || []}
                     keyframes={transcript.keyframes ?? []}

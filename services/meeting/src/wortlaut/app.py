@@ -1936,6 +1936,7 @@ class ProtocolUpdateRequest(BaseModel):
     title: str | None = Field(default=None, max_length=200)
     language: str | None = Field(default=None, max_length=200)
     notes: str | None = Field(default=None, max_length=20000)
+    blend_notes_in_summary: bool | None = None
     summary: ProtocolSummaryInput | None = None
     speaker_overrides: dict[str, str] | None = None
     term_replacements: dict[str, str] | None = None
@@ -1966,6 +1967,7 @@ def update_recording_protocol(
             has_language=body.language is not None,
             notes=body.notes,
             has_notes=body.notes is not None,
+            blend_notes_in_summary=body.blend_notes_in_summary,
             speaker_overrides=body.speaker_overrides,
             term_replacements=body.term_replacements,
         )

@@ -1414,3 +1414,281 @@ test('Web-UI renders Microsoft Entra ID and Google sign-in options and sends sel
     await new Promise<void>((resolve) => server.close(() => resolve()));
   }
 });
+
+test('Web-UI hybrid notes scratchpad autosaves, preserves open state on toggle, and flushes before summary regeneration (#40)', async () => {
+  const workerRoot = fileURLToPath(new URL('..', import.meta.url));
+  const uiDistDir = join(workerRoot, 'dist', 'ui');
+  await build({
+    root: workerRoot,
+    configFile: fileURLToPath(new URL('../vite.ui.config.ts', import.meta.url)),
+    logLevel: 'silent',
+  });
+
+  const recordingId = randomUUID();
+  let storedNotes = '';
+  let storedBlend = true;
+  const events: Array<{kind: string; payload?: Record<string, unknown>}> = [];
+
+  const bootPayload = {
+    failureReasons: {},
+    instance: {
+      assistantName: 'wortlaut',
+      defaultLocale: 'de',
+      botEmail: null,
+      providers: {
+        google_meet: true,
+        google_meet_auth_session: false,
+        teams: false,
+        webex: false,
+        zoom: false,
+      },
+      mail: {imapEnabled: false, smtpEnabled: false, senderAuth: 'gateway', allowedDomains: []},
+      limits: {maxActiveMeetings: 15, lobbyTimeoutSeconds: 600, emptyRoomTimeoutSeconds: 300},
+      retention: {audioHours: 24, transcriptDays: 30},
+      oidc: {enabled: false, issuer: '', clientId: 'wortlaut', allowedDomains: []},
+      calendarOAuth: {
+        googleEnabled: false,
+        microsoftEnabled: false,
+        googleClientId: '',
+        microsoftClientId: '',
+        microsoftTenantId: 'common',
+      },
+      privacyUrl: '/privacy',
+      enable_keyframes: true,
+      llmSummaryEnabled: true,
+      llmModel: 'qwen3.8:latest',
+    },
+  };
+  const uiHtml = `<!DOCTYPE html>
+<html lang="de" data-theme="dark" data-astryx-theme="stone">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>wortlaut Hybrid Notes Test</title>
+  <link rel="stylesheet" href="/sdk/ui/app.css">
+</head>
+<body>
+  <div id="root"></div>
+  <script>window.__WORTLAUT_BOOT__ = ${JSON.stringify(bootPayload)};</script>
+  <script type="module" src="/sdk/ui/app.js"></script>
+</body>
+</html>`;
+
+  const makeTranscript = () => ({
+    recording_id: recordingId,
+    provider: 'google_meet',
+    title: 'Architektur-Review',
+    guest_name: 'wortlaut',
+    language: 'de',
+    participation: 'ended',
+    participation_reason: 'normal',
+    processing: 'completed',
+    processing_error: null,
+    scheduled_period: {start: '2026-11-28T10:00:00Z', end: '2026-11-28T10:30:00Z'},
+    time_origin_utc: '2026-11-28T10:00:00Z',
+    last_known_audio_utc: '2026-11-28T10:25:00Z',
+    audio_available: false,
+    summary: {
+      summary: 'Initiale Zusammenfassung.',
+      decisions: [],
+      topics: [],
+      action_items: [],
+      model: 'qwen3.8:latest',
+      generated_at: '2026-11-28T10:31:00Z',
+    },
+    notes: storedNotes,
+    blend_notes_in_summary: storedBlend,
+    speaker_overrides: {},
+    term_replacements: {},
+    opted_out_speakers: [],
+    quality: {
+      no_audio_received: false,
+      has_audio_gaps: false,
+      audio_clock_interrupted: false,
+      capture_end_unknown: false,
+      attribution_unknown: false,
+      source_coverage: 'verified',
+      incomplete_drain: false,
+      unprocessed_audio: false,
+      failed_asr_ranges: [],
+    },
+    sources_summary: [],
+    segments: [
+      {
+        id: 'seg-1',
+        stream_id: randomUUID(),
+        start: 10,
+        end: 15,
+        text: 'Wir prüfen das DB-Lock-Risiko vor dem Rollout.',
+        speaker_label: 'Alice',
+        participant_name: 'Alice',
+        attribution_unknown: false,
+      },
+    ],
+    keyframes: [],
+    pause_windows: [],
+    opted_out_windows: [],
+  });
+
+  const server = createServer(async (req, res) => {
+    const u = new URL(req.url ?? '/', 'http://127.0.0.1');
+    if (u.pathname === '/ui') {
+      res.writeHead(200, {'Content-Type': 'text/html; charset=utf-8'});
+      res.end(uiHtml);
+      return;
+    }
+    if (u.pathname.startsWith('/sdk/ui/')) {
+      const rel = normalize(u.pathname.slice('/sdk/ui/'.length)).replace(/^(\.\.(\/|\\|$))+/, '');
+      const fullPath = join(uiDistDir, rel);
+      try {
+        const bytes = await readFile(fullPath);
+        res.writeHead(200, {
+          'Content-Type': MIME_BY_EXT[extname(fullPath)] ?? 'application/octet-stream',
+        });
+        res.end(bytes);
+      } catch {
+        res.writeHead(404);
+        res.end();
+      }
+      return;
+    }
+    if (u.pathname === '/health/ready') {
+      res.writeHead(200, {'Content-Type': 'application/json'});
+      res.end(JSON.stringify({status: 'ready'}));
+      return;
+    }
+    if (u.pathname === '/v1/recordings' && req.method === 'GET') {
+      res.writeHead(200, {'Content-Type': 'application/json'});
+      res.end(JSON.stringify({items: [], next_cursor: null}));
+      return;
+    }
+    if (u.pathname === `/v1/recordings/${recordingId}` && req.method === 'GET') {
+      res.writeHead(200, {'Content-Type': 'application/json'});
+      res.end(
+        JSON.stringify({
+          id: recordingId,
+          provider: 'google_meet',
+          title: 'Architektur-Review',
+          guest_name: 'wortlaut',
+          language: 'de',
+          starts_at: '2026-11-28T10:00:00Z',
+          ends_at: '2026-11-28T10:30:00Z',
+          participation: 'ended',
+          processing: 'completed',
+          processing_error: null,
+          participation_reason: 'normal',
+          cancelled_at: null,
+          audio_deleted_at: null,
+          transcript_deleted_at: null,
+          metadata_deleted_at: null,
+          active_attempt_id: null,
+          calendar_entry_id: null,
+          calendar_conflict: false,
+          recurrence_key: null,
+          attempts: [],
+          audio: [],
+          ingest: {
+            durable_sample_count: 160000,
+            durable_chunk_count: 2,
+            duration_seconds: 10,
+            last_audio_activity: '2026-11-28T10:25:00Z',
+          },
+          delivery: null,
+          live_status: null,
+          opted_out_speakers: [],
+        }),
+      );
+      return;
+    }
+    if (u.pathname === `/v1/recordings/${recordingId}/transcript` && req.method === 'GET') {
+      res.writeHead(200, {'Content-Type': 'application/json'});
+      res.end(JSON.stringify(makeTranscript()));
+      return;
+    }
+    if (u.pathname === `/v1/recordings/${recordingId}` && req.method === 'PATCH') {
+      let body = '';
+      for await (const chunk of req) body += chunk;
+      const parsed = JSON.parse(body || '{}') as {
+        notes?: string;
+        blend_notes_in_summary?: boolean;
+      };
+      if (typeof parsed.notes === 'string') storedNotes = parsed.notes;
+      if (typeof parsed.blend_notes_in_summary === 'boolean') {
+        storedBlend = parsed.blend_notes_in_summary;
+      }
+      events.push({kind: 'patch', payload: parsed});
+      res.writeHead(200, {'Content-Type': 'application/json'});
+      res.end(JSON.stringify(makeTranscript()));
+      return;
+    }
+    if (u.pathname === `/v1/recordings/${recordingId}/summary` && req.method === 'POST') {
+      events.push({kind: 'summary', payload: {notesAtCall: storedNotes, blendAtCall: storedBlend}});
+      res.writeHead(200, {'Content-Type': 'application/json'});
+      res.end(JSON.stringify({summary: makeTranscript().summary}));
+      return;
+    }
+    res.writeHead(404);
+    res.end();
+  });
+
+  server.listen(0, '127.0.0.1');
+  await once(server, 'listening');
+  const addr = server.address();
+  assert.ok(addr && typeof addr === 'object');
+  const baseUrl = `http://127.0.0.1:${addr.port}`;
+
+  const browser = await chromium.launch({headless: true, chromiumSandbox: true});
+  try {
+    const context = await browser.newContext({viewport: {width: 1280, height: 800}});
+    const page = await context.newPage();
+    await page.goto(`${baseUrl}/ui#view=meetings&id=${recordingId}&token=operator-secret-token`);
+
+    const openBtn = page.getByRole('button', {name: 'Notizen hinzufügen…'});
+    await openBtn.waitFor({state: 'visible', timeout: 5000});
+    await openBtn.click();
+
+    const textarea = page.locator('[data-testid="protocol-notes-textarea"]');
+    await textarea.waitFor({state: 'visible', timeout: 5000});
+
+    // Toggling the blend switch inside the notes section must NOT collapse the empty textarea
+    await textarea.focus();
+    const blendToggle = page.locator('[data-testid="blend-notes-switch"] input[type="checkbox"]');
+    const toggleResp = page.waitForResponse(
+      (res) => res.url().includes(`/v1/recordings/${recordingId}`) && res.request().method() === 'PATCH',
+      {timeout: 5000},
+    );
+    await blendToggle.click({force: true});
+    await toggleResp;
+    assert.equal(storedBlend, false);
+    assert.equal(await textarea.isVisible(), true);
+
+    // Re-enable blend toggle, type notes, and immediately click Regenerate before debounce expires
+    const toggleBack = page.waitForResponse(
+      (res) => res.url().includes(`/v1/recordings/${recordingId}`) && res.request().method() === 'PATCH',
+      {timeout: 5000},
+    );
+    await blendToggle.click({force: true});
+    await toggleBack;
+    assert.equal(storedBlend, true);
+
+    await textarea.fill('- DB-Lock-Risiko vor Rollout klären');
+    const summaryDone = page.waitForResponse(
+      (res) => res.url().includes(`/v1/recordings/${recordingId}/summary`) && res.status() === 200,
+      {timeout: 5000},
+    );
+    await page.getByRole('button', {name: 'Zusammenfassung aktualisieren'}).click();
+    await summaryDone;
+
+    // Notes PATCH must have flushed BEFORE POST /summary saw them
+    const summaryEv = events.find((e) => e.kind === 'summary');
+    assert.ok(summaryEv);
+    assert.equal(summaryEv.payload?.notesAtCall, '- DB-Lock-Risiko vor Rollout klären');
+    assert.equal(summaryEv.payload?.blendAtCall, true);
+
+    await context.close();
+  } finally {
+    await browser.close();
+    server.closeAllConnections();
+    await new Promise<void>((resolve) => server.close(() => resolve()));
+  }
+});

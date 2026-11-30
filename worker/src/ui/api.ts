@@ -1110,6 +1110,7 @@ export async function updateRecordingProtocol(
     title?: string | null;
     language?: string | null;
     notes?: string | null;
+    blend_notes_in_summary?: boolean;
     summary?: {
       summary: string;
       decisions?: Array<{ text: string; timestamp?: string; offset_seconds?: number }>;

@@ -30,6 +30,7 @@ import { IconButton } from '@astryxdesign/core/IconButton';
 import { EmptyState } from '@astryxdesign/core/EmptyState';
 import { Button } from '@astryxdesign/core/Button';
 import { Banner } from '@astryxdesign/core/Banner';
+import { Switch } from '@astryxdesign/core/Switch';
 import {
   ATTRIBUTION_STATUS_LABELS,
   deleteRecordingKeyframe,
@@ -95,6 +96,8 @@ export interface TranscriptTabProps {
   timeOriginUtc?: string | null;
   audioAvailable?: boolean;
   summary?: ProtocolSummary | null;
+  notes?: string;
+  blendNotesInSummary?: boolean;
   termReplacements?: Record<string, string>;
   segments: TranscriptSegment[];
   keyframes?: RecordingKeyframe[];
@@ -292,6 +295,8 @@ export function TranscriptTab({
   timeOriginUtc,
   audioAvailable = false,
   summary,
+  notes = '',
+  blendNotesInSummary = true,
   termReplacements = {},
   segments,
   keyframes = [],
@@ -339,6 +344,27 @@ export function TranscriptTab({
     }>
   >([]);
   const [savingSummary, setSavingSummary] = useState(false);
+
+  // Hybrid notes scratchpad & summary-guidance toggle state
+  const [notesDraft, setNotesDraft] = useState(notes);
+  const [notesExpanded, setNotesExpanded] = useState(
+    () => notes.trim().length > 0
+  );
+  const [blendNotes, setBlendNotes] = useState(blendNotesInSummary);
+  const [savingBlendToggle, setSavingBlendToggle] = useState(false);
+  const [notesSaveState, setNotesSaveState] = useState<
+    'idle' | 'saving' | 'saved' | 'error'
+  >('idle');
+  const [notesDirtySinceSummary, setNotesDirtySinceSummary] = useState(false);
+  const notesTimerRef = useRef<number | null>(null);
+  const notesFocusedRef = useRef(false);
+  const lastSavedNotesRef = useRef(notes);
+  const notesDraftRef = useRef(notes);
+  notesDraftRef.current = notesDraft;
+  const activeRecordingIdRef = useRef(recordingId);
+  activeRecordingIdRef.current = recordingId;
+  const notesSaveSeqRef = useRef(0);
+  const notesSectionRef = useRef<HTMLElement | null>(null);
 
   // Audio snippet playback state
   const [playingTurnId, setPlayingTurnId] = useState<string | null>(null);
@@ -397,6 +423,18 @@ export function TranscriptTab({
     setPreviewKeyframe(null);
     setConfirmDeleteKeyframe(null);
     setCitedElementId(null);
+    if (notesTimerRef.current !== null) {
+      window.clearTimeout(notesTimerRef.current);
+      notesTimerRef.current = null;
+    }
+    notesSaveSeqRef.current += 1;
+    notesFocusedRef.current = false;
+    setNotesDraft(notes);
+    lastSavedNotesRef.current = notes;
+    setNotesExpanded(notes.trim().length > 0);
+    setBlendNotes(blendNotesInSummary);
+    setNotesSaveState('idle');
+    setNotesDirtySinceSummary(false);
     for (const url of createdKeyframeUrlsRef.current.values()) {
       URL.revokeObjectURL(url);
     }
@@ -406,6 +444,20 @@ export function TranscriptTab({
     setKeyframeBlobUrls({});
     setKeyframeErrors({});
   }, [recordingId]);
+
+  useEffect(() => {
+    if (!notesFocusedRef.current && notes !== lastSavedNotesRef.current) {
+      setNotesDraft(notes);
+      lastSavedNotesRef.current = notes;
+      if (notes.trim().length > 0) {
+        setNotesExpanded(true);
+      }
+    }
+  }, [notes]);
+
+  useEffect(() => {
+    setBlendNotes(blendNotesInSummary);
+  }, [blendNotesInSummary]);
 
   useEffect(() => {
     return () => {
@@ -424,6 +476,10 @@ export function TranscriptTab({
       if (citeTimerRef.current !== null) {
         window.clearTimeout(citeTimerRef.current);
         citeTimerRef.current = null;
+      }
+      if (notesTimerRef.current !== null) {
+        window.clearTimeout(notesTimerRef.current);
+        notesTimerRef.current = null;
       }
     };
   }, []);
@@ -879,13 +935,86 @@ export function TranscriptTab({
     }
   };
 
+  const saveNotesNow = useCallback(
+    async (value: string): Promise<boolean> => {
+      if (!token || !isOperator) return true;
+      if (notesTimerRef.current !== null) {
+        window.clearTimeout(notesTimerRef.current);
+        notesTimerRef.current = null;
+      }
+      if (value === lastSavedNotesRef.current) return true;
+      const targetRecId = recordingId;
+      const seq = ++notesSaveSeqRef.current;
+      setNotesSaveState('saving');
+      try {
+        await updateRecordingProtocol(token, targetRecId, { notes: value });
+        if (
+          activeRecordingIdRef.current !== targetRecId ||
+          seq !== notesSaveSeqRef.current
+        ) {
+          return true;
+        }
+        lastSavedNotesRef.current = value;
+        setNotesSaveState('saved');
+        setNotesDirtySinceSummary(true);
+        onProtocolUpdated?.();
+        return true;
+      } catch (err) {
+        if (
+          activeRecordingIdRef.current === targetRecId &&
+          seq === notesSaveSeqRef.current
+        ) {
+          setNotesSaveState('error');
+          setSummaryError(err instanceof Error ? err.message : String(err));
+        }
+        return false;
+      }
+    },
+    [token, isOperator, recordingId, onProtocolUpdated]
+  );
+
+  const handleNotesChange = (value: string) => {
+    setNotesDraft(value);
+    setNotesSaveState('idle');
+    if (notesTimerRef.current !== null) {
+      window.clearTimeout(notesTimerRef.current);
+    }
+    notesTimerRef.current = window.setTimeout(() => {
+      notesTimerRef.current = null;
+      void saveNotesNow(value);
+    }, 800);
+  };
+
+  const handleToggleBlendNotes = async (checked: boolean) => {
+    if (!token || !isOperator || savingBlendToggle) return;
+    setBlendNotes(checked);
+    setSavingBlendToggle(true);
+    try {
+      await updateRecordingProtocol(token, recordingId, {
+        blend_notes_in_summary: checked,
+      });
+      setNotesDirtySinceSummary(true);
+      onProtocolUpdated?.();
+    } catch (err) {
+      setBlendNotes(!checked);
+      setSummaryError(err instanceof Error ? err.message : String(err));
+    } finally {
+      setSavingBlendToggle(false);
+    }
+  };
+
   const handleGenerateSummary = async () => {
     if (!token || generatingSummary) return;
     setSummaryError(null);
     setGeneratingSummary(true);
     try {
+      if (notesDraftRef.current !== lastSavedNotesRef.current) {
+        const saved = await saveNotesNow(notesDraftRef.current);
+        if (!saved) return;
+      }
       await generateRecordingSummary(token, recordingId);
       setEditingSummary(false);
+      setNotesDirtySinceSummary(false);
       onProtocolUpdated?.();
     } catch (err) {
       setSummaryError(err instanceof Error ? err.message : String(err));
@@ -1829,6 +1958,144 @@ export function TranscriptTab({
               </Text>
             )}
           </VStack>
+        </section>
+      )}
+
+      {/* 1b. Hybrid Notes Scratchpad (live during capture & post-call) */}
+      {(isOperator || notes.trim().length > 0) && (
+        <section
+          ref={notesSectionRef}
+          data-testid="protocol-notes-section"
+          className="pb-4 border-b border-[var(--color-border)]"
+        >
+          {isOperator && !notesExpanded && notesDraft.trim().length === 0 ? (
+            <HStack justify="between" vAlign="center" gap={2}>
+              <Button
+                variant="ghost"
+                size="sm"
+                icon={<FileText className="h-3.5 w-3.5" />}
+                label={
+                  participation === 'capturing'
+                    ? tr(
+                        'Live-Notizen für KI-Zusammenfassung hinzufügen…',
+                        'Add live notes to guide AI summary…'
+                      )
+                    : tr('Notizen hinzufügen…', 'Add notes…')
+                }
+                onClick={() => setNotesExpanded(true)}
+              />
+            </HStack>
+          ) : (
+            <VStack gap={2}>
+              <HStack justify="between" vAlign="center" wrap="wrap" gap={2}>
+                <HStack gap={2} vAlign="center">
+                  <Heading level={3}>{tr('Notizen', 'Notes')}</Heading>
+                  {isOperator && notesSaveState === 'saving' && (
+                    <Text type="supporting" color="secondary">
+                      {tr('Speichert…', 'Saving…')}
+                    </Text>
+                  )}
+                  {isOperator && notesSaveState === 'saved' && (
+                    <Text type="supporting" color="secondary">
+                      {tr('Gespeichert', 'Saved')}
+                    </Text>
+                  )}
+                  {isOperator && notesSaveState === 'error' && (
+                    <Text type="supporting" color="secondary">
+                      {tr('Speichern fehlgeschlagen', 'Save failed')}
+                    </Text>
+                  )}
+                </HStack>
+
+                {isOperator && (
+                  <HStack gap={2} vAlign="center" wrap="wrap">
+                    {llmSummaryEnabled && (
+                      <div data-testid="blend-notes-switch">
+                        <Switch
+                          size="sm"
+                          value={blendNotes}
+                          isDisabled={savingBlendToggle}
+                          label={tr(
+                            'In KI-Zusammenfassung einbeziehen',
+                            'Use notes to guide summary'
+                          )}
+                          onChange={handleToggleBlendNotes}
+                        />
+                      </div>
+                    )}
+                    {llmSummaryEnabled &&
+                      segments.length > 0 &&
+                      (notesDirtySinceSummary ||
+                        (!summary && notesDraft.trim().length > 0)) && (
+                        <Button
+                          variant="secondary"
+                          size="sm"
+                          isLoading={generatingSummary}
+                          icon={<Sparkles className="h-3.5 w-3.5" />}
+                          label={
+                            summary
+                              ? tr(
+                                  'Zusammenfassung aktualisieren',
+                                  'Regenerate summary'
+                                )
+                              : tr('KI-Zusammenfassung', 'AI summary')
+                          }
+                          onClick={handleGenerateSummary}
+                        />
+                      )}
+                  </HStack>
+                )}
+              </HStack>
+
+              {isOperator ? (
+                <textarea
+                  data-testid="protocol-notes-textarea"
+                  rows={4}
+                  dir="auto"
+                  maxLength={20000}
+                  value={notesDraft}
+                  onFocus={() => {
+                    notesFocusedRef.current = true;
+                  }}
+                  onBlur={(e) => {
+                    notesFocusedRef.current = false;
+                    void saveNotesNow(notesDraftRef.current);
+                    const stayedInside =
+                      e.relatedTarget instanceof Node &&
+                      Boolean(notesSectionRef.current?.contains(e.relatedTarget));
+                    if (
+                      !stayedInside &&
+                      notesDraftRef.current.trim().length === 0 &&
+                      lastSavedNotesRef.current.trim().length === 0
+                    ) {
+                      setNotesExpanded(false);
+                    }
+                  }}
+                  onChange={(e) => handleNotesChange(e.target.value)}
+                  onKeyDown={(e) => {
+                    if ((e.metaKey || e.ctrlKey) && e.key === 'Enter') {
+                      e.preventDefault();
+                      void saveNotesNow(notesDraftRef.current);
+                    }
+                  }}
+                  placeholder={tr(
+                    'Eigene Stichpunkte oder Schwerpunkte notieren (Markdown) — fließen optional als Fokus-Anker in die KI-Zusammenfassung ein…',
+                    'Jot down shorthand bullets or focus points (Markdown) — optionally guides the AI summary…'
+                  )}
+                  className="w-full rounded-md border border-[var(--color-border)] bg-[var(--color-background-surface)] px-3 py-2 text-[16px] md:text-[14px] leading-relaxed text-[var(--color-text-primary)] wl-focus-accent"
+                />
+              ) : (
+                <div
+                  dir="auto"
+                  className="max-w-[72ch] whitespace-pre-wrap wl-break-anywhere"
+                >
+                  <Text type="body" color="primary">
+                    {notes}
+                  </Text>
+                </div>
+              )}
+            </VStack>
+          )}
         </section>
       )}
 

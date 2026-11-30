@@ -146,6 +146,7 @@ def apply_protocol_metadata_fields(
     has_language: bool = False,
     notes: str | None = None,
     has_notes: bool = False,
+    blend_notes_in_summary: bool | None = None,
     speaker_overrides: dict[str, str] | None = None,
     term_replacements: dict[str, str] | None = None,
 ) -> dict[str, Any]:
@@ -164,6 +165,8 @@ def apply_protocol_metadata_fields(
                 meta.pop("asr_language", None)
     if has_notes and notes is not None:
         meta["notes"] = str(notes)[:20000]
+    if blend_notes_in_summary is not None:
+        meta["blend_notes_in_summary"] = bool(blend_notes_in_summary)
     if speaker_overrides is not None:
         cur_speakers = dict(meta.get("speaker_overrides") or {})
         for k, v in speaker_overrides.items():
