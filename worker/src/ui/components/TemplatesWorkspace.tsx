@@ -345,9 +345,11 @@ export function TemplatesWorkspace({
         <HStack justify="between" vAlign="start" wrap="wrap" gap={2}>
           <VStack gap={0.5} className="min-w-0 flex-1">
             <HStack gap={1.5} vAlign="center" wrap="wrap">
-              <Text type="body" weight="semibold" color="primary">
-                {tpl.name}
-              </Text>
+              <span dir="auto" className="wl-break-anywhere">
+                <Text type="body" weight="semibold" color="primary">
+                  {tpl.name}
+                </Text>
+              </span>
               {tpl.is_builtin && (
                 <Token
                   size="sm"
@@ -365,9 +367,11 @@ export function TemplatesWorkspace({
               )}
             </HStack>
             {tpl.when_to_use && (
-              <Text type="supporting" color="secondary">
-                {tpl.when_to_use}
-              </Text>
+              <span dir="auto" className="wl-break-anywhere">
+                <Text type="supporting" color="secondary">
+                  {tpl.when_to_use}
+                </Text>
+              </span>
             )}
           </VStack>
 
@@ -514,25 +518,11 @@ export function TemplatesWorkspace({
                   <Card>
                     <form onSubmit={handleSaveDraft}>
                       <VStack gap={4}>
-                        <HStack justify="between" vAlign="center" wrap="wrap" gap={2}>
-                          <Heading level={2}>
-                            {draft.editingId
-                              ? tr('Vorlage bearbeiten', 'Edit template')
-                              : tr('Neue Team-Vorlage', 'New team template')}
-                          </Heading>
-                          <Button
-                            type="button"
-                            variant="ghost"
-                            size="sm"
-                            label={tr('Abbrechen', 'Cancel')}
-                            onClick={() => {
-                              previewSeqRef.current += 1;
-                              setPreviewing(false);
-                              setDraft(null);
-                              setPreviewResult(null);
-                            }}
-                          />
-                        </HStack>
+                        <Heading level={2}>
+                          {draft.editingId
+                            ? tr('Vorlage bearbeiten', 'Edit template')
+                            : tr('Neue Team-Vorlage', 'New team template')}
+                        </Heading>
 
                         <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
                           <div data-testid="template-name-input">
@@ -592,7 +582,7 @@ export function TemplatesWorkspace({
                             size="sm"
                             value={draft.autoSelect}
                             label={tr(
-                              'Automatisch per KI auswählen (wenn kein Template angepinnt ist)',
+                              'Automatisch per KI auswählen (wenn keine Vorlage angepinnt ist)',
                               'Allow semantic LLM auto-select when no template is pinned'
                             )}
                             onChange={(checked) =>
@@ -642,10 +632,11 @@ export function TemplatesWorkspace({
                             )}
                           </HStack>
 
+                          <div className="divide-y divide-[var(--color-border)] border-t border-[var(--color-border)]">
                           {draft.sections.map((sec, idx) => (
                             <div
                               key={idx}
-                              className="grid grid-cols-1 gap-2 rounded-lg border border-[var(--color-border)] p-2.5 sm:grid-cols-12 items-end"
+                              className="grid grid-cols-1 gap-2 py-2.5 sm:grid-cols-12 items-end"
                             >
                               <div
                                 className="sm:col-span-4"
@@ -747,6 +738,7 @@ export function TemplatesWorkspace({
                               </div>
                             </div>
                           ))}
+                          </div>
                         </VStack>
 
                         {llmEnabled && completedRecordings.length > 0 && (
@@ -793,7 +785,7 @@ export function TemplatesWorkspace({
                               {previewResult && (
                                 <div
                                   data-testid="template-preview-result"
-                                  className="rounded-lg border border-[var(--color-border)] bg-[var(--color-background-muted)] p-3"
+                                  className="rounded-lg bg-[var(--color-background-muted)] p-3.5"
                                 >
                                   <VStack gap={2}>
                                     <HStack gap={1.5} vAlign="center">
@@ -813,28 +805,30 @@ export function TemplatesWorkspace({
                                       </Text>
                                     </HStack>
                                     {previewResult.summary && (
-                                      <Text type="supporting" color="primary">
+                                      <p
+                                        dir="auto"
+                                        className="m-0 text-[13px] leading-relaxed text-[var(--color-text-primary)] wl-break-anywhere"
+                                      >
                                         {previewResult.summary}
-                                      </Text>
+                                      </p>
                                     )}
                                     {previewResult.topics.length > 0 && (
-                                      <VStack gap={1.5}>
+                                      <VStack gap={2}>
                                         {previewResult.topics.map((t, i) => (
-                                          <div key={i}>
-                                            <Text
-                                              type="supporting"
-                                              weight="semibold"
-                                              color="primary"
+                                          <VStack key={i} gap={0.5}>
+                                            <span
+                                              dir="auto"
+                                              className="text-[13px] font-semibold text-[var(--color-text-primary)] wl-break-anywhere"
                                             >
                                               {t.title}
-                                            </Text>
-                                            <Text
-                                              type="supporting"
-                                              color="secondary"
+                                            </span>
+                                            <span
+                                              dir="auto"
+                                              className="text-[13px] leading-relaxed text-[var(--color-text-secondary)] wl-break-anywhere"
                                             >
                                               {t.details}
-                                            </Text>
-                                          </div>
+                                            </span>
+                                          </VStack>
                                         ))}
                                       </VStack>
                                     )}

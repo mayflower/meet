@@ -1633,6 +1633,7 @@ export function TranscriptTab({
           <AskProtocolBox
             token={token}
             recordingId={recordingId}
+            variant="inline"
             onSelectCitation={handleSelectAskCitation}
           />
         )}
@@ -1651,7 +1652,14 @@ export function TranscriptTab({
                 </Heading>
                 {summary?.template_name &&
                   summary.template_id &&
-                  summary.template_id !== 'default' && (
+                  summary.template_id !== 'default' &&
+                  !(
+                    isOperator &&
+                    !editingSummary &&
+                    llmSummaryEnabled &&
+                    segments.length > 0 &&
+                    summaryTemplates.length > 0
+                  ) && (
                     <Token
                       size="sm"
                       color="blue"
@@ -1666,7 +1674,7 @@ export function TranscriptTab({
                     segments.length > 0 &&
                     summaryTemplates.length > 0 && (
                       <div
-                        className="w-44 max-w-full"
+                        className="w-56 max-w-full"
                         data-testid="summary-template-selector"
                       >
                         <Selector

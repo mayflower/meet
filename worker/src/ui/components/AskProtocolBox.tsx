@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { ChevronUp, Send, Sparkles } from 'lucide-react';
+import { ChevronUp, RotateCcw, Send, Sparkles } from 'lucide-react';
 import { Banner } from '@astryxdesign/core/Banner';
 import { Button } from '@astryxdesign/core/Button';
 import { HStack } from '@astryxdesign/core/HStack';
@@ -18,6 +18,7 @@ export interface AskProtocolBoxProps {
   token: string;
   recordingId?: string;
   providerFilter?: string;
+  variant?: 'panel' | 'inline';
   onSelectCitation: (citation: ProtocolAskCitation) => void;
 }
 
@@ -36,7 +37,7 @@ const CHUNK_KIND_LABELS: Record<
 
 function citationChipLabel(citation: ProtocolAskCitation, lang: UiLang): string {
   if (citation.timestamp) {
-    return `[${citation.timestamp}]`;
+    return citation.timestamp;
   }
   const entry = CHUNK_KIND_LABELS[citation.chunk_kind];
   return entry ? entry[lang] : citation.chunk_kind;
@@ -57,6 +58,7 @@ export function AskProtocolBox({
   token,
   recordingId,
   providerFilter,
+  variant = 'panel',
   onSelectCitation,
 }: AskProtocolBoxProps) {
   const { lang, tr } = useI18n();
@@ -89,6 +91,17 @@ export function AskProtocolBox({
 
   const trimmedQuestion = question.trim();
   const canSubmit = !loading && trimmedQuestion.length >= 2;
+
+  const handleReset = () => {
+    abortControllerRef.current?.abort();
+    abortControllerRef.current = null;
+    inFlightRef.current = false;
+    requestSeqRef.current += 1;
+    setLoading(false);
+    setError(null);
+    setResult(null);
+    setQuestion('');
+  };
 
   const handleSubmit = async () => {
     if (inFlightRef.current || !canSubmit || !token) return;
@@ -144,9 +157,20 @@ export function AskProtocolBox({
     ? tr('Protokoll fragen…', 'Ask this protocol…')
     : tr('Archiv fragen…', 'Ask archive…');
 
+  const headerTitle = recordingId
+    ? tr('Protokoll fragen', 'Ask this protocol')
+    : tr('Archiv fragen', 'Ask archive');
+
   if (!expanded) {
     return (
-      <div className="flex items-center" data-testid="ask-ai-toggle-btn">
+      <div
+        className={
+          variant === 'inline'
+            ? 'flex items-center pb-3 border-b border-[var(--color-border)]'
+            : 'flex items-center'
+        }
+        data-testid="ask-ai-toggle-btn"
+      >
         <Button
           variant="ghost"
           size="sm"
@@ -158,33 +182,55 @@ export function AskProtocolBox({
     );
   }
 
+  const containerClass =
+    variant === 'inline'
+      ? 'pb-4 border-b border-[var(--color-border)]'
+      : 'rounded-xl border border-[var(--color-border)] bg-[var(--color-background-surface)] p-4';
+
   return (
     <div
-      className="rounded-xl border border-[var(--color-border)] bg-[var(--color-background-subtle,var(--color-background-muted))] p-3.5"
+      className={containerClass}
       data-testid="ask-ai-panel"
+      onKeyDown={(e) => {
+        if (e.key === 'Escape') {
+          e.stopPropagation();
+          setExpanded(false);
+        }
+      }}
     >
       <VStack gap={3}>
-        <HStack justify="between" vAlign="center" gap={2}>
+        <HStack justify="between" vAlign="center" wrap="wrap" gap={2}>
           <HStack gap={2} vAlign="center">
-            <Sparkles className="h-4 w-4 shrink-0 wl-text-accent" />
-            <Text type="body" weight="semibold">
-              {recordingId
-                ? tr('Frage an dieses Protokoll', 'Ask this protocol')
-                : tr('Frage an das Protokoll-Archiv', 'Ask protocol archive')}
-            </Text>
+            <Sparkles className="h-4 w-4 shrink-0 text-[var(--color-text-secondary)]" />
+            <span className="whitespace-nowrap">
+              <Text type="body" weight="semibold">
+                {headerTitle}
+              </Text>
+            </span>
           </HStack>
-          <div data-testid="ask-ai-toggle-btn">
-            <Button
-              variant="ghost"
-              size="sm"
-              icon={<ChevronUp className="h-3.5 w-3.5" />}
-              label={tr('Ausblenden', 'Hide')}
-              onClick={() => setExpanded(false)}
-            />
-          </div>
+          <HStack gap={1} vAlign="center">
+            {result && (
+              <Button
+                variant="ghost"
+                size="sm"
+                icon={<RotateCcw className="h-3.5 w-3.5" />}
+                label={tr('Zurücksetzen', 'Reset')}
+                onClick={handleReset}
+              />
+            )}
+            <div data-testid="ask-ai-toggle-btn">
+              <Button
+                variant="ghost"
+                size="sm"
+                icon={<ChevronUp className="h-3.5 w-3.5" />}
+                label={tr('Ausblenden', 'Hide')}
+                onClick={() => setExpanded(false)}
+              />
+            </div>
+          </HStack>
         </HStack>
 
-        <div className="flex flex-col sm:flex-row gap-2 sm:items-center">
+        <div className="flex flex-row gap-2 items-center">
           <div className="flex-1 min-w-0" data-testid="ask-ai-input">
             <TextInput
               size="sm"
@@ -209,7 +255,7 @@ export function AskProtocolBox({
               }
             />
           </div>
-          <div data-testid="ask-ai-submit-btn">
+          <div className="shrink-0" data-testid="ask-ai-submit-btn">
             <Button
               variant="primary"
               size="sm"
@@ -224,6 +270,12 @@ export function AskProtocolBox({
           </div>
         </div>
 
+        {question.length >= 420 && (
+          <Text type="supporting" color="secondary" hasTabularNumbers>
+            {question.length}/500
+          </Text>
+        )}
+
         {error && (
           <Banner
             status="error"
@@ -237,7 +289,8 @@ export function AskProtocolBox({
         {result && (
           <section
             data-testid="ask-ai-result"
-            className="rounded-lg border border-[var(--color-border)] bg-[var(--color-background-default)] p-3"
+            aria-live="polite"
+            className="pt-3 border-t border-[var(--color-border)]"
           >
             <VStack gap={2}>
               {result.status === 'indexing_pending' ? (
@@ -264,12 +317,12 @@ export function AskProtocolBox({
                   </Text>
                   <p
                     dir="auto"
-                    className="m-0 text-[14px] leading-relaxed text-[var(--color-text-primary)] whitespace-pre-wrap wl-break-anywhere"
+                    className="m-0 max-w-[72ch] text-[14px] leading-relaxed text-[var(--color-text-primary)] whitespace-pre-wrap wl-break-anywhere"
                   >
                     {result.answer}
                   </p>
                   {result.citations.length > 0 && (
-                    <VStack gap={1.5}>
+                    <div className="divide-y divide-[var(--color-border)] border-t border-[var(--color-border)]">
                       {result.citations.map((citation, idx) => {
                         const dateLabel = formatShortDate(
                           citation.recording_starts_at,
@@ -281,14 +334,17 @@ export function AskProtocolBox({
                             type="button"
                             data-testid="ask-ai-citation"
                             onClick={() => onSelectCitation(citation)}
-                            className="w-full text-left rounded-md border border-[var(--color-border)] px-2.5 py-2 hover:bg-[var(--color-background-muted)] transition-colors cursor-pointer"
+                            className="w-full text-left px-2 py-2.5 -mx-2 rounded-md hover:bg-[var(--color-background-muted)] transition-colors cursor-pointer"
                           >
                             <div className="flex flex-wrap items-center gap-1.5">
                               <span className="wl-citation-chip">
                                 {citationChipLabel(citation, lang)}
                               </span>
                               {!recordingId && (
-                                <span className="text-[12px] font-semibold text-[var(--color-text-primary)]">
+                                <span
+                                  dir="auto"
+                                  className="text-[12px] font-semibold text-[var(--color-text-primary)] wl-break-anywhere"
+                                >
                                   {citation.recording_title}
                                 </span>
                               )}
@@ -298,7 +354,10 @@ export function AskProtocolBox({
                                 </span>
                               )}
                               {citation.speaker_label && (
-                                <span className="text-[12px] font-medium text-[var(--color-text-secondary)]">
+                                <span
+                                  dir="auto"
+                                  className="text-[12px] font-medium text-[var(--color-text-secondary)] wl-break-anywhere"
+                                >
                                   {citation.speaker_label}
                                 </span>
                               )}
@@ -312,7 +371,7 @@ export function AskProtocolBox({
                           </button>
                         );
                       })}
-                    </VStack>
+                    </div>
                   )}
                 </>
               )}

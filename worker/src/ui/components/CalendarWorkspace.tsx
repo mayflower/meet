@@ -676,66 +676,64 @@ export function CalendarWorkspace({
             !isPastCalendarSlot(ev.ends_at, nowMs)
         );
         return (
-          <HStack gap={2} vAlign="center" wrap="nowrap">
-            <span className="shrink-0">
-              <ProviderBadge provider={ev.meeting_provider} />
-            </span>
-            <Text type="body" weight="semibold" color="primary" maxLines={1}>
-              {ev.title || tr('Kalendertermin', 'Calendar event')}
-            </Text>
-            {ev.series_id && (
-              <span
-                className="shrink-0 text-[var(--color-text-secondary)]"
-                title={tr('Terminserie', 'Recurring series')}
-              >
-                <Repeat className="h-3.5 w-3.5" />
+          <VStack gap={0.5} className="min-w-0">
+            <HStack gap={2} vAlign="center" wrap="nowrap">
+              <span className="shrink-0">
+                <ProviderBadge provider={ev.meeting_provider} />
               </span>
-            )}
+              <Text type="body" weight="semibold" color="primary" maxLines={1}>
+                {ev.title || tr('Kalendertermin', 'Calendar event')}
+              </Text>
+              {ev.series_id && (
+                <span
+                  className="shrink-0 text-[var(--color-text-secondary)]"
+                  title={tr('Terminserie', 'Recurring series')}
+                >
+                  <Repeat className="h-3.5 w-3.5" />
+                </span>
+              )}
+              {skipLabel && (
+                <span className="shrink-0">
+                  <Token size="sm" color="gray" label={skipLabel} />
+                </span>
+              )}
+              {hasMultipleConnections && (
+                <span className="shrink-0">
+                  <Token
+                    size="sm"
+                    color="gray"
+                    label={ev.calendar_provider === 'google' ? 'Google' : 'M365'}
+                  />
+                </span>
+              )}
+            </HStack>
             {canShowPrevious && (
-              <span
-                className="shrink-0"
+              <div
+                className="flex items-center"
                 data-testid={`previous-context-btn-${ev.id}`}
               >
-                <IconButton
+                <Button
                   variant={
                     prevSeries.openEvent?.id === ev.id ? 'secondary' : 'ghost'
                   }
                   size="sm"
                   icon={<History className="h-3.5 w-3.5" />}
                   label={tr('Letzte Sitzung', 'Last session')}
-                  tooltip={tr(
-                    'Letzte Sitzung anzeigen',
-                    'Show last session'
-                  )}
                   onClick={() => {
                     setPendingSeriesToggle(null);
                     prevSeries.toggleEvent(ev);
                   }}
                 />
-              </span>
+              </div>
             )}
-            {skipLabel && (
-              <span className="shrink-0">
-                <Token size="sm" color="gray" label={skipLabel} />
-              </span>
-            )}
-            {hasMultipleConnections && (
-              <span className="shrink-0">
-                <Token
-                  size="sm"
-                  color="gray"
-                  label={ev.calendar_provider === 'google' ? 'Google' : 'M365'}
-                />
-              </span>
-            )}
-          </HStack>
+          </VStack>
         );
       },
     },
     {
       key: 'organizer_email',
       header: tr('Rolle', 'Role'),
-      width: pixel(135),
+      width: pixel(105),
       renderCell: (ev) => (
         <Text type="supporting" color="secondary" maxLines={1}>
           {ev.is_self_organized
@@ -747,7 +745,7 @@ export function CalendarWorkspace({
     {
       key: 'starts_at',
       header: tr('Zeitfenster', 'Time'),
-      width: pixel(185),
+      width: pixel(165),
       renderCell: (ev) => (
         <Text type="supporting" color="secondary" hasTabularNumbers>
           {formatCalendarSlot(ev.starts_at, ev.ends_at, lang)}
@@ -759,7 +757,7 @@ export function CalendarWorkspace({
           {
             key: 'template_id',
             header: tr('Vorlage', 'Template'),
-            width: pixel(165),
+            width: pixel(195),
             renderCell: (ev: SyncedEventRow) => {
               if (
                 !ev.series_id ||
@@ -774,7 +772,7 @@ export function CalendarWorkspace({
               }
               return (
                 <div
-                  className="w-36 max-w-full"
+                  className="w-44 max-w-full"
                   data-testid={`series-template-selector-${ev.id}`}
                 >
                   <Selector

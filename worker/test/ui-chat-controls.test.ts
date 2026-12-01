@@ -2799,7 +2799,7 @@ test('Web-UI stateless Ask AI Q&A box (#37): gating, archive/single citation jum
     assert.equal(await archiveResult.locator('img').count(), 0);
 
     const archiveCitation = page.locator('[data-testid="ask-ai-citation"]').first();
-    await archiveCitation.getByText('[10:01:00]').waitFor({state: 'visible', timeout: 5000});
+    await archiveCitation.getByText('10:01:00').waitFor({state: 'visible', timeout: 5000});
     await archiveCitation.click();
 
     // Navigated to recording detail view

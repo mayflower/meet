@@ -19,7 +19,6 @@ import { Text } from '@astryxdesign/core/Text';
 import { HStack } from '@astryxdesign/core/HStack';
 import { VStack } from '@astryxdesign/core/VStack';
 import { Button } from '@astryxdesign/core/Button';
-import { IconButton } from '@astryxdesign/core/IconButton';
 import { Switch } from '@astryxdesign/core/Switch';
 import { Token } from '@astryxdesign/core/Token';
 import { TextInput } from '@astryxdesign/core/TextInput';
@@ -546,14 +545,13 @@ export function RecordingSidebar({
                 className="shrink-0"
                 data-testid={`home-previous-context-btn-${ev.id}`}
               >
-                <IconButton
+                <Button
                   variant={
                     prevSeries.openEvent?.id === ev.id ? 'secondary' : 'ghost'
                   }
                   size="sm"
                   icon={<History className="h-3.5 w-3.5" />}
                   label={tr('Letzte Sitzung', 'Last session')}
-                  tooltip={tr('Letzte Sitzung anzeigen', 'Show last session')}
                   onClick={() => {
                     setPendingSeriesToggle(null);
                     prevSeries.toggleEvent(ev);
