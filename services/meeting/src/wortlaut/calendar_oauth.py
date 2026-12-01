@@ -2077,27 +2077,20 @@ PROTOCOL_MARKER_END = "--- Ende wortlaut Wortprotokoll ---"
 HTML_MARKER_START = "<!-- wortlaut-protocol-start -->"
 HTML_MARKER_END = "<!-- wortlaut-protocol-end -->"
 
-_CALENDAR_SUMMARY_URL_RE = re.compile(
-    r"(?:(?:https?|ftp|javascript|data|vbscript):[^\s<>\"')]+|mailto:[^\s<>\"')]+|www\.[^\s<>\"')]+)",
-    re.IGNORECASE,
-)
 _CALENDAR_SUMMARY_MAX_CHARS = 500
 
 
 def _sanitize_calendar_summary_text(summary_text: str | None) -> str | None:
     """Sanitize LLM-generated summary text before writing to external calendar invites."""
-    if not summary_text:
-        return None
-    cleaned = "".join(ch if ch >= " " or ch in ("\n", "\t") else " " for ch in str(summary_text))
-    cleaned = " ".join(cleaned.split())
-    if not cleaned:
-        return None
-    # Strip external URLs/links so spoken/slide prompt injections cannot plant phishing links
-    # into calendar descriptions shared with external attendees.
-    cleaned = _CALENDAR_SUMMARY_URL_RE.sub("[link removed]", cleaned)
-    cleaned = " ".join(cleaned.split())
-    if len(cleaned) > _CALENDAR_SUMMARY_MAX_CHARS:
-        cleaned = cleaned[: _CALENDAR_SUMMARY_MAX_CHARS - 1].rstrip() + "…"
+    from wortlaut.llm import sanitize_llm_plain_text
+
+    # Strip control characters and external URLs/links so spoken/slide prompt injections
+    # cannot plant phishing links into calendar descriptions shared with external attendees.
+    cleaned = sanitize_llm_plain_text(
+        summary_text,
+        max_chars=_CALENDAR_SUMMARY_MAX_CHARS,
+        preserve_newlines=False,
+    )
     return cleaned or None
 
 

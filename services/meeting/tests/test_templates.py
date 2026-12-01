@@ -300,7 +300,9 @@ def test_summary_template_preview_regeneration_autoselect_series_pin_and_exports
     assert preview_sum["template_id"] == "preview"
     assert preview_sum["template_name"] == "Draft Daily"
     assert preview_sum["topics"][0]["title"] == "Blocker & Risiken"
-    assert "Blocker & Risiken" in captured_prompts[-1]["system"]
+    assert "<untrusted_template_guidance>" in captured_prompts[-1]["user"]
+    assert "Blocker & Risiken" in captured_prompts[-1]["user"]
+    assert "Blocker & Risiken" not in captured_prompts[-1]["system"]
     assert "SecretBob" not in captured_prompts[-1]["user"]
 
     with Session(database) as db:

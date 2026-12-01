@@ -109,10 +109,13 @@ helm upgrade --install wortlaut ./charts/wortlaut \
 | `asr.languages` | `"*"` | Default ASR languages (`*` = all supported languages, or e.g. `German,English`; switchable per recording) |
 | `asr.glossary` | `""` | Optional comma-separated domain vocabulary / acronyms passed to Qwen3-ASR and RAG search |
 | `otlpEndpoint` | `""` | Optional OpenTelemetry OTLP endpoint for tracing/metrics |
-| `llmSummary.enabled` | `false` | Enable optional LLM executive summaries, decisions, action items & RAG query expansion (Ollama or OpenAI-compatible API) |
+| `llmSummary.enabled` | `false` | Enable optional LLM executive summaries, decisions, action items, slide OCR, template auto-select & stateless Ask AI Q&A (Ollama or OpenAI-compatible API) |
+| `llmSummary.enableQueryExpansion` | `true` | Set `false` to disable external OpenAI query-only synonym expansion even when `llmSummary.openaiBaseUrl` is configured |
 | `llmSummary.openaiBaseUrl` | `""` | Optional OpenAI-compatible API base URL (e.g. `https://api.openai.com/v1` or local vLLM/LiteLLM); takes precedence over Ollama when set |
 | `llmSummary.openaiModel` | `gpt-4o-mini` | Model ID for the OpenAI-compatible chat completions API |
 | `llmSummary.openaiTimeoutSeconds` | `120` | Timeout in seconds for OpenAI-compatible LLM requests |
+| `networkPolicies.enabled` | `false` | Deploy Kubernetes `NetworkPolicy` isolation separating ephemeral browser workers from PostgreSQL, RustFS, ASR, and cloud metadata (`169.254.0.0/16`) |
+| `worker.seccompType` | `Unconfined` | Worker Chromium seccomp mode: `Unconfined` or `Localhost` (with `worker.seccompProfile`, see `charts/wortlaut/examples/worker-seccomp-chromium.json`) |
 | `oidc.issuer` | `""` | Generic OIDC issuer URL (Dex, Keycloak, Authentik, etc.) |
 | `oidc.clientId` | `wortlaut` | Generic OIDC client ID |
 | `oidc.displayName` | `""` | Optional custom sign-in button label for generic OIDC |
@@ -128,6 +131,7 @@ helm upgrade --install wortlaut ./charts/wortlaut \
 
 | Key | Description |
 | --- | --- |
+| `WORTLAUT_ENCRYPTION_KEY` | Dedicated HKDF encryption secret for stored calendar OAuth refresh tokens (`wortlaut-runtime`; isolates key lifecycle from `WORTLAUT_API_TOKEN` rotation) |
 | `WORTLAUT_OIDC_CLIENT_SECRET` | Optional confidential client secret for generic OIDC (`wortlaut-auth`) |
 | `WORTLAUT_GOOGLE_AUTH_CLIENT_SECRET` | Google OAuth 2.0 Web Client Secret for Google Sign-In (`wortlaut-auth`) |
 | `WORTLAUT_ENTRA_AUTH_CLIENT_SECRET` | Optional confidential client secret for Microsoft Entra ID Web apps (`wortlaut-auth`) |

@@ -15,6 +15,7 @@ _MAX_CHUNK_CHARS = 900
 _MAX_EVIDENCE_CHARS = 9500
 _MAX_CITATIONS = 6
 _MAX_EXCERPT_CHARS = 240
+_MAX_ANSWER_CHARS = 2400
 
 
 def _collapse_and_truncate(text: str, max_chars: int) -> str:
@@ -147,7 +148,11 @@ def synthesize_protocol_answer(
     raw_answer = parsed.get("answer")
     if not isinstance(raw_answer, str):
         return _no_evidence_response()
-    cleaned_answer = raw_answer.strip()
+    cleaned_answer = llm.sanitize_llm_plain_text(
+        raw_answer,
+        max_chars=_MAX_ANSWER_CHARS,
+        preserve_newlines=True,
+    )
     if not cleaned_answer:
         return _no_evidence_response()
 

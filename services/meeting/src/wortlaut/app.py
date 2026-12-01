@@ -1345,6 +1345,14 @@ def preview_summary_template_endpoint(
             else type(exc).__name__
         )
         raise HTTPException(502, f"Vorlagen-Vorschau fehlgeschlagen ({reason})") from None
+    logging.getLogger("wortlaut.audit").info(
+        "audit_event=template.preview recording_id=%s principal_kind=%s "
+        "principal_sub=%s principal_email=%s",
+        str(body.recording_id),
+        principal.kind,
+        principal.sub or "-",
+        (principal.email or "-").lower(),
+    )
     return {"summary": summary}
 
 
@@ -2415,6 +2423,15 @@ def create_recording_summary(
             db.commit()
     except Exception:
         db.rollback()
+    logging.getLogger("wortlaut.audit").info(
+        "audit_event=summary.generate recording_id=%s template_id=%s principal_kind=%s "
+        "principal_sub=%s principal_email=%s",
+        str(recording_id),
+        str(summary.get("template_id") or req_template_id or "default"),
+        principal.kind,
+        principal.sub or "-",
+        (principal.email or "-").lower(),
+    )
     return {"summary": summary}
 
 
@@ -2483,6 +2500,18 @@ def ask_protocol_endpoint(
                     "indexing_pending",
                     duration_ms,
                 )
+                logging.getLogger("wortlaut.audit").info(
+                    "audit_event=rag.ask status=%s scope=%s recording_id=%s citation_count=%d "
+                    "principal_kind=%s principal_sub=%s principal_email=%s duration_ms=%d",
+                    "indexing_pending",
+                    "recording",
+                    str(body.recording_id),
+                    0,
+                    principal.kind,
+                    principal.sub or "-",
+                    (principal.email or "-").lower(),
+                    duration_ms,
+                )
                 return {
                     "status": "indexing_pending",
                     "answer": "",
@@ -2539,6 +2568,18 @@ def ask_protocol_endpoint(
     logging.getLogger("wortlaut").info(
         "qa.ask status=%s duration_ms=%d",
         result["status"],
+        duration_ms,
+    )
+    logging.getLogger("wortlaut.audit").info(
+        "audit_event=rag.ask status=%s scope=%s recording_id=%s citation_count=%d "
+        "principal_kind=%s principal_sub=%s principal_email=%s duration_ms=%d",
+        result["status"],
+        "recording" if body.recording_id is not None else "archive",
+        str(body.recording_id) if body.recording_id is not None else "-",
+        len(result.get("citations") or []),
+        principal.kind,
+        principal.sub or "-",
+        (principal.email or "-").lower(),
         duration_ms,
     )
     return result

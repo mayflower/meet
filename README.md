@@ -36,8 +36,8 @@ Commercial meeting bots (*Fireflies, Otter, Fathom, Read.ai*) route confidential
 
 ### 1. Three Ways to Record a Meeting
 
-* **Automatic Calendar Sync (Google Calendar & Microsoft 365):**
-  Connect your calendar once via OAuth2 in the Web-UI (`/ui#view=calendar`). Self-organized meetings with confirmed guests auto-join automatically; external invitations can be toggled on or off with **1 click**.
+* **Automatic Calendar Sync, Series Controls & Previous-Meeting Context (Google Calendar & Microsoft 365):**
+  Connect your calendar once via OAuth2 in the Web-UI (`/ui#view=calendar`). Self-organized meetings with confirmed guests auto-join automatically while private and 1:1 appointments default to skipped; recurring series rules can be toggled as a whole or per occurrence, and a display-only previous-meeting context card surfaces decisions and open action items from the last recorded session in the same series.
 * **Instant Ad-Hoc Link:**
   Paste any **Google Meet**, **Microsoft Teams**, **Cisco Webex**, or **Zoom** URL on the home screen — `wortlaut` joins within ~15 seconds.
 * **Email / `.ics` Invitation:**
@@ -52,9 +52,12 @@ Commercial meeting bots (*Fireflies, Otter, Fathom, Read.ai*) route confidential
 * **Off-the-Record Pause (`#pause` / `#resume`):** Typing `#pause` (or `/pause`, `!pause`, `#off-the-record`, `#pausieren`) in the meeting chat immediately zeroes audio capture in worker RAM and suspends screen-share keyframe sampling while switching `wortlaut`’s video tile to a high-visibility amber **OFF THE RECORD** indicator. Typing `#resume` (or `#weiter`, `/resume`) resumes recording without leaving the room ([capture.ts](worker/src/capture.ts), [meet-page.ts](worker/src/meet-page.ts)).
 * **Live Audio Activity Indicator:** A real-time VU waveform meter on `wortlaut`’s `16:9` video tile and in the Web-UI shows immediately when audio is actively entering the recording pipeline.
 
-### 3. Review, Search, Edit & Share
+### 3. Review, Ask, Customize & Share
 
 * **Automatic Calendar Writeback:** Once completed, `wortlaut` appends the scoped read-only protocol link (`wortlaut-read-…`) directly into the Google Calendar or Microsoft 365 invite description ([calendar_oauth.py](services/meeting/src/wortlaut/calendar_oauth.py)).
+* **Stateless Ask AI Q&A (`/v1/search/ask`):** When `WORTLAUT_ENABLE_LLM_SUMMARY=true`, users can ask single-turn natural-language questions across one protocol or their authorized archive. Answers run strictly over SQL RBAC-filtered Hybrid RAG chunks, enforce deterministic URL/control-character sanitization, attach server-mapped clickable citations to the exact transcript segment or slide keyframe, and abstain fail-closed (`no_evidence`) when evidence is insufficient ([qa.py](services/meeting/src/wortlaut/qa.py)).
+* **Shared Team Summary Templates (`/ui#view=templates`):** Use built-in starter formats (*Standard Protocol*, *Scrum Daily*, *Technical Architecture Review*, *1:1 Check-in*, *Customer Discovery*) or create shared team templates with custom sections, optional LLM auto-selection, and non-destructive dry-run previews ([templates.py](services/meeting/src/wortlaut/templates.py)).
+* **Hybrid Notes Scratchpad:** Capture private bullet notes during or after a call to anchor summary focus (`blend_notes_in_summary`) without ever re-introducing opted-out speakers.
 * **Bilingual Web-UI (`EN` / `DE`) & Protocol Editor:** Switch between English and German at any time; search across all transcripts, rename guest speakers (`speaker_overrides`), and apply 1-click domain vocabulary replacements across the entire protocol.
 * **Exports for Every Workflow:** Copy **GitHub-Flavored Markdown (`.md`)** straight into Notion, Confluence, GitHub, GitLab, or Jira, download `.txt`, `.vtt`, or `.json`, or share a zero-account **read-only link (`wortlaut-read-…`)** ([exports.py](services/meeting/src/wortlaut/exports.py)).
 
@@ -158,9 +161,9 @@ claude mcp add --transport http wortlaut https://wortlaut.example.org/mcp
 * **Zero static API keys:** MCP clients (`Claude Code`, `Cursor`, `VS Code`, `Antigravity`) automatically discover OAuth endpoints, sign users in via your configured OIDC, Microsoft Entra ID, or Google Auth provider (or local instance token), and request `mcp:read` and optional `mcp:write` scopes.
 * **Strict per-user isolation, hybrid RAG search, & revocation:** Every tool call (`search_protocols`, `list_recordings`, `get_recording`, `get_transcript`, `get_keyframe`, `schedule_recording`, `cancel_recording`, `update_protocol`) and `wortlaut://` resource (`protocol.md` plus screen-share slide snapshots via `wortlaut://recordings/{recording_id}/keyframes/{keyframe_id}.png`) is scoped to the authenticated user. `search_protocols` runs local CPU ONNX embeddings (`multilingual-e5-small` `int8`) fused with PostgreSQL 17 `tsvector` GIN full-text search via Reciprocal Rank Fusion (no `pgvector` or external `/v1/embeddings` API required). Active client grants can be reviewed and revoked at `/ui#view=mcp` (`GET/DELETE /v1/mcp/grants`).
 
-### AI Executive Summaries & Single OpenAI-Compatible Endpoint (Ollama or OpenAI)
+### AI Executive Summaries, Stateless Ask AI & Single OpenAI-Compatible Endpoint (Ollama or OpenAI)
 
-Point `wortlaut` at a self-hosted **Ollama** instance—or configure a single external **OpenAI-compatible** `/v1/chat/completions` endpoint—for post-call summaries, decisions, topics, and action items. Setting `WORTLAUT_OPENAI_BASE_URL` alone enables bounded query-only synonym expansion in `search_protocols` (no transcript passages are transmitted externally during search); post-call transcript summarization and slide text extraction always require explicit `WORTLAUT_ENABLE_LLM_SUMMARY=true` opt-in and update `/privacy` transparently:
+Point `wortlaut` at a self-hosted **Ollama** instance—or configure a single external **OpenAI-compatible** `/v1/chat/completions` endpoint—for post-call summaries, decisions, topics, action items, template auto-selection, slide text extraction, and stateless **Ask AI** Q&A (`POST /v1/search/ask`). Setting `WORTLAUT_OPENAI_BASE_URL` alone enables bounded query-only synonym expansion in `search_protocols` (no transcript passages are transmitted externally during search, and this can be disabled with `WORTLAUT_ENABLE_RAG_QUERY_EXPANSION=false`); transcript summarization, slide OCR, template auto-select, and Ask AI always require explicit `WORTLAUT_ENABLE_LLM_SUMMARY=true` opt-in and update `/privacy` transparently:
 
 ```dotenv
 WORTLAUT_ENABLE_LLM_SUMMARY=true
@@ -227,13 +230,15 @@ flowchart LR
 | `GET /v1/recordings/{id}/exports/{format}` | Download protocol as `md`, `txt`, `vtt`, or `json` |
 | `GET /v1/recordings/{id}/audio-snippet` | Stream isolated WAV snippet for statement verification (24h window) |
 | `GET /v1/recordings/{id}/keyframes/{kf_id}.png` (`DELETE …/{kf_id}`) | Fetch (`Authorization: Bearer`) or permanently delete a settled screen-share slide PNG |
-| `POST /v1/recordings/{id}/summary` | Generate LLM executive summary & action items (Ollama or OpenAI-compatible endpoint) |
+| `POST /v1/recordings/{id}/summary` | Generate LLM executive summary & action items using a default, explicit, or auto-selected template |
+| `POST /v1/search/ask` | Stateless single-turn Ask AI Q&A over one protocol or the authorized archive with server-mapped citations |
+| `GET / POST / PATCH / DELETE /v1/summary-templates` | List built-in and shared custom summary templates, or create, edit, and delete custom templates (`POST …/preview` for dry-run preview) |
 | `POST /v1/recordings/{id}/calendar-link` | Write protocol link into the linked Google Calendar / M365 event |
 | `POST /v1/recordings/{id}/reader-token` | Issue scoped read-only `wortlaut-read-…` share token |
 | `POST /v1/calendar/messages` | Import `.ics` or RFC822 `.eml` calendar invitations |
-| `GET /v1/calendar` | List connected OAuth2 calendars, synced events, and `.ics` invitations |
+| `GET /v1/calendar` | List connected OAuth2 calendars, synced events, series rules, and `.ics` invitations |
 | `POST /v1/calendar/oauth/exchange` | Connect Google Calendar (`calendar.events`) or M365 (`Calendars.ReadWrite`) via PKCE |
-| `POST /v1/calendar/oauth/events/{id}/toggle` | Enable or disable auto-recording for a synced calendar event |
+| `POST /v1/calendar/oauth/events/{id}/toggle` (`PATCH …/series/{id}`, `GET …/events/{id}/previous`) | Toggle event or recurring-series auto-recording and inspect read-only previous-meeting series context |
 | `POST /mcp` (`GET/DELETE /v1/mcp/grants`) | Authenticated MCP Streamable HTTP server (OAuth 2.1 `mcp:read` / `mcp:write`) & grant revocation |
 | `GET /privacy` / `GET /metrics` | Public privacy notice (`?lang=en` / `?lang=de`) and Prometheus metrics |
 
@@ -272,7 +277,7 @@ All configuration variables and defaults are documented in [settings.py](service
 ## Subdirectories & System Boundaries
 
 - `scripts`: [./scripts/README.md](./scripts/README.md) — Developer workflow, container build (`build.sh`), Kubernetes secret bootstrap (`dev-secrets.py`), isolated `kind` setup and Tilt dev-loop (`setup.sh`, `dev.sh`), standalone local runner (`run-local.sh`), disposable Docker test harness (`test-local.sh`), Git hooks (`install-hooks.sh`), and `kind` Helm E2E verification (`e2e-kind.sh`).
-- `services`: [./services/README.md](./services/README.md) — Python 3.14 backend microservices separating the shared local speech-to-text inference service (`./services/asr/README.md`) from the stateful meeting control plane, PostgreSQL/Alembic schema (`0001`–`0031`), S3 ingest, Silero VAD segmentation, LLM/RAG pipelines, OIDC & MCP OAuth 2.1 server, calendar sync, SMTP delivery, embedded UI, and retention (`./services/meeting/README.md`).
+- `services`: [./services/README.md](./services/README.md) — Python 3.14 backend microservices separating the shared local speech-to-text inference service (`./services/asr/README.md`) from the stateful meeting control plane, PostgreSQL/Alembic schema (`0001`–`0034`), S3 ingest, Silero VAD segmentation, LLM/RAG/Ask AI pipelines, shared summary templates, OIDC & MCP OAuth 2.1 server, calendar sync, SMTP delivery, embedded UI, and retention (`./services/meeting/README.md`).
 - `site`: [./site/README.md](./site/README.md) — Zero-build static bilingual (`en`/`de`) product and open-source website (`wortlaut.cloud`) deployed directly to GitHub Pages with interactive client-side previews and no backend API calls.
 - `worker`: [./worker/README.md](./worker/README.md) — TypeScript/Playwright/Chromium browser capture package building the vendored Webex SDK assets, HTTPS SDK receiver page, standalone conference capture IIFE (`dist/meet/capture.js`), embedded React 19 + TanStack Query Web-UI SPA (`dist/ui/`), and Node.js worker runtime (`dist-worker/runtime/main.js`) for Google Meet, Microsoft Teams, Cisco Webex, and Zoom.
 
@@ -283,12 +288,12 @@ All configuration variables and defaults are documented in [settings.py](service
 - **End-to-end opt-out & off-the-record enforcement**: Live chat opt-outs and `#pause` zero audio PCM in worker memory before bridge crossing, suppress virtual video tile voice/transcript telemetry, zero audio at ingest, fail-closed reject presenter keyframes, retroactively purge opted-out transcript segments/keyframes/S3 PCM, and fail-closed block audio snippets on opted-out ranges.
 - **Browser-close-before-ended & crash-safe reconciliation**: Workers report terminal `ended` status only after confirmed `browser.close()`, while the meeting controller commits `Attempt`/`job_name` and `job_create_requested_at` prior to external Secret/Job creation, never treats missing Jobs/Pods as termination proof, and releases `wortlaut/termination-observed` finalizers only after persisting `process_ended_at`.
 - **Single-flight ASR & no accidental CPU fallback**: `services/asr/app.py` requires `WORTLAUT_ASR_TOKEN` at startup, enforces constant-time bearer auth, serializes inference via a process-global non-blocking lock (`429` on contention), latches permanent `503` on fatal accelerator faults, and refuses silent CPU fallback in `auto` mode unless `WORTLAUT_ASR_DEVICE=cpu` or `WORTLAUT_ASR_ALLOW_CPU=true`.
-- **Strict multi-tenant & token isolation**: Conference pages receive zero backend URLs or bearer credentials; Web-UI isolates scoped reader tokens (`sessionStorage`) from operator/OIDC tokens (`localStorage`) and strips `#token=` fragments; OIDC, Calendar OAuth2, and MCP OAuth 2.1 enforce PKCE `S256`, per-user recording isolation across API/exports/RAG/MCP, and SHA-256 hashed credential storage.
+- **Strict multi-tenant, prompt-isolation & token security (MAESTRO + OWASP AIVSS v0.8)**: Conference pages receive zero backend URLs or bearer credentials; Web-UI isolates scoped reader tokens (`sessionStorage`) from operator/OIDC tokens (`localStorage`) and strips `#token=` fragments; OIDC, Calendar OAuth2, and MCP OAuth 2.1 enforce PKCE `S256`, per-user SQL RBAC pre-filtering across API/exports/RAG/Ask AI/MCP, and SHA-256 hashed credential storage. All untrusted inputs (transcripts, slide context, user notes, custom summary templates, Ask AI questions/evidence, and search queries) are strictly separated from immutable system prompts via `llm.wrap_untrusted_data`, synthesized plain-text outputs strip external/executable URLs deterministically (`llm.sanitize_llm_plain_text`), and security-sensitive operations emit structured `wortlaut.audit` events (see [`docs/security-threat-model.md`](docs/security-threat-model.md)).
 - **Isolated developer Kubernetes contexts**: Repository scripts (`scripts/setup.sh`, `scripts/dev.sh`, `scripts/build.sh`, `scripts/dev-secrets.py`, `scripts/e2e-kind.sh`) isolate kubeconfig files under `.dev/` (`0700`/`0600`), never modify `~/.kube/config`, and verify explicit `--context` and `--namespace` on every cluster operation.
 
 ## Global Side Effects
 
-- **PostgreSQL 17**: Linear Alembic schema (`0001`–`0031`) across 19 ORM tables, advisory locks (`749836123`, `749836124`, `749836125`), `FOR UPDATE [SKIP LOCKED]` coordination, and PostgreSQL `tsvector` GIN full-text + packed float16 ONNX embedding storage for hybrid RAG.
+- **PostgreSQL 17**: Linear Alembic schema (`0001`–`0034`) across 21 ORM tables, advisory locks (`749836123`, `749836124`, `749836125`), `FOR UPDATE [SKIP LOCKED]` coordination, and PostgreSQL `tsvector` GIN full-text + packed float16 ONNX embedding storage for hybrid RAG and stateless Ask AI.
 - **S3 / RustFS Object Storage**: Framed `WORTLAUT1` binary PCM chunks (`audio/{recording_id}/`) and screen-share PNGs (`keyframes/{recording_id}/`) managed through tiered retention and immediate opt-out/delete purging.
 - **Compute & Runtime Orchestration**: Ephemeral Chromium/Xvfb/`xdotool` conference workers scheduled as Kubernetes Jobs/Pods/Secrets, Docker containers, or local Node subprocesses; Hugging Face model downloads and GPU/CPU/ONNX inference (`Qwen3-ASR`, `Parakeet TDT ONNX`, `Silero VAD`, `YuNet`, `multilingual-e5-small-int8`).
 - **External Integrations**: HTTPS/WebSocket/WebRTC connections to Google Meet, Microsoft Teams, Cisco Webex, and Zoom; OIDC/Entra/Google Auth, Google Calendar & Microsoft Graph OAuth2 sync/write-back, IMAP/DKIM & SMTP mail, optional Ollama/OpenAI-compatible chat completions, OTLP/HTTP trace export, and static GitHub Pages deployment for `site/`.

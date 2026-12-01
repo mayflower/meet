@@ -1,6 +1,6 @@
 # Configuration & Integration Guide
 
-This guide walks through deployment recipes, URL/encryption basics, authentication, calendar OAuth2 writeback, conference provider sessions, screen-share keyframes, in-call chat controls, Model Context Protocol (MCP) clients, speech/summary models, and IMAP/SMTP mail for a self-hosted `wortlaut` instance.
+This guide walks through deployment recipes, URL/encryption basics, authentication, calendar OAuth2 sync and series controls, conference provider sessions, screen-share keyframes, in-call chat controls, Model Context Protocol (MCP) clients, speech/summary/Ask AI models, shared summary templates, structured audit logging, and IMAP/SMTP mail for a self-hosted `wortlaut` instance.
 
 ---
 
@@ -214,11 +214,11 @@ WORTLAUT_ASR_ALLOW_CPU=false            # Backward-compatible CPU opt-in when WO
 # --- wortlaut-meeting service ---
 WORTLAUT_ASR_GLOSSARY=                  # Optional comma-separated or JSON list of domain terms/acronyms
 WORTLAUT_MAX_OVERTIME_SECONDS=3600      # Auto-extend active meetings past ends_at (15m steps, up to 60m)
-WORTLAUT_ENABLE_LLM_SUMMARY=false       # Mandatory explicit opt-in for post-call summaries & slide text extraction
-WORTLAUT_ENABLE_RAG_QUERY_EXPANSION=true # Set false to keep MCP search queries & glossary 100% local even when WORTLAUT_OPENAI_BASE_URL is set
+WORTLAUT_ENABLE_LLM_SUMMARY=false       # Mandatory explicit opt-in for summaries, slide OCR, template auto-select & Ask AI Q&A
+WORTLAUT_ENABLE_RAG_QUERY_EXPANSION=true # Set false to keep search queries & glossary 100% local even when WORTLAUT_OPENAI_BASE_URL is set
 WORTLAUT_OLLAMA_URL=http://ollama:11434
 WORTLAUT_OLLAMA_MODEL=qwen3.8:latest
-WORTLAUT_OPENAI_BASE_URL=               # Optional external OpenAI-compatible /v1 base URL (query-only RAG expansion; summaries only when WORTLAUT_ENABLE_LLM_SUMMARY=true)
+WORTLAUT_OPENAI_BASE_URL=               # Optional external OpenAI-compatible /v1 base URL (query-only expansion; summaries & Ask AI require WORTLAUT_ENABLE_LLM_SUMMARY=true)
 WORTLAUT_OPENAI_API_KEY=                # Optional Bearer secret (store in ignored .env or Kubernetes Secret only)
 WORTLAUT_OPENAI_MODEL=gpt-4o-mini
 WORTLAUT_OPENAI_TIMEOUT_SECONDS=120
@@ -238,7 +238,31 @@ WORTLAUT_OTLP_ENDPOINT=                 # Optional OpenTelemetry OTLP exporter e
 
 ---
 
-## 8. Email Invitations (IMAP) & Protocol Delivery (SMTP)
+## 8. Stateless Ask AI Q&A, Shared Summary Templates & Hybrid Notes
+
+- **Stateless Ask AI (`POST /v1/search/ask`)**: Enabled whenever `WORTLAUT_ENABLE_LLM_SUMMARY=true` and either Ollama or `WORTLAUT_OPENAI_BASE_URL` is configured. Executes a single-turn, zero-tool-calling JSON synthesis strictly over SQL RBAC-filtered Hybrid RAG chunks (`recording_id` scoped or archive-wide), returns `Cache-Control: no-store`, strips control characters and external/executable URLs from answers (`[link removed]`), maps citations exclusively server-side against retrieved evidence, and abstains fail-closed (`status: "no_evidence"`) if evidence is insufficient. Protected by a bounded concurrency semaphore (`4` concurrent requests) and per-principal sliding-window rate limiting (`12` requests/minute).
+- **Shared Summary Templates (`/ui#view=templates`, `/v1/summary-templates`)**: Ships read-only built-in starter formats alongside custom team templates (creator-or-admin edit/delete RBAC, up to `8` sections and `100` custom templates). Custom template instructions are isolated inside `<untrusted_template_guidance>` in `user_prompt` (never elevated into `system_prompt`), support optional LLM auto-selection (`auto_select: true`), and offer non-destructive dry-run previews via `POST /v1/summary-templates/preview`.
+- **Hybrid Notes Scratchpad & Calendar Series Controls**: Each recording supports private Markdown notes (`notes`, `blend_notes_in_summary` capped at `6,000` characters for summary anchoring and wrapped in `<untrusted_user_notes>`). Synced OAuth2 calendars default private and 1:1 appointments to skipped, support per-series recording rules (`PATCH /v1/calendar/oauth/series/{id}`), and expose a display-only previous-meeting context endpoint (`GET /v1/calendar/oauth/events/{id}/previous`) that is never recursed into LLM prompts.
+
+---
+
+## 9. Structured Security Audit Logging (`wortlaut.audit`)
+
+Security-sensitive actions emit structured `key=value` records on the `wortlaut.audit` logger suitable for forwarding to an append-only SIEM (never logging secrets, tokens, or plaintext questions/answers/prompt bodies):
+
+| Event (`audit_event`) | Trigger | Key Fields |
+| :--- | :--- | :--- |
+| `mcp.tool.write` | MCP write tools (`schedule_recording`, `cancel_recording`, `update_protocol`) | `tool`, `outcome`, `principal_kind`, `principal_sub`, `principal_email`, `grant_id`, `recording_id`, `detail` |
+| `rag.ask` | Stateless Ask AI Q&A (`POST /v1/search/ask`) | `status`, `scope`, `recording_id`, `citation_count`, `principal_kind`, `principal_sub`, `principal_email`, `duration_ms` |
+| `template.create` / `template.update` / `template.delete` | Custom summary template mutations (`/v1/summary-templates`) | `template_id`, `slug`, `auto_select`, `section_count`, `principal_kind`, `principal_sub`, `principal_email` |
+| `template.preview` | Dry-run template preview (`POST /v1/summary-templates/preview`) | `recording_id`, `principal_kind`, `principal_sub`, `principal_email` |
+| `summary.generate` | Explicit protocol summary generation (`POST /v1/recordings/{id}/summary`) | `recording_id`, `template_id`, `principal_kind`, `principal_sub`, `principal_email` |
+
+*(See [`docs/security-threat-model.md`](security-threat-model.md) for the complete CSA / OWASP MAESTRO + OWASP AIVSS v0.8 architecture and risk register.)*
+
+---
+
+## 10. Email Invitations (IMAP) & Protocol Delivery (SMTP)
 
 ```dotenv
 # Inbound .ics calendar invitations via IMAP
