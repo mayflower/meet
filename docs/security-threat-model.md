@@ -8,8 +8,8 @@ This document combines two complementary standards to design and verify AI secur
 ### AIVSS-by-Design Policy for `wortlaut`
 
 - **Scoring formula (OWASP AIVSS v0.8):**
-  - $\text{AARS} = (10 - \text{CVSS\_Base}) \times \left(\frac{\text{FactorSum}}{10}\right) \times \text{ThM}$
-  - $\text{AIVSS} = \text{RoundHalfUp}\big((\text{CVSS\_Base} + \text{AARS}) \times \text{Mitigation\_Factor},\ 1\big)$
+  - `AARS = (10 - CVSS_Base) × (FactorSum / 10) × ThM`
+  - `AIVSS = RoundHalfUp((CVSS_Base + AARS) × Mitigation_Factor, 1)`
 - **10 AARS Amplification Factors** (each `0.0` = None, `0.5` = Partial, `1.0` = Full):
   1. *Autonomy of Action (AoA)* · 2. *Tool Use (TU)* · 3. *Memory Persistence (MP)* · 4. *Dynamic Identity & Permissions (DIP)* · 5. *Multi-Agent Interactions (MAI)* · 6. *Non-Determinism (ND)* · 7. *Self-Modification (SM)* · 8. *Goal-Driven Planning (GDP)* · 9. *Contextual Awareness (CA)* · 10. *Opacity & Reflexivity (OR)*.
 - **Architectural invariants ("Factor Budget"):**
@@ -22,41 +22,41 @@ This document combines two complementary standards to design and verify AI secur
 ## 1. System Architecture & Trust Boundaries
 
 ```mermaid
-flowchart TB
-    subgraph TB1["Untrusted External Conference Zone"]
-        CALL["Live Conference Rooms<br/>(Meet / Teams / Webex / Zoom)<br/>Untrusted Audio, Chat, Slides, DOM"]
-        CAL["External Calendars & Mail<br/>(Google / M365 OAuth2, IMAP .ics)"]
+flowchart LR
+    subgraph TB1["TB1: External & Untrusted"]
+        CALL["Conference Rooms<br/>Meet · Teams · Webex · Zoom"]
+        CAL["Calendars & Mail<br/>Google · M365 · IMAP"]
     end
 
-    subgraph TB2["Ephemeral Browser Worker Zone (Per-Attempt Pod / Container)"]
-        WORKER["wortlaut-worker<br/>Playwright + Chromium<br/>Scoped Bootstrap Token<br/>automountServiceAccountToken=false"]
+    subgraph TB2["TB2: Ephemeral Worker"]
+        WORKER["wortlaut-worker<br/>Playwright + Chromium<br/>Single-Attempt Token"]
     end
 
-    subgraph TB3["Trusted Control Plane & Data Zone"]
-        MEETING["wortlaut-meeting (FastAPI, UID 10001)<br/>REST API · Web-UI · Scheduler · Controller<br/>OAuth2/OIDC · MCP Server (/mcp)<br/>Hybrid RAG + Stateless Ask AI (/v1/search/ask)<br/>Summary Templates & Hybrid Notes<br/>Local ONNX Embeddings (multilingual-e5-small)"]
-        ASR["wortlaut-asr (UID 10001)<br/>Qwen3-ASR 1.7B / Parakeet TDT v3 ONNX<br/>Bearer Token · Pinned HF Revisions"]
-        PG["PostgreSQL 17<br/>Transcripts, Notes, Templates, Grants,<br/>protocol_chunks (GIN + Vector)"]
-        S3["RustFS / S3<br/>WORTLAUT1 Audio (24h) & Keyframes (30d)"]
+    subgraph TB3["TB3: Control Plane & Data"]
+        MEETING["wortlaut-meeting<br/>FastAPI · Web-UI · MCP<br/>Hybrid RAG · Ask AI"]
+        ASR["wortlaut-asr<br/>Qwen3 / Parakeet ONNX"]
+        PG["PostgreSQL 17<br/>Transcripts · RAG · Grants"]
+        S3["RustFS / S3<br/>24h Audio · 30d Slides"]
     end
 
-    subgraph TB4["Optional Inference Egress (Explicit Opt-In)"]
-        LLM["Ollama (self-hosted) or<br/>OpenAI-compatible /v1/chat/completions<br/>(Summary, Ask AI, Slide OCR, Auto-Select:<br/>WORTLAUT_ENABLE_LLM_SUMMARY=true;<br/>Query-only expansion: WORTLAUT_ENABLE_RAG_QUERY_EXPANSION)"]
+    subgraph TB4["TB4: Optional LLM Egress"]
+        LLM["Ollama or OpenAI API<br/>Opt-In Summary & Ask AI"]
     end
 
-    subgraph TB5["Authenticated Client & Agent Ecosystem"]
-        UI["Browser Users<br/>(OIDC / Entra ID / Google / Bearer)"]
-        MCP["External AI Agents / MCP Clients<br/>(Claude Code, Cursor, VS Code, Codex)<br/>OAuth 2.1 PKCE (mcp:read default / mcp:write opt-in)"]
+    subgraph TB5["TB5: Clients & Agents"]
+        UI["Browser Users<br/>OIDC · Entra · Google"]
+        MCP["MCP AI Agents<br/>OAuth 2.1 PKCE"]
     end
 
-    CALL -- "WebRTC Audio/Video, Chat DOM" --> WORKER
-    WORKER -- "HTTPS/HTTP Ingest + Keyframes" --> MEETING
-    CAL <-- "OAuth2 Sync & Sanitized Protocol Writeback / IMAP .ics" --> MEETING
-    MEETING -- "PCM16/16kHz + Glossary Prompt" --> ASR
+    CALL -->|"WebRTC Audio & Slides"| WORKER
+    WORKER -->|"Scoped Ingest"| MEETING
+    CAL <-->|"OAuth2 / IMAP"| MEETING
+    MEETING -->|"PCM16 / 16 kHz"| ASR
     MEETING --> PG
     MEETING --> S3
-    MEETING -. "Opt-in Summary / Ask AI / Slide OCR / Query Expansion" .-> LLM
-    UI -- "HTTPS + PKCE Session / Scoped Read Link" --> MEETING
-    MCP -- "Streamable HTTP /mcp + OAuth 2.1" --> MEETING
+    MEETING -.->|"Opt-In JSON"| LLM
+    UI <-->|"HTTPS / PKCE"| MEETING
+    MCP <-->|"HTTPS /mcp"| MEETING
 ```
 
 ### Primary Trust Boundaries
@@ -151,7 +151,7 @@ flowchart TB
    - **Authorization, Bounds & Audit (`templates.py`, `app.py`):** Built-in starter templates are immutable; custom templates enforce creator-or-admin edit/delete RBAC (`_can_edit_template`), strict length/count bounds (`MAX_SECTIONS = 8`, `MAX_CUSTOM_TEMPLATES = 100`, `MAX_AUTO_SELECT_TEMPLATES = 15`), and emit structured `wortlaut.audit` events on `template.create`, `template.update`, `template.delete`, `template.preview`, and `summary.generate`.
 
 ### Chain 7: Hybrid Notes & Calendar Series Context — Cross-Meeting Context & Delimiter Propagation (`T1 → T5 → T6`)
-1. **L2/L1:** Adversarial notes or a manipulated summary from meeting $N$ could attempt to escape into summary generation for meeting $N$ or cascade recursively into meeting $N+1$ in a recurring calendar series.
+1. **L2/L1:** Adversarial notes or a manipulated summary from meeting `N` could attempt to escape into summary generation for meeting `N` or cascade recursively into meeting `N+1` in a recurring calendar series.
 2. **Controls Breaking the Chain:**
    - **No Cross-Meeting LLM Recursion (`calendar_oauth.py`):** `get_previous_series_context()` returns prior-meeting context strictly for read-only UI/API display (RBAC-checked against `can_access_recording`) and is **never** injected into subsequent LLM summary prompts — keeping cross-meeting LLM `Memory Persistence = 0.0`.
    - **Bounded, Isolated User Notes (`exports.py`, `domain.py`):** User notes are capped (6,000 chars for summary blending), opt-out capable (`blend_notes_in_summary`), wrapped in `llm.wrap_untrusted_data("untrusted_user_notes", ...)` to neutralize cross-tag breakouts (`</untrusted_transcript>`, etc.), and never override opted-out speaker exclusions.
@@ -160,7 +160,7 @@ flowchart TB
 
 ## 5. OWASP AIVSS v0.8 Risk Register
 
-All scores follow the OWASP AIVSS v0.8 amplification equations ($\text{ThM} = 1.0$) with **Inherent AIVSS** representing the unmitigated agentic design and **Residual AIVSS** reflecting the deployed `wortlaut` architecture verified by CI.
+All scores follow the OWASP AIVSS v0.8 amplification equations (`ThM = 1.0`) with **Inherent AIVSS** representing the unmitigated agentic design and **Residual AIVSS** reflecting the deployed `wortlaut` architecture verified by CI.
 
 | Chain | Attack Path | CVSS v4.0 Base | Inherent AARS (`FactorSum/10`) | Inherent AIVSS | Residual AARS (`FactorSum/10`) | Mitigation Factor | **Residual AIVSS** | Primary Code & Test Verification |
 | :--- | :--- | :---: | :---: | :---: | :---: | :---: | :---: | :--- |
