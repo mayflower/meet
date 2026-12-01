@@ -35,6 +35,13 @@ asr_quantization = os.getenv('WORTLAUT_ASR_QUANTIZATION', dev_env.get('WORTLAUT_
 bundled_enabled = os.getenv('WORTLAUT_DEV_BUNDLED', dev_env.get('WORTLAUT_DEV_BUNDLED', 'true')).lower() in ('1', 'true', 'yes')
 dev_domain = os.getenv('WORTLAUT_DEV_DOMAIN', dev_env.get('WORTLAUT_DEV_DOMAIN', 'wortlaut.local'))
 ingress_enabled = os.getenv('WORTLAUT_DEV_INGRESS', dev_env.get('WORTLAUT_DEV_INGRESS', 'false' if is_kind else 'true')).lower() in ('1', 'true', 'yes')
+llm_summary_enabled = os.getenv('WORTLAUT_ENABLE_LLM_SUMMARY', dev_env.get('WORTLAUT_ENABLE_LLM_SUMMARY', 'false')).lower() in ('1', 'true', 'yes')
+ollama_url = os.getenv('WORTLAUT_OLLAMA_URL', dev_env.get('WORTLAUT_OLLAMA_URL', '')).strip()
+ollama_model = os.getenv('WORTLAUT_OLLAMA_MODEL', dev_env.get('WORTLAUT_OLLAMA_MODEL', '')).strip()
+openai_base_url = os.getenv('WORTLAUT_OPENAI_BASE_URL', dev_env.get('WORTLAUT_OPENAI_BASE_URL', '')).strip()
+openai_model = os.getenv('WORTLAUT_OPENAI_MODEL', dev_env.get('WORTLAUT_OPENAI_MODEL', '')).strip()
+otlp_endpoint = os.getenv('WORTLAUT_OTLP_ENDPOINT', dev_env.get('WORTLAUT_OTLP_ENDPOINT', '')).strip()
+tls_cluster_issuer = os.getenv('WORTLAUT_TLS_CLUSTER_ISSUER', dev_env.get('WORTLAUT_TLS_CLUSTER_ISSUER', '')).strip()
 
 asr_use_cpu_image = (asr_backend == 'parakeet' and asr_device == 'cpu')
 asr_image_name = 'wortlaut-asr-cpu' if asr_use_cpu_image else 'wortlaut-asr'
@@ -113,7 +120,20 @@ helm_sets = [
     'asr.backend=' + asr_backend,
     'asr.device=' + asr_device,
     'asr.quantization=' + asr_quantization,
+    'llmSummary.enabled=' + ('true' if llm_summary_enabled else 'false'),
 ]
+if ollama_url:
+    helm_sets.append('llmSummary.ollamaUrl=' + ollama_url)
+if ollama_model:
+    helm_sets.append('llmSummary.ollamaModel=' + ollama_model)
+if openai_base_url:
+    helm_sets.append('llmSummary.openaiBaseUrl=' + openai_base_url)
+if openai_model:
+    helm_sets.append('llmSummary.openaiModel=' + openai_model)
+if otlp_endpoint:
+    helm_sets.append('otlpEndpoint=' + otlp_endpoint)
+if tls_cluster_issuer:
+    helm_sets.append('ingress.annotations.cert-manager\\.io/cluster-issuer=' + tls_cluster_issuer)
 
 raw_objects = decode_yaml_stream(helm('charts/wortlaut', name='wortlaut', namespace=namespace, set=helm_sets))
 allowed_kinds = [
