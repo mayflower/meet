@@ -484,6 +484,37 @@ export interface GlossaryOverview {
   effective_count: number;
 }
 
+export type ProtocolAskStatus = 'answered' | 'no_evidence' | 'indexing_pending';
+
+export type ProtocolAskChunkKind =
+  | 'decision'
+  | 'action_item'
+  | 'summary'
+  | 'topic'
+  | 'notes'
+  | 'slide'
+  | 'transcript';
+
+export interface ProtocolAskCitation {
+  recording_id: string;
+  recording_title: string;
+  recording_starts_at: string | null;
+  chunk_kind: ProtocolAskChunkKind;
+  speaker_label: string | null;
+  timestamp: string | null;
+  offset_seconds: number | null;
+  keyframe_id: string | null;
+  excerpt: string;
+}
+
+export interface ProtocolAskResponse {
+  status: ProtocolAskStatus;
+  answer: string;
+  citations: ProtocolAskCitation[];
+  scanned_capped: boolean;
+  lexical_only: boolean;
+}
+
 export function formatBotDisplayName(
   recording: { guest_name?: string | null; owner_email?: string | null },
   assistantName = 'wortlaut'

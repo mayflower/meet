@@ -47,7 +47,9 @@ def _deterministic_test_embedder(texts: list[str], prefix: str):
 
 @pytest.fixture(autouse=True)
 def reset_settings_cache():
+    from wortlaut import app as app_module
     from wortlaut import mcp_oauth as mcp_oauth_module
+    from wortlaut import mcp_server as mcp_server_module
     from wortlaut import oidc as oidc_module
     from wortlaut import rag as rag_module
     from wortlaut.settings import get_settings
@@ -56,6 +58,8 @@ def reset_settings_cache():
     oidc_module._JWKS_CACHE.clear()
     oidc_module._DISCOVERY_CACHE.clear()
     mcp_oauth_module._REGISTER_RATE_BUCKETS.clear()
+    mcp_server_module._MCP_WRITE_RATE_LIMITER.reset()
+    app_module._QA_RATE_LIMITER.reset()
     rag_module._reset_embedder_for_tests()
     rag_module.set_embedder_override_for_tests(_deterministic_test_embedder)
     yield
@@ -63,6 +67,8 @@ def reset_settings_cache():
     oidc_module._JWKS_CACHE.clear()
     oidc_module._DISCOVERY_CACHE.clear()
     mcp_oauth_module._REGISTER_RATE_BUCKETS.clear()
+    mcp_server_module._MCP_WRITE_RATE_LIMITER.reset()
+    app_module._QA_RATE_LIMITER.reset()
     rag_module._reset_embedder_for_tests()
 
 

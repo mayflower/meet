@@ -747,20 +747,21 @@ def render_privacy(lang: str | None = None) -> str:
         ai_card_title_de = "Lokale Spracherkennung &amp; konfigurierter KI-Endpunkt"
         ai_card_body_de = (
             f"Audioerfassung und Spracherkennung{asr_model_de} laufen auf selbstbetriebener "
-            "Infrastruktur. Für Nachbereitungs-Zusammenfassungen, Folien-Textauszüge"
-            f"{' und MCP-Suchbegriffserweiterung' if query_expansion_on else ''} überträgt die "
-            "Instanz bereinigte Protokolltexte und beruhigte Folien-Standbilder (ausgenommen "
-            "Opt-out-Personen und #pause-Abschnitte) an den vom Betreiber konfigurierten "
-            "OpenAI-kompatiblen Dienst."
+            "Infrastruktur. Für Nachbereitungs-Zusammenfassungen, interaktive Protokoll-Fragen, "
+            "Folien-Textauszüge"
+            f"{' und Suchbegriffserweiterung' if query_expansion_on else ''} überträgt die "
+            "Instanz Nutzerfragen sowie passende, bereinigte Protokollauszüge und beruhigte "
+            "Folien-Standbilder (ausgenommen Opt-out-Personen und #pause-Abschnitte) an den vom "
+            "Betreiber konfigurierten OpenAI-kompatiblen Dienst."
         )
         ai_pill_en = "Self-Hosted ASR · Configured External AI Endpoint"
         ai_card_title_en = "Self-Hosted Speech-to-Text &amp; Configured AI Endpoint"
         ai_card_body_en = (
             f"Audio capture and speech-to-text{asr_model_en} run on self-hosted infrastructure. "
-            "Post-call protocol summaries, slide text extraction"
-            f"{', and MCP search query expansion' if query_expansion_on else ''} send curated "
-            "transcript text and settled slide snapshots (excluding opted-out speakers and #pause "
-            "intervals) to the operator-configured OpenAI-compatible endpoint."
+            "Post-call protocol summaries, interactive protocol Q&amp;A, slide text extraction"
+            f"{', and search query expansion' if query_expansion_on else ''} send user questions "
+            "along with matched protocol excerpts and settled slide snapshots (excluding opted-out "
+            "speakers and #pause intervals) to the operator-configured OpenAI-compatible endpoint."
         )
     escaped_name = html.escape(assistant_name)
     if enable_keyframes:

@@ -78,6 +78,7 @@ export interface MeetingDetailViewProps {
   summaryTemplates?: SummaryTemplateItem[];
   focusKeyframeId?: string | null;
   focusTimestampSeconds?: number | null;
+  focusSection?: 'summary' | 'notes' | null;
   isLoading: boolean;
   loadError?: unknown;
   onRefresh: () => void;
@@ -96,6 +97,7 @@ export function MeetingDetailView({
   summaryTemplates = [],
   focusKeyframeId,
   focusTimestampSeconds,
+  focusSection,
   isLoading,
   loadError,
   onRefresh,
@@ -1145,6 +1147,7 @@ export function MeetingDetailView({
                     keyframes={transcript.keyframes ?? []}
                     focusKeyframeId={focusKeyframeId}
                     focusTimestampSeconds={focusTimestampSeconds}
+                    focusSection={focusSection}
                     pauseWindows={transcript.pause_windows ?? []}
                     optedOutWindows={transcript.opted_out_windows ?? []}
                     sources={transcript.sources_summary || []}

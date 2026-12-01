@@ -1442,7 +1442,7 @@ def test_mcp_maestro_hardening_controls(client, database, monkeypatch, caplog):
     from wortlaut.settings import get_settings
 
     active_user = _setup_mock_dex(monkeypatch)
-    mcp_server._MCP_WRITE_RATE_BUCKETS.clear()
+    mcp_server._MCP_WRITE_RATE_LIMITER.reset()
 
     # 1. Least Agency: omitting `scope` defaults to `mcp:read` only (no `mcp:write` offered)
     reg = client.post(
@@ -1664,4 +1664,4 @@ def test_mcp_maestro_hardening_controls(client, database, monkeypatch, caplog):
     assert any(
         "audit_event=mcp.tool.write" in m and "outcome=rate_limited" in m for m in audit_lines
     )
-    mcp_server._MCP_WRITE_RATE_BUCKETS.clear()
+    mcp_server._MCP_WRITE_RATE_LIMITER.reset()

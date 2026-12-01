@@ -11,6 +11,7 @@ import type {
   InstanceInfo,
   McpGrantsResponse,
   PreviousSeriesContextResponse,
+  ProtocolAskResponse,
   ProtocolSummary,
   Provider,
   RecordingDetail,
@@ -720,6 +721,50 @@ function withDefaultTimeout(
   return { ...options, signal: AbortSignal.timeout(timeoutMs) };
 }
 
+function withCombinedTimeout(
+  options: RequestInit = {},
+  timeoutMs = DEFAULT_FETCH_TIMEOUT_MS
+): { init: RequestInit; cleanup: () => void } {
+  const noop = () => {};
+  const callerSignal = options.signal;
+  if (!callerSignal) {
+    return { init: withDefaultTimeout(options, timeoutMs), cleanup: noop };
+  }
+  const anyFn = (
+    AbortSignal as typeof AbortSignal & {
+      any?: (signals: AbortSignal[]) => AbortSignal;
+    }
+  ).any;
+  if (typeof anyFn === 'function' && typeof AbortSignal.timeout === 'function') {
+    return {
+      init: {
+        ...options,
+        signal: anyFn([callerSignal, AbortSignal.timeout(timeoutMs)]),
+      },
+      cleanup: noop,
+    };
+  }
+  const controller = new AbortController();
+  const onCallerAbort = () => controller.abort(callerSignal.reason);
+  if (callerSignal.aborted) {
+    controller.abort(callerSignal.reason);
+    return { init: { ...options, signal: controller.signal }, cleanup: noop };
+  }
+  callerSignal.addEventListener('abort', onCallerAbort, { once: true });
+  const timer = globalThis.setTimeout(() => {
+    const err = new Error('Request timed out');
+    err.name = 'TimeoutError';
+    controller.abort(err);
+  }, timeoutMs);
+  return {
+    init: { ...options, signal: controller.signal },
+    cleanup: () => {
+      globalThis.clearTimeout(timer);
+      callerSignal.removeEventListener('abort', onCallerAbort);
+    },
+  };
+}
+
 export function normalizeFetchError(err: unknown): Error {
   if (err instanceof ApiError) return err;
   const en = getCurrentLang() === 'en';
@@ -885,7 +930,8 @@ export class ApiError extends Error {
 export async function apiRequest<T>(
   path: string,
   token: string,
-  options: RequestInit = {}
+  options: RequestInit = {},
+  timeoutMs = DEFAULT_FETCH_TIMEOUT_MS
 ): Promise<T> {
   const headers = new Headers(options.headers || {});
   if (token) {
@@ -894,11 +940,17 @@ export async function apiRequest<T>(
   if (options.body && typeof options.body === 'string' && !headers.has('Content-Type')) {
     headers.set('Content-Type', 'application/json');
   }
+  const { init, cleanup } = withCombinedTimeout({ ...options, headers }, timeoutMs);
   let res: Response;
   try {
-    res = await fetch(path, withDefaultTimeout({ ...options, headers }));
+    res = await fetch(path, init);
   } catch (err) {
+    if (options.signal?.aborted) {
+      throw err;
+    }
     throw normalizeFetchError(err);
+  } finally {
+    cleanup();
   }
   if (!res.ok) {
     const retryAfter = res.headers.get('retry-after');
@@ -915,6 +967,27 @@ export async function apiRequest<T>(
     throw new ApiError(res.status, detail || `HTTP ${res.status}`);
   }
   return (await res.json()) as T;
+}
+
+export async function askProtocolArchive(
+  token: string,
+  payload: {
+    question: string;
+    recording_id?: string;
+    provider?: string;
+  },
+  signal?: AbortSignal
+): Promise<ProtocolAskResponse> {
+  return apiRequest<ProtocolAskResponse>(
+    '/v1/search/ask',
+    token,
+    {
+      method: 'POST',
+      body: JSON.stringify(payload),
+      signal,
+    },
+    60_000
+  );
 }
 
 export interface RecordingsFilter {

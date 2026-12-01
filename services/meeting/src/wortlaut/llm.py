@@ -7,6 +7,8 @@ import json
 import re
 import threading
 import time
+from collections.abc import Iterator
+from contextlib import contextmanager
 from typing import Any
 
 import httpx
@@ -14,8 +16,10 @@ import httpx
 from wortlaut.settings import Settings, get_settings
 
 _EXPANSION_SEMAPHORE = threading.BoundedSemaphore(4)
+_QA_SEMAPHORE = threading.BoundedSemaphore(4)
 _FENCE_RE = re.compile(r"^```(?:json)?\s*|\s*```$", re.IGNORECASE)
 _UNSAFE_TERM_CHARS_RE = re.compile(r"[\"'\\`\x00-\x1f\x7f]+")
+_UNTRUSTED_ANY_TAG_RE = re.compile(r"</?untrusted_[a-z0-9_]+\b[^>]*>", re.IGNORECASE)
 _REASONING_PREFIXES = ("o1", "o3", "o4", "gpt-5")
 _OPENAI_RETRY_HINTS = (
     "response_format",
@@ -24,6 +28,27 @@ _OPENAI_RETRY_HINTS = (
     "max_completion_tokens",
     "reasoning_effort",
 )
+
+
+class LlmBusyError(RuntimeError):
+    """Raised when all concurrent Q&A LLM slots are currently occupied."""
+
+
+@contextmanager
+def qa_concurrency_slot() -> Iterator[None]:
+    """Acquire a non-blocking Q&A concurrency slot, raising ``LlmBusyError`` when full."""
+    if not _QA_SEMAPHORE.acquire(blocking=False):
+        raise LlmBusyError("qa_busy")
+    try:
+        yield
+    finally:
+        _QA_SEMAPHORE.release()
+
+
+def wrap_untrusted_data(tag: str, content: str, *, attrs: str = "") -> str:
+    """Strip all ``untrusted_*`` XML boundary tags from ``content`` and wrap it in ``<tag>``."""
+    safe_body = _UNTRUSTED_ANY_TAG_RE.sub("", content or "")
+    return f"<{tag}{attrs}>\n{safe_body}\n</{tag}>"
 
 
 def _is_reasoning_model(model_name: str) -> bool:
@@ -126,7 +151,8 @@ def chat_completion_json(
             "response_format": {"type": "json_object"},
         }
         if _is_reasoning_model(settings.openai_model):
-            body["max_completion_tokens"] = max(int(max_tokens), 512)
+            min_reasoning_tokens = 2048 if int(max_tokens) >= 1024 else 512
+            body["max_completion_tokens"] = max(int(max_tokens), min_reasoning_tokens)
             body["reasoning_effort"] = "low"
         else:
             body["temperature"] = float(temperature)
@@ -185,7 +211,11 @@ def chat_completion_json(
                     "think": False,
                     "stream": False,
                     "format": "json",
-                    "options": {"num_ctx": eff_ctx, "temperature": float(temperature)},
+                    "options": {
+                        "num_ctx": eff_ctx,
+                        "num_predict": int(max_tokens),
+                        "temperature": float(temperature),
+                    },
                     "messages": [
                         {"role": "system", "content": system_prompt},
                         user_msg,

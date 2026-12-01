@@ -82,6 +82,9 @@ export function App() {
   const [focusTimestampSeconds, setFocusTimestampSeconds] = useState<
     number | null
   >(initialNav.timestampSeconds);
+  const [focusSection, setFocusSection] = useState<'summary' | 'notes' | null>(
+    null
+  );
   const [newRecordingOpen, setNewRecordingOpen] = useState<boolean>(false);
   const [newRecordingTab, setNewRecordingTab] = useState<'link' | 'ics'>(
     'link'
@@ -182,6 +185,7 @@ export function App() {
       setSelectedId(next.recordingId);
       setFocusKeyframeId(next.keyframeId);
       setFocusTimestampSeconds(next.timestampSeconds);
+      setFocusSection(null);
     };
     window.addEventListener('popstate', onUrlChange);
     window.addEventListener('hashchange', onUrlChange);
@@ -562,10 +566,18 @@ export function App() {
     queryClient.invalidateQueries();
   };
 
-  const handleOpenRecording = (id: string) => {
+  const handleOpenRecording = (
+    id: string,
+    focus?: {
+      offsetSeconds?: number | null;
+      keyframeId?: string | null;
+      section?: 'summary' | 'notes' | null;
+    }
+  ) => {
     setSelectedId(id);
-    setFocusKeyframeId(null);
-    setFocusTimestampSeconds(null);
+    setFocusKeyframeId(focus?.keyframeId ?? null);
+    setFocusTimestampSeconds(focus?.offsetSeconds ?? null);
+    setFocusSection(focus?.section ?? null);
     setActiveNav('meetings');
   };
 
@@ -957,6 +969,7 @@ export function App() {
             summaryTemplates={summaryTemplates}
             focusKeyframeId={focusKeyframeId}
             focusTimestampSeconds={focusTimestampSeconds}
+            focusSection={focusSection}
             isLoading={detailQuery.isLoading || transcriptQuery.isLoading}
             loadError={detailLoadError}
             onRefresh={handleManualRefresh}
@@ -964,18 +977,21 @@ export function App() {
               setSelectedId(null);
               setFocusKeyframeId(null);
               setFocusTimestampSeconds(null);
+              setFocusSection(null);
               setActiveNav('meetings');
             }}
             onOpenCalendar={() => {
               setSelectedId(null);
               setFocusKeyframeId(null);
               setFocusTimestampSeconds(null);
+              setFocusSection(null);
               setActiveNav('calendar');
             }}
             onOpenGlossary={() => {
               setSelectedId(null);
               setFocusKeyframeId(null);
               setFocusTimestampSeconds(null);
+              setFocusSection(null);
               setActiveNav('glossary');
             }}
             onGlossaryUpdated={() => {
@@ -985,6 +1001,7 @@ export function App() {
               setSelectedId(null);
               setFocusKeyframeId(null);
               setFocusTimestampSeconds(null);
+              setFocusSection(null);
               handleManualRefresh();
             }}
           />

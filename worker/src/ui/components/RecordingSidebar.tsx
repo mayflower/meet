@@ -57,8 +57,10 @@ import {
   formatBotDisplayName,
   type CalendarConnectionInfo,
   type CalendarSyncedEventInfo,
+  type ProtocolAskCitation,
   type RecordingSummary,
 } from '../types';
+import { AskProtocolBox } from './AskProtocolBox';
 import { LiveWaveform, ProviderBadge, StatusBadge } from './ui/primitives';
 
 export type QuickStatusFilter =
@@ -82,7 +84,14 @@ export interface RecordingSidebarProps {
   calendarConnections?: CalendarConnectionInfo[];
   calendarSyncedEvents?: CalendarSyncedEventInfo[];
   selectedId: string | null;
-  onSelectRecording: (id: string) => void;
+  onSelectRecording: (
+    id: string,
+    focus?: {
+      offsetSeconds?: number | null;
+      keyframeId?: string | null;
+      section?: 'summary' | 'notes' | null;
+    }
+  ) => void;
   providerFilter: string;
   onProviderFilterChange: (provider: string) => void;
   quickFilter: QuickStatusFilter;
@@ -972,6 +981,37 @@ export function RecordingSidebar({
               )}
 
               <VStack gap={3}>
+                {Boolean(
+                  token &&
+                    instance.llmSummaryEnabled &&
+                    (totalCount > 0 || hasActiveFilter)
+                ) && (
+                  <AskProtocolBox
+                    token={token ?? ''}
+                    providerFilter={providerFilter || undefined}
+                    onSelectCitation={(citation: ProtocolAskCitation) => {
+                      const hasDirectTarget =
+                        citation.keyframe_id != null ||
+                        citation.offset_seconds != null;
+                      const section = hasDirectTarget
+                        ? null
+                        : citation.chunk_kind === 'notes'
+                          ? 'notes'
+                          : citation.chunk_kind === 'summary' ||
+                              citation.chunk_kind === 'decision' ||
+                              citation.chunk_kind === 'action_item' ||
+                              citation.chunk_kind === 'topic'
+                            ? 'summary'
+                            : null;
+                      onSelectRecording(citation.recording_id, {
+                        offsetSeconds: citation.offset_seconds,
+                        keyframeId: citation.keyframe_id,
+                        section,
+                      });
+                    }}
+                  />
+                )}
+
                 {(totalCount > 0 || hasActiveFilter) && (
                   <HStack justify="between" vAlign="center" wrap="wrap" gap={2}>
                     <div id="participation-filter">

@@ -2483,3 +2483,368 @@ test('Web-UI templates workspace supports duplicate, dry-run preview, creation, 
     await new Promise<void>((resolve) => server.close(() => resolve()));
   }
 });
+
+test('Web-UI stateless Ask AI Q&A box (#37): gating, archive/single citation jumps, plain-text rendering & abstention', async () => {
+  const workerRoot = fileURLToPath(new URL('..', import.meta.url));
+  const uiDistDir = join(workerRoot, 'dist', 'ui');
+  await build({
+    root: workerRoot,
+    configFile: fileURLToPath(new URL('../vite.ui.config.ts', import.meta.url)),
+    logLevel: 'silent',
+  });
+
+  const recId = randomUUID();
+  let llmSummaryEnabled = true;
+  const askCalls: Array<{question: string; recording_id?: string; provider?: string}> = [];
+
+  const renderHtml = () => {
+    const bootPayload = {
+      failureReasons: {},
+      instance: {
+        assistantName: 'wortlaut',
+        defaultLocale: 'de',
+        botEmail: null,
+        providers: {
+          google_meet: true,
+          google_meet_auth_session: false,
+          teams: true,
+          webex: false,
+          zoom: false,
+        },
+        mail: {imapEnabled: false, smtpEnabled: false, senderAuth: 'gateway', allowedDomains: []},
+        limits: {maxActiveMeetings: 15, lobbyTimeoutSeconds: 600, emptyRoomTimeoutSeconds: 300},
+        retention: {audioHours: 24, transcriptDays: 30},
+        oidc: {enabled: false, issuer: '', clientId: 'wortlaut', allowedDomains: []},
+        calendarOAuth: {
+          googleEnabled: false,
+          microsoftEnabled: false,
+          googleClientId: '',
+          microsoftClientId: '',
+          microsoftTenantId: 'common',
+        },
+        privacyUrl: '/privacy',
+        enable_keyframes: true,
+        llmSummaryEnabled,
+        llmModel: 'gpt-4o-mini',
+      },
+    };
+    return `<!DOCTYPE html>
+<html lang="de" data-theme="dark" data-astryx-theme="stone">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>wortlaut Ask AI E2E (#37)</title>
+  <link rel="stylesheet" href="/static/ui/app.css">
+</head>
+<body>
+  <div id="root"></div>
+  <script>window.__WORTLAUT_BOOT__ = ${JSON.stringify(bootPayload)};</script>
+  <script type="module" src="/static/ui/app.js"></script>
+</body>
+</html>`;
+  };
+
+  const recordingObj = {
+    id: recId,
+    meeting_url: 'https://meet.google.com/abc-defg-hij',
+    provider: 'google_meet',
+    title: 'Architektur-Sync',
+    starts_at: '2026-11-28T10:00:00Z',
+    ends_at: '2026-11-28T10:30:00Z',
+    participation: 'ended',
+    processing: 'completed',
+    participation_reason: 'normal',
+    transcript_available: true,
+    audio_available: false,
+    owner_email: 'alice@example.org',
+    quality: {
+      durable_sample_count: 16000,
+      source_coverage: 'verified',
+      incomplete_drain: false,
+      unprocessed_audio: false,
+      failed_asr_ranges: [],
+    },
+  };
+
+  const server = createServer(async (req, res) => {
+    const reqUrl = new URL(req.url || '/', 'http://127.0.0.1');
+    const path = reqUrl.pathname;
+    if (path === '/ui') {
+      res.writeHead(200, {'Content-Type': 'text/html; charset=utf-8'});
+      res.end(renderHtml());
+      return;
+    }
+    if (path.startsWith('/static/ui/')) {
+      const rel = path.slice('/static/ui/'.length);
+      const filePath = join(uiDistDir, rel);
+      if (existsSync(filePath)) {
+        const ct = rel.endsWith('.js')
+          ? 'application/javascript; charset=utf-8'
+          : rel.endsWith('.css')
+            ? 'text/css; charset=utf-8'
+            : 'application/octet-stream';
+        res.writeHead(200, {'Content-Type': ct});
+        res.end(await readFile(filePath));
+        return;
+      }
+    }
+    if (path === '/health/live') {
+      res.writeHead(200, {'Content-Type': 'application/json'});
+      res.end(JSON.stringify({status: 'ok'}));
+      return;
+    }
+    if (path === '/v1/auth/me') {
+      res.writeHead(200, {'Content-Type': 'application/json'});
+      res.end(JSON.stringify({kind: 'operator', is_admin: true, email: 'alice@example.org'}));
+      return;
+    }
+    if (path === '/v1/calendar') {
+      res.writeHead(200, {'Content-Type': 'application/json'});
+      res.end(JSON.stringify({events: [], connections: [], synced_events: []}));
+      return;
+    }
+    if (path === '/v1/summary-templates') {
+      res.writeHead(200, {'Content-Type': 'application/json'});
+      res.end(JSON.stringify({templates: []}));
+      return;
+    }
+    if (path === '/v1/recordings' && req.method === 'GET') {
+      const q = (reqUrl.searchParams.get('q') || '').trim();
+      const items = q ? [] : [recordingObj];
+      res.writeHead(200, {'Content-Type': 'application/json'});
+      res.end(JSON.stringify({items, next_cursor: null}));
+      return;
+    }
+    if (path === `/v1/recordings/${recId}` && req.method === 'GET') {
+      res.writeHead(200, {'Content-Type': 'application/json'});
+      res.end(JSON.stringify(recordingObj));
+      return;
+    }
+    if (path === `/v1/recordings/${recId}/transcript` && req.method === 'GET') {
+      res.writeHead(200, {'Content-Type': 'application/json'});
+      res.end(
+        JSON.stringify({
+          recording: recordingObj,
+          recording_id: recId,
+          title: 'Architektur-Sync',
+          starts_at: '2026-11-28T10:00:00Z',
+          audio_available: false,
+          summary: {
+            summary: 'Migration 0034 wird am Freitag ausgerollt.',
+            decisions: [{text: 'Rollout am Freitag', timestamp: '10:01:00'}],
+            topics: [],
+            action_items: [],
+          },
+          notes: '',
+          blend_notes_in_summary: true,
+          sources_summary: [],
+          segments: [
+            {
+              id: 'seg-1',
+              stream_id: randomUUID(),
+              start: 60,
+              end: 75,
+              text: 'Wir rollen Migration 0034 am Freitag aus.',
+              speaker_label: 'Alice',
+              participant_name: 'Alice',
+              attribution_unknown: false,
+            },
+          ],
+          keyframes: [],
+          pause_windows: [],
+          opted_out_windows: [],
+        }),
+      );
+      return;
+    }
+    if (path === '/v1/search/ask' && req.method === 'POST') {
+      let raw = '';
+      req.on('data', (chunk) => {
+        raw += String(chunk);
+      });
+      req.on('end', () => {
+        const body = JSON.parse(raw) as {
+          question: string;
+          recording_id?: string;
+          provider?: string;
+        };
+        askCalls.push(body);
+        res.writeHead(200, {
+          'Content-Type': 'application/json',
+          'Cache-Control': 'no-store',
+        });
+        if (body.question.includes('Unbekannt')) {
+          res.end(
+            JSON.stringify({
+              status: 'no_evidence',
+              answer: '',
+              citations: [],
+              scanned_capped: false,
+              lexical_only: false,
+            }),
+          );
+          return;
+        }
+        if (body.recording_id) {
+          res.end(
+            JSON.stringify({
+              status: 'answered',
+              answer: 'Die Checkliste steht in den Notizen.',
+              citations: [
+                {
+                  recording_id: recId,
+                  recording_title: 'Architektur-Sync',
+                  recording_starts_at: '2026-11-28T10:00:00+00:00',
+                  chunk_kind: 'notes',
+                  speaker_label: null,
+                  timestamp: null,
+                  offset_seconds: null,
+                  keyframe_id: null,
+                  excerpt: 'Checkliste im Repo aktualisieren.',
+                },
+              ],
+              scanned_capped: false,
+              lexical_only: false,
+            }),
+          );
+          return;
+        }
+        res.end(
+          JSON.stringify({
+            status: 'answered',
+            answer: 'Rollout am Freitag. [Injected](https://evil.example) <img src=x>',
+            citations: [
+              {
+                recording_id: recId,
+                recording_title: 'Architektur-Sync',
+                recording_starts_at: '2026-11-28T10:00:00+00:00',
+                chunk_kind: 'transcript',
+                speaker_label: 'Alice',
+                timestamp: '10:01:00',
+                offset_seconds: 60,
+                keyframe_id: null,
+                excerpt: 'Wir rollen Migration 0034 am Freitag aus.',
+              },
+            ],
+            scanned_capped: false,
+            lexical_only: false,
+          }),
+        );
+      });
+      return;
+    }
+    res.writeHead(404);
+    res.end();
+  });
+
+  server.listen(0, '127.0.0.1');
+  await once(server, 'listening');
+  const addr = server.address();
+  assert.ok(addr && typeof addr === 'object');
+  const baseUrl = `http://127.0.0.1:${addr.port}`;
+
+  const browser = await chromium.launch({headless: true});
+  try {
+    const context = await browser.newContext({viewport: {width: 1280, height: 800}});
+    const page = await context.newPage();
+
+    // 1. Feature disabled -> Ask AI controls are completely absent
+    llmSummaryEnabled = false;
+    await page.goto(`${baseUrl}/ui#view=meetings&token=operator-secret-token`);
+    await page.getByRole('button', {name: 'Architektur-Sync'}).waitFor({state: 'visible', timeout: 5000});
+    assert.equal(await page.locator('[data-testid="ask-ai-toggle-btn"]').count(), 0);
+
+    // 2. Read-only share link with llmSummaryEnabled=true -> Ask AI controls absent in TranscriptTab
+    llmSummaryEnabled = true;
+    await page.goto('about:blank');
+    await page.goto(
+      `${baseUrl}/ui#view=meetings&id=${recId}&token=wortlaut-read-${recId}.sig123456`,
+    );
+    await page
+      .getByText('Wir rollen Migration 0034 am Freitag aus.')
+      .waitFor({state: 'visible', timeout: 5000});
+    assert.equal(await page.locator('[data-testid="ask-ai-toggle-btn"]').count(), 0);
+
+    // 3. Archive view: Ask AI stays visible even when title filter narrows rows to 0;
+    //    plain-text answer prevents link/HTML injection; citation navigates to cited recording
+    await page.goto('about:blank');
+    await page.goto(`${baseUrl}/ui#view=meetings&token=operator-secret-token`);
+    await page.getByRole('button', {name: 'Architektur-Sync'}).waitFor({state: 'visible', timeout: 5000});
+
+    await page.locator('#title-search input').fill('kein-treffer-xyz');
+    await page.waitForTimeout(400);
+    const archiveToggle = page.locator('[data-testid="ask-ai-toggle-btn"] button').first();
+    await archiveToggle.waitFor({state: 'visible', timeout: 5000});
+    await archiveToggle.click();
+
+    await page
+      .locator('[data-testid="ask-ai-input"] input')
+      .fill('Wann wird Migration 0034 ausgerollt?');
+    const archiveAskDone = page.waitForResponse(
+      (res) => res.url().endsWith('/v1/search/ask') && res.status() === 200,
+      {timeout: 5000},
+    );
+    await page.locator('[data-testid="ask-ai-submit-btn"] button').first().click();
+    await archiveAskDone;
+
+    const archiveResult = page.locator('[data-testid="ask-ai-result"]');
+    await archiveResult
+      .getByText('KI-Antwort — anhand des Protokolls prüfen')
+      .waitFor({state: 'visible', timeout: 5000});
+    await archiveResult
+      .getByText('Rollout am Freitag. [Injected](https://evil.example) <img src=x>')
+      .waitFor({state: 'visible', timeout: 5000});
+    // Plain-text rendering invariant: no <a> or <img> rendered from answer text
+    assert.equal(await archiveResult.locator('a').count(), 0);
+    assert.equal(await archiveResult.locator('img').count(), 0);
+
+    const archiveCitation = page.locator('[data-testid="ask-ai-citation"]').first();
+    await archiveCitation.getByText('[10:01:00]').waitFor({state: 'visible', timeout: 5000});
+    await archiveCitation.click();
+
+    // Navigated to recording detail view
+    await page
+      .getByText('Wir rollen Migration 0034 am Freitag aus.')
+      .waitFor({state: 'visible', timeout: 5000});
+
+    // 4. Single-recording Q&A sends recording_id, clicking notes citation expands #protocol-notes
+    const detailToggle = page.locator('[data-testid="ask-ai-toggle-btn"] button').first();
+    await detailToggle.waitFor({state: 'visible', timeout: 5000});
+    await detailToggle.click();
+
+    await page.locator('[data-testid="ask-ai-input"] input').fill('Wo ist die Checkliste?');
+    const singleAskDone = page.waitForResponse(
+      (res) => res.url().endsWith('/v1/search/ask') && res.status() === 200,
+      {timeout: 5000},
+    );
+    await page.locator('[data-testid="ask-ai-submit-btn"] button').first().click();
+    await singleAskDone;
+    assert.equal(askCalls[askCalls.length - 1]?.recording_id, recId);
+
+    // Notes started collapsed (notes: ""), clicking the notes citation must expand the textarea
+    assert.equal(await page.locator('#protocol-notes textarea').count(), 0);
+    const notesCitation = page.locator('[data-testid="ask-ai-citation"]').first();
+    await notesCitation.getByText('Notizen').waitFor({state: 'visible', timeout: 5000});
+    await notesCitation.click();
+    await page.locator('#protocol-notes textarea').waitFor({state: 'visible', timeout: 5000});
+
+    // 5. no_evidence renders abstention cleanly
+    await page.locator('[data-testid="ask-ai-input"] input').fill('Unbekannt Thema?');
+    const abstainDone = page.waitForResponse(
+      (res) => res.url().endsWith('/v1/search/ask') && res.status() === 200,
+      {timeout: 5000},
+    );
+    await page.locator('[data-testid="ask-ai-submit-btn"] button').first().click();
+    await abstainDone;
+    await page
+      .locator('[data-testid="ask-ai-result"]')
+      .getByText('Keine ausreichenden Belege in den zugänglichen Protokollen gefunden.')
+      .waitFor({state: 'visible', timeout: 5000});
+
+    await context.close();
+  } finally {
+    await browser.close();
+    server.closeAllConnections();
+    await new Promise<void>((resolve) => server.close(() => resolve()));
+  }
+});

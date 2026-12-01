@@ -53,12 +53,14 @@ import type {
   ParticipationState,
   PauseWindow,
   ProcessingState,
+  ProtocolAskCitation,
   ProtocolSummary,
   RecordingKeyframe,
   SourceSummary,
   SummaryTemplateItem,
   TranscriptSegment,
 } from '../types';
+import { AskProtocolBox } from './AskProtocolBox';
 import { LiveWaveform } from './ui/primitives';
 
 function foldSearchText(raw: string): string {
@@ -107,6 +109,7 @@ export interface TranscriptTabProps {
   keyframes?: RecordingKeyframe[];
   focusKeyframeId?: string | null;
   focusTimestampSeconds?: number | null;
+  focusSection?: 'summary' | 'notes' | null;
   pauseWindows?: PauseWindow[];
   optedOutWindows?: OptedOutWindow[];
   sources: SourceSummary[];
@@ -308,6 +311,7 @@ export function TranscriptTab({
   keyframes = [],
   focusKeyframeId = null,
   focusTimestampSeconds = null,
+  focusSection = null,
   pauseWindows = [],
   optedOutWindows = [],
   sources,
@@ -789,6 +793,88 @@ export function TranscriptTab({
     keyframes.length,
     jumpToProtocolOffset,
   ]);
+
+  useEffect(() => {
+    if (!focusSection) return;
+    if (focusSection === 'notes') {
+      setNotesExpanded(true);
+      window.requestAnimationFrame(() => {
+        const el =
+          notesSectionRef.current ?? document.getElementById('protocol-notes');
+        el?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      });
+    } else if (focusSection === 'summary') {
+      window.requestAnimationFrame(() => {
+        document
+          .getElementById('protocol-summary')
+          ?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      });
+    }
+  }, [recordingId, focusSection]);
+
+  const handleSelectAskCitation = useCallback(
+    (citation: ProtocolAskCitation) => {
+      if (citation.keyframe_id) {
+        const kf = keyframes.find((item) => item.id === citation.keyframe_id);
+        if (kf) {
+          if (searchQuery) setSearchQuery('');
+          if (selectedSourceFilter) onSelectedSourceFilterChange('');
+          void requestKeyframeImage(kf);
+          const domId = `keyframe-${kf.id}`;
+          const scrollToKeyframe = (attempt: number) => {
+            const el = document.getElementById(domId);
+            if (!el) {
+              if (attempt < 6) {
+                window.requestAnimationFrame(() =>
+                  scrollToKeyframe(attempt + 1)
+                );
+              }
+              return;
+            }
+            el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+            setCitedElementId(domId);
+            if (citeTimerRef.current) {
+              window.clearTimeout(citeTimerRef.current);
+            }
+            citeTimerRef.current = window.setTimeout(() => {
+              setCitedElementId((cur) => (cur === domId ? null : cur));
+              citeTimerRef.current = null;
+            }, 2600);
+          };
+          window.requestAnimationFrame(() => scrollToKeyframe(0));
+          return;
+        }
+      }
+      if (citation.offset_seconds != null || citation.timestamp != null) {
+        jumpToProtocolOffset(
+          citation.offset_seconds ?? undefined,
+          citation.timestamp ?? undefined
+        );
+        return;
+      }
+      if (citation.chunk_kind === 'notes') {
+        setNotesExpanded(true);
+        window.requestAnimationFrame(() => {
+          const el =
+            notesSectionRef.current ??
+            document.getElementById('protocol-notes');
+          el?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        });
+        return;
+      }
+      document
+        .getElementById('protocol-summary')
+        ?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    },
+    [
+      keyframes,
+      searchQuery,
+      selectedSourceFilter,
+      onSelectedSourceFilterChange,
+      requestKeyframeImage,
+      jumpToProtocolOffset,
+    ]
+  );
 
   const handleConfirmDeleteKeyframe = async () => {
     if (!confirmDeleteKeyframe || !token) return;
@@ -1537,9 +1623,26 @@ export function TranscriptTab({
         />
       )}
 
+      {isOperator &&
+        llmSummaryEnabled &&
+        processing === 'completed' &&
+        (segments.length > 0 ||
+          Boolean(summary) ||
+          notes.trim().length > 0 ||
+          keyframes.length > 0) && (
+          <AskProtocolBox
+            token={token}
+            recordingId={recordingId}
+            onSelectCitation={handleSelectAskCitation}
+          />
+        )}
+
       {/* 1. Flat Editorial Summary & Action Items (no nested cards) */}
       {(summary || (isOperator && segments.length > 0)) && (
-        <section className="pb-4 border-b border-[var(--color-border)]">
+        <section
+          id="protocol-summary"
+          className="pb-4 border-b border-[var(--color-border)]"
+        >
           <VStack gap={3}>
             <HStack justify="between" vAlign="center" wrap="wrap" gap={2}>
               <HStack gap={2} vAlign="center" wrap="wrap">
@@ -2147,6 +2250,7 @@ export function TranscriptTab({
       {/* 1b. Hybrid Notes Scratchpad (live during capture & post-call) */}
       {(isOperator || notes.trim().length > 0) && (
         <section
+          id="protocol-notes"
           ref={notesSectionRef}
           data-testid="protocol-notes-section"
           className="pb-4 border-b border-[var(--color-border)]"

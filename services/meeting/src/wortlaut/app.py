@@ -6,6 +6,7 @@ import logging
 import re
 import secrets
 import struct
+import time
 import uuid
 from contextlib import asynccontextmanager, suppress
 from datetime import UTC, datetime, timedelta
@@ -32,6 +33,7 @@ from pydantic import (
     BaseModel,
     Field,
     ValidationError,
+    field_validator,
     model_serializer,
     model_validator,
 )
@@ -95,6 +97,7 @@ from wortlaut.languages import (
     effective_recording_language,
     normalize_asr_language,
 )
+from wortlaut.llm import LlmBusyError, qa_concurrency_slot
 from wortlaut.mail import FAILURE_REASONS, delivery_json, smtp_pass
 from wortlaut.mcp_oauth import (
     authorization_server_metadata,
@@ -133,6 +136,7 @@ from wortlaut.models import (
     CalendarSeriesRule,
     CalendarSyncedEvent,
     Delivery,
+    ProtocolChunk,
     Recording,
     RecordingKeyframe,
     TranscriptSegment,
@@ -160,11 +164,14 @@ from wortlaut.processing import (
     segmentation_pass,
     stream_quality,
 )
+from wortlaut.qa import synthesize_protocol_answer
 from wortlaut.rag import (
     invalidate_recording_rag_index,
     purge_recording_rag_chunks,
     rag_index_pass,
+    search_protocol_chunks,
 )
+from wortlaut.rate_limit import SlidingWindowRateLimiter, principal_rate_key
 from wortlaut.recurrence import recurrence_pass
 from wortlaut.retention import retention_pass
 from wortlaut.settings import get_settings
@@ -2409,6 +2416,132 @@ def create_recording_summary(
     except Exception:
         db.rollback()
     return {"summary": summary}
+
+
+_QA_RATE_LIMITER = SlidingWindowRateLimiter(window_seconds=60.0, max_keys=1024)
+_QA_RATE_LIMIT_PER_MINUTE = 15
+_QA_FORBIDDEN_CONTROL_RE = re.compile(r"[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]")
+
+
+class ProtocolAskRequest(BaseModel):
+    question: str = Field(max_length=2000)
+    recording_id: uuid.UUID | None = None
+    provider: Provider | None = None
+
+    @field_validator("question")
+    @classmethod
+    def _validate_question(cls, value: str) -> str:
+        if _QA_FORBIDDEN_CONTROL_RE.search(value):
+            raise ValueError("Question contains unsupported control characters.")
+        cleaned = " ".join(value.split())
+        if len(cleaned) < 2:
+            raise ValueError("Question must be at least 2 characters long.")
+        if len(cleaned) > 500:
+            raise ValueError("Question must be at most 500 characters long.")
+        return cleaned
+
+
+@app.post("/v1/search/ask")
+def ask_protocol_endpoint(
+    body: ProtocolAskRequest,
+    response: Response,
+    db: Db,
+    principal: AuthPrincipal,
+):
+    response.headers["Cache-Control"] = "no-store"
+    started = time.monotonic()
+    settings = get_settings()
+    if not settings.llm_summary_configured():
+        raise HTTPException(
+            503,
+            "KI-Protokollfragen sind deaktiviert (WORTLAUT_ENABLE_LLM_SUMMARY=false)",
+        )
+
+    if body.recording_id is not None:
+        recording = db.get(Recording, body.recording_id)
+        if (
+            recording is None
+            or recording.metadata_deleted_at is not None
+            or not can_access_recording(db, principal, recording)
+        ):
+            raise HTTPException(404, "Recording not found")
+        if recording.transcript_deleted_at is not None:
+            raise HTTPException(410, "Transcript retention expired")
+        if recording.processing != "completed":
+            raise HTTPException(409, "Recording processing not completed")
+        if not (recording.protocol_meta or {}).get("rag_indexed_model"):
+            has_chunk = db.scalar(
+                select(ProtocolChunk.id)
+                .where(ProtocolChunk.recording_id == body.recording_id)
+                .limit(1)
+            )
+            if has_chunk is None:
+                db.rollback()
+                duration_ms = int((time.monotonic() - started) * 1000)
+                logging.getLogger("wortlaut").info(
+                    "qa.ask status=%s duration_ms=%d",
+                    "indexing_pending",
+                    duration_ms,
+                )
+                return {
+                    "status": "indexing_pending",
+                    "answer": "",
+                    "citations": [],
+                    "scanned_capped": False,
+                    "lexical_only": False,
+                }
+
+    try:
+        with qa_concurrency_slot():
+            allowed, retry_after = _QA_RATE_LIMITER.check(
+                principal_rate_key(principal),
+                limit=_QA_RATE_LIMIT_PER_MINUTE,
+            )
+            if not allowed:
+                raise HTTPException(
+                    429,
+                    "Zu viele KI-Anfragen. Bitte kurz warten.",
+                    headers={"Retry-After": str(retry_after)},
+                )
+            search_result = search_protocol_chunks(
+                db,
+                principal,
+                query=body.question,
+                recording_id=body.recording_id,
+                provider=None if body.recording_id is not None else body.provider,
+                limit=10,
+                settings=settings,
+            )
+            db.rollback()
+            try:
+                result = synthesize_protocol_answer(
+                    question=body.question,
+                    hits=search_result.hits,
+                    settings=settings,
+                )
+            except Exception as exc:
+                reason = (
+                    str(exc)
+                    if isinstance(exc, RuntimeError) and str(exc).startswith(("ollama_", "llm_"))
+                    else type(exc).__name__
+                )
+                raise HTTPException(502, f"KI-Antwort fehlgeschlagen ({reason})") from None
+    except LlmBusyError:
+        raise HTTPException(
+            503,
+            "KI-Antworten sind derzeit ausgelastet. Bitte kurz warten.",
+            headers={"Retry-After": "5"},
+        ) from None
+
+    result["scanned_capped"] = search_result.scanned_capped
+    result["lexical_only"] = search_result.lexical_only
+    duration_ms = int((time.monotonic() - started) * 1000)
+    logging.getLogger("wortlaut").info(
+        "qa.ask status=%s duration_ms=%d",
+        result["status"],
+        duration_ms,
+    )
+    return result
 
 
 @app.post("/v1/recordings/{recording_id}/calendar-link")
