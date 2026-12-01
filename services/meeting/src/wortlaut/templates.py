@@ -40,6 +40,14 @@ _UNTRUSTED_TAG_RE = re.compile(r"</?untrusted_[a-z0-9_]+\b[^>]*>", re.IGNORECASE
 _AUDIT_LOGGER = logging.getLogger("wortlaut.audit")
 
 
+def _audit_safe(value: object, *, max_len: int = 160) -> str:
+    text = str(value if value is not None else "-")
+    text = text.replace("\r\n", " ").replace("\r", " ").replace("\n", " ")
+    text = "".join(ch if ch >= " " and ch != "\x7f" else " " for ch in text)
+    cleaned = " ".join(text.split())
+    return cleaned[:max_len] if cleaned else "-"
+
+
 def _audit_template_mutation(
     action: str,
     principal: Principal,
@@ -52,14 +60,14 @@ def _audit_template_mutation(
     _AUDIT_LOGGER.info(
         "audit_event=template.%s template_id=%s slug=%s auto_select=%s section_count=%d "
         "principal_kind=%s principal_sub=%s principal_email=%s",
-        action,
-        template_id,
-        slug,
+        _audit_safe(action),
+        _audit_safe(template_id),
+        _audit_safe(slug),
         "true" if auto_select else "false",
         section_count,
-        principal.kind,
-        principal.sub or "-",
-        (principal.email or "-").lower(),
+        _audit_safe(principal.kind),
+        _audit_safe(principal.sub),
+        _audit_safe((principal.email or "-").lower()),
     )
 
 

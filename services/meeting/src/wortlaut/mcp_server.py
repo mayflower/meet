@@ -132,6 +132,14 @@ def _wrap_untrusted_meeting_content(content: str, *, source: str) -> str:
     return f"{_UNTRUSTED_DATA_NOTICE}\n{wrapped}"
 
 
+def _audit_safe(value: object, *, max_len: int = 160) -> str:
+    text = str(value if value is not None else "-")
+    text = text.replace("\r\n", " ").replace("\r", " ").replace("\n", " ")
+    text = "".join(ch if ch >= " " and ch != "\x7f" else " " for ch in text)
+    cleaned = " ".join(text.split())
+    return cleaned[:max_len] if cleaned else "-"
+
+
 def _audit_mcp_write(
     scope: _McpCallScope,
     *,
@@ -144,14 +152,14 @@ def _audit_mcp_write(
     _AUDIT_LOGGER.info(
         "audit_event=mcp.tool.write tool=%s outcome=%s principal_kind=%s "
         "principal_sub=%s principal_email=%s grant_id=%s recording_id=%s detail=%s",
-        tool,
-        outcome,
-        principal.kind,
-        principal.sub or "-",
-        (principal.email or "-").lower(),
-        str(scope.auth.grant_id) if scope.auth.grant_id else "-",
-        recording_id or "-",
-        detail or "-",
+        _audit_safe(tool),
+        _audit_safe(outcome),
+        _audit_safe(principal.kind),
+        _audit_safe(principal.sub),
+        _audit_safe((principal.email or "-").lower()),
+        _audit_safe(scope.auth.grant_id) if scope.auth.grant_id else "-",
+        _audit_safe(recording_id),
+        _audit_safe(detail),
     )
 
 

@@ -468,3 +468,18 @@ def test_ask_endpoint_emits_audit_event_without_leaking_question_or_answer(
     # Neither user question nor synthesized answer may appear in audit logs
     assert all(secret_question not in m for m in audit_lines)
     assert all(secret_answer not in m for m in audit_lines)
+
+
+def test_audit_log_sanitizer_neutralizes_crlf_and_control_characters():
+    """CodeQL py/log-injection defense: structured audit fields cannot forge log lines."""
+    from wortlaut import app as app_mod
+    from wortlaut import mcp_server as mcp_mod
+
+    for fn in (app_mod._audit_safe, templates._audit_safe, mcp_mod._audit_safe):
+        cleaned = fn("alice@example.org\r\naudit_event=forged\x00\x07\nnext")
+        assert "\r" not in cleaned
+        assert "\n" not in cleaned
+        assert "\x00" not in cleaned
+        assert "\x07" not in cleaned
+        assert fn("") == "-"
+        assert fn(None) == "-"

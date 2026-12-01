@@ -1301,6 +1301,18 @@ def create_summary_template_endpoint(
     )
 
 
+_AUDIT_LOGGER = logging.getLogger("wortlaut.audit")
+
+
+def _audit_safe(value: object, *, max_len: int = 160) -> str:
+    """Strip CR/LF and control characters before writing structured audit log fields."""
+    text = str(value if value is not None else "-")
+    text = text.replace("\r\n", " ").replace("\r", " ").replace("\n", " ")
+    text = "".join(ch if ch >= " " and ch != "\x7f" else " " for ch in text)
+    cleaned = " ".join(text.split())
+    return cleaned[:max_len] if cleaned else "-"
+
+
 @app.post("/v1/summary-templates/preview")
 def preview_summary_template_endpoint(
     body: SummaryTemplatePreviewRequest,
@@ -1345,13 +1357,13 @@ def preview_summary_template_endpoint(
             else type(exc).__name__
         )
         raise HTTPException(502, f"Vorlagen-Vorschau fehlgeschlagen ({reason})") from None
-    logging.getLogger("wortlaut.audit").info(
+    _AUDIT_LOGGER.info(
         "audit_event=template.preview recording_id=%s principal_kind=%s "
         "principal_sub=%s principal_email=%s",
-        str(body.recording_id),
-        principal.kind,
-        principal.sub or "-",
-        (principal.email or "-").lower(),
+        _audit_safe(body.recording_id),
+        _audit_safe(principal.kind),
+        _audit_safe(principal.sub),
+        _audit_safe((principal.email or "-").lower()),
     )
     return {"summary": summary}
 
@@ -2423,14 +2435,14 @@ def create_recording_summary(
             db.commit()
     except Exception:
         db.rollback()
-    logging.getLogger("wortlaut.audit").info(
+    _AUDIT_LOGGER.info(
         "audit_event=summary.generate recording_id=%s template_id=%s principal_kind=%s "
         "principal_sub=%s principal_email=%s",
-        str(recording_id),
-        str(summary.get("template_id") or req_template_id or "default"),
-        principal.kind,
-        principal.sub or "-",
-        (principal.email or "-").lower(),
+        _audit_safe(recording_id),
+        _audit_safe(summary.get("template_id") or req_template_id or "default"),
+        _audit_safe(principal.kind),
+        _audit_safe(principal.sub),
+        _audit_safe((principal.email or "-").lower()),
     )
     return {"summary": summary}
 
@@ -2500,16 +2512,16 @@ def ask_protocol_endpoint(
                     "indexing_pending",
                     duration_ms,
                 )
-                logging.getLogger("wortlaut.audit").info(
+                _AUDIT_LOGGER.info(
                     "audit_event=rag.ask status=%s scope=%s recording_id=%s citation_count=%d "
                     "principal_kind=%s principal_sub=%s principal_email=%s duration_ms=%d",
                     "indexing_pending",
                     "recording",
-                    str(body.recording_id),
+                    _audit_safe(body.recording_id),
                     0,
-                    principal.kind,
-                    principal.sub or "-",
-                    (principal.email or "-").lower(),
+                    _audit_safe(principal.kind),
+                    _audit_safe(principal.sub),
+                    _audit_safe((principal.email or "-").lower()),
                     duration_ms,
                 )
                 return {
@@ -2570,16 +2582,16 @@ def ask_protocol_endpoint(
         result["status"],
         duration_ms,
     )
-    logging.getLogger("wortlaut.audit").info(
+    _AUDIT_LOGGER.info(
         "audit_event=rag.ask status=%s scope=%s recording_id=%s citation_count=%d "
         "principal_kind=%s principal_sub=%s principal_email=%s duration_ms=%d",
-        result["status"],
+        _audit_safe(result["status"]),
         "recording" if body.recording_id is not None else "archive",
-        str(body.recording_id) if body.recording_id is not None else "-",
+        _audit_safe(body.recording_id) if body.recording_id is not None else "-",
         len(result.get("citations") or []),
-        principal.kind,
-        principal.sub or "-",
-        (principal.email or "-").lower(),
+        _audit_safe(principal.kind),
+        _audit_safe(principal.sub),
+        _audit_safe((principal.email or "-").lower()),
         duration_ms,
     )
     return result
