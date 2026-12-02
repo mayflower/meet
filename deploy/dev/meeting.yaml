@@ -85,7 +85,7 @@ spec:
             capabilities:
               drop: [ALL]
           resources:
-            requests: {cpu: 100m, memory: 1Gi}
+            requests: {cpu: 100m, memory: 1536Mi}
             limits: {cpu: '2', memory: 4Gi}
           startupProbe:
             httpGet: {path: /health/ready, port: 8000}

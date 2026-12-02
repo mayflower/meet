@@ -80,7 +80,7 @@ _TOPIC_LEAD_SECONDS = 15.0
 _TOPIC_FALLBACK_SECONDS = 120.0
 _NEIGHBOR_MAX_GAP_SECONDS = 15.0
 _RAG_INDEX_ADVISORY_LOCK_KEY = 0x574F52544C415554
-_EMBED_BATCH_SIZE = 16
+_EMBED_BATCH_SIZE = 4
 _INDEX_BATCH_RECORDINGS = 5
 
 _BILINGUAL_STOPWORDS: frozenset[str] = frozenset(
@@ -470,6 +470,10 @@ class _OnnxEmbedder:
         opts.intra_op_num_threads = 2
         opts.inter_op_num_threads = 1
         opts.execution_mode = ort.ExecutionMode.ORT_SEQUENTIAL
+        # Disable ORT's sticky CPU BFCArena & static memory pattern so transient
+        # long-sequence batch activations are returned to the OS after backfill.
+        opts.enable_cpu_mem_arena = False
+        opts.enable_mem_pattern = False
         self.session = ort.InferenceSession(
             str(onnx_path),
             sess_options=opts,
@@ -481,13 +485,16 @@ class _OnnxEmbedder:
         if not texts:
             return np.zeros((0, EMBEDDING_DIM), dtype=np.float32)
         prefix = "query: " if role == "query" else ""
-        batches: list[np.ndarray] = []
-        for i in range(0, len(texts), _EMBED_BATCH_SIZE):
-            batch = (
-                [f"{prefix}{t}" for t in texts[i : i + _EMBED_BATCH_SIZE]]
-                if prefix
-                else list(texts[i : i + _EMBED_BATCH_SIZE])
-            )
+        prefixed = [f"{prefix}{t}" for t in texts] if prefix else list(texts)
+        order = (
+            sorted(range(len(prefixed)), key=lambda idx: len(prefixed[idx]))
+            if len(prefixed) > _EMBED_BATCH_SIZE
+            else list(range(len(prefixed)))
+        )
+        out = np.empty((len(prefixed), EMBEDDING_DIM), dtype=np.float32)
+        for i in range(0, len(order), _EMBED_BATCH_SIZE):
+            batch_idxs = order[i : i + _EMBED_BATCH_SIZE]
+            batch = [prefixed[j] for j in batch_idxs]
             encs = self.tokenizer.encode_batch(batch)
             input_ids = np.asarray([e.ids for e in encs], dtype=np.int64)
             attention_mask = np.asarray([e.attention_mask for e in encs], dtype=np.int64)
@@ -509,8 +516,8 @@ class _OnnxEmbedder:
                 )
             truncated = pooled[:, :EMBEDDING_DIM]
             norms = np.maximum(np.linalg.norm(truncated, axis=1, keepdims=True), 1e-12)
-            batches.append((truncated / norms).astype(np.float32, copy=False))
-        return np.vstack(batches)
+            out[batch_idxs] = (truncated / norms).astype(np.float32, copy=False)
+        return out
 
 
 def set_embedder_override_for_tests(fn: EmbedderOverrideFn | None) -> None:

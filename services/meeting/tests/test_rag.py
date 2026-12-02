@@ -401,6 +401,22 @@ def test_real_onnx_tokenizer_pooling_float16_and_lexical_fallback(tmp_path, monk
     assert float(unpacked[0] @ vecs[0]) > 0.999
     assert abs(float(unpacked[0] @ unpacked[1]) - float(vecs[0] @ vecs[1])) < 1e-3
 
+    # Length-sorted multi-batch encoding (> _EMBED_BATCH_SIZE) preserves exact caller order
+    mixed = [
+        "postgres database rollout feature flags feature flags",
+        "feature",
+        "rollout postgres database",
+        "flags",
+        "database rollout postgres feature flags rollout",
+        "postgres",
+        "feature flags rollout",
+    ]
+    batch_vecs = rag.embed_texts(mixed, role="passage")
+    assert batch_vecs.shape == (len(mixed), rag.EMBEDDING_DIM)
+    for idx, txt in enumerate(mixed):
+        single = rag.embed_texts([txt], role="passage")[0]
+        assert np.allclose(batch_vecs[idx], single, atol=1e-6)
+
     # Missing `<pad>` token in tokenizer fails fast instead of silently falling back to ID 0
     bad_dir = tmp_path / "no-pad"
     _write_synthetic_onnx_fixture(bad_dir, hidden_dim=768, include_pad=False)
