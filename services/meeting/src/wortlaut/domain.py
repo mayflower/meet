@@ -203,6 +203,162 @@ def apply_protocol_metadata_fields(
     return meta
 
 
+def _hydrate_synced_events(
+    db: Session,
+    principal: Principal,
+    synced_rows: list[CalendarSyncedEvent],
+    *,
+    conn_map: dict[uuid.UUID, CalendarConnection] | None = None,
+    series_rule_map: dict[tuple[uuid.UUID, str], CalendarSeriesRule] | None = None,
+    match_unlinked_urls: bool = False,
+    include_protocol_url: bool = True,
+    include_owner_email: bool = False,
+) -> list[dict[str, Any]]:
+    if not synced_rows:
+        return []
+    conn_ids = {ev.connection_id for ev in synced_rows}
+    if conn_map is None:
+        conn_map = {
+            c.id: c
+            for c in db.scalars(
+                select(CalendarConnection).where(CalendarConnection.id.in_(conn_ids))
+            ).all()
+        }
+    if series_rule_map is None:
+        series_ids = {ev.series_id for ev in synced_rows if ev.series_id}
+        series_rule_map = {}
+        if series_ids:
+            for rule in db.scalars(
+                select(CalendarSeriesRule).where(
+                    CalendarSeriesRule.connection_id.in_(conn_ids),
+                    CalendarSeriesRule.series_id.in_(series_ids),
+                )
+            ).all():
+                series_rule_map[(rule.connection_id, rule.series_id)] = rule
+
+    rec_ids = {ev.recording_id for ev in synced_rows if ev.recording_id}
+    rec_map = (
+        {r.id: r for r in db.scalars(select(Recording).where(Recording.id.in_(rec_ids))).all()}
+        if rec_ids
+        else {}
+    )
+    url_candidates: dict[str, list[Recording]] = {}
+    if match_unlinked_urls:
+        unlinked_urls = {
+            ev.meeting_url
+            for ev in synced_rows
+            if (not ev.recording_id or ev.recording_id not in rec_map) and ev.meeting_url
+        }
+        if unlinked_urls:
+            for cand in db.scalars(
+                select(Recording)
+                .where(
+                    Recording.meeting_url.in_(unlinked_urls),
+                    Recording.metadata_deleted_at.is_(None),
+                    Recording.cancelled_at.is_(None),
+                )
+                .order_by(Recording.starts_at.desc())
+            ).all():
+                url_candidates.setdefault(cand.meeting_url, []).append(cand)
+
+    synced_events: list[dict[str, Any]] = []
+    for ev in synced_rows:
+        rec = rec_map.get(ev.recording_id) if ev.recording_id else None
+        if rec is None and match_unlinked_urls and ev.meeting_url:
+            for cand in url_candidates.get(ev.meeting_url, ()):
+                if (
+                    cand.starts_at <= ev.ends_at + timedelta(hours=1)
+                    and cand.ends_at >= ev.starts_at - timedelta(hours=1)
+                    and can_access_recording(db, principal, cand)
+                ):
+                    rec = cand
+                    break
+        series_rule = (
+            series_rule_map.get((ev.connection_id, ev.series_id)) if ev.series_id else None
+        )
+        item = synced_event_json(
+            ev,
+            rec,
+            conn=conn_map.get(ev.connection_id),
+            series_rule=series_rule,
+            include_protocol_url=include_protocol_url,
+        )
+        if include_owner_email:
+            item["owner_email"] = ev.owner_email
+        synced_events.append(item)
+    return synced_events
+
+
+def query_synced_calendar_events(
+    db: Session,
+    principal: Principal,
+    *,
+    since: datetime,
+    until: datetime,
+    provider: str | None = None,
+    include_skipped: bool = True,
+    limit: int = 25,
+) -> tuple[list[dict[str, Any]], bool, list[str]]:
+    """Query confirmed OAuth2 synced calendar events in [since, until] for a principal.
+
+    Returns ``(events, has_connected_calendar, sync_errors)``. Omits ``match_unlinked_urls``
+    and live ``protocol_url`` reader tokens to keep MCP reads bounded and credential-free.
+    """
+    if principal.kind == "reader":
+        return ([], False, [])
+
+    stmt = select(CalendarSyncedEvent).where(
+        CalendarSyncedEvent.status == "confirmed",
+        CalendarSyncedEvent.ends_at >= since,
+        CalendarSyncedEvent.starts_at <= until,
+    )
+    clean_email = (principal.email or "").strip().lower()
+    if principal.kind != "operator":
+        if not clean_email:
+            return ([], False, [])
+        stmt = stmt.where(CalendarSyncedEvent.owner_email == clean_email)
+    if provider is not None:
+        stmt = stmt.where(CalendarSyncedEvent.meeting_provider == provider)
+    if not include_skipped:
+        stmt = stmt.where(CalendarSyncedEvent.auto_record.is_(True))
+
+    clamped_limit = max(1, min(50, limit))
+    synced_rows = list(
+        db.scalars(
+            stmt.order_by(CalendarSyncedEvent.starts_at.asc(), CalendarSyncedEvent.id.asc()).limit(
+                clamped_limit
+            )
+        ).all()
+    )
+
+    if not synced_rows:
+        conn_stmt = select(CalendarConnection)
+        if principal.kind != "operator":
+            conn_stmt = conn_stmt.where(CalendarConnection.owner_email == clean_email)
+        conns = list(db.scalars(conn_stmt.limit(10)).all())
+        sync_errors = [c.sync_error for c in conns if c.sync_error]
+        return ([], bool(conns), sync_errors)
+
+    conn_ids = {ev.connection_id for ev in synced_rows}
+    conn_map = {
+        c.id: c
+        for c in db.scalars(
+            select(CalendarConnection).where(CalendarConnection.id.in_(conn_ids))
+        ).all()
+    }
+    sync_errors = [c.sync_error for c in conn_map.values() if c.sync_error]
+    events = _hydrate_synced_events(
+        db,
+        principal,
+        synced_rows,
+        conn_map=conn_map,
+        match_unlinked_urls=False,
+        include_protocol_url=False,
+        include_owner_email=(principal.kind == "operator"),
+    )
+    return (events, True, sync_errors)
+
+
 def query_calendar_overview(
     db: Session,
     principal: Principal,
@@ -291,54 +447,15 @@ def query_calendar_overview(
             .limit(synced_upcoming_limit)
         ).all()
 
-    rec_ids = [ev.recording_id for ev in synced_rows if ev.recording_id]
-    rec_map = (
-        {r.id: r for r in db.scalars(select(Recording).where(Recording.id.in_(rec_ids))).all()}
-        if rec_ids
-        else {}
+    synced_events = _hydrate_synced_events(
+        db,
+        principal,
+        list(synced_rows),
+        conn_map=conn_map,
+        series_rule_map=series_rule_map,
+        match_unlinked_urls=match_unlinked_urls,
+        include_protocol_url=True,
     )
-    url_candidates: dict[str, list[Recording]] = {}
-    if match_unlinked_urls:
-        unlinked_urls = {
-            ev.meeting_url
-            for ev in synced_rows
-            if (not ev.recording_id or ev.recording_id not in rec_map) and ev.meeting_url
-        }
-        if unlinked_urls:
-            for cand in db.scalars(
-                select(Recording)
-                .where(
-                    Recording.meeting_url.in_(unlinked_urls),
-                    Recording.metadata_deleted_at.is_(None),
-                    Recording.cancelled_at.is_(None),
-                )
-                .order_by(Recording.starts_at.desc())
-            ).all():
-                url_candidates.setdefault(cand.meeting_url, []).append(cand)
-
-    synced_events: list[dict[str, Any]] = []
-    for ev in synced_rows:
-        rec = rec_map.get(ev.recording_id) if ev.recording_id else None
-        if rec is None and match_unlinked_urls and ev.meeting_url:
-            for cand in url_candidates.get(ev.meeting_url, ()):
-                if (
-                    cand.starts_at <= ev.ends_at + timedelta(hours=1)
-                    and cand.ends_at >= ev.starts_at - timedelta(hours=1)
-                    and can_access_recording(db, principal, cand)
-                ):
-                    rec = cand
-                    break
-        series_rule = (
-            series_rule_map.get((ev.connection_id, ev.series_id)) if ev.series_id else None
-        )
-        synced_events.append(
-            synced_event_json(
-                ev,
-                rec,
-                conn=conn_map.get(ev.connection_id),
-                series_rule=series_rule,
-            )
-        )
 
     return {
         "events": ics_items,

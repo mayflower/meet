@@ -259,6 +259,7 @@ def synced_event_json(
     *,
     conn: CalendarConnection | None = None,
     series_rule: CalendarSeriesRule | None = None,
+    include_protocol_url: bool = True,
 ) -> dict:
     protocol_url: str | None = None
     calendar_link_synced_at: str | None = None
@@ -269,7 +270,8 @@ def synced_event_json(
         rec_part = recording.participation if rec_active else None
         rec_proc = recording.processing if rec_active else None
         if rec_active:
-            protocol_url = build_protocol_reader_url(recording)
+            if include_protocol_url:
+                protocol_url = build_protocol_reader_url(recording)
             meta = recording.protocol_meta if isinstance(recording.protocol_meta, dict) else {}
             calendar_link_synced_at = meta.get("calendar_link_synced_at")
             calendar_link_error = meta.get("calendar_link_error")

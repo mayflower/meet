@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import copy
 import logging
+import os
 import re
 import threading
 import uuid
@@ -11,6 +12,8 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Literal
+
+os.environ.setdefault("TOKENIZERS_PARALLELISM", "false")
 
 import numpy as np
 import onnxruntime as ort
@@ -142,6 +145,7 @@ class _OnnxEmbedder:
         opts = ort.SessionOptions()
         opts.intra_op_num_threads = 2
         opts.inter_op_num_threads = 1
+        opts.execution_mode = ort.ExecutionMode.ORT_SEQUENTIAL
         self.session = ort.InferenceSession(
             str(onnx_path),
             sess_options=opts,
@@ -881,14 +885,9 @@ def search_protocol_chunks(
 
     lexical_only = not embedder_is_available(settings)
 
-    # 1. Read tenant-scoped glossary, expand locally, then release DB read snapshot before HTTP.
-    ordered_terms, alias_to_canonical = resolve_principal_search_glossary(db, principal, settings)
-    local_expanded = expand_query_with_local_glossary(q_clean, ordered_terms, alias_to_canonical)
-    db.rollback()
-    llm_expanded = expand_search_query(q_clean, ordered_terms[:40], settings=settings)
-    all_expanded = [*local_expanded, *llm_expanded]
-
-    # 2. Build shared RBAC + completed + date/provider/recording pre-filter subquery.
+    # 1. Materialize RBAC-accessible recording IDs ONCE (avoiding 3x correlated EXISTS subqueries
+    #    across calendar_entries/calendar_synced_events/deliveries), read glossary, then release
+    #    the DB read snapshot before any optional HTTP query expansion.
     base_stmt = select(Recording.id).where(
         Recording.metadata_deleted_at.is_(None),
         Recording.transcript_deleted_at.is_(None),
@@ -910,7 +909,18 @@ def search_protocol_chunks(
     if empty_for_principal:
         return SearchResult(hits=[], scanned_capped=False, lexical_only=lexical_only)
 
-    chunk_filters: list[Any] = [ProtocolChunk.recording_id.in_(auth_stmt)]
+    allowed_rec_ids = list(db.scalars(auth_stmt).all())
+    if not allowed_rec_ids:
+        return SearchResult(hits=[], scanned_capped=False, lexical_only=lexical_only)
+
+    ordered_terms, alias_to_canonical = resolve_principal_search_glossary(db, principal, settings)
+    local_expanded = expand_query_with_local_glossary(q_clean, ordered_terms, alias_to_canonical)
+    db.rollback()
+    llm_expanded = expand_search_query(q_clean, ordered_terms[:40], settings=settings)
+    all_expanded = [*local_expanded, *llm_expanded]
+
+    # 2. Build chunk filters over the materialized allowed recording IDs.
+    chunk_filters: list[Any] = [ProtocolChunk.recording_id.in_(allowed_rec_ids)]
     if eff_kind != "all":
         chunk_filters.append(ProtocolChunk.chunk_kind == eff_kind)
     if speaker_filter:
@@ -952,6 +962,8 @@ def search_protocol_chunks(
     lex_ranks: dict[uuid.UUID, int] = {cid: idx for idx, cid in enumerate(lex_ids, start=1)}
 
     # 4. Dense Vector Arm (local ONNX query vector vs float16 BYTEA vectors in NumPy).
+    #    Fetch MAX_VECTOR_SCAN_CHUNKS + 1 in a single query to detect capping without a separate
+    #    COUNT(*) scan.
     scanned_capped = False
     vec_ranks: dict[uuid.UUID, int] = {}
 
@@ -962,21 +974,22 @@ def search_protocol_chunks(
             ProtocolChunk.embedding_model == active_model,
             ProtocolChunk.embedding_dim == EMBEDDING_DIM,
         ]
-        total_chunks = int(db.scalar(select(func.count(ProtocolChunk.id)).where(*vec_filters)) or 0)
-        scanned_capped = total_chunks > MAX_VECTOR_SCAN_CHUNKS
-        if total_chunks > 0:
+        vec_rows = list(
+            db.execute(
+                select(ProtocolChunk.id, ProtocolChunk.embedding)
+                .join(Recording, Recording.id == ProtocolChunk.recording_id)
+                .where(*vec_filters)
+                .order_by(Recording.starts_at.desc(), ProtocolChunk.chunk_index.asc())
+                .limit(MAX_VECTOR_SCAN_CHUNKS + 1)
+            ).all()
+        )
+        if len(vec_rows) > MAX_VECTOR_SCAN_CHUNKS:
+            scanned_capped = True
+            vec_rows = vec_rows[:MAX_VECTOR_SCAN_CHUNKS]
+        if vec_rows:
             q_mat = embed_texts([q_clean], prefix="query: ", settings=settings)
             if q_mat.shape == (1, EMBEDDING_DIM):
                 q_vec = q_mat[0]
-                vec_rows = list(
-                    db.execute(
-                        select(ProtocolChunk.id, ProtocolChunk.embedding)
-                        .join(Recording, Recording.id == ProtocolChunk.recording_id)
-                        .where(*vec_filters)
-                        .order_by(Recording.starts_at.desc(), ProtocolChunk.chunk_index.asc())
-                        .limit(MAX_VECTOR_SCAN_CHUNKS)
-                    ).all()
-                )
                 valid_ids: list[uuid.UUID] = []
                 valid_blobs: list[bytes] = []
                 expected_bytes = EMBEDDING_DIM * 2

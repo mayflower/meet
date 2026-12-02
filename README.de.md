@@ -155,7 +155,7 @@ Für eine komplett englischsprachige Standard-Oberfläche samt englischem Bot-Ch
 claude mcp add --transport http wortlaut https://wortlaut.example.org/mcp
 ```
 
-Über `mcp:read` und optional `mcp:write` greifen KI-Clients ausschließlich auf die eigenen bzw. freigegebenen Besprechungen des angemeldeten Nutzers zu (`search_protocols` für hybride semantische + Volltext-Suche mittels lokaler CPU-ONNX-Embeddings `multilingual-e5-small` `int8` und PostgreSQL-17-`tsvector`-RRF ohne `pgvector` oder externe `/v1/embeddings`-API, `list_recordings`, `get_recording`, `get_transcript`, `get_keyframe`, `schedule_recording`, `cancel_recording`, `update_protocol` sowie Bildschirmfreigabe-Folien über `wortlaut://recordings/{recording_id}/keyframes/{keyframe_id}.png`); aktive MCP-Clients lassen sich jederzeit unter `/ui#view=mcp` einsehen und widerrufen.
+Über `mcp:read` und optional `mcp:write` greifen KI-Clients ausschließlich auf die eigenen bzw. freigegebenen Besprechungen und synchronisierten Kalendertermine des angemeldeten Nutzers zu (`search_protocols` für hybride semantische + Volltext-Suche mittels lokaler CPU-ONNX-Embeddings `multilingual-e5-small` `int8` und PostgreSQL-17-`tsvector`-RRF ohne `pgvector` oder externe `/v1/embeddings`-API, `list_recordings`, `get_recording`, `get_transcript`, `get_keyframe`, `list_calendar_events`, `get_previous_meeting_context`, `schedule_recording`, `cancel_recording`, `update_protocol`, `toggle_calendar_event_recording` sowie Bildschirmfreigabe-Folien über `wortlaut://recordings/{recording_id}/keyframes/{keyframe_id}.png`); aktive MCP-Clients lassen sich jederzeit unter `/ui#view=mcp` einsehen und widerrufen.
 
 ### KI-Zusammenfassung & optionaler OpenAI-kompatibler Endpunkt (Ollama oder OpenAI)
 

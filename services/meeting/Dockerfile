@@ -39,7 +39,7 @@ RUN uv sync --frozen --no-dev --no-cache \
     && useradd --uid 10001 --create-home wortlaut
 COPY --from=sdk /worker/dist ./sdk
 COPY site ./site
-ENV PATH="/app/.venv/bin:$PATH" PYTHONDONTWRITEBYTECODE=1
+ENV PATH="/app/.venv/bin:$PATH" PYTHONDONTWRITEBYTECODE=1 OMP_NUM_THREADS=2
 USER 10001
 EXPOSE 8000
 CMD ["sh", "-c", "alembic upgrade head && uvicorn wortlaut.app:app --host 0.0.0.0 --port 8000 --workers 1"]
