@@ -17,7 +17,7 @@ os.environ.setdefault("TOKENIZERS_PARALLELISM", "false")
 
 import numpy as np
 import onnxruntime as ort
-from sqlalchemy import and_, delete, func, or_, select, text
+from sqlalchemy import and_, delete, func, or_, select, text, tuple_
 from sqlalchemy.orm import Session
 from tokenizers import Tokenizer
 
@@ -28,7 +28,10 @@ from wortlaut.exports import (
     short_timestamp,
     wall_clock_time_de,
 )
-from wortlaut.glossary import expand_query_with_local_glossary, resolve_principal_search_glossary
+from wortlaut.glossary import (
+    expand_query_with_local_glossary_split,
+    resolve_principal_search_glossary,
+)
 from wortlaut.llm import expand_search_query
 from wortlaut.models import ProtocolChunk, Recording
 from wortlaut.oidc import Principal
@@ -36,12 +39,13 @@ from wortlaut.settings import Settings, get_settings
 
 logger = logging.getLogger("wortlaut")
 
-EMBEDDING_MODEL_ID = "multilingual-e5-small-int8"
-LEXICAL_ONLY_MODEL_ID = "lexical-only"
-EMBEDDING_DIM = 384
-MAX_VECTOR_SCAN_CHUNKS = 20_000
+EMBEDDING_MODEL_ID = "arctic-embed-m-v2-int8-256d:v2"
+LEXICAL_ONLY_MODEL_ID = "lexical-only:v2"
+EMBEDDING_DIM = 256
+MAX_VECTOR_SCAN_CHUNKS = 30_000
 RRF_K = 60
-VECTOR_ONLY_MIN_COSINE = 0.65
+VECTOR_ONLY_MIN_COSINE = 0.30
+HYBRID_MIN_COSINE = 0.25
 
 VALID_CHUNK_KINDS = (
     "decision",
@@ -55,22 +59,339 @@ VALID_CHUNK_KINDS = (
 VALID_SEARCH_KINDS = ("all", *VALID_CHUNK_KINDS)
 VALID_PROVIDERS = ("google_meet", "teams", "webex", "zoom")
 
+_KIND_WEIGHTS: dict[str, float] = {
+    "decision": 1.03,
+    "action_item": 1.03,
+    "summary": 1.03,
+    "topic": 1.01,
+    "slide": 1.01,
+    "notes": 1.01,
+    "transcript": 1.00,
+}
+
 _MAX_CHUNK_CHARS = 900
-_MAX_WINDOW_SECONDS = 60.0
+_MAX_TRANSCRIPT_CHUNK_CHARS = 600
+_MAX_WINDOW_SECONDS = 45.0
 _SILENCE_SPLIT_SECONDS = 4.0
-_SILENCE_SPLIT_MIN_CHARS = 300
-_MAX_OVERLAP_TURN_CHARS = 200
-_EMBED_BATCH_SIZE = 32
+_SILENCE_SPLIT_MIN_CHARS = 200
+_MAX_OVERLAP_TURN_CHARS = 150
+_MAX_TOPIC_HEADER_CHARS = 80
+_TOPIC_LEAD_SECONDS = 15.0
+_TOPIC_FALLBACK_SECONDS = 120.0
+_NEIGHBOR_MAX_GAP_SECONDS = 15.0
+_RAG_INDEX_ADVISORY_LOCK_KEY = 0x574F52544C415554
+_EMBED_BATCH_SIZE = 16
 _INDEX_BATCH_RECORDINGS = 5
 
+_BILINGUAL_STOPWORDS: frozenset[str] = frozenset(
+    {
+        # German function words & interrogatives
+        "ab",
+        "aber",
+        "alle",
+        "allem",
+        "allen",
+        "aller",
+        "alles",
+        "als",
+        "also",
+        "am",
+        "an",
+        "andere",
+        "ans",
+        "auch",
+        "auf",
+        "aufs",
+        "aus",
+        "bei",
+        "beim",
+        "bin",
+        "bis",
+        "da",
+        "damit",
+        "dann",
+        "darf",
+        "das",
+        "dass",
+        "dazu",
+        "dein",
+        "deine",
+        "dem",
+        "den",
+        "denen",
+        "denn",
+        "der",
+        "deren",
+        "des",
+        "die",
+        "dies",
+        "diese",
+        "diesem",
+        "diesen",
+        "dieser",
+        "dieses",
+        "doch",
+        "dort",
+        "du",
+        "durch",
+        "ein",
+        "eine",
+        "einem",
+        "einen",
+        "einer",
+        "eines",
+        "er",
+        "es",
+        "etwas",
+        "euch",
+        "euer",
+        "fuer",
+        "für",
+        "gegen",
+        "genau",
+        "gibt",
+        "hab",
+        "habe",
+        "haben",
+        "hat",
+        "hatte",
+        "hatten",
+        "hier",
+        "hin",
+        "ich",
+        "ihm",
+        "ihn",
+        "ihnen",
+        "ihr",
+        "ihre",
+        "ihrem",
+        "ihren",
+        "ihrer",
+        "im",
+        "immer",
+        "in",
+        "ins",
+        "ist",
+        "ja",
+        "jede",
+        "jedem",
+        "jeden",
+        "jeder",
+        "jedes",
+        "jetzt",
+        "kann",
+        "kein",
+        "keine",
+        "keinem",
+        "keinen",
+        "keiner",
+        "koennen",
+        "können",
+        "mal",
+        "man",
+        "mehr",
+        "mein",
+        "meine",
+        "mich",
+        "mir",
+        "mit",
+        "muss",
+        "muessen",
+        "müssen",
+        "nach",
+        "nicht",
+        "nichts",
+        "noch",
+        "nun",
+        "nur",
+        "ob",
+        "oder",
+        "ohne",
+        "sehr",
+        "sein",
+        "seine",
+        "seinem",
+        "seinen",
+        "seiner",
+        "sich",
+        "sie",
+        "sind",
+        "so",
+        "soll",
+        "sollen",
+        "sondern",
+        "sonst",
+        "statt",
+        "ueber",
+        "über",
+        "um",
+        "und",
+        "uns",
+        "unser",
+        "unsere",
+        "unserem",
+        "unseren",
+        "unserer",
+        "unter",
+        "viel",
+        "viele",
+        "vom",
+        "von",
+        "vor",
+        "wann",
+        "war",
+        "waren",
+        "warum",
+        "was",
+        "weil",
+        "welche",
+        "welchem",
+        "welchen",
+        "welcher",
+        "welches",
+        "wenn",
+        "wer",
+        "werde",
+        "werden",
+        "wie",
+        "wieder",
+        "will",
+        "wir",
+        "wird",
+        "wo",
+        "wollen",
+        "wurde",
+        "wurden",
+        "zu",
+        "zum",
+        "zur",
+        "zwischen",
+        # English function words & interrogatives
+        "about",
+        "after",
+        "all",
+        "and",
+        "any",
+        "are",
+        "as",
+        "at",
+        "be",
+        "because",
+        "been",
+        "before",
+        "being",
+        "between",
+        "both",
+        "but",
+        "by",
+        "can",
+        "could",
+        "did",
+        "do",
+        "does",
+        "doing",
+        "done",
+        "during",
+        "each",
+        "few",
+        "for",
+        "from",
+        "further",
+        "had",
+        "has",
+        "have",
+        "having",
+        "he",
+        "her",
+        "here",
+        "hers",
+        "him",
+        "his",
+        "how",
+        "if",
+        "into",
+        "is",
+        "it",
+        "its",
+        "just",
+        "me",
+        "more",
+        "most",
+        "my",
+        "no",
+        "nor",
+        "not",
+        "now",
+        "of",
+        "off",
+        "on",
+        "once",
+        "only",
+        "onto",
+        "or",
+        "other",
+        "our",
+        "ours",
+        "out",
+        "over",
+        "own",
+        "per",
+        "same",
+        "she",
+        "should",
+        "some",
+        "such",
+        "than",
+        "that",
+        "the",
+        "their",
+        "theirs",
+        "them",
+        "then",
+        "there",
+        "these",
+        "they",
+        "this",
+        "those",
+        "through",
+        "to",
+        "too",
+        "under",
+        "until",
+        "up",
+        "us",
+        "very",
+        "via",
+        "we",
+        "were",
+        "what",
+        "when",
+        "where",
+        "which",
+        "while",
+        "who",
+        "whom",
+        "why",
+        "with",
+        "without",
+        "would",
+        "you",
+        "your",
+        "yours",
+    }
+)
+
+_IDENTIFIER_TOKEN_RE = re.compile(r"(?=.*[\d/_.:-])")
+
 _SENTENCE_SPLIT_RE = re.compile(r"(?<=[.!?])\s+")
-_QUERY_TOKEN_RE = re.compile(r"[0-9A-Za-zÄÖÜäöüß][0-9A-Za-zÄÖÜäöüß._/-]{1,59}")
+_QUERY_TOKEN_RE = re.compile(r"[0-9A-Za-zÄÖÜäöüß][0-9A-Za-zÄÖÜäöüß._/:-]{1,59}")
 _STRIP_WEBSEARCH_RE = re.compile(r"[\"'\\`\x00-\x1f\x7f]+")
 
 EmbedderOverrideFn = Callable[[list[str], str], np.ndarray]
 
 _EMBEDDER_LOCK = threading.Lock()
-_EMBEDDER_CACHE: dict[Path, _OnnxEmbedder | None] = {}
+_INFERENCE_LOCK = threading.Lock()
+_EMBEDDER_CACHE: dict[tuple[Path, str], _OnnxEmbedder | None] = {}
 _TEST_EMBEDDER_OVERRIDE: EmbedderOverrideFn | None = None
 
 _INSERT_CHUNK_SQL = text(
@@ -123,6 +444,8 @@ class SearchHit:
     keyframe_id: uuid.UUID | None
     content: str
     rrf_score: float
+    context_before: str | None = None
+    context_after: str | None = None
 
 
 @dataclass(frozen=True)
@@ -137,8 +460,9 @@ class _OnnxEmbedder:
         onnx_path = model_dir / "model_quantized.onnx"
         tok_path = model_dir / "tokenizer.json"
         self.tokenizer = Tokenizer.from_file(str(tok_path))
-        tok_id = self.tokenizer.token_to_id("<pad>")
-        pad_id = tok_id if tok_id is not None else 0
+        pad_id = self.tokenizer.token_to_id("<pad>")
+        if pad_id is None:
+            raise RuntimeError(f"Tokenizer at {tok_path} is missing required '<pad>' token")
         self.tokenizer.enable_truncation(max_length=512)
         self.tokenizer.enable_padding(pad_id=pad_id, pad_token="<pad>")  # noqa: S106
 
@@ -153,12 +477,17 @@ class _OnnxEmbedder:
         )
         self.input_names = {inp.name for inp in self.session.get_inputs()}
 
-    def encode(self, texts: list[str], *, prefix: str) -> np.ndarray:
+    def encode(self, texts: list[str], *, role: Literal["query", "passage"]) -> np.ndarray:
         if not texts:
             return np.zeros((0, EMBEDDING_DIM), dtype=np.float32)
+        prefix = "query: " if role == "query" else ""
         batches: list[np.ndarray] = []
         for i in range(0, len(texts), _EMBED_BATCH_SIZE):
-            batch = [f"{prefix}{t}" for t in texts[i : i + _EMBED_BATCH_SIZE]]
+            batch = (
+                [f"{prefix}{t}" for t in texts[i : i + _EMBED_BATCH_SIZE]]
+                if prefix
+                else list(texts[i : i + _EMBED_BATCH_SIZE])
+            )
             encs = self.tokenizer.encode_batch(batch)
             input_ids = np.asarray([e.ids for e in encs], dtype=np.int64)
             attention_mask = np.asarray([e.attention_mask for e in encs], dtype=np.int64)
@@ -170,16 +499,17 @@ class _OnnxEmbedder:
             if "token_type_ids" in self.input_names:
                 feed["token_type_ids"] = np.zeros_like(input_ids, dtype=np.int64)
 
-            hidden = np.asarray(self.session.run(None, feed)[0], dtype=np.float32)
-            if hidden.ndim == 3:
-                mask_f = attention_mask[:, :, None].astype(np.float32)
-                summed = (hidden * mask_f).sum(axis=1)
-                denom = np.maximum(mask_f.sum(axis=1), 1e-9)
-                pooled = summed / denom
-            else:
-                pooled = hidden
-            norms = np.maximum(np.linalg.norm(pooled, axis=1, keepdims=True), 1e-12)
-            batches.append((pooled / norms).astype(np.float32, copy=False))
+            with _INFERENCE_LOCK:
+                hidden = np.asarray(self.session.run(None, feed)[0], dtype=np.float32)
+            # Arctic Embed M v2.0 uses CLS pooling (token index 0) + Matryoshka truncation.
+            pooled = hidden[:, 0, :] if hidden.ndim == 3 else hidden
+            if pooled.shape[1] < EMBEDDING_DIM:
+                raise RuntimeError(
+                    f"ONNX model output dim {pooled.shape[1]} < EMBEDDING_DIM {EMBEDDING_DIM}"
+                )
+            truncated = pooled[:, :EMBEDDING_DIM]
+            norms = np.maximum(np.linalg.norm(truncated, axis=1, keepdims=True), 1e-12)
+            batches.append((truncated / norms).astype(np.float32, copy=False))
         return np.vstack(batches)
 
 
@@ -199,9 +529,10 @@ def _reset_embedder_for_tests() -> None:
 def _get_onnx_embedder(settings: Settings | None = None) -> _OnnxEmbedder | None:
     settings = settings or get_settings()
     model_dir = Path(settings.embedding_model_dir)
+    cache_key = (model_dir, EMBEDDING_MODEL_ID)
     with _EMBEDDER_LOCK:
-        if model_dir in _EMBEDDER_CACHE:
-            return _EMBEDDER_CACHE[model_dir]
+        if cache_key in _EMBEDDER_CACHE:
+            return _EMBEDDER_CACHE[cache_key]
         onnx_path = model_dir / "model_quantized.onnx"
         tok_path = model_dir / "tokenizer.json"
         if not (onnx_path.is_file() and tok_path.is_file()):
@@ -209,10 +540,10 @@ def _get_onnx_embedder(settings: Settings | None = None) -> _OnnxEmbedder | None
                 "rag_onnx_model_unavailable dir=%s; operating in lexical-only mode",
                 model_dir,
             )
-            _EMBEDDER_CACHE[model_dir] = None
+            _EMBEDDER_CACHE[cache_key] = None
             return None
         embedder = _OnnxEmbedder(model_dir)
-        _EMBEDDER_CACHE[model_dir] = embedder
+        _EMBEDDER_CACHE[cache_key] = embedder
         return embedder
 
 
@@ -230,16 +561,27 @@ def active_embedding_model_id(settings: Settings | None = None) -> str:
 def embed_texts(
     texts: list[str],
     *,
-    prefix: Literal["query: ", "passage: "],
+    role: Literal["query", "passage"] | None = None,
+    prefix: Literal["query: ", "passage: "] | None = None,
     settings: Settings | None = None,
 ) -> np.ndarray:
-    """Return L2-normalized `float32` embeddings `(N, 384)` (or `(N, 0)` in lexical-only mode)."""
+    """Return L2-normalized `float32` embeddings `(N, EMBEDDING_DIM)` (or `(N, 0)` lexical-only)."""
+    if role is not None:
+        eff_role: Literal["query", "passage"] = role
+    elif prefix == "query: ":
+        eff_role = "query"
+    elif prefix == "passage: ":
+        eff_role = "passage"
+    else:
+        raise ValueError("embed_texts requires role='query'|'passage' or prefix.")
+
     if not texts:
         return np.zeros((0, EMBEDDING_DIM), dtype=np.float32)
     with _EMBEDDER_LOCK:
         override = _TEST_EMBEDDER_OVERRIDE
     if override is not None:
-        vecs = np.asarray(override(list(texts), prefix), dtype=np.float32)
+        compat_prefix = "query: " if eff_role == "query" else "passage: "
+        vecs = np.asarray(override(list(texts), compat_prefix), dtype=np.float32)
         if vecs.ndim == 1:
             vecs = vecs.reshape(1, -1)
         norms = np.maximum(np.linalg.norm(vecs, axis=1, keepdims=True), 1e-12)
@@ -247,7 +589,7 @@ def embed_texts(
     embedder = _get_onnx_embedder(settings)
     if embedder is None:
         return np.zeros((len(texts), 0), dtype=np.float32)
-    return embedder.encode(texts, prefix=prefix)
+    return embedder.encode(texts, role=eff_role)
 
 
 def pack_float16_embedding(vec: np.ndarray) -> bytes:
@@ -256,11 +598,11 @@ def pack_float16_embedding(vec: np.ndarray) -> bytes:
     return np.asarray(vec, dtype="<f2").tobytes()
 
 
-def unpack_float16_embeddings(blobs: list[bytes]) -> np.ndarray:
+def unpack_float16_embeddings(blobs: list[bytes], *, dim: int = EMBEDDING_DIM) -> np.ndarray:
     if not blobs:
-        return np.zeros((0, EMBEDDING_DIM), dtype=np.float32)
+        return np.zeros((0, dim), dtype=np.float32)
     raw = b"".join(blobs)
-    return np.frombuffer(raw, dtype="<f2").reshape(len(blobs), EMBEDDING_DIM).astype(np.float32)
+    return np.frombuffer(raw, dtype="<f2").reshape(len(blobs), dim).astype(np.float32)
 
 
 def _single_line(raw: object) -> str:
@@ -356,6 +698,23 @@ def _pause_intervals(export_payload: dict[str, Any]) -> list[tuple[float, float]
     return intervals
 
 
+def _opted_out_intervals(export_payload: dict[str, Any]) -> list[tuple[float, float]]:
+    intervals: list[tuple[float, float]] = []
+    for ow in export_payload.get("opted_out_windows") or []:
+        if not isinstance(ow, dict):
+            continue
+        raw_start = ow.get("start_offset_seconds", ow.get("offset_seconds"))
+        raw_end = ow.get("end_offset_seconds")
+        if raw_start is None:
+            continue
+        o_start = float(raw_start)
+        o_end = float(raw_end) if raw_end is not None else float("inf")
+        if o_end >= o_start:
+            intervals.append((o_start, o_end))
+    intervals.sort(key=lambda pair: pair[0])
+    return intervals
+
+
 def _offset_in_pause(offset: float | None, pauses: list[tuple[float, float]]) -> bool:
     if offset is None or not pauses:
         return False
@@ -370,10 +729,42 @@ def _segment_overlaps_pause(start: float, end: float, pauses: list[tuple[float, 
     return any(start < p_end and eff_end > p_start for p_start, p_end in pauses)
 
 
-def _pause_between(prev_end: float, cur_start: float, pauses: list[tuple[float, float]]) -> bool:
-    if not pauses:
+def _interval_between(a: float, b: float, intervals: list[tuple[float, float]]) -> bool:
+    if not intervals:
         return False
-    return any(prev_end <= p_start <= cur_start for p_start, _ in pauses)
+    lo, hi = (a, b) if a <= b else (b, a)
+    return any(
+        lo <= p_start <= hi or lo <= p_end <= hi or (p_start <= lo and hi <= p_end)
+        for p_start, p_end in intervals
+    )
+
+
+def _resolve_active_topic(
+    w_start: float,
+    topic_markers: list[tuple[float, str]],
+    pauses: list[tuple[float, float]],
+) -> str | None:
+    if not topic_markers:
+        return None
+    best_prior: tuple[float, str] | None = None
+    for t_off, t_title in topic_markers:
+        if t_off <= w_start + _TOPIC_LEAD_SECONDS and not _interval_between(t_off, w_start, pauses):
+            best_prior = (t_off, t_title)
+    if best_prior is not None:
+        return best_prior[1]
+
+    best_near: tuple[float, str] | None = None
+    best_dist = _TOPIC_FALLBACK_SECONDS + 1.0
+    for t_off, t_title in topic_markers:
+        dist = abs(t_off - w_start)
+        if (
+            dist <= _TOPIC_FALLBACK_SECONDS
+            and dist < best_dist
+            and not _interval_between(t_off, w_start, pauses)
+        ):
+            best_dist = dist
+            best_near = (t_off, t_title)
+    return best_near[1] if best_near is not None else None
 
 
 def _fmt_header(title: str, label: str, wall_clock: str | None = None) -> str:
@@ -381,6 +772,24 @@ def _fmt_header(title: str, label: str, wall_clock: str | None = None) -> str:
     if wc:
         return f"[{title} | {label} | {wc}]"
     return f"[{title} | {label}]"
+
+
+def _fmt_transcript_header(
+    title: str,
+    speaker_label: str,
+    wall_clock: str | None = None,
+    *,
+    topic: str | None = None,
+) -> str:
+    clean_topic = _single_line(topic)[:_MAX_TOPIC_HEADER_CHARS].strip() if topic else ""
+    parts = [title]
+    if clean_topic:
+        parts.append(f"Topic: {clean_topic}")
+    parts.append(speaker_label)
+    wc = _single_line(wall_clock)
+    if wc:
+        parts.append(wc)
+    return "[" + " | ".join(parts) + "]"
 
 
 def _parse_optional_offset(raw: object) -> float | None:
@@ -399,7 +808,7 @@ def _pack_span_turns(turns: list[dict[str, Any]]) -> list[list[dict[str, Any]]]:
             continue
         t_start = float(turn.get("start") or 0.0)
         t_end = float(turn.get("end") or t_start)
-        max_body = max(120, _MAX_CHUNK_CHARS - len(spk) - 2)
+        max_body = max(120, _MAX_TRANSCRIPT_CHUNK_CHARS - len(spk) - 2)
         pieces = _split_long_text(txt, max_body)
         if len(pieces) == 1:
             atomic_turns.append({"speaker": spk, "start": t_start, "end": t_end, "text": pieces[0]})
@@ -434,7 +843,7 @@ def _pack_span_turns(turns: list[dict[str, Any]]) -> list[list[dict[str, Any]]]:
         span_dur = float(turn["end"]) - float(cur[0]["start"])
         next_chars = cur_chars + 1 + t_len
         should_split = (
-            next_chars > _MAX_CHUNK_CHARS
+            next_chars > _MAX_TRANSCRIPT_CHUNK_CHARS
             or span_dur > _MAX_WINDOW_SECONDS
             or (gap > _SILENCE_SPLIT_SECONDS and cur_chars >= _SILENCE_SPLIT_MIN_CHARS)
         )
@@ -448,7 +857,7 @@ def _pack_span_turns(turns: list[dict[str, Any]]) -> list[list[dict[str, Any]]]:
         prev_last_len = _turn_line_len(prev_last)
         if (
             prev_last_len <= _MAX_OVERLAP_TURN_CHARS
-            and prev_last_len + 1 + t_len <= _MAX_CHUNK_CHARS
+            and prev_last_len + 1 + t_len <= _MAX_TRANSCRIPT_CHUNK_CHARS
             and (float(turn["end"]) - float(prev_last["start"])) <= _MAX_WINDOW_SECONDS
         ):
             cur = [prev_last, turn]
@@ -471,8 +880,10 @@ def build_protocol_chunks(
     """Deterministically build ordered `ChunkSpec` entries from curated `export_data()`."""
     effective_title = _single_line(recording_title) or f"{provider} meeting"
     pauses = _pause_intervals(export_payload)
+    opted_out = _opted_out_intervals(export_payload)
     origin_utc = export_payload.get("time_origin_utc")
     chunks: list[ChunkSpec] = []
+    next_chunk_index = 0
 
     def _append(
         kind: str,
@@ -485,12 +896,13 @@ def build_protocol_chunks(
         wall_clock: str | None = None,
         keyframe_id: uuid.UUID | None = None,
     ) -> None:
+        nonlocal next_chunk_index
         clean_content = content.strip()
         if not clean_content:
             return
         chunks.append(
             ChunkSpec(
-                chunk_index=len(chunks),
+                chunk_index=next_chunk_index,
                 chunk_kind=kind,
                 header=header,
                 content=clean_content,
@@ -501,7 +913,9 @@ def build_protocol_chunks(
                 keyframe_id=keyframe_id,
             )
         )
+        next_chunk_index += 1
 
+    topic_markers: list[tuple[float, str]] = []
     summary = export_payload.get("summary")
     if isinstance(summary, dict):
         for dec in summary.get("decisions") or []:
@@ -564,6 +978,8 @@ def build_protocol_chunks(
             t_off = _parse_optional_offset(topic.get("offset_seconds"))
             if _offset_in_pause(t_off, pauses):
                 continue
+            if t_off is not None and t_title:
+                topic_markers.append((t_off, t_title))
             t_wc = _single_line(topic.get("timestamp")) or None
             label = f"Topic: {t_title}" if t_title else "Topic"
             body = f"{t_title}: {t_details}" if (t_title and t_details) else (t_title or t_details)
@@ -575,6 +991,8 @@ def build_protocol_chunks(
                 end_seconds=t_off,
                 wall_clock=t_wc,
             )
+
+    topic_markers.sort(key=lambda pair: pair[0])
 
     notes_raw = str(export_payload.get("notes") or "")
     for para in _split_notes_markdown(notes_raw):
@@ -637,7 +1055,14 @@ def build_protocol_chunks(
                 cur_span = []
             prev_end = None
             continue
-        if prev_end is not None and _pause_between(prev_end, s_start, pauses) and cur_span:
+        if (
+            prev_end is not None
+            and (
+                _interval_between(prev_end, s_start, pauses)
+                or _interval_between(prev_end, s_start, opted_out)
+            )
+            and cur_span
+        ):
             spans.append(cur_span)
             cur_span = []
         cur_span.append(seg)
@@ -646,7 +1071,12 @@ def build_protocol_chunks(
         spans.append(cur_span)
 
     for span_segments in spans:
-        grouped = group_transcript_turns(span_segments, max_turn_chars=_MAX_CHUNK_CHARS)
+        # Leave a +1 chunk_index gap before each transcript span so Small-to-Big
+        # `(recording_id, chunk_index +/- 1)` lookups cannot cross #pause, opt-out,
+        # or non-transcript boundaries.
+        if chunks:
+            next_chunk_index += 1
+        grouped = group_transcript_turns(span_segments, max_turn_chars=_MAX_TRANSCRIPT_CHUNK_CHARS)
         for window in _pack_span_turns(grouped):
             distinct_speakers: list[str] = []
             seen_spk: set[str] = set()
@@ -661,10 +1091,11 @@ def build_protocol_chunks(
             w_wc = (
                 wall_clock_time_de(origin_utc, w_start) if origin_utc else short_timestamp(w_start)
             )
+            active_topic = _resolve_active_topic(w_start, topic_markers, pauses)
             content = "\n".join(f"{t['speaker']}: {t['text']}" for t in window)
             _append(
                 "transcript",
-                _fmt_header(effective_title, speaker_label, w_wc),
+                _fmt_transcript_header(effective_title, speaker_label, w_wc, topic=active_topic),
                 content,
                 speaker_label=speaker_label,
                 start_seconds=w_start,
@@ -724,7 +1155,7 @@ def _index_single_recording(
     )
     if chunks and active_model != LEXICAL_ONLY_MODEL_ID:
         passages = [f"{c.header} {c.content}" for c in chunks]
-        vecs = embed_texts(passages, prefix="passage: ", settings=settings)
+        vecs = embed_texts(passages, role="passage", settings=settings)
     else:
         vecs = np.zeros((len(chunks), 0), dtype=np.float32)
 
@@ -782,33 +1213,53 @@ def rag_index_batch(engine, *, settings: Settings | None = None) -> int:
     """Index up to 5 completed recordings out-of-lock; returns count of recordings processed."""
     settings = settings or get_settings()
     active_model = active_embedding_model_id(settings)
-    with Session(engine) as db:
-        candidate_ids = list(
-            db.scalars(
-                select(Recording.id)
-                .where(
-                    Recording.processing == "completed",
-                    Recording.transcript_deleted_at.is_(None),
-                    Recording.metadata_deleted_at.is_(None),
-                    func.coalesce(Recording.protocol_meta["rag_indexed_model"].astext, "")
-                    != active_model,
-                )
-                .order_by(Recording.starts_at.desc(), Recording.id.desc())
-                .limit(_INDEX_BATCH_RECORDINGS)
-            ).all()
+    # Use AUTOCOMMIT on the advisory-lock connection so the session-level lock stays held
+    # across ONNX inference without leaving a PostgreSQL connection idle in transaction.
+    with engine.connect().execution_options(isolation_level="AUTOCOMMIT") as lock_conn:
+        acquired = bool(
+            lock_conn.execute(
+                text("SELECT pg_try_advisory_lock(:lock_key)"),
+                {"lock_key": _RAG_INDEX_ADVISORY_LOCK_KEY},
+            ).scalar()
         )
-
-    indexed = 0
-    for rec_id in candidate_ids:
+        if not acquired:
+            return 0
         try:
-            if _index_single_recording(
-                engine, rec_id, active_model=active_model, settings=settings
-            ):
-                indexed += 1
-        except Exception as exc:
-            logger.warning("RAG indexing failed for recording %s: %s", rec_id, exc)
+            with Session(engine) as db:
+                candidate_ids = list(
+                    db.scalars(
+                        select(Recording.id)
+                        .where(
+                            Recording.processing == "completed",
+                            Recording.transcript_deleted_at.is_(None),
+                            Recording.metadata_deleted_at.is_(None),
+                            func.coalesce(Recording.protocol_meta["rag_indexed_model"].astext, "")
+                            != active_model,
+                        )
+                        .order_by(Recording.starts_at.desc(), Recording.id.desc())
+                        .limit(_INDEX_BATCH_RECORDINGS)
+                    ).all()
+                )
 
-    return indexed
+            indexed = 0
+            for rec_id in candidate_ids:
+                try:
+                    if _index_single_recording(
+                        engine, rec_id, active_model=active_model, settings=settings
+                    ):
+                        indexed += 1
+                except Exception as exc:
+                    logger.warning("RAG indexing failed for recording %s: %s", rec_id, exc)
+
+            return indexed
+        finally:
+            try:
+                lock_conn.execute(
+                    text("SELECT pg_advisory_unlock(:lock_key)"),
+                    {"lock_key": _RAG_INDEX_ADVISORY_LOCK_KEY},
+                )
+            except Exception as exc:
+                logger.debug("RAG advisory unlock skipped after connection error: %s", exc)
 
 
 def rag_index_pass(engine) -> bool:
@@ -830,6 +1281,34 @@ def _build_or_disjunction_query(query: str, extra_terms: list[str]) -> str:
     terms: list[str] = []
     seen: set[str] = set()
 
+    def _add(raw_tok: str, *, filter_stopwords: bool) -> None:
+        clean = _sanitize_or_phrase(raw_tok)
+        if not clean or len(clean) < 2:
+            return
+        low = clean.lower()
+        if filter_stopwords and low in _BILINGUAL_STOPWORDS:
+            return
+        if low in seen:
+            return
+        seen.add(low)
+        terms.append(f'"{clean}"')
+
+    for tok in _QUERY_TOKEN_RE.findall(query):
+        _add(tok, filter_stopwords=True)
+        if len(terms) >= 12:
+            break
+    for ext in extra_terms:
+        _add(ext, filter_stopwords=False)
+        if len(terms) >= 24:
+            break
+    return " OR ".join(terms)
+
+
+def _build_identifier_or_query(query: str, glossary_terms: list[str]) -> str:
+    """Build `'simple'` OR-disjunction strictly for code/ID tokens and glossary terms."""
+    terms: list[str] = []
+    seen: set[str] = set()
+
     def _add(raw_tok: str) -> None:
         clean = _sanitize_or_phrase(raw_tok)
         if not clean or len(clean) < 2:
@@ -841,14 +1320,107 @@ def _build_or_disjunction_query(query: str, extra_terms: list[str]) -> str:
         terms.append(f'"{clean}"')
 
     for tok in _QUERY_TOKEN_RE.findall(query):
-        _add(tok)
-        if len(terms) >= 12:
-            break
-    for ext in extra_terms:
-        _add(ext)
-        if len(terms) >= 24:
+        if _IDENTIFIER_TOKEN_RE.match(tok):
+            _add(tok)
+            if len(terms) >= 12:
+                break
+    for gterm in glossary_terms:
+        _add(gterm)
+        if len(terms) >= 20:
             break
     return " OR ".join(terms)
+
+
+def _dedup_overlap_lines(
+    hit_content: str,
+    neighbor_content: str,
+    *,
+    side: Literal["before", "after"],
+) -> str | None:
+    hit_lines = [ln.strip() for ln in hit_content.splitlines() if ln.strip()]
+    nbr_lines = [ln.strip() for ln in neighbor_content.splitlines() if ln.strip()]
+    if not nbr_lines:
+        return None
+    if hit_lines:
+        if side == "before" and nbr_lines[-1] == hit_lines[0]:
+            nbr_lines = nbr_lines[:-1]
+        elif side == "after" and nbr_lines[0] == hit_lines[-1]:
+            nbr_lines = nbr_lines[1:]
+    joined = "\n".join(nbr_lines).strip()
+    return joined or None
+
+
+def _fetch_neighbor_context(
+    db: Session,
+    selected: list[tuple[ProtocolChunk, Recording]],
+) -> dict[uuid.UUID, tuple[str | None, str | None]]:
+    """Fetch bounded adjacent `transcript` chunks via one `IN (...)` query."""
+    selected_keys = {(chunk.recording_id, chunk.chunk_index) for chunk, _ in selected}
+    pairs: set[tuple[uuid.UUID, int]] = set()
+    for chunk, _ in selected:
+        # Only `:v2` chunks guarantee index-time +1 gaps across #pause and opt-out boundaries.
+        if chunk.chunk_kind != "transcript" or not chunk.embedding_model.endswith(":v2"):
+            continue
+        prev_key = (chunk.recording_id, chunk.chunk_index - 1)
+        if chunk.chunk_index > 0 and prev_key not in selected_keys:
+            pairs.add(prev_key)
+        next_key = (chunk.recording_id, chunk.chunk_index + 1)
+        if next_key not in selected_keys:
+            pairs.add(next_key)
+    if not pairs:
+        return {}
+
+    rows = list(
+        db.scalars(
+            select(ProtocolChunk).where(
+                tuple_(ProtocolChunk.recording_id, ProtocolChunk.chunk_index).in_(pairs),
+                ProtocolChunk.chunk_kind == "transcript",
+            )
+        ).all()
+    )
+    by_key: dict[tuple[uuid.UUID, int], ProtocolChunk] = {
+        (row.recording_id, row.chunk_index): row for row in rows
+    }
+
+    context_map: dict[uuid.UUID, tuple[str | None, str | None]] = {}
+    for chunk, _ in selected:
+        if chunk.chunk_kind != "transcript" or not chunk.embedding_model.endswith(":v2"):
+            continue
+        before_text: str | None = None
+        after_text: str | None = None
+
+        prev_key = (chunk.recording_id, chunk.chunk_index - 1)
+        prev_row = None if prev_key in selected_keys else by_key.get(prev_key)
+        if (
+            prev_row is not None
+            and prev_row.embedding_model == chunk.embedding_model
+            and prev_row.start_seconds is not None
+            and prev_row.end_seconds is not None
+            and chunk.start_seconds is not None
+            and chunk.end_seconds is not None
+            and prev_row.start_seconds <= chunk.start_seconds
+            and prev_row.end_seconds <= chunk.end_seconds
+            and (chunk.start_seconds - prev_row.end_seconds) <= _NEIGHBOR_MAX_GAP_SECONDS
+        ):
+            before_text = _dedup_overlap_lines(chunk.content, prev_row.content, side="before")
+
+        next_key = (chunk.recording_id, chunk.chunk_index + 1)
+        next_row = None if next_key in selected_keys else by_key.get(next_key)
+        if (
+            next_row is not None
+            and next_row.embedding_model == chunk.embedding_model
+            and next_row.start_seconds is not None
+            and next_row.end_seconds is not None
+            and chunk.start_seconds is not None
+            and chunk.end_seconds is not None
+            and chunk.start_seconds <= next_row.start_seconds
+            and chunk.end_seconds <= next_row.end_seconds
+            and (next_row.start_seconds - chunk.end_seconds) <= _NEIGHBOR_MAX_GAP_SECONDS
+        ):
+            after_text = _dedup_overlap_lines(chunk.content, next_row.content, side="after")
+
+        context_map[chunk.id] = (before_text, after_text)
+    return context_map
 
 
 def search_protocol_chunks(
@@ -863,6 +1435,7 @@ def search_protocol_chunks(
     until: str | None = None,
     provider: str | None = None,
     limit: int = 10,
+    context_window: int = 0,
     settings: Settings | None = None,
 ) -> SearchResult:
     """Execute RBAC-pre-filtered hybrid PostgreSQL `tsvector` + local ONNX RRF search."""
@@ -881,9 +1454,11 @@ def search_protocol_chunks(
     since_dt = parse_date_bound(since, "since", is_upper=False)
     until_dt = parse_date_bound(until, "until", is_upper=True)
     eff_limit = max(1, min(30, int(limit)))
+    eff_context_window = max(0, min(1, int(context_window)))
     speaker_filter = (speaker or "").strip()
 
     lexical_only = not embedder_is_available(settings)
+    active_model = active_embedding_model_id(settings)
 
     # 1. Materialize RBAC-accessible recording IDs ONCE (avoiding 3x correlated EXISTS subqueries
     #    across calendar_entries/calendar_synced_events/deliveries), read glossary, then release
@@ -914,7 +1489,10 @@ def search_protocol_chunks(
         return SearchResult(hits=[], scanned_capped=False, lexical_only=lexical_only)
 
     ordered_terms, alias_to_canonical = resolve_principal_search_glossary(db, principal, settings)
-    local_expanded = expand_query_with_local_glossary(q_clean, ordered_terms, alias_to_canonical)
+    canonical_expanded, alias_expanded = expand_query_with_local_glossary_split(
+        q_clean, ordered_terms, alias_to_canonical
+    )
+    local_expanded = [*canonical_expanded, *alias_expanded]
     db.rollback()
     llm_expanded = expand_search_query(q_clean, ordered_terms[:40], settings=settings)
     all_expanded = [*local_expanded, *llm_expanded]
@@ -936,13 +1514,21 @@ def search_protocol_chunks(
             )
         )
 
-    # 3. Lexical Arm (PostgreSQL GIN tsvector across simple + german + english).
+    # 3. Lexical Arm (PostgreSQL GIN tsvector).
+    #    Keep 'simple' for exact full-query matches, explicit identifiers, and glossary terms;
+    #    run stopword-filtered natural-language OR-disjunction only under stemmed german/english.
     or_query_str = _build_or_disjunction_query(q_clean, all_expanded)
-    tsq_parts: list[Any] = []
-    for cfg in ("simple", "german", "english"):
-        tsq_parts.append(func.websearch_to_tsquery(cfg, q_clean))
-        if or_query_str:
-            tsq_parts.append(func.websearch_to_tsquery(cfg, or_query_str))
+    simple_or_str = _build_identifier_or_query(q_clean, local_expanded)
+    tsq_parts: list[Any] = [
+        func.websearch_to_tsquery("simple", q_clean),
+        func.websearch_to_tsquery("german", q_clean),
+        func.websearch_to_tsquery("english", q_clean),
+    ]
+    if simple_or_str:
+        tsq_parts.append(func.websearch_to_tsquery("simple", simple_or_str))
+    if or_query_str:
+        tsq_parts.append(func.websearch_to_tsquery("german", or_query_str))
+        tsq_parts.append(func.websearch_to_tsquery("english", or_query_str))
     combined_tsq = tsq_parts[0]
     for part in tsq_parts[1:]:
         combined_tsq = combined_tsq.op("||")(part)
@@ -968,7 +1554,6 @@ def search_protocol_chunks(
     vec_ranks: dict[uuid.UUID, int] = {}
 
     if not lexical_only:
-        active_model = active_embedding_model_id(settings)
         vec_filters = [
             *chunk_filters,
             ProtocolChunk.embedding_model == active_model,
@@ -987,7 +1572,12 @@ def search_protocol_chunks(
             scanned_capped = True
             vec_rows = vec_rows[:MAX_VECTOR_SCAN_CHUNKS]
         if vec_rows:
-            q_mat = embed_texts([q_clean], prefix="query: ", settings=settings)
+            dense_query = (
+                f"{q_clean} ({', '.join(canonical_expanded[:4])})"
+                if canonical_expanded
+                else q_clean
+            )
+            q_mat = embed_texts([dense_query], role="query", settings=settings)
             if q_mat.shape == (1, EMBEDDING_DIM):
                 q_vec = q_mat[0]
                 valid_ids: list[uuid.UUID] = []
@@ -998,7 +1588,7 @@ def search_protocol_chunks(
                         valid_ids.append(cid)
                         valid_blobs.append(bytes(blob))
                 if valid_blobs:
-                    matrix = unpack_float16_embeddings(valid_blobs)
+                    matrix = unpack_float16_embeddings(valid_blobs, dim=EMBEDDING_DIM)
                     scores = matrix @ q_vec
                     top_n = min(100, len(valid_ids))
                     if len(valid_ids) > top_n:
@@ -1006,7 +1596,7 @@ def search_protocol_chunks(
                         top_idx = top_idx[np.argsort(-scores[top_idx], kind="stable")]
                     else:
                         top_idx = np.argsort(-scores, kind="stable")
-                    min_cos = VECTOR_ONLY_MIN_COSINE if not lex_ranks else -2.0
+                    min_cos = VECTOR_ONLY_MIN_COSINE if not lex_ranks else HYBRID_MIN_COSINE
                     rank = 1
                     for idx in top_idx:
                         if float(scores[idx]) < min_cos:
@@ -1014,7 +1604,7 @@ def search_protocol_chunks(
                         vec_ranks[valid_ids[int(idx)]] = rank
                         rank += 1
 
-    # 5. 1-Based RRF fusion + per-recording diversity cap.
+    # 5. 1-Based RRF fusion + post-fetch kind weighting + per-recording diversity cap.
     candidate_ids = set(lex_ranks) | set(vec_ranks)
     if not candidate_ids:
         return SearchResult(hits=[], scanned_capped=scanned_capped, lexical_only=lexical_only)
@@ -1039,6 +1629,10 @@ def search_protocol_chunks(
             .where(ProtocolChunk.id.in_(candidate_ids))
         ).all()
     )
+    if eff_kind == "all":
+        for chunk, _ in fetched:
+            rrf_scores[chunk.id] *= _KIND_WEIGHTS.get(chunk.chunk_kind, 1.0)
+
     fetched.sort(
         key=lambda row: (
             -rrf_scores[row[0].id],
@@ -1066,6 +1660,8 @@ def search_protocol_chunks(
     else:
         selected = [(row[0], row[1]) for row in fetched[:eff_limit]]
 
+    neighbor_ctx = _fetch_neighbor_context(db, selected) if eff_context_window > 0 else {}
+
     hits = [
         SearchHit(
             chunk_id=chunk.id,
@@ -1082,6 +1678,8 @@ def search_protocol_chunks(
             keyframe_id=chunk.keyframe_id,
             content=chunk.content,
             rrf_score=rrf_scores[chunk.id],
+            context_before=neighbor_ctx.get(chunk.id, (None, None))[0],
+            context_after=neighbor_ctx.get(chunk.id, (None, None))[1],
         )
         for chunk, rec in selected
     ]

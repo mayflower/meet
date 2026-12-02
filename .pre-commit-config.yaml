@@ -89,14 +89,14 @@ repos:
       - id: ruff-check
         name: ruff check (meeting & asr)
         language: system
-        entry: sh -c 'uv run --directory services/meeting ruff check src tests ../../services/asr'
+        entry: sh -c 'uv run --directory services/meeting ruff check src tests scripts ../../services/asr'
         pass_filenames: false
         files: ^services/(meeting|asr)/.*\.py$
 
       - id: ruff-format
         name: ruff format --check (meeting & asr)
         language: system
-        entry: sh -c 'uv run --directory services/meeting ruff format --check src tests ../../services/asr'
+        entry: sh -c 'uv run --directory services/meeting ruff format --check src tests scripts ../../services/asr'
         pass_filenames: false
         files: ^services/(meeting|asr)/.*\.py$
 

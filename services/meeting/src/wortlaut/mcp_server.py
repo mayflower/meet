@@ -60,6 +60,7 @@ from wortlaut.models import Recording, RecordingKeyframe
 from wortlaut.oidc import Principal, can_access_recording, user_recording_access_predicate
 from wortlaut.processing import is_keyframe_opted_out
 from wortlaut.rag import (
+    MAX_VECTOR_SCAN_CHUNKS,
     VALID_PROVIDERS,
     VALID_SEARCH_KINDS,
     invalidate_recording_rag_index,
@@ -1126,19 +1127,20 @@ def _execute_tool_sync(
             until=arguments.get("until"),
             provider=provider_arg,
             limit=limit_arg,
+            context_window=1,
         )
         notices: list[str] = []
         if res.scanned_capped:
             notices.append(
-                "_Note: Vector scan capped at the 20,000 most recent chunks; older matches rely "
-                "on full-text search._"
+                f"_Note: Vector scan capped at the {MAX_VECTOR_SCAN_CHUNKS:,} most recent chunks; "
+                "older matches rely on full-text search._"
             )
         if res.lexical_only:
             notices.append("_Note: Lexical search only (local ONNX embedding model unavailable)._")
         if not res.hits:
             return _tool_result("\n".join([*notices, "No matching protocol passages found."]))
 
-        out_lines: list[str] = [*notices]
+        rendered_hits: list[dict[str, str | None]] = []
         for rank_idx, hit in enumerate(res.hits, start=1):
             date_str = hit.recording_starts_at.strftime("%Y-%m-%d")
             cite = _format_citation_tag(
@@ -1156,12 +1158,81 @@ def _execute_tool_sync(
                 f"`{hit.chunk_kind}`{cite_part}{kf_suffix}"
             )
             if "\n" in hit.content:
-                indented = "\n".join(f"   {ln}" for ln in hit.content.splitlines())
-                out_lines.append(f"{header}\n{indented}")
+                body_indented = "\n".join(f"   {ln}" for ln in hit.content.splitlines())
+                inline_block = f"{header}\n{body_indented}"
             else:
-                out_lines.append(f"{header} {speaker_prefix}{hit.content}")
+                body_indented = f"   {speaker_prefix}{hit.content}"
+                inline_block = f"{header} {speaker_prefix}{hit.content}"
+
+            before_block: str | None = None
+            if hit.context_before:
+                before_block = "\n".join(
+                    f"   > [before] {ln}" for ln in hit.context_before.splitlines()
+                )
+            after_block: str | None = None
+            if hit.context_after:
+                after_block = "\n".join(
+                    f"   > [after] {ln}" for ln in hit.context_after.splitlines()
+                )
+            rendered_hits.append(
+                {
+                    "header": header,
+                    "inline": inline_block,
+                    "body": body_indented,
+                    "before": before_block,
+                    "after": after_block,
+                }
+            )
+
+        def _assemble(items: list[dict[str, str | None]], extra_note: str | None = None) -> str:
+            parts: list[str] = [*notices]
+            for item in items:
+                if item["before"] is None and item["after"] is None:
+                    parts.append(item["inline"] or "")
+                else:
+                    lines_for_hit = [item["header"] or ""]
+                    if item["before"] is not None:
+                        lines_for_hit.append(item["before"])
+                    lines_for_hit.append(item["body"] or "")
+                    if item["after"] is not None:
+                        lines_for_hit.append(item["after"])
+                    parts.append("\n".join(lines_for_hit))
+            if extra_note:
+                parts.append(extra_note)
+            return "\n".join(parts)
+
+        payload_text = _assemble(rendered_hits)
+        if len(payload_text) > _MAX_TRANSCRIPT_PAGE_CHARS:
+            # Drop neighbor context first (lowest-ranked hits first) before dropping hits.
+            for idx in range(len(rendered_hits) - 1, -1, -1):
+                if rendered_hits[idx]["after"] is not None:
+                    rendered_hits[idx]["after"] = None
+                    payload_text = _assemble(rendered_hits)
+                    if len(payload_text) <= _MAX_TRANSCRIPT_PAGE_CHARS:
+                        break
+                if rendered_hits[idx]["before"] is not None:
+                    rendered_hits[idx]["before"] = None
+                    payload_text = _assemble(rendered_hits)
+                    if len(payload_text) <= _MAX_TRANSCRIPT_PAGE_CHARS:
+                        break
+
+        if len(payload_text) > _MAX_TRANSCRIPT_PAGE_CHARS:
+            trunc_note = f"_Note: Output truncated to {_MAX_TRANSCRIPT_PAGE_CHARS:,} characters._"
+            while (
+                len(rendered_hits) > 1
+                and len(_assemble(rendered_hits, trunc_note)) > _MAX_TRANSCRIPT_PAGE_CHARS
+            ):
+                rendered_hits.pop()
+            payload_text = _assemble(rendered_hits, trunc_note)
+            if len(payload_text) > _MAX_TRANSCRIPT_PAGE_CHARS:
+                budget = max(0, _MAX_TRANSCRIPT_PAGE_CHARS - len(trunc_note) - 4)
+                if budget > 0:
+                    payload_text = payload_text[:budget] + "...\n" + trunc_note
+                else:
+                    payload_text = trunc_note[:_MAX_TRANSCRIPT_PAGE_CHARS]
+
         return _tool_result(
-            _wrap_untrusted_meeting_content("\n".join(out_lines), source="search_protocols")
+            _wrap_untrusted_meeting_content(payload_text, source="search_protocols")
         )
 
     if name == "get_recording":

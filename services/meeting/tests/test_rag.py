@@ -107,12 +107,16 @@ def _onnx_node(
     return msg
 
 
-def _write_synthetic_e5_onnx_fixture(model_dir: Path) -> None:
-    """Create minimal `tokenizer.json` + 3-input `(B, T, 384)` ONNX model in `model_dir`."""
+def _write_synthetic_onnx_fixture(
+    model_dir: Path,
+    *,
+    hidden_dim: int = 768,
+    include_pad: bool = True,
+) -> None:
+    """Create minimal `tokenizer.json` + 3-input `(B, T, hidden_dim)` ONNX model in `model_dir`."""
     model_dir.mkdir(parents=True, exist_ok=True)
     vocab = {
         "<unk>": 0,
-        "<pad>": 1,
         "query:": 2,
         "passage:": 3,
         "feature": 4,
@@ -121,20 +125,20 @@ def _write_synthetic_e5_onnx_fixture(model_dir: Path) -> None:
         "postgres": 7,
         "database": 8,
     }
-    tok_json = {
-        "version": "1.0",
-        "truncation": None,
-        "padding": None,
-        "added_tokens": [
-            {
-                "id": 0,
-                "content": "<unk>",
-                "single_word": False,
-                "lstrip": False,
-                "rstrip": False,
-                "normalized": False,
-                "special": True,
-            },
+    added_tokens = [
+        {
+            "id": 0,
+            "content": "<unk>",
+            "single_word": False,
+            "lstrip": False,
+            "rstrip": False,
+            "normalized": False,
+            "special": True,
+        }
+    ]
+    if include_pad:
+        vocab["<pad>"] = 1
+        added_tokens.append(
             {
                 "id": 1,
                 "content": "<pad>",
@@ -143,8 +147,13 @@ def _write_synthetic_e5_onnx_fixture(model_dir: Path) -> None:
                 "rstrip": False,
                 "normalized": False,
                 "special": True,
-            },
-        ],
+            }
+        )
+    tok_json = {
+        "version": "1.0",
+        "truncation": None,
+        "padding": None,
+        "added_tokens": added_tokens,
         "normalizer": {"type": "Lowercase"},
         "pre_tokenizer": {"type": "WhitespaceSplit"},
         "post_processor": None,
@@ -155,7 +164,7 @@ def _write_synthetic_e5_onnx_fixture(model_dir: Path) -> None:
 
     # Element types: FLOAT=1, INT64=7
     axis_raw = struct.pack("<q", 2)
-    basis = np.linspace(0.5, 2.5, 384, dtype=np.float32)
+    basis = np.linspace(0.5, 2.5, hidden_dim, dtype=np.float32)
     basis_raw = basis.tobytes()
 
     nodes = [
@@ -169,19 +178,19 @@ def _write_synthetic_e5_onnx_fixture(model_dir: Path) -> None:
     ]
     inits = [
         _onnx_tensor_proto("axis_const", 7, [1], axis_raw),
-        _onnx_tensor_proto("basis_const", 1, [1, 1, 384], basis_raw),
+        _onnx_tensor_proto("basis_const", 1, [1, 1, hidden_dim], basis_raw),
     ]
     inputs = [
         _onnx_value_info("input_ids", 7, ["B", "T"]),
         _onnx_value_info("attention_mask", 7, ["B", "T"]),
         _onnx_value_info("token_type_ids", 7, ["B", "T"]),
     ]
-    outputs = [_onnx_value_info("last_hidden_state", 1, ["B", "T", 384])]
+    outputs = [_onnx_value_info("last_hidden_state", 1, ["B", "T", hidden_dim])]
 
     graph = b""
     for n in nodes:
         graph += _pb_bytes(1, n)
-    graph += _pb_str(2, "synthetic_e5")
+    graph += _pb_str(2, "synthetic_arctic")
     for init in inits:
         graph += _pb_bytes(5, init)
     for inp in inputs:
@@ -358,31 +367,50 @@ def test_real_onnx_tokenizer_pooling_float16_and_lexical_fallback(tmp_path, monk
     lex_vecs = rag.embed_texts(["feature flags"], prefix="query: ")
     assert lex_vecs.shape == (1, 0)
 
-    # Real tokenizers.Tokenizer + onnxruntime.InferenceSession with synthetic 3-input ONNX graph
-    model_dir = tmp_path / "synth-e5"
-    _write_synthetic_e5_onnx_fixture(model_dir)
+    # Real tokenizers.Tokenizer + onnxruntime.InferenceSession with (B, T, 768) CLS + 256d MRL
+    model_dir = tmp_path / "synth-arctic"
+    _write_synthetic_onnx_fixture(model_dir, hidden_dim=768)
     monkeypatch.setenv("WORTLAUT_EMBEDDING_MODEL_DIR", str(model_dir))
     get_settings.cache_clear()
     rag._reset_embedder_for_tests()
 
     assert rag.embedder_is_available() is True
     assert rag.active_embedding_model_id() == rag.EMBEDDING_MODEL_ID
-    assert rag.embed_texts([], prefix="passage: ").shape == (0, rag.EMBEDDING_DIM)
+    assert rag.embed_texts([], role="passage").shape == (0, rag.EMBEDDING_DIM)
 
-    vecs = rag.embed_texts(["feature flags", "postgres database rollout"], prefix="passage: ")
+    vecs = rag.embed_texts(["feature flags", "postgres database rollout"], role="passage")
     assert vecs.shape == (2, rag.EMBEDDING_DIM)
+    assert vecs.shape[1] == 256
     assert vecs.dtype == np.float32
     norms = np.linalg.norm(vecs, axis=1)
     assert np.allclose(norms, 1.0, atol=1e-5)
 
-    # float16 `<f2` serialization halves storage (768 bytes) with < 1e-3 cosine drift
+    # role="query" prepends "query: " while role="passage" uses empty prefix -> distinct CLS vectors
+    q_vec = rag.embed_texts(["feature flags"], role="query")
+    assert not np.allclose(q_vec[0], vecs[0])
+    # Backward-compatible prefix="passage: " maps to role="passage" (no prefix)
+    p_compat = rag.embed_texts(["feature flags"], prefix="passage: ")
+    assert np.allclose(p_compat[0], vecs[0], atol=1e-6)
+
+    # float16 `<f2` serialization stores 512 bytes (256d) with < 1e-3 cosine drift
     blob0 = rag.pack_float16_embedding(vecs[0])
     blob1 = rag.pack_float16_embedding(vecs[1])
-    assert len(blob0) == rag.EMBEDDING_DIM * 2 == 768
+    assert len(blob0) == rag.EMBEDDING_DIM * 2 == 512
     unpacked = rag.unpack_float16_embeddings([blob0, blob1])
     assert unpacked.shape == (2, rag.EMBEDDING_DIM)
     assert float(unpacked[0] @ vecs[0]) > 0.999
     assert abs(float(unpacked[0] @ unpacked[1]) - float(vecs[0] @ vecs[1])) < 1e-3
+
+    # Missing `<pad>` token in tokenizer fails fast instead of silently falling back to ID 0
+    bad_dir = tmp_path / "no-pad"
+    _write_synthetic_onnx_fixture(bad_dir, hidden_dim=768, include_pad=False)
+    monkeypatch.setenv("WORTLAUT_EMBEDDING_MODEL_DIR", str(bad_dir))
+    get_settings.cache_clear()
+    rag._reset_embedder_for_tests()
+    import pytest
+
+    with pytest.raises(RuntimeError, match="missing required '<pad>' token"):
+        rag.embedder_is_available()
 
 
 # ---------------------------------------------------------------------------
@@ -1724,3 +1752,559 @@ def test_protocol_ask_security_rbac_opt_out_injection_and_error_gates(
         json={"question": "Geheimprojekt Orion"},
     )
     assert r_disabled.status_code == 503
+
+
+# ---------------------------------------------------------------------------
+# Phase 0: Offline bilingual RAG evaluation fixture & scoring invariants
+# ---------------------------------------------------------------------------
+
+
+def test_rag_eval_fixture_schema_and_disjoint_splits():
+    import json
+    from pathlib import Path
+
+    fixture_path = Path(__file__).resolve().parent / "fixtures" / "rag_eval_set.json"
+    data = json.loads(fixture_path.read_text(encoding="utf-8"))
+
+    assert data["schema_version"] == 1
+    corpus = data["corpus"]
+    assert len(corpus) >= 15
+    rec_keys = {str(r["key"]) for r in corpus}
+    assert len(rec_keys) == len(corpus)
+
+    dev_queries = data["splits"]["dev"]
+    test_queries = data["splits"]["test"]
+    assert len(dev_queries) >= 40
+    assert len(test_queries) >= 100
+
+    seen_ids: set[str] = set()
+    seen_texts: set[str] = set()
+    expected_buckets = {
+        "exact_entity",
+        "paraphrased",
+        "cross_lingual",
+        "pronoun_followup",
+        "negative",
+    }
+
+    for split_name, queries, min_per_bucket in (
+        ("dev", dev_queries, 8),
+        ("test", test_queries, 20),
+    ):
+        counts: dict[str, int] = {}
+        for q in queries:
+            qid = str(q["id"])
+            qtext = str(q["query"]).strip().lower()
+            bucket = str(q["bucket"])
+            assert qid not in seen_ids, f"duplicate query id {qid}"
+            assert qtext not in seen_texts, f"duplicate query text in {split_name}: {qtext}"
+            seen_ids.add(qid)
+            seen_texts.add(qtext)
+            assert bucket in expected_buckets
+            counts[bucket] = counts.get(bucket, 0) + 1
+            if bucket == "negative":
+                assert q["judgments"] == []
+            else:
+                assert q["judgments"]
+                for j in q["judgments"]:
+                    assert j["recording_key"] in rec_keys
+                    assert j.get("any_substrings") or j.get("offset_range")
+                    assert int(j.get("relevance", 1)) >= 1
+        assert set(counts) == expected_buckets
+        for bucket, count in counts.items():
+            assert count >= min_per_bucket, f"{split_name}/{bucket} has only {count} queries"
+
+
+def test_eval_rag_score_query_hits_graded_dedup_and_negative():
+    import importlib.util
+    from pathlib import Path
+
+    import pytest
+
+    from wortlaut import rag
+
+    script_path = Path(__file__).resolve().parents[1] / "scripts" / "eval_rag.py"
+    spec = importlib.util.spec_from_file_location("eval_rag_mod", script_path)
+    assert spec is not None and spec.loader is not None
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+
+    rec_a = uuid.uuid4()
+    rec_b = uuid.uuid4()
+    rec_map = {rec_a: "rec_01", rec_b: "rec_02"}
+
+    def _hit(rid: uuid.UUID, content: str, idx: int) -> rag.SearchHit:
+        return rag.SearchHit(
+            chunk_id=uuid.uuid4(),
+            recording_id=rid,
+            recording_title="Test",
+            recording_provider="google_meet",
+            recording_starts_at=datetime(2026, 11, 1, 9, 0, tzinfo=UTC),
+            chunk_index=idx,
+            chunk_kind="transcript",
+            speaker_label="Alice",
+            start_seconds=0.0,
+            end_seconds=10.0,
+            wall_clock="10:00",
+            keyframe_id=None,
+            content=content,
+            rrf_score=0.05,
+        )
+
+    # Duplicate chunks matching the same judgment must not inflate NDCG@5 above 1.0
+    judgments = [{"recording_key": "rec_01", "any_substrings": ["INFRA-209"], "relevance": 2}]
+    hits = [_hit(rec_a, "INFRA-209 first chunk", 0), _hit(rec_a, "INFRA-209 duplicate", 1)]
+    scores = mod.score_query_hits(hits, judgments, rec_map)
+    assert scores["ndcg_at_5"] == pytest.approx(1.0)
+    assert scores["recall_at_5"] == pytest.approx(1.0)
+    assert scores["mrr_at_10"] == pytest.approx(1.0)
+    assert scores["false_positive"] == 0.0
+
+    # Negative query flags false positive when any hit returns, 0.0 when empty
+    assert mod.score_query_hits(hits, [], rec_map)["false_positive"] == 1.0
+    assert mod.score_query_hits([], [], rec_map)["false_positive"] == 0.0
+
+
+# ---------------------------------------------------------------------------
+# Phase 1: Topic headers, 600c windows, #pause index gaps, glossary split,
+#          stopword/cosine floor, Kind-Weighted RRF, Small-to-Big & lock
+# ---------------------------------------------------------------------------
+
+
+def test_phase1_topic_headers_pause_gap_and_600c_windowing():
+    from wortlaut import rag
+
+    long_topic = "Architektur " + "X" * 100
+    payload = {
+        "time_origin_utc": "2026-11-18T10:00:00+00:00",
+        "pause_windows": [{"offset_seconds": 100.0, "end_offset_seconds": 130.0}],
+        "opted_out_windows": [{"start_offset_seconds": 210.0, "end_offset_seconds": 220.0}],
+        "summary": {
+            "summary": "Kurze Zusammenfassung.",
+            "topics": [
+                {"title": "No Offset Topic", "details": "No timestamp"},
+                {"title": long_topic, "offset_seconds": 10.0, "details": "Before pause"},
+                {
+                    "title": "Paused Topic Secret",
+                    "offset_seconds": 110.0,
+                    "details": "Inside pause",
+                },
+                {"title": "Post Pause Fallback", "offset_seconds": 190.0, "details": "After pause"},
+            ],
+        },
+        "notes": "N" * 750,  # Structured notes stay under 900c without splitting
+        "segments": [
+            {"speaker": "Alice", "start": 0.0, "end": 12.0, "text": "A" * 350},
+            {"speaker": "Bob", "start": 14.0, "end": 26.0, "text": "B" * 350},
+            {"speaker": "Alice", "start": 105.0, "end": 120.0, "text": "SECRET PAUSED SPEECH"},
+            {"speaker": "Bob", "start": 140.0, "end": 150.0, "text": "After pause discussion."},
+            {"speaker": "Alice", "start": 230.0, "end": 240.0, "text": "After opt-out window."},
+        ],
+    }
+
+    chunks = rag.build_protocol_chunks(
+        payload,
+        recording_title="Architektur Sync",
+        provider="google_meet",
+    )
+    notes_chunks = [c for c in chunks if c.chunk_kind == "notes"]
+    assert len(notes_chunks) == 1 and len(notes_chunks[0].content) == 750
+
+    t_chunks = [c for c in chunks if c.chunk_kind == "transcript"]
+    # 350 + 350 > 600 -> 2 chunks in first span, plus 1 after pause, 1 after opt-out
+    assert len(t_chunks) == 4
+    assert all("SECRET PAUSED SPEECH" not in c.content for c in t_chunks)
+    assert all("Paused Topic Secret" not in c.header for c in t_chunks)
+
+    # First transcript chunk inherits truncated topic within lead window (10.0 <= 0.0 + 15.0)
+    assert "Topic: Architektur " in t_chunks[0].header
+    assert len(t_chunks[0].header.split("Topic: ", 1)[1].split(" | ", 1)[0]) <= 80
+
+    # Contiguous (+1) within a span; gaps (+2) across kind, #pause, and opt-out boundaries
+    non_t_max = max(c.chunk_index for c in chunks if c.chunk_kind != "transcript")
+    assert t_chunks[0].chunk_index == non_t_max + 2
+    assert t_chunks[1].chunk_index == t_chunks[0].chunk_index + 1
+    assert t_chunks[2].chunk_index == t_chunks[1].chunk_index + 2  # #pause gap
+    assert t_chunks[3].chunk_index == t_chunks[2].chunk_index + 2  # opt-out gap
+
+    # Post-pause chunk at 140s must not inherit pre-pause topic; falls back to 190s
+    assert "Topic: Post Pause Fallback" in t_chunks[2].header
+
+    # Open-ended opted_out_window (end_offset_seconds=None) behaves as [start, +inf)
+    open_ow = rag._opted_out_intervals(
+        {"opted_out_windows": [{"offset_seconds": 50.0, "end_offset_seconds": None}]}
+    )
+    assert open_ow == [(50.0, float("inf"))]
+
+    # LLM-disabled recording (no summary.topics) falls back cleanly without "Topic:"
+    no_llm = rag.build_protocol_chunks(
+        {
+            "time_origin_utc": "2026-11-18T10:00:00+00:00",
+            "segments": [
+                {"speaker_label": "Alice", "start": 0.0, "end": 5.0, "text": "Plain turn."}
+            ],
+        },
+        recording_title="Plain Call",
+        provider="google_meet",
+    )
+    assert len(no_llm) == 1
+    assert "Topic:" not in no_llm[0].header
+    assert no_llm[0].header.startswith("[Plain Call | Alice |")
+
+
+def test_phase1_glossary_split_and_canonical_only_dense_query(database):
+    from wortlaut import glossary, rag
+    from wortlaut.models import GlossaryEntry
+
+    canonical, aliases = glossary.expand_query_with_local_glossary_split(
+        "Castrol Gate status",
+        ["KestrelGate"],
+        {"Castrol Gate": "KestrelGate", "Kestrell": "KestrelGate"},
+    )
+    assert canonical == ["KestrelGate"]
+    assert aliases == []
+
+    canonical2, aliases2 = glossary.expand_query_with_local_glossary_split(
+        "KestrelGate status",
+        ["KestrelGate"],
+        {"Castrol Gate": "KestrelGate", "Kestrell": "KestrelGate"},
+    )
+    assert canonical2 == []
+    assert set(aliases2) == {"Castrol Gate", "Kestrell"}
+
+    alice = Principal(
+        kind="user", sub="sub-alice@example.org", email="alice@example.org", is_admin=False
+    )
+    with Session(database) as db:
+        db.add(
+            GlossaryEntry(
+                owner_email="",
+                term_key="kestrelgate",
+                term="KestrelGate",
+                aliases=["Castrol Gate"],
+                disabled=False,
+            )
+        )
+        _seed_completed_recording(
+            db,
+            owner_email="alice@example.org",
+            title="Gateway Review",
+            segments=[
+                {"speaker": "Elena", "start": 0.0, "end": 8.0, "text": "KestrelGate rate limit 60."}
+            ],
+        )
+    assert rag.rag_index_batch(database) == 1
+
+    seen_dense_queries: list[str] = []
+
+    def spy_embed(texts: list[str], prefix: str) -> np.ndarray:
+        if prefix == "query: ":
+            seen_dense_queries.extend(texts)
+        v = np.zeros((len(texts), rag.EMBEDDING_DIM), dtype=np.float32)
+        v[:, 0] = 1.0
+        return v
+
+    rag.set_embedder_override_for_tests(spy_embed)
+    with Session(database) as db:
+        rag.search_protocol_chunks(db, alice, query="Castrol Gate burst")
+        rag.search_protocol_chunks(db, alice, query="KestrelGate burst")
+
+    assert seen_dense_queries[0] == "Castrol Gate burst (KestrelGate)"
+    assert seen_dense_queries[1] == "KestrelGate burst"
+
+
+def test_phase1_stopword_filtering_independent_cosine_floor_and_kind_weights(database):
+    from wortlaut import rag
+
+    or_q = rag._build_or_disjunction_query("Wie verhindern wir the rate limit?", [])
+    assert '"wie"' not in or_q.lower()
+    assert '"wir"' not in or_q.lower()
+    assert '"the"' not in or_q.lower()
+    assert '"verhindern"' in or_q
+    assert '"limit"' in or_q
+
+    id_q = rag._build_identifier_or_query("Wie ist PROJ-270 und S/4HANA?", ["KestrelGate"])
+    assert '"PROJ-270"' in id_q
+    assert '"S/4HANA"' in id_q
+    assert '"KestrelGate"' in id_q
+    assert '"wie"' not in id_q.lower()
+
+    alice = Principal(
+        kind="user", sub="sub-alice@example.org", email="alice@example.org", is_admin=False
+    )
+    with Session(database) as db:
+        _seed_completed_recording(
+            db,
+            owner_email="alice@example.org",
+            title="Release Sync",
+            segments=[
+                {
+                    "speaker": "Alice",
+                    "start": 0.0,
+                    "end": 10.0,
+                    "text": "Wir besprechen das Thema Release-Freigabe fuer Freitag.",
+                }
+            ],
+            protocol_meta={
+                "summary": {
+                    "decisions": [
+                        {
+                            "text": "Release-Freigabe erfolgt am Freitag ohne Ausnahme.",
+                            "offset_seconds": 5.0,
+                        }
+                    ]
+                }
+            },
+        )
+
+    # Low-similarity vectors for unrelated query with common German stopwords ("wie", "wir", "das")
+    basis_doc = np.zeros(rag.EMBEDDING_DIM, dtype=np.float32)
+    basis_doc[0] = 1.0
+    basis_unrelated = np.zeros(rag.EMBEDDING_DIM, dtype=np.float32)
+    basis_unrelated[1] = 1.0
+
+    def floor_embed(texts: list[str], prefix: str) -> np.ndarray:
+        out = []
+        for t in texts:
+            if "kaffeemaschine" in t.lower():
+                out.append(basis_unrelated)
+            else:
+                out.append(basis_doc)
+        return np.vstack(out)
+
+    rag.set_embedder_override_for_tests(floor_embed)
+    assert rag.rag_index_batch(database) == 1
+
+    with Session(database) as db:
+        # Stopwords must NOT populate lex_ranks or admit low-cosine vector hits
+        res_neg = rag.search_protocol_chunks(
+            db, alice, query="Wie warten wir das Kaffeemaschine Geraet?"
+        )
+        assert res_neg.hits == []
+
+        # Kind-Weighted RRF ranks `decision` above `transcript` for `kind="all"`, neutral otherwise
+        res_all = rag.search_protocol_chunks(db, alice, query="Release-Freigabe Freitag")
+        assert len(res_all.hits) >= 2
+        assert res_all.hits[0].chunk_kind == "decision"
+        res_tr = rag.search_protocol_chunks(
+            db, alice, query="Release-Freigabe Freitag", kind="transcript"
+        )
+        assert len(res_tr.hits) == 1
+        assert res_tr.hits[0].chunk_kind == "transcript"
+
+
+def test_phase1_small_to_big_neighbors_pause_isolation_and_advisory_lock(database):
+    from sqlalchemy import text as sa_text
+
+    from wortlaut import rag
+    from wortlaut.models import ProtocolChunk
+
+    alice = Principal(
+        kind="user", sub="sub-alice@example.org", email="alice@example.org", is_admin=False
+    )
+    start_dt = datetime(2026, 11, 18, 10, 0, 0, tzinfo=UTC)
+    with Session(database) as db:
+        rec_id = _seed_completed_recording(
+            db,
+            owner_email="alice@example.org",
+            title="Neighbor Test",
+            starts_at=start_dt,
+            pause_windows=[
+                {
+                    "started_at": (start_dt + timedelta(seconds=90.0)).isoformat(),
+                    "ended_at": (start_dt + timedelta(seconds=100.0)).isoformat(),
+                }
+            ],
+            segments=[
+                # Span 1: 3 windows (>= 600c across turns) with continuity <= 15s
+                {
+                    "speaker": "Alice",
+                    "start": 0.0,
+                    "end": 12.0,
+                    "text": "Preceding context turn " + "x" * 340,
+                },
+                {
+                    "speaker": "Bob",
+                    "start": 14.0,
+                    "end": 26.0,
+                    "text": "Target needle QUARTZ-99 " + "y" * 340,
+                },
+                {
+                    "speaker": "Alice",
+                    "start": 28.0,
+                    "end": 40.0,
+                    "text": "Following answer turn " + "z" * 340,
+                },
+                # Short 10s #pause at 90..100s — would pass <=15s gap check without index gap!
+                {
+                    "speaker": "Bob",
+                    "start": 84.0,
+                    "end": 88.0,
+                    "text": "Before short pause PRE-PAUSE-77",
+                },
+                {
+                    "speaker": "Alice",
+                    "start": 102.0,
+                    "end": 108.0,
+                    "text": "After short pause POST-PAUSE-88",
+                },
+            ],
+        )
+
+    # Advisory lock held by another connection causes rag_index_batch() to yield immediately (0)
+    with database.connect() as holder:
+        assert holder.execute(
+            sa_text("SELECT pg_try_advisory_lock(:k)"),
+            {"k": rag._RAG_INDEX_ADVISORY_LOCK_KEY},
+        ).scalar()
+        try:
+            assert rag.rag_index_batch(database) == 0
+        finally:
+            holder.execute(
+                sa_text("SELECT pg_advisory_unlock(:k)"),
+                {"k": rag._RAG_INDEX_ADVISORY_LOCK_KEY},
+            )
+            holder.commit()
+
+    assert rag.rag_index_batch(database) == 1
+
+    with Session(database) as db:
+        # context_window=0 leaves neighbor fields None
+        res_no_ctx = rag.search_protocol_chunks(
+            db, alice, query="QUARTZ-99", recording_id=rec_id, context_window=0
+        )
+        assert res_no_ctx.hits
+        assert res_no_ctx.hits[0].context_before is None
+        assert res_no_ctx.hits[0].context_after is None
+
+        # context_window=1 attaches continuous neighbors without mutating hit.content
+        res_ctx = rag.search_protocol_chunks(
+            db, alice, query="QUARTZ-99", recording_id=rec_id, context_window=1
+        )
+        hit = next(h for h in res_ctx.hits if "QUARTZ-99" in h.content)
+        assert "Preceding context turn" not in hit.content
+        assert hit.context_before is not None and "Preceding context turn" in hit.context_before
+        assert hit.context_after is not None and "Following answer turn" in hit.context_after
+
+        # Short 10s #pause must NEVER be crossed even though 102 - 88 = 14s <= 15s!
+        res_pause = rag.search_protocol_chunks(
+            db, alice, query="PRE-PAUSE-77", recording_id=rec_id, context_window=1
+        )
+        p_hit = next(h for h in res_pause.hits if "PRE-PAUSE-77" in h.content)
+        assert p_hit.context_after is None or "POST-PAUSE-88" not in p_hit.context_after
+
+        # Adjacent selected hits must not duplicate each other in context_before / context_after
+        res_both = rag.search_protocol_chunks(
+            db, alice, query="turn", recording_id=rec_id, limit=5, context_window=1
+        )
+        by_idx = {h.chunk_index: h for h in res_both.hits}
+        if hit.chunk_index in by_idx and (hit.chunk_index - 1) in by_idx:
+            assert by_idx[hit.chunk_index].context_before is None
+            assert by_idx[hit.chunk_index - 1].context_after is None
+
+        # Concurrent re-index layout mismatch (different embedding_model) blocks neighbor attachment
+        next_chunk = db.scalar(
+            select(ProtocolChunk).where(
+                ProtocolChunk.recording_id == rec_id,
+                ProtocolChunk.chunk_index == hit.chunk_index + 1,
+            )
+        )
+        assert next_chunk is not None
+        next_chunk.embedding_model = "legacy-other-model"
+        db.commit()
+
+        res_mismatch = rag.search_protocol_chunks(
+            db, alice, query="QUARTZ-99", recording_id=rec_id, context_window=1
+        )
+        m_hit = next(h for h in res_mismatch.hits if "QUARTZ-99" in h.content)
+        assert m_hit.context_after is None
+
+        # Legacy pre-`:v2` rows (no index-time #pause gaps) never attach neighbors even if matching
+        db.execute(
+            sa_text(
+                "UPDATE protocol_chunks SET embedding_model = 'multilingual-e5-small-int8' "
+                "WHERE recording_id = :rid"
+            ),
+            {"rid": rec_id},
+        )
+        db.commit()
+        res_legacy = rag.search_protocol_chunks(
+            db, alice, query="QUARTZ-99", recording_id=rec_id, context_window=1
+        )
+        l_hit = next(h for h in res_legacy.hits if "QUARTZ-99" in h.content)
+        assert l_hit.context_before is None
+        assert l_hit.context_after is None
+
+
+def test_phase2_mixed_model_backfill_from_legacy_384d_to_256d(database):
+    from wortlaut import rag
+    from wortlaut.models import ProtocolChunk
+
+    alice = Principal(
+        kind="user", sub="sub-alice@example.org", email="alice@example.org", is_admin=False
+    )
+    with Session(database) as db:
+        rec_legacy = _seed_completed_recording(
+            db,
+            owner_email="alice@example.org",
+            title="Legacy E5 Recording",
+            segments=[
+                {"speaker": "Alice", "start": 0.0, "end": 8.0, "text": "Legacy TITAN-384 rollout."}
+            ],
+            protocol_meta={"rag_indexed_model": "multilingual-e5-small-int8"},
+        )
+        rec_new = _seed_completed_recording(
+            db,
+            owner_email="alice@example.org",
+            title="Arctic MRL Recording",
+            segments=[
+                {"speaker": "Bob", "start": 0.0, "end": 8.0, "text": "Arctic ORION-256 rollout."}
+            ],
+        )
+        # Seed a legacy 384d (768-byte) row directly to simulate mid-rollout mixed-model DB state
+        legacy_vec = np.ones(384, dtype=np.float32)
+        legacy_vec /= np.linalg.norm(legacy_vec)
+        db.execute(
+            rag._INSERT_CHUNK_SQL,
+            {
+                "id": uuid.uuid4(),
+                "recording_id": rec_legacy,
+                "chunk_index": 0,
+                "chunk_kind": "transcript",
+                "speaker_label": "Alice",
+                "start_seconds": 0.0,
+                "end_seconds": 8.0,
+                "wall_clock": "10:00",
+                "keyframe_id": None,
+                "header": "[Legacy E5 Recording | Alice | 10:00]",
+                "content": "Alice: Legacy TITAN-384 rollout.",
+                "embedding_model": "multilingual-e5-small-int8",
+                "embedding_dim": 384,
+                "embedding": rag.pack_float16_embedding(legacy_vec),
+            },
+        )
+        db.commit()
+
+    # Before backfill completes, lexical search returns legacy 384d row with zero shape crash
+    with Session(database) as db:
+        pre_res = rag.search_protocol_chunks(db, alice, query="TITAN-384")
+        assert len(pre_res.hits) == 1
+        assert pre_res.hits[0].recording_id == rec_legacy
+
+    # Rolling backfill migrates both legacy (384d) and unindexed recordings to 256d Arctic v2
+    assert rag.rag_index_batch(database) == 2
+
+    with Session(database) as db:
+        rows = list(db.scalars(select(ProtocolChunk)).all())
+        assert rows
+        assert all(r.embedding_model == rag.EMBEDDING_MODEL_ID for r in rows)
+        assert all(r.embedding_dim == 256 for r in rows)
+        assert all(len(r.embedding) == 512 for r in rows)
+        rec_l = db.get(Recording, rec_legacy)
+        rec_n = db.get(Recording, rec_new)
+        assert (
+            rec_l is not None and rec_l.protocol_meta["rag_indexed_model"] == rag.EMBEDDING_MODEL_ID
+        )
+        assert (
+            rec_n is not None and rec_n.protocol_meta["rag_indexed_model"] == rag.EMBEDDING_MODEL_ID
+        )

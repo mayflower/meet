@@ -155,7 +155,7 @@ class Settings(BaseSettings):
     openai_model: str = "gpt-4o-mini"
     openai_timeout_seconds: int = Field(default=120, ge=5, le=600)
     rag_query_expansion_timeout_seconds: float = Field(default=1.5, ge=0.2, le=10.0)
-    embedding_model_dir: Path = Path("/app/models/multilingual-e5-small-int8")
+    embedding_model_dir: Path = Path("/app/models/arctic-embed-m-v2-int8")
 
     def openai_chat_configured(self) -> bool:
         return bool((self.openai_base_url or "").strip())

@@ -31,8 +31,8 @@ qa: ## Run all pre-commit & pre-push QA checks (secrets, lint, Helm, Trivy)
 	fi
 
 format: ## Auto-format Python code (meeting & asr)
-	uv run --directory services/meeting ruff format src tests ../../services/asr
-	uv run --directory services/meeting ruff check --fix src tests ../../services/asr
+	uv run --directory services/meeting ruff format src tests scripts ../../services/asr
+	uv run --directory services/meeting ruff check --fix src tests scripts ../../services/asr
 
 dev: ## Start Tilt development loop against .dev/kubeconfig (default: local kind)
 	./scripts/dev.sh
@@ -66,8 +66,8 @@ test-live-login: ## Save interactive host session cookies for live E2E
 	npm --prefix worker run test:live -- --save-host-session "$${PROVIDER:-google_meet}"
 
 lint: ## Run Ruff, Basedpyright, Vulture, tsc, Biome & Knip
-	uv run --directory services/meeting ruff check src tests ../../services/asr
-	uv run --directory services/meeting ruff format --check src tests ../../services/asr
+	uv run --directory services/meeting ruff check src tests scripts ../../services/asr
+	uv run --directory services/meeting ruff format --check src tests scripts ../../services/asr
 	uv run --directory services/meeting basedpyright
 	uv run --directory services/meeting vulture
 	npm --prefix worker run typecheck

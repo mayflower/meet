@@ -1,0 +1,3384 @@
+{
+  "schema_version": 1,
+  "description": "Deterministic bilingual (DE/EN/mixed) RAG evaluation corpus with disjoint dev/test splits and chunk-size-invariant judgments.",
+  "glossary": [
+    {
+      "term": "KestrelGate",
+      "aliases": [
+        "Castrol Gate",
+        "Kestrel",
+        "Kestrell Gate"
+      ]
+    },
+    {
+      "term": "NordVault",
+      "aliases": [
+        "North Vault",
+        "Nordwald",
+        "Nord Volt"
+      ]
+    },
+    {
+      "term": "VektorGrid",
+      "aliases": [
+        "Vector Greet",
+        "Wektor Grid",
+        "Vektor Grit"
+      ]
+    },
+    {
+      "term": "S/4HANA",
+      "aliases": [
+        "S4 Hana",
+        "Es Vier Hana",
+        "SAP Hana 4"
+      ]
+    },
+    {
+      "term": "DSGVO",
+      "aliases": [
+        "GDPR",
+        "Datenschutzgrundverordnung"
+      ]
+    },
+    {
+      "term": "ArgoCD",
+      "aliases": [
+        "Argo CD",
+        "Argo Seedee"
+      ]
+    },
+    {
+      "term": "Keycloak",
+      "aliases": [
+        "Key Cloak",
+        "Kiklok"
+      ]
+    },
+    {
+      "term": "RustFS",
+      "aliases": [
+        "Rust FS",
+        "Rast FS"
+      ]
+    }
+  ],
+  "corpus": [
+    {
+      "key": "rec_01",
+      "title": "PostgreSQL 17 Storage & Retention Architecture",
+      "provider": "google_meet",
+      "starts_at": "2026-11-01T09:00:00+00:00",
+      "pause_windows": [
+        {
+          "start_offset_seconds": 195.0,
+          "end_offset_seconds": 240.0
+        }
+      ],
+      "segments": [
+        {
+          "speaker": "Markus",
+          "start": 5.0,
+          "end": 18.0,
+          "text": "Willkommen zur Architekturrunde. Wir sprechen zuerst ueber das Plattenwachstum bei den Rohaudio-Dateien in RustFS."
+        },
+        {
+          "speaker": "Hannah",
+          "start": 20.0,
+          "end": 38.0,
+          "text": "Aktuell laufen die Buckets nach sechs Wochen voll, weil wir alte Aufnahmen noch manuell loeschen muessen. Ticket INFRA-209 verfolgt das schon seit Oktober."
+        },
+        {
+          "speaker": "Markus",
+          "start": 40.0,
+          "end": 55.0,
+          "text": "Also schalten wir den automatischen Hintergrundjob scharf: Rohaudio nach 24 Stunden entfernen und Folien nach 30 Tagen endgueltig bereinigen."
+        },
+        {
+          "speaker": "Hannah",
+          "start": 57.0,
+          "end": 69.0,
+          "text": "Ja genau, das ziehen wir bis Freitag produktiv hoch, damit der Speicher dauerhaft unter 40 Prozent bleibt."
+        },
+        {
+          "speaker": "Markus",
+          "start": 120.0,
+          "end": 140.0,
+          "text": "Zweites Thema: unsere Vektorsuche in PostgreSQL 17. Brauchen wir wirklich pgvector als Erweiterung fuer den Cluster?"
+        },
+        {
+          "speaker": "Lukas",
+          "start": 142.0,
+          "end": 165.0,
+          "text": "Nein, fuer dreissigtausend Chunks reichen float16 BYTEA Spalten und NumPy komplett aus. Das spart uns den Operator-Wartungsaufwand im Cluster."
+        },
+        {
+          "speaker": "Hannah",
+          "start": 167.0,
+          "end": 182.0,
+          "text": "Einverstanden, wir bleiben bei der reinen Standard-Datenbank ohne zusaetzliche Erweiterungen."
+        },
+        {
+          "speaker": "Markus",
+          "start": 205.0,
+          "end": 225.0,
+          "text": "VERTRAULICH PAUSE: Gehaltsverhandlung und geheime Bonusstaffel fuer das Management Team."
+        },
+        {
+          "speaker": "Lukas",
+          "start": 250.0,
+          "end": 272.0,
+          "text": "Zurueck aus der Pause. Fuer die Backup-Strategie legen wir taegliche WAL-Archive in NordVault ab."
+        },
+        {
+          "speaker": "Markus",
+          "start": 275.0,
+          "end": 292.0,
+          "text": "Perfekt, und ein monatlicher Restore-Test auf Staging wird Pflicht fuer das Plattform-Team."
+        }
+      ],
+      "protocol_meta": {
+        "summary": {
+          "summary": "Festlegung automatischer Speicherbereinigung in RustFS, Verzicht auf pgvector zugunsten von float16 BYTEA und taegliche WAL-Backups in NordVault.",
+          "topics": [
+            {
+              "title": "Automatische Speicherbereinigung RustFS",
+              "offset_seconds": 5.0,
+              "details": "24h Audio- und 30-Tage-Folien-Loeschung."
+            },
+            {
+              "title": "PostgreSQL 17 Vektorspeicherung ohne pgvector",
+              "offset_seconds": 120.0,
+              "details": "float16 BYTEA + NumPy statt pgvector."
+            },
+            {
+              "title": "WAL-Archivierung in NordVault",
+              "offset_seconds": 250.0,
+              "details": "Taegliche Backups und monatlicher Restore-Test."
+            }
+          ],
+          "decisions": [
+            {
+              "text": "Rohaudio wird nach 24 Stunden und Folien werden nach 30 Tagen automatisch geloescht.",
+              "offset_seconds": 40.0
+            },
+            {
+              "text": "Keine pgvector-Extension; Embeddings bleiben in float16 BYTEA.",
+              "offset_seconds": 142.0
+            }
+          ],
+          "action_items": [
+            {
+              "owner": "Hannah",
+              "task": "INFRA-209 Hintergrundjob bis Freitag aktivieren",
+              "due": "Freitag"
+            },
+            {
+              "owner": "Lukas",
+              "task": "Monatlichen Staging-Restore aus NordVault automatisieren",
+              "due": "Ende Monat"
+            }
+          ]
+        },
+        "notes": "# Storage & DB\n\n- INFRA-209: RustFS lifecycle policy\n- NordVault WAL retention: 30 Tage"
+      },
+      "keyframes": [
+        {
+          "offset_seconds": 135.0,
+          "presenter": "Lukas",
+          "view": "PostgreSQL 17 BYTEA vs pgvector latency chart",
+          "summary": "30k x 256d float16 fits in 15 MB RAM",
+          "terms": [
+            "PostgreSQL 17",
+            "float16",
+            "BYTEA"
+          ]
+        }
+      ]
+    },
+    {
+      "key": "rec_02",
+      "title": "KestrelGate API Gateway & Rate-Limiting Review",
+      "provider": "teams",
+      "starts_at": "2026-11-02T10:30:00+00:00",
+      "segments": [
+        {
+          "speaker": "Elena",
+          "start": 4.0,
+          "end": 22.0,
+          "text": "Let us review the burst protection on KestrelGate before the enterprise launch. Last week a single tenant saturated the ingestion endpoint."
+        },
+        {
+          "speaker": "Tobias",
+          "start": 24.0,
+          "end": 44.0,
+          "text": "Right, ticket PLAT-412 tracks the token bucket limiter. We set 60 write requests per minute per principal with HTTP 429 and Retry-After headers."
+        },
+        {
+          "speaker": "Elena",
+          "start": 46.0,
+          "end": 62.0,
+          "text": "And what about read-only search calls? We do not want MCP clients throttled during normal interactive Q&A."
+        },
+        {
+          "speaker": "Tobias",
+          "start": 64.0,
+          "end": 80.0,
+          "text": "Read endpoints allow 240 requests per minute, and we log every rejected call into the immutable audit table."
+        },
+        {
+          "speaker": "Elena",
+          "start": 130.0,
+          "end": 152.0,
+          "text": "Next topic: zero-downtime TLS certificate rotation at the ingress layer. Currently manual renewals caused a short outage in October."
+        },
+        {
+          "speaker": "Tobias",
+          "start": 154.0,
+          "end": 176.0,
+          "text": "Cert-manager now handles ACME DNS-01 challenges automatically thirty days before expiry, so operations does not touch secrets manually anymore."
+        },
+        {
+          "speaker": "Elena",
+          "start": 178.0,
+          "end": 192.0,
+          "text": "Great, let us lock that in and close the incident follow-up by Wednesday."
+        }
+      ],
+      "protocol_meta": {
+        "summary": {
+          "summary": "Configured per-principal token-bucket rate limits on KestrelGate (PLAT-412) and automated TLS certificate rotation with cert-manager.",
+          "topics": [
+            {
+              "title": "KestrelGate Rate Limiting",
+              "offset_seconds": 4.0,
+              "details": "60 rpm writes, 240 rpm reads, audit logging."
+            },
+            {
+              "title": "Automated TLS Certificate Rotation",
+              "offset_seconds": 130.0,
+              "details": "ACME DNS-01 via cert-manager 30 days ahead."
+            }
+          ],
+          "decisions": [
+            {
+              "text": "Enforce 60 write requests/min and 240 read requests/min per principal on KestrelGate.",
+              "offset_seconds": 24.0
+            },
+            {
+              "text": "Automate TLS renewal via cert-manager ACME DNS-01 thirty days before expiration.",
+              "offset_seconds": 154.0
+            }
+          ],
+          "action_items": [
+            {
+              "owner": "Tobias",
+              "task": "Deploy PLAT-412 limiter config to production",
+              "due": "Wednesday"
+            }
+          ]
+        },
+        "notes": "# KestrelGate\n\nPLAT-412: HTTP 429 with Retry-After."
+      }
+    },
+    {
+      "key": "rec_03",
+      "title": "SAP S/4HANA Konnektor & Kunden-Migration",
+      "provider": "webex",
+      "starts_at": "2026-11-03T14:00:00+00:00",
+      "segments": [
+        {
+          "speaker": "Dr. Weber",
+          "start": 6.0,
+          "end": 26.0,
+          "text": "Im Kundenprojekt fuer S4 Hana muessen wir die Rechnungsbuchungen ohne Ausfallzeit vom Altsystem uebernehmen. Das ist Ticket FIN-305."
+        },
+        {
+          "speaker": "Clara",
+          "start": 28.0,
+          "end": 48.0,
+          "text": "Die groesste Huerde waren doppelte Buchungssaetze bei Netzwerkabbruechen. Mit einem Idempotency-Key pro Belegnummer ist das Problem jetzt geloest."
+        },
+        {
+          "speaker": "Dr. Weber",
+          "start": 50.0,
+          "end": 68.0,
+          "text": "Wann schalten wir den Parallelbetrieb fuer die ersten drei Mandanten frei?"
+        },
+        {
+          "speaker": "Clara",
+          "start": 70.0,
+          "end": 85.0,
+          "text": "Genau das starten wir am Montag um acht Uhr morgens mit Schattenbuchungen im Lesemodus."
+        },
+        {
+          "speaker": "Dr. Weber",
+          "start": 140.0,
+          "end": 162.0,
+          "text": "Noch zur Datenschutzdokumentation: Die Datenschutz Folge Abschaetzung nach DSGVO braucht noch die Liste aller Unterauftragsverarbeiter."
+        },
+        {
+          "speaker": "Clara",
+          "start": 164.0,
+          "end": 186.0,
+          "text": "Alle Verarbeitungsschritte laufen ausschliesslich im Frankfurter Rechenzentrum, es gibt keinen Datentransfer in Drittstaaten."
+        }
+      ],
+      "protocol_meta": {
+        "summary": {
+          "summary": "S/4HANA Konnektor nutzt Idempotency-Keys gegen Doppelbuchungen (FIN-305), startet Montag im Parallelbetrieb und verarbeitet Daten ausschliesslich in Frankfurt nach DSGVO.",
+          "topics": [
+            {
+              "title": "S/4HANA Idempotente Rechnungsuebernahme",
+              "offset_seconds": 6.0,
+              "details": "FIN-305 Idempotency-Key und Parallelbetrieb."
+            },
+            {
+              "title": "DSGVO & Rechenzentrum Frankfurt",
+              "offset_seconds": 140.0,
+              "details": "Kein Drittstaatentransfer."
+            }
+          ],
+          "decisions": [
+            {
+              "text": "Schattenbuchungen fuer S/4HANA starten am Montag fuer drei Pilotmandanten.",
+              "offset_seconds": 70.0
+            }
+          ],
+          "action_items": [
+            {
+              "owner": "Clara",
+              "task": "Unterauftragsverarbeiter-Liste fuer DSGVO-Folgenabschaetzung uebergeben",
+              "due": "Donnerstag"
+            }
+          ]
+        },
+        "notes": "# S/4HANA\n\nFIN-305: Idempotency-Key pro Belegnummer."
+      }
+    },
+    {
+      "key": "rec_04",
+      "title": "Security Audit SEC-88 & Keycloak OAuth 2.1 PKCE",
+      "provider": "zoom",
+      "starts_at": "2026-11-04T11:00:00+00:00",
+      "segments": [
+        {
+          "speaker": "Stefan",
+          "start": 5.0,
+          "end": 25.0,
+          "text": "Der externe Penetrationstest fuer SEC-88 hat zwei wichtige Punkte beim SSO mit Key Cloak gefunden."
+        },
+        {
+          "speaker": "Nadia",
+          "start": 27.0,
+          "end": 49.0,
+          "text": "Erstens akzeptierte ein alter Endpunkt noch implizite Tokens ohne PKCE. Wir erzwingen jetzt ausschliesslich Authorization Code Flow mit S256 PKCE."
+        },
+        {
+          "speaker": "Stefan",
+          "start": 51.0,
+          "end": 70.0,
+          "text": "Und zweitens muessen MCP-Schreibberechtigungen standardmaessig deaktiviert sein, also mcp:read als Default und mcp:write nur per explizitem Opt-in."
+        },
+        {
+          "speaker": "Nadia",
+          "start": 72.0,
+          "end": 88.0,
+          "text": "Ja, das habe ich schon umgesetzt und die kurzen Access-Token-Laufzeiten auf fuenfzehn Minuten begrenzt."
+        },
+        {
+          "speaker": "Stefan",
+          "start": 145.0,
+          "end": 168.0,
+          "text": "Fuer die Cluster-Abschottung aktivieren wir ausserdem Kubernetes NetworkPolicies, damit Browser-Worker die Cloud-Metadaten-IP 169.254.169.254 nicht erreichen koennen."
+        },
+        {
+          "speaker": "Nadia",
+          "start": 170.0,
+          "end": 188.0,
+          "text": "Richtig, nur der Meeting-Dienst darf direkt mit PostgreSQL und RustFS sprechen."
+        }
+      ],
+      "protocol_meta": {
+        "summary": {
+          "summary": "Behebung der SEC-88 Pentest-Befunde: S256 PKCE Pflicht in Keycloak, mcp:read Default-Scope, 15-Minuten Access Tokens und Kubernetes NetworkPolicies gegen SSRF.",
+          "topics": [
+            {
+              "title": "Keycloak OAuth 2.1 PKCE & MCP Scopes",
+              "offset_seconds": 5.0,
+              "details": "SEC-88 S256 PKCE und 15 min Token-TTL."
+            },
+            {
+              "title": "Kubernetes NetworkPolicies fuer Worker",
+              "offset_seconds": 145.0,
+              "details": "Blockade der Cloud-Metadaten-IP."
+            }
+          ],
+          "decisions": [
+            {
+              "text": "Nur Authorization Code Flow mit S256 PKCE zulassen; Access-Token-TTL auf 15 Minuten begrenzen.",
+              "offset_seconds": 27.0
+            },
+            {
+              "text": "Worker-Pods per NetworkPolicy von Datenbank, S3 und 169.254.169.254 isolieren.",
+              "offset_seconds": 145.0
+            }
+          ],
+          "action_items": [
+            {
+              "owner": "Nadia",
+              "task": "Retest-Nachweis fuer SEC-88 an Auditor senden",
+              "due": "Dienstag"
+            }
+          ]
+        },
+        "notes": "# SEC-88\n\nKeycloak S256 PKCE + NetworkPolicies."
+      }
+    },
+    {
+      "key": "rec_05",
+      "title": "ArgoCD GitOps Deployment & Canary Rollout",
+      "provider": "google_meet",
+      "starts_at": "2026-11-05T08:30:00+00:00",
+      "segments": [
+        {
+          "speaker": "Jonas",
+          "start": 3.0,
+          "end": 22.0,
+          "text": "Wir stellen die Produktions-Deployments komplett auf Argo CD um. Manuelle helm upgrade Befehle auf dem Produktivcluster sind ab sofort tabu."
+        },
+        {
+          "speaker": "Miriam",
+          "start": 24.0,
+          "end": 45.0,
+          "text": "Jedes Image wird ueber den unveraenderlichen Git-SHA Tag im GitOps-Repository ausgerollt, niemals ueber latest."
+        },
+        {
+          "speaker": "Jonas",
+          "start": 47.0,
+          "end": 64.0,
+          "text": "Und was passiert, wenn die Readiness-Probe nach einem Release fehlschlaegt?"
+        },
+        {
+          "speaker": "Miriam",
+          "start": 66.0,
+          "end": 84.0,
+          "text": "Dann stoppt der RollingUpdate sofort, behaelt die laufenden Pods und wir machen einfach ein git revert im Cluster-Repo."
+        },
+        {
+          "speaker": "Jonas",
+          "start": 135.0,
+          "end": 158.0,
+          "text": "Noch kurz zum GPU-Knoten fuer den ASR-Dienst: Durch die Toleration landet wortlaut-asr exklusiv auf dem NVIDIA-Node, waehrend der Meeting-Dienst auf CPU-Knoten bleibt."
+        },
+        {
+          "speaker": "Miriam",
+          "start": 160.0,
+          "end": 175.0,
+          "text": "Genau, so blockiert ein Web-UI-Neustart niemals laufende Transkriptionen."
+        }
+      ],
+      "protocol_meta": {
+        "summary": {
+          "summary": "Umstellung auf ArgoCD GitOps mit unveraenderlichen SHA-Tags, Rollback via git revert und sauberer Trennung von GPU-ASR und CPU-Meeting-Pods.",
+          "topics": [
+            {
+              "title": "ArgoCD GitOps & SHA-Tagging",
+              "offset_seconds": 3.0,
+              "details": "Keine manuellen helm upgrades, Rollback per git revert."
+            },
+            {
+              "title": "GPU-Node Scheduling fuer ASR",
+              "offset_seconds": 135.0,
+              "details": "Trennung von ASR-GPU und Meeting-CPU."
+            }
+          ],
+          "decisions": [
+            {
+              "text": "Produktion wird ausschliesslich ueber ArgoCD mit sha-<commit> Image-Tags deployed.",
+              "offset_seconds": 24.0
+            }
+          ],
+          "action_items": [
+            {
+              "owner": "Miriam",
+              "task": "Runbook fuer GitOps-Rollback dokumentieren",
+              "due": "Freitag"
+            }
+          ]
+        },
+        "notes": "# GitOps\n\nArgoCD + sha-tags, kein latest."
+      }
+    },
+    {
+      "key": "rec_06",
+      "title": "VektorGrid Telemetry & OpenTelemetry Tracing",
+      "provider": "teams",
+      "starts_at": "2026-11-06T15:00:00+00:00",
+      "segments": [
+        {
+          "speaker": "Alex",
+          "start": 5.0,
+          "end": 26.0,
+          "text": "Our latency investigations in VektorGrid took too long because database queries and HTTP calls were missing correlation IDs."
+        },
+        {
+          "speaker": "Sarah",
+          "start": 28.0,
+          "end": 48.0,
+          "text": "Under DATA-77 we wired OpenTelemetry tracing across FastAPI and SQLAlchemy, exporting OTLP spans to Tempo with a 10 percent tail-sampling rule."
+        },
+        {
+          "speaker": "Alex",
+          "start": 50.0,
+          "end": 68.0,
+          "text": "Does that capture slow outliers above 500 milliseconds automatically?"
+        },
+        {
+          "speaker": "Sarah",
+          "start": 70.0,
+          "end": 86.0,
+          "text": "Yes, every request slower than 500 ms or returning HTTP 5xx is sampled at 100 percent so we never miss a bottleneck."
+        },
+        {
+          "speaker": "Alex",
+          "start": 130.0,
+          "end": 152.0,
+          "text": "Make sure we strip Authorization headers and raw transcript text from span attributes before exporting telemetry."
+        },
+        {
+          "speaker": "Sarah",
+          "start": 154.0,
+          "end": 170.0,
+          "text": "Already verified: only request IDs, durations, status codes, and aggregate hit counts leave the pod."
+        }
+      ],
+      "protocol_meta": {
+        "summary": {
+          "summary": "Added OpenTelemetry OTLP tracing for VektorGrid (DATA-77) with 10% baseline / 100% slow-or-error tail sampling and PII scrubbing on span attributes.",
+          "topics": [
+            {
+              "title": "OpenTelemetry Tail Sampling",
+              "offset_seconds": 5.0,
+              "details": "DATA-77: 100% sampling on >500ms or 5xx."
+            },
+            {
+              "title": "Telemetry PII Redaction",
+              "offset_seconds": 130.0,
+              "details": "No headers or transcript payloads in spans."
+            }
+          ],
+          "decisions": [
+            {
+              "text": "Sample 100% of traces exceeding 500 ms or returning 5xx, while stripping PII and transcript content.",
+              "offset_seconds": 70.0
+            }
+          ],
+          "action_items": [
+            {
+              "owner": "Sarah",
+              "task": "Add Grafana latency alert on p95 > 400 ms",
+              "due": "Monday"
+            }
+          ]
+        },
+        "notes": "# Observability\n\nDATA-77: OTLP -> Tempo, no PII in spans."
+      },
+      "keyframes": [
+        {
+          "offset_seconds": 40.0,
+          "presenter": "Sarah",
+          "view": "VektorGrid OTLP tail-sampling pipeline diagram",
+          "summary": "FastAPI -> OTel Collector -> Tempo (100% slow/5xx)",
+          "terms": [
+            "OpenTelemetry",
+            "Tempo",
+            "DATA-77"
+          ]
+        }
+      ]
+    },
+    {
+      "key": "rec_07",
+      "title": "Quarterly Billing & Enterprise Seat Pricing (BILL-119)",
+      "provider": "zoom",
+      "starts_at": "2026-11-07T09:30:00+00:00",
+      "segments": [
+        {
+          "speaker": "Katrin",
+          "start": 4.0,
+          "end": 25.0,
+          "text": "Fuer das vierte Quartal muessen wir die Preisstaffel fuer Grosskunden ueberarbeiten. Ticket BILL-119 fasst die neuen Paketgrenzen zusammen."
+        },
+        {
+          "speaker": "David",
+          "start": 27.0,
+          "end": 47.0,
+          "text": "Ab hundert aktiven Nutzern gewaehren wir zwanzig Prozent Mengenrabatt bei jaehrlicher Vorauszahlung, inklusive dediziertem Support-SLA von vier Stunden."
+        },
+        {
+          "speaker": "Katrin",
+          "start": 49.0,
+          "end": 65.0,
+          "text": "Und gilt der Rabatt auch fuer bestehende Vertraege bei der naechsten Verlaengerung?"
+        },
+        {
+          "speaker": "David",
+          "start": 67.0,
+          "end": 82.0,
+          "text": "Ja, Bestandskunden wechseln automatisch in die guenstigere Staffel, sobald sie die hundert Lizenzen ueberschreiten."
+        },
+        {
+          "speaker": "Katrin",
+          "start": 130.0,
+          "end": 152.0,
+          "text": "Zweiter Punkt: Kunden fragen nach automatischen SEPA-Lastschriften statt manueller PDF-Rechnungen."
+        },
+        {
+          "speaker": "David",
+          "start": 154.0,
+          "end": 172.0,
+          "text": "Wir schalten SEPA-Direct-Debit fuer alle Euro-Kunden ab Januar frei; US-Kunden bleiben bei Kreditkarte und Wire Transfer."
+        }
+      ],
+      "protocol_meta": {
+        "summary": {
+          "summary": "Neue Enterprise-Preisstaffel (BILL-119): 20% Rabatt ab 100 Lizenzen bei Jahreszahlung, 4h Support-SLA und SEPA-Lastschrift ab Januar.",
+          "topics": [
+            {
+              "title": "Enterprise Mengenrabatt & SLA",
+              "offset_seconds": 4.0,
+              "details": "BILL-119: 20% ab 100 Seats, 4h SLA."
+            },
+            {
+              "title": "SEPA-Lastschrift Einfuehrung",
+              "offset_seconds": 130.0,
+              "details": "Start im Januar fuer Euro-Kunden."
+            }
+          ],
+          "decisions": [
+            {
+              "text": "20% Mengenrabatt ab 100 aktiven Nutzern bei Jahreszahlung inklusive 4h-Support-SLA.",
+              "offset_seconds": 27.0
+            },
+            {
+              "text": "SEPA-Lastschrift fuer Euro-Kunden startet im Januar.",
+              "offset_seconds": 154.0
+            }
+          ],
+          "action_items": [
+            {
+              "owner": "David",
+              "task": "Preisliste BILL-119 im Vertriebsportal aktualisieren",
+              "due": "Mittwoch"
+            }
+          ]
+        },
+        "notes": "# Billing\n\nBILL-119: 20% volume discount >= 100 seats."
+      }
+    },
+    {
+      "key": "rec_08",
+      "title": "Live Audio Capture & Speaker Attribution Deep Dive",
+      "provider": "google_meet",
+      "starts_at": "2026-11-08T13:00:00+00:00",
+      "segments": [
+        {
+          "speaker": "Jan",
+          "start": 5.0,
+          "end": 26.0,
+          "text": "Beim Google Meet Treiber gab es letzte Woche einen kurzen Aussetzer, wenn Teilnehmer ihr Mikrofon waehrend eines Netzwerkwechsels neu verbunden haben."
+        },
+        {
+          "speaker": "Maren",
+          "start": 28.0,
+          "end": 49.0,
+          "text": "Die Ursache war ein fehlender SSRC-Rebind im WebRTC-Interceptor. Jetzt binden wir jeden empfangenen Audiotrack vor dem Mix eindeutig an die Provider-Teilnehmer-ID."
+        },
+        {
+          "speaker": "Jan",
+          "start": 51.0,
+          "end": 69.0,
+          "text": "Und wir verwenden ausdruecklich keine nachtraegliche Diarisierung oder Voiceprints als Ersatz, richtig?"
+        },
+        {
+          "speaker": "Maren",
+          "start": 71.0,
+          "end": 88.0,
+          "text": "Exakt. Wenn die Teilnehmerbindung verloren geht, markieren wir das Segment lieber als unbekannt statt Namen ueber Active-Speaker-Heuristiken zu raten."
+        },
+        {
+          "speaker": "Jan",
+          "start": 135.0,
+          "end": 156.0,
+          "text": "Wie sieht es mit der Privatsphaere bei Bildschirmfreigaben aus?"
+        },
+        {
+          "speaker": "Maren",
+          "start": 158.0,
+          "end": 178.0,
+          "text": "Der YuNet-Gesichtsdetektor prueft jedes Keyframe fail-closed und verpixelt Kamerabilder automatisch, bevor die Folie in RustFS landet."
+        }
+      ],
+      "protocol_meta": {
+        "summary": {
+          "summary": "Behebung des SSRC-Rebinds fuer direkte WebRTC-Sprecherzuordnung ohne Diarisierung sowie fail-closed Gesichtsverpixelung per YuNet vor dem S3-Upload.",
+          "topics": [
+            {
+              "title": "WebRTC SSRC-Rebind & Sprecherbindung",
+              "offset_seconds": 5.0,
+              "details": "Direkte Audioquellen vor dem Mix, keine Diarisierung."
+            },
+            {
+              "title": "Fail-Closed Keyframe Privacy mit YuNet",
+              "offset_seconds": 135.0,
+              "details": "Automatische Verpixelung vor Upload in RustFS."
+            }
+          ],
+          "decisions": [
+            {
+              "text": "Sprecheridentitaet basiert ausschliesslich auf nachgewiesener Provider-Teilnehmerbindung vor dem Audio-Mix.",
+              "offset_seconds": 28.0
+            }
+          ],
+          "action_items": [
+            {
+              "owner": "Maren",
+              "task": "Vier-Sprecher-SFU-Test gegen Google Meet wiederholen",
+              "due": "Freitag"
+            }
+          ]
+        },
+        "notes": "# Capture\n\nNo diarization, no voiceprints; YuNet fail-closed privacy."
+      }
+    },
+    {
+      "key": "rec_09",
+      "title": "Mobile Offline Sync & Conflict Resolution",
+      "provider": "teams",
+      "starts_at": "2026-11-09T10:00:00+00:00",
+      "segments": [
+        {
+          "speaker": "Liam",
+          "start": 6.0,
+          "end": 26.0,
+          "text": "Field engineers lose LTE connectivity in basement server rooms, so meeting notes edited on tablets must survive offline mode."
+        },
+        {
+          "speaker": "Sophie",
+          "start": 28.0,
+          "end": 49.0,
+          "text": "We switched local storage to SQLite with an outbox queue. When the device reconnects, it sends patch operations with optimistic version counters."
+        },
+        {
+          "speaker": "Liam",
+          "start": 51.0,
+          "end": 68.0,
+          "text": "What happens if two engineers edit the exact same checklist item while offline?"
+        },
+        {
+          "speaker": "Sophie",
+          "start": 70.0,
+          "end": 88.0,
+          "text": "Instead of silently overwriting, the server returns HTTP 409 and the app shows a side-by-side merge dialog so no field measurement is lost."
+        },
+        {
+          "speaker": "Liam",
+          "start": 135.0,
+          "end": 156.0,
+          "text": "Let us also cap cached attachments at 250 megabytes per device using least-recently-used eviction."
+        },
+        {
+          "speaker": "Sophie",
+          "start": 158.0,
+          "end": 174.0,
+          "text": "Agreed, that keeps older tablets responsive without filling flash storage."
+        }
+      ],
+      "protocol_meta": {
+        "summary": {
+          "summary": "Offline tablet note editing uses SQLite outbox queues, optimistic version checks returning HTTP 409 side-by-side merges, and a 250 MB LRU attachment cache.",
+          "topics": [
+            {
+              "title": "Offline Outbox Queue & Conflict Merge",
+              "offset_seconds": 6.0,
+              "details": "SQLite outbox, HTTP 409 side-by-side resolution."
+            },
+            {
+              "title": "Device Cache Quota",
+              "offset_seconds": 135.0,
+              "details": "250 MB LRU eviction cap."
+            }
+          ],
+          "decisions": [
+            {
+              "text": "Return HTTP 409 on concurrent offline edits and display a side-by-side merge UI rather than last-write-wins.",
+              "offset_seconds": 70.0
+            }
+          ],
+          "action_items": [
+            {
+              "owner": "Sophie",
+              "task": "Implement 250 MB LRU cache pruning on iPad build",
+              "due": "Thursday"
+            }
+          ]
+        },
+        "notes": "# Offline Sync\n\nSQLite outbox + HTTP 409 merge dialog."
+      }
+    },
+    {
+      "key": "rec_10",
+      "title": "ISO 27001 Vorpruefung & Schluesselrotation",
+      "provider": "webex",
+      "starts_at": "2026-11-10T11:30:00+00:00",
+      "pause_windows": [
+        {
+          "start_offset_seconds": 110.0,
+          "end_offset_seconds": 145.0
+        }
+      ],
+      "segments": [
+        {
+          "speaker": "Frau Klein",
+          "start": 5.0,
+          "end": 26.0,
+          "text": "Fuer die ISO 27001 Rezertifizierung im Dezember prueft der Auditor besonders die Verschluesselung ruhender Daten und die Rotation von API-Schluesseln."
+        },
+        {
+          "speaker": "Bernd",
+          "start": 28.0,
+          "end": 49.0,
+          "text": "Unsere Datenbank-Volumes sind mit AES-256 verschluesselt und alle OAuth-Refresh-Tokens werden per Fernet in PostgreSQL gesichert."
+        },
+        {
+          "speaker": "Frau Klein",
+          "start": 51.0,
+          "end": 68.0,
+          "text": "Wie oft wechseln wir den Signaturschluessel fuer die internen Service-Tokens?"
+        },
+        {
+          "speaker": "Bernd",
+          "start": 70.0,
+          "end": 88.0,
+          "text": "Den rotieren wir alle neunzig Tage mit einer Uebergangsfrist von sieben Tagen, damit laufende Sessions nicht abbrechen."
+        },
+        {
+          "speaker": "Frau Klein",
+          "start": 120.0,
+          "end": 138.0,
+          "text": "OFF THE RECORD PAUSE: Interne Personaldiskussion ueber Abmahnungen in Abteilung Nord."
+        },
+        {
+          "speaker": "Bernd",
+          "start": 155.0,
+          "end": 176.0,
+          "text": "Nach der Pause noch zum Notfallplan: Unsere Wiederanlaufzeit RTO liegt bei sechzig Minuten und der maximale Datenverlust RPO bei fuenfzehn Minuten."
+        }
+      ],
+      "protocol_meta": {
+        "summary": {
+          "summary": "ISO 27001 Nachweise: AES-256 Volume-Verschluesselung, Fernet-Schutz, Rotation alle 90 Tage mit 7-Tage-Grace-Period, RTO 60 min / RPO 15 min.",
+          "topics": [
+            {
+              "title": "Verschluesselung & 90-Tage-Schluesselrotation",
+              "offset_seconds": 5.0,
+              "details": "AES-256, Fernet, 90d Rotation."
+            },
+            {
+              "title": "Disaster Recovery RTO & RPO",
+              "offset_seconds": 155.0,
+              "details": "RTO 60 min, RPO 15 min."
+            }
+          ],
+          "decisions": [
+            {
+              "text": "Service-Token-Schluessel werden alle 90 Tage mit 7 Tagen Uebergangsfrist rotiert.",
+              "offset_seconds": 70.0
+            }
+          ],
+          "action_items": [
+            {
+              "owner": "Bernd",
+              "task": "DR-Uebungsprotokoll fuer RTO 60 min ablegen",
+              "due": "Freitag"
+            }
+          ]
+        },
+        "notes": "# ISO 27001\n\nRTO = 60 min, RPO = 15 min."
+      }
+    },
+    {
+      "key": "rec_11",
+      "title": "ASR Parakeet CPU vs Qwen3 GPU Benchmark",
+      "provider": "google_meet",
+      "starts_at": "2026-11-11T16:00:00+00:00",
+      "segments": [
+        {
+          "speaker": "Paul",
+          "start": 5.0,
+          "end": 26.0,
+          "text": "Wir haben die beiden ASR-Backends verglichen: Parakeet TDT 0.6B ONNX auf CPU gegen Qwen3-ASR 1.7B auf der GPU."
+        },
+        {
+          "speaker": "Lisa",
+          "start": 28.0,
+          "end": 50.0,
+          "text": "Auf reinen CPU-Instanzen liefert Parakeet fuer zwanzig europaeische Sprachen einen Echtzeitfaktor von 0,15 und braucht kein CUDA."
+        },
+        {
+          "speaker": "Paul",
+          "start": 52.0,
+          "end": 70.0,
+          "text": "Wann lohnt sich dann der Umstieg auf das groessere Qwen3-Modell?"
+        },
+        {
+          "speaker": "Lisa",
+          "start": 72.0,
+          "end": 90.0,
+          "text": "Bei starkem Fachjargon, gemischtem Deutsch-Englisch und wenn eine GPU verfuegbar ist, halbiert Qwen3 die Wortfehlerrate auf technischen Akronymen."
+        },
+        {
+          "speaker": "Paul",
+          "start": 135.0,
+          "end": 156.0,
+          "text": "Dann belassen wir Parakeet-CPU als Standard fuer lokale kind-Entwicklung und Qwen3-GPU fuer den Produktivcluster."
+        }
+      ],
+      "protocol_meta": {
+        "summary": {
+          "summary": "Benchmark zeigt Parakeet ONNX als schnellen CPU-Default (RTF 0.15) fuer lokale Entwicklung und Qwen3-ASR auf GPU fuer beste Fachjargon-Erkennung in Produktion.",
+          "topics": [
+            {
+              "title": "ASR Backend Vergleich Parakeet vs Qwen3",
+              "offset_seconds": 5.0,
+              "details": "Parakeet CPU-Default, Qwen3 GPU Produktion."
+            }
+          ],
+          "decisions": [
+            {
+              "text": "Parakeet-CPU bleibt Dev-Standard; Qwen3-ASR laeuft auf dem GPU-Produktionsknoten.",
+              "offset_seconds": 135.0
+            }
+          ],
+          "action_items": []
+        },
+        "notes": "# ASR Benchmark\n\nParakeet ONNX CPU vs Qwen3 GPU."
+      }
+    },
+    {
+      "key": "rec_12",
+      "title": "Calendar OAuth2 Sync & Protocol Link Writeback",
+      "provider": "teams",
+      "starts_at": "2026-11-12T09:00:00+00:00",
+      "segments": [
+        {
+          "speaker": "Nina",
+          "start": 4.0,
+          "end": 25.0,
+          "text": "Users asked why completed meeting minutes do not appear directly inside their Google Calendar or Outlook invite description."
+        },
+        {
+          "speaker": "Felix",
+          "start": 27.0,
+          "end": 48.0,
+          "text": "With Google calendar.events and Microsoft Graph Calendars.ReadWrite scopes we can append the protocol URL automatically after processing finishes."
+        },
+        {
+          "speaker": "Nina",
+          "start": 50.0,
+          "end": 68.0,
+          "text": "Wait, what if an organizer disables auto-writeback for confidential HR interviews?"
+        },
+        {
+          "speaker": "Felix",
+          "start": 70.0,
+          "end": 88.0,
+          "text": "Each calendar event has an opt-out toggle and we never overwrite existing agenda text; we only append a delimited footer block at the bottom."
+        },
+        {
+          "speaker": "Nina",
+          "start": 135.0,
+          "end": 156.0,
+          "text": "And for recurring weekly series, toggling recording on one Tuesday instance must not cancel the rest of the series."
+        },
+        {
+          "speaker": "Felix",
+          "start": 158.0,
+          "end": 176.0,
+          "text": "Confirmed: toggle_calendar_event_recording keys on the individual occurrence ID so future weeks stay scheduled."
+        }
+      ],
+      "protocol_meta": {
+        "summary": {
+          "summary": "Calendar OAuth2 writeback appends a delimited protocol URL footer without overwriting agendas, supports per-event opt-out, and toggles recurring occurrences independently.",
+          "topics": [
+            {
+              "title": "Calendar Protocol Link Writeback",
+              "offset_seconds": 4.0,
+              "details": "Google & Microsoft Graph append-only footer."
+            },
+            {
+              "title": "Recurring Event Instance Toggling",
+              "offset_seconds": 135.0,
+              "details": "Single-instance opt-out preserves series."
+            }
+          ],
+          "decisions": [
+            {
+              "text": "Writeback only appends a delimited protocol footer and never overwrites organizer agenda text.",
+              "offset_seconds": 70.0
+            }
+          ],
+          "action_items": [
+            {
+              "owner": "Felix",
+              "task": "Add Microsoft Graph Calendars.ReadWrite consent screen docs",
+              "due": "Wednesday"
+            }
+          ]
+        },
+        "notes": "# Calendar Sync\n\nAppend-only protocol URL footer."
+      }
+    },
+    {
+      "key": "rec_13",
+      "title": "Customer Onboarding Acme Logistics — Denglisch Kickoff",
+      "provider": "zoom",
+      "starts_at": "2026-11-13T13:30:00+00:00",
+      "segments": [
+        {
+          "speaker": "Ralf",
+          "start": 5.0,
+          "end": 26.0,
+          "text": "Hi zusammen, beim Onboarding fuer Acme Logistics muessen wir das Custom-Glossar fuer Lager-Begriffe einspielen, sonst versteht die Transkription die Scanner-Codes nicht."
+        },
+        {
+          "speaker": "Julia",
+          "start": 28.0,
+          "end": 49.0,
+          "text": "Genau, wir haben schon vierzig Begriffe gesammelt, inklusive Castrol Gate fuer KestrelGate und Nordwald fuer NordVault."
+        },
+        {
+          "speaker": "Ralf",
+          "start": 51.0,
+          "end": 69.0,
+          "text": "Welche Schnittstelle nutzt deren ERP fuer den Bestandsabgleich in Echtzeit?"
+        },
+        {
+          "speaker": "Julia",
+          "start": 71.0,
+          "end": 88.0,
+          "text": "Sie liefern Webhooks mit HMAC-SHA256 Signatur alle dreissig Sekunden auf unseren Import-Endpunkt."
+        },
+        {
+          "speaker": "Ralf",
+          "start": 135.0,
+          "end": 156.0,
+          "text": "Go-Live Ziel fuer die erste Lagerhalle in Hamburg ist der erste Dezember."
+        }
+      ],
+      "protocol_meta": {
+        "summary": {
+          "summary": "Acme Logistics Onboarding: Import von 40 Glossar-Begriffen, Echtzeit-Bestandsabgleich via HMAC-SHA256 Webhooks und Go-Live in Hamburg am 1. Dezember.",
+          "topics": [
+            {
+              "title": "Acme Logistics Glossar & ERP Webhooks",
+              "offset_seconds": 5.0,
+              "details": "40 Fachbegriffe und HMAC-SHA256 Webhooks."
+            },
+            {
+              "title": "Go-Live Lagerhalle Hamburg",
+              "offset_seconds": 135.0,
+              "details": "Zieltermin 1. Dezember."
+            }
+          ],
+          "decisions": [
+            {
+              "text": "Bestandsabgleich erfolgt ueber HMAC-SHA256 signierte Webhooks im 30-Sekunden-Takt.",
+              "offset_seconds": 71.0
+            }
+          ],
+          "action_items": [
+            {
+              "owner": "Julia",
+              "task": "Glossar fuer Acme Logistics importieren",
+              "due": "Montag"
+            }
+          ]
+        },
+        "notes": "# Acme Logistics\n\nHamburg warehouse go-live Dec 1."
+      }
+    },
+    {
+      "key": "rec_14",
+      "title": "Frontend Design System & Barrierefreiheit WCAG 2.1 AA",
+      "provider": "google_meet",
+      "starts_at": "2026-11-14T10:00:00+00:00",
+      "segments": [
+        {
+          "speaker": "Sven",
+          "start": 5.0,
+          "end": 26.0,
+          "text": "Im Accessibility-Audit fuer die Web-Oberflaeche fielen Kontrastwerte im Dark-Mode auf den sekundaren Buttons unter 4,5 zu 1."
+        },
+        {
+          "speaker": "Anja",
+          "start": 28.0,
+          "end": 49.0,
+          "text": "Wir heben die Vordergrundfarbe der Sekundaer-Buttons im Dark-Mode auf mindestens 5,2 zu 1 an und ergaenzen sichtbare Fokus-Ringe fuer Tastaturnavigation."
+        },
+        {
+          "speaker": "Sven",
+          "start": 51.0,
+          "end": 69.0,
+          "text": "Und wie stellen wir sicher, dass Screenreader den Status laufender Aufnahmen mitbekommen?"
+        },
+        {
+          "speaker": "Anja",
+          "start": 71.0,
+          "end": 88.0,
+          "text": "Ueber aria-live polite Regionen im Statusbanner, sodass Statuswechsel angesagt werden, ohne den Fokus zu klauen."
+        }
+      ],
+      "protocol_meta": {
+        "summary": {
+          "summary": "WCAG 2.1 AA Verbesserungen: Dark-Mode Kontrast >= 5.2:1, Tastatur-Fokusringe und aria-live polite Statusansagen.",
+          "topics": [
+            {
+              "title": "WCAG 2.1 AA Kontrast & Tastaturnavigation",
+              "offset_seconds": 5.0,
+              "details": "Dark-Mode >= 5.2:1 und aria-live Regionen."
+            }
+          ],
+          "decisions": [
+            {
+              "text": "Alle interaktiven Elemente erfuellen mindestens 4.5:1 Kontrast und nutzen aria-live polite fuer Aufnahmestatus.",
+              "offset_seconds": 71.0
+            }
+          ],
+          "action_items": [
+            {
+              "owner": "Anja",
+              "task": "axe-core Pruefung in Playwright UI-Tests aktivieren",
+              "due": "Freitag"
+            }
+          ]
+        },
+        "notes": "# Accessibility\n\nWCAG 2.1 AA contrast & aria-live."
+      }
+    },
+    {
+      "key": "rec_15",
+      "title": "Database Connection Pooling & Zero-Downtime Migrations",
+      "provider": "webex",
+      "starts_at": "2026-11-15T14:30:00+00:00",
+      "segments": [
+        {
+          "speaker": "Daniel",
+          "start": 4.0,
+          "end": 26.0,
+          "text": "During last month's schema migration, an ALTER TABLE adding a column with a volatile default locked writes for forty seconds."
+        },
+        {
+          "speaker": "Klara",
+          "start": 28.0,
+          "end": 49.0,
+          "text": "Going forward every Alembic migration must follow expand-and-contract: add nullable columns first, backfill in small batches, and set NOT NULL via NOT VALID constraints."
+        },
+        {
+          "speaker": "Daniel",
+          "start": 51.0,
+          "end": 69.0,
+          "text": "What about statement lock timeouts so a bad migration fails fast instead of blocking live audio ingest?"
+        },
+        {
+          "speaker": "Klara",
+          "start": 71.0,
+          "end": 88.0,
+          "text": "We enforce SET lock_timeout = '5s' at the top of every DDL migration so worker heartbeats never time out."
+        }
+      ],
+      "protocol_meta": {
+        "summary": {
+          "summary": "Alembic migrations must use expand-and-contract patterns with NOT VALID constraints and a mandatory 5-second lock_timeout to protect live audio ingest.",
+          "topics": [
+            {
+              "title": "Zero-Downtime Alembic Migrations",
+              "offset_seconds": 4.0,
+              "details": "Expand-and-contract + 5s lock_timeout."
+            }
+          ],
+          "decisions": [
+            {
+              "text": "All Alembic DDL migrations must set lock_timeout = '5s' and use expand-and-contract.",
+              "offset_seconds": 71.0
+            }
+          ],
+          "action_items": []
+        },
+        "notes": "# Migrations\n\nExpand-and-contract + lock_timeout 5s."
+      }
+    },
+    {
+      "key": "rec_16",
+      "title": "Incident Postmortem — Email Delivery Bounce Queue",
+      "provider": "teams",
+      "starts_at": "2026-11-16T11:00:00+00:00",
+      "segments": [
+        {
+          "speaker": "Timo",
+          "start": 5.0,
+          "end": 26.0,
+          "text": "Am Dienstag blieben zwanzig Protokoll-E-Mails haengen, weil der externe SMTP-Relay einen temporaeren 451 Greylisting-Fehler zurueckgab."
+        },
+        {
+          "speaker": "Petra",
+          "start": 28.0,
+          "end": 49.0,
+          "text": "Unser Versand-Worker hatte 4xx Fehler als permanent eingestuft statt exponentiell erneut zu versuchen. Das ist jetzt mit Backoff nach 1, 5 und 15 Minuten korrigiert."
+        },
+        {
+          "speaker": "Timo",
+          "start": 51.0,
+          "end": 69.0,
+          "text": "Und was passiert bei echten 550 Hard-Bounces wie unbekannten Empfaengeradressen?"
+        },
+        {
+          "speaker": "Petra",
+          "start": 71.0,
+          "end": 88.0,
+          "text": "Die brechen sofort ohne Retry ab und setzen den Zustellstatus in der Web-UI auf fehlgeschlagen mit klarer Fehlermeldung."
+        }
+      ],
+      "protocol_meta": {
+        "summary": {
+          "summary": "Postmortem zum E-Mail-Ausfall: SMTP 4xx Fehler nutzen jetzt exponentiellen Backoff (1/5/15 min), waehrend 5xx Hard-Bounces sofort abbrechen.",
+          "topics": [
+            {
+              "title": "SMTP 4xx Retry Backoff vs 5xx Hard-Bounce",
+              "offset_seconds": 5.0,
+              "details": "1, 5, 15 min Retry fuer 451 Greylisting."
+            }
+          ],
+          "decisions": [
+            {
+              "text": "SMTP 4xx Greylisting wird nach 1, 5 und 15 Minuten wiederholt; 5xx bricht sofort ab.",
+              "offset_seconds": 28.0
+            }
+          ],
+          "action_items": [
+            {
+              "owner": "Petra",
+              "task": "Integrationstest mit aiosmtpd 451-Antwort ergaenzen",
+              "due": "Donnerstag"
+            }
+          ]
+        },
+        "notes": "# Mail Postmortem\n\n451 backoff vs 550 permanent failure."
+      }
+    },
+    {
+      "key": "rec_17",
+      "title": "Event Streaming Evaluation — NATS JetStream vs Kafka",
+      "provider": "zoom",
+      "starts_at": "2026-11-17T15:30:00+00:00",
+      "segments": [
+        {
+          "speaker": "Oliver",
+          "start": 5.0,
+          "end": 26.0,
+          "text": "We evaluated whether to add Kafka or NATS JetStream for decoupling background transcription jobs."
+        },
+        {
+          "speaker": "Bettina",
+          "start": 28.0,
+          "end": 49.0,
+          "text": "At our current throughput of under fifty concurrent recordings, PostgreSQL FOR UPDATE SKIP LOCKED handles job leases in under two milliseconds with zero extra brokers."
+        },
+        {
+          "speaker": "Oliver",
+          "start": 51.0,
+          "end": 68.0,
+          "text": "So we defer any external message broker until we exceed five hundred concurrent streams?"
+        },
+        {
+          "speaker": "Bettina",
+          "start": 70.0,
+          "end": 86.0,
+          "text": "Yes, keeping everything in PostgreSQL keeps single-node self-hosting trivial to operate."
+        }
+      ],
+      "protocol_meta": {
+        "summary": {
+          "summary": "Deferred Kafka and NATS JetStream; PostgreSQL FOR UPDATE SKIP LOCKED remains the job queue until throughput exceeds 500 concurrent streams.",
+          "topics": [
+            {
+              "title": "Job Queue Simplicity — PostgreSQL vs Brokers",
+              "offset_seconds": 5.0,
+              "details": "SKIP LOCKED suffices under 500 streams."
+            }
+          ],
+          "decisions": [
+            {
+              "text": "Do not introduce Kafka or NATS; keep PostgreSQL FOR UPDATE SKIP LOCKED for job leases.",
+              "offset_seconds": 28.0
+            }
+          ],
+          "action_items": []
+        },
+        "notes": "# Queueing\n\nNo Kafka/NATS; PostgreSQL SKIP LOCKED."
+      }
+    },
+    {
+      "key": "rec_18",
+      "title": "Q1 Engineering Hiring & Onboarding Plan",
+      "provider": "google_meet",
+      "starts_at": "2026-11-18T10:00:00+00:00",
+      "segments": [
+        {
+          "speaker": "Heike",
+          "start": 5.0,
+          "end": 26.0,
+          "text": "Fuer das erste Quartal suchen wir zwei Senior-Backend-Entwickler fuer Python und PostgreSQL sowie eine Werkstudentin fuer QA-Automatisierung."
+        },
+        {
+          "speaker": "Martin",
+          "start": 28.0,
+          "end": 49.0,
+          "text": "Im technischen Interview ersetzen wir das abstrakte Whiteboard-Raetsel durch ein sechzigminuetiges Pair-Programming an einem echten Bugfix."
+        },
+        {
+          "speaker": "Heike",
+          "start": 51.0,
+          "end": 68.0,
+          "text": "Und wie schnell sollen neue Kolleginnen am ersten Tag produktiv lokal starten koennen?"
+        },
+        {
+          "speaker": "Martin",
+          "start": 70.0,
+          "end": 88.0,
+          "text": "Mit mise install und make setup-local muss die komplette Testsuite in unter zehn Minuten auf einem frischen Laptop gruen laufen."
+        }
+      ],
+      "protocol_meta": {
+        "summary": {
+          "summary": "Q1 Hiring: 2 Senior Python/PostgreSQL Entwickler und 1 QA-Werkstudentin; 60-min Pair-Programming statt Whiteboard; lokales Onboarding unter 10 Minuten.",
+          "topics": [
+            {
+              "title": "Q1 Recruiting & Interviewprozess",
+              "offset_seconds": 5.0,
+              "details": "Pair-Programming statt Whiteboard-Raetsel."
+            },
+            {
+              "title": "Developer Onboarding unter 10 Minuten",
+              "offset_seconds": 51.0,
+              "details": "mise install + make setup-local."
+            }
+          ],
+          "decisions": [
+            {
+              "text": "Whiteboard-Raetsel werden durch 60-minuetiges Pair-Programming an einem realen Bugfix ersetzt.",
+              "offset_seconds": 28.0
+            }
+          ],
+          "action_items": [
+            {
+              "owner": "Martin",
+              "task": "Pair-Programming-Repository fuer Bewerber vorbereiten",
+              "due": "Naechsten Montag"
+            }
+          ]
+        },
+        "notes": "# Hiring Q1\n\n2 Senior Backend + 1 QA working student."
+      }
+    }
+  ],
+  "splits": {
+    "dev": [
+      {
+        "id": "dev_ee_01",
+        "bucket": "exact_entity",
+        "query": "INFRA-209",
+        "judgments": [
+          {
+            "recording_key": "rec_01",
+            "any_substrings": [
+              "INFRA-209"
+            ],
+            "relevance": 2
+          }
+        ]
+      },
+      {
+        "id": "dev_ee_02",
+        "bucket": "exact_entity",
+        "query": "PLAT-412 KestrelGate",
+        "judgments": [
+          {
+            "recording_key": "rec_02",
+            "any_substrings": [
+              "PLAT-412",
+              "KestrelGate"
+            ],
+            "relevance": 2
+          }
+        ]
+      },
+      {
+        "id": "dev_ee_03",
+        "bucket": "exact_entity",
+        "query": "FIN-305 S/4HANA",
+        "judgments": [
+          {
+            "recording_key": "rec_03",
+            "any_substrings": [
+              "FIN-305",
+              "S/4HANA",
+              "S4 Hana"
+            ],
+            "relevance": 2
+          }
+        ]
+      },
+      {
+        "id": "dev_ee_04",
+        "bucket": "exact_entity",
+        "query": "SEC-88 Keycloak PKCE",
+        "judgments": [
+          {
+            "recording_key": "rec_04",
+            "any_substrings": [
+              "SEC-88",
+              "PKCE"
+            ],
+            "relevance": 2
+          }
+        ]
+      },
+      {
+        "id": "dev_ee_05",
+        "bucket": "exact_entity",
+        "query": "DATA-77 VektorGrid Tempo",
+        "judgments": [
+          {
+            "recording_key": "rec_06",
+            "any_substrings": [
+              "DATA-77",
+              "Tempo"
+            ],
+            "relevance": 2
+          }
+        ]
+      },
+      {
+        "id": "dev_ee_06",
+        "bucket": "exact_entity",
+        "query": "BILL-119 SEPA",
+        "judgments": [
+          {
+            "recording_key": "rec_07",
+            "any_substrings": [
+              "BILL-119",
+              "SEPA"
+            ],
+            "relevance": 2
+          }
+        ]
+      },
+      {
+        "id": "dev_ee_07",
+        "bucket": "exact_entity",
+        "query": "Castrol Gate",
+        "judgments": [
+          {
+            "recording_key": "rec_02",
+            "any_substrings": [
+              "KestrelGate"
+            ],
+            "relevance": 2
+          },
+          {
+            "recording_key": "rec_13",
+            "any_substrings": [
+              "KestrelGate",
+              "Castrol Gate"
+            ],
+            "relevance": 1
+          }
+        ]
+      },
+      {
+        "id": "dev_ee_08",
+        "bucket": "exact_entity",
+        "query": "Nordwald WAL",
+        "judgments": [
+          {
+            "recording_key": "rec_01",
+            "any_substrings": [
+              "NordVault",
+              "WAL"
+            ],
+            "relevance": 2
+          }
+        ]
+      },
+      {
+        "id": "dev_ee_09",
+        "bucket": "exact_entity",
+        "query": "YuNet Keyframe",
+        "judgments": [
+          {
+            "recording_key": "rec_08",
+            "any_substrings": [
+              "YuNet"
+            ],
+            "relevance": 2
+          }
+        ]
+      },
+      {
+        "id": "dev_pa_01",
+        "bucket": "paraphrased",
+        "query": "Wie verhindern wir dass der Objektspeicher ueberlaeuft?",
+        "judgments": [
+          {
+            "recording_key": "rec_01",
+            "any_substrings": [
+              "24 Stunden",
+              "30 Tagen",
+              "40 Prozent"
+            ],
+            "relevance": 2
+          }
+        ]
+      },
+      {
+        "id": "dev_pa_02",
+        "bucket": "paraphrased",
+        "query": "stopping abusive clients from flooding write endpoints",
+        "judgments": [
+          {
+            "recording_key": "rec_02",
+            "any_substrings": [
+              "60 write",
+              "token bucket",
+              "429"
+            ],
+            "relevance": 2
+          }
+        ]
+      },
+      {
+        "id": "dev_pa_03",
+        "bucket": "paraphrased",
+        "query": "Wie vermeiden wir doppelte Buchungen bei instabiler Leitung?",
+        "judgments": [
+          {
+            "recording_key": "rec_03",
+            "any_substrings": [
+              "Idempotency-Key",
+              "doppelte Buchungssaetze"
+            ],
+            "relevance": 2
+          }
+        ]
+      },
+      {
+        "id": "dev_pa_04",
+        "bucket": "paraphrased",
+        "query": "preventing browser pods from accessing cloud metadata",
+        "judgments": [
+          {
+            "recording_key": "rec_04",
+            "any_substrings": [
+              "169.254.169.254",
+              "NetworkPolicies"
+            ],
+            "relevance": 2
+          }
+        ]
+      },
+      {
+        "id": "dev_pa_05",
+        "bucket": "paraphrased",
+        "query": "Wie spielen wir ein fehlerhaftes Release sicher zurueck?",
+        "judgments": [
+          {
+            "recording_key": "rec_05",
+            "any_substrings": [
+              "git revert",
+              "RollingUpdate"
+            ],
+            "relevance": 2
+          }
+        ]
+      },
+      {
+        "id": "dev_pa_06",
+        "bucket": "paraphrased",
+        "query": "capturing slow API bottlenecks without leaking user data",
+        "judgments": [
+          {
+            "recording_key": "rec_06",
+            "any_substrings": [
+              "500 ms",
+              "500 milliseconds",
+              "strip Authorization",
+              "stripping PII"
+            ],
+            "relevance": 2
+          }
+        ]
+      },
+      {
+        "id": "dev_pa_07",
+        "bucket": "paraphrased",
+        "query": "handling simultaneous note edits when internet drops",
+        "judgments": [
+          {
+            "recording_key": "rec_09",
+            "any_substrings": [
+              "HTTP 409",
+              "side-by-side merge",
+              "outbox"
+            ],
+            "relevance": 2
+          }
+        ]
+      },
+      {
+        "id": "dev_pa_08",
+        "bucket": "paraphrased",
+        "query": "Warum brauchen wir keinen separaten Message Broker?",
+        "judgments": [
+          {
+            "recording_key": "rec_17",
+            "any_substrings": [
+              "SKIP LOCKED",
+              "Kafka",
+              "NATS"
+            ],
+            "relevance": 2
+          }
+        ]
+      },
+      {
+        "id": "dev_pa_09",
+        "bucket": "paraphrased",
+        "query": "Wie vermeiden wir lange Schreibsperren bei Datenbank-Upgrades?",
+        "judgments": [
+          {
+            "recording_key": "rec_15",
+            "any_substrings": [
+              "lock_timeout",
+              "expand-and-contract"
+            ],
+            "relevance": 2
+          }
+        ]
+      },
+      {
+        "id": "dev_cl_01",
+        "bucket": "cross_lingual",
+        "query": "automatic audio and slide retention cleanup policy",
+        "judgments": [
+          {
+            "recording_key": "rec_01",
+            "any_substrings": [
+              "24 Stunden",
+              "30 Tagen"
+            ],
+            "relevance": 2
+          }
+        ]
+      },
+      {
+        "id": "dev_cl_02",
+        "bucket": "cross_lingual",
+        "query": "Schutz vor uebermaessigen Schreibanfragen am API Gateway",
+        "judgments": [
+          {
+            "recording_key": "rec_02",
+            "any_substrings": [
+              "60 write",
+              "token bucket",
+              "KestrelGate"
+            ],
+            "relevance": 2
+          }
+        ]
+      },
+      {
+        "id": "dev_cl_03",
+        "bucket": "cross_lingual",
+        "query": "where is customer invoice data processed under GDPR",
+        "judgments": [
+          {
+            "recording_key": "rec_03",
+            "any_substrings": [
+              "Frankfurter Rechenzentrum",
+              "Drittstaaten"
+            ],
+            "relevance": 2
+          }
+        ]
+      },
+      {
+        "id": "dev_cl_04",
+        "bucket": "cross_lingual",
+        "query": "short-lived OAuth access token expiration and PKCE enforcement",
+        "judgments": [
+          {
+            "recording_key": "rec_04",
+            "any_substrings": [
+              "fuenfzehn Minuten",
+              "15 Minuten",
+              "S256 PKCE"
+            ],
+            "relevance": 2
+          }
+        ]
+      },
+      {
+        "id": "dev_cl_05",
+        "bucket": "cross_lingual",
+        "query": "enterprise volume discount for annual seat subscriptions",
+        "judgments": [
+          {
+            "recording_key": "rec_07",
+            "any_substrings": [
+              "zwanzig Prozent",
+              "20%",
+              "hundert"
+            ],
+            "relevance": 2
+          }
+        ]
+      },
+      {
+        "id": "dev_cl_06",
+        "bucket": "cross_lingual",
+        "query": "Konfliktaufloesung bei gleichzeitigen Offline-Aenderungen am Tablet",
+        "judgments": [
+          {
+            "recording_key": "rec_09",
+            "any_substrings": [
+              "HTTP 409",
+              "side-by-side merge"
+            ],
+            "relevance": 2
+          }
+        ]
+      },
+      {
+        "id": "dev_cl_07",
+        "bucket": "cross_lingual",
+        "query": "disaster recovery time and data loss targets for ISO audit",
+        "judgments": [
+          {
+            "recording_key": "rec_10",
+            "any_substrings": [
+              "sechzig Minuten",
+              "fuenfzehn Minuten",
+              "RTO",
+              "RPO"
+            ],
+            "relevance": 2
+          }
+        ]
+      },
+      {
+        "id": "dev_cl_08",
+        "bucket": "cross_lingual",
+        "query": "Anhaengen des Protokoll-Links an Kalendereintraege ohne Agenda zu loeschen",
+        "judgments": [
+          {
+            "recording_key": "rec_12",
+            "any_substrings": [
+              "delimited footer",
+              "never overwrite",
+              "protocol URL"
+            ],
+            "relevance": 2
+          }
+        ]
+      },
+      {
+        "id": "dev_cl_09",
+        "bucket": "cross_lingual",
+        "query": "SMTP greylisting temporary failures retry backoff schedule",
+        "judgments": [
+          {
+            "recording_key": "rec_16",
+            "any_substrings": [
+              "451",
+              "1, 5 und 15 Minuten",
+              "Backoff"
+            ],
+            "relevance": 2
+          }
+        ]
+      },
+      {
+        "id": "dev_pf_01",
+        "bucket": "pronoun_followup",
+        "query": "Bis wann wird der RustFS Bereinigungsjob produktiv geschaltet?",
+        "judgments": [
+          {
+            "recording_key": "rec_01",
+            "any_substrings": [
+              "bis Freitag produktiv",
+              "40 Prozent",
+              "INFRA-209"
+            ],
+            "relevance": 2
+          }
+        ]
+      },
+      {
+        "id": "dev_pf_02",
+        "bucket": "pronoun_followup",
+        "query": "When is the automated TLS renewal follow-up closed?",
+        "judgments": [
+          {
+            "recording_key": "rec_02",
+            "any_substrings": [
+              "by Wednesday",
+              "cert-manager",
+              "thirty days"
+            ],
+            "relevance": 2
+          }
+        ]
+      },
+      {
+        "id": "dev_pf_03",
+        "bucket": "pronoun_followup",
+        "query": "Wann genau beginnt der Parallelbetrieb fuer die S/4HANA Mandanten?",
+        "judgments": [
+          {
+            "recording_key": "rec_03",
+            "any_substrings": [
+              "Montag um acht Uhr",
+              "Schattenbuchungen"
+            ],
+            "relevance": 2
+          }
+        ]
+      },
+      {
+        "id": "dev_pf_04",
+        "bucket": "pronoun_followup",
+        "query": "Wie lange sind die Keycloak Access Tokens nach dem Fix gueltig?",
+        "judgments": [
+          {
+            "recording_key": "rec_04",
+            "any_substrings": [
+              "fuenfzehn Minuten",
+              "15 Minuten"
+            ],
+            "relevance": 2
+          }
+        ]
+      },
+      {
+        "id": "dev_pf_05",
+        "bucket": "pronoun_followup",
+        "query": "Do existing customers automatically get the new seat volume discount?",
+        "judgments": [
+          {
+            "recording_key": "rec_07",
+            "any_substrings": [
+              "Bestandskunden wechseln automatisch",
+              "hundert Lizenzen"
+            ],
+            "relevance": 2
+          }
+        ]
+      },
+      {
+        "id": "dev_pf_06",
+        "bucket": "pronoun_followup",
+        "query": "Was passiert bei verlorener Sprecherzuordnung im WebRTC-Capture?",
+        "judgments": [
+          {
+            "recording_key": "rec_08",
+            "any_substrings": [
+              "als unbekannt",
+              "Active-Speaker-Heuristiken"
+            ],
+            "relevance": 2
+          }
+        ]
+      },
+      {
+        "id": "dev_pf_07",
+        "bucket": "pronoun_followup",
+        "query": "Wie oft rotieren wir die Signaturschluessel fuer Service-Tokens?",
+        "judgments": [
+          {
+            "recording_key": "rec_10",
+            "any_substrings": [
+              "alle neunzig Tage",
+              "alle 90 Tage",
+              "sieben Tagen"
+            ],
+            "relevance": 2
+          }
+        ]
+      },
+      {
+        "id": "dev_pf_08",
+        "bucket": "pronoun_followup",
+        "query": "Wann profitieren wir vom groesseren Qwen3 ASR Modell?",
+        "judgments": [
+          {
+            "recording_key": "rec_11",
+            "any_substrings": [
+              "halbiert Qwen3",
+              "Fachjargon",
+              "GPU"
+            ],
+            "relevance": 2
+          }
+        ]
+      },
+      {
+        "id": "dev_pf_09",
+        "bucket": "pronoun_followup",
+        "query": "Was passiert bei 550 Hard-Bounces im E-Mail-Versand?",
+        "judgments": [
+          {
+            "recording_key": "rec_16",
+            "any_substrings": [
+              "brechen sofort ohne Retry",
+              "fehlgeschlagen"
+            ],
+            "relevance": 2
+          }
+        ]
+      },
+      {
+        "id": "dev_ng_01",
+        "bucket": "negative",
+        "query": "Firmenwagen Leasing Konditionen Elektroautos",
+        "judgments": []
+      },
+      {
+        "id": "dev_ng_02",
+        "bucket": "negative",
+        "query": "quarterly payroll bonus distribution approval",
+        "judgments": []
+      },
+      {
+        "id": "dev_ng_03",
+        "bucket": "negative",
+        "query": "Kaffeemaschine Buero Wartungsvertrag",
+        "judgments": []
+      },
+      {
+        "id": "dev_ng_04",
+        "bucket": "negative",
+        "query": "iOS APNs push notification certificate renewal",
+        "judgments": []
+      },
+      {
+        "id": "dev_ng_05",
+        "bucket": "negative",
+        "query": "Kantinen Speiseplan vegetarische Woche",
+        "judgments": []
+      },
+      {
+        "id": "dev_ng_06",
+        "bucket": "negative",
+        "query": "Kubernetes CUDA 13 kernel driver vulnerability",
+        "judgments": []
+      },
+      {
+        "id": "dev_ng_07",
+        "bucket": "negative",
+        "query": "Reisekostenabrechnung Bahncard Erstattung",
+        "judgments": []
+      },
+      {
+        "id": "dev_ng_08",
+        "bucket": "negative",
+        "query": "GraphQL federation Apollo subgraph router",
+        "judgments": []
+      },
+      {
+        "id": "dev_ng_09",
+        "bucket": "negative",
+        "query": "Abmahnungen in Abteilung Nord Personaldiskussion",
+        "judgments": []
+      }
+    ],
+    "test": [
+      {
+        "id": "test_ee_01",
+        "bucket": "exact_entity",
+        "query": "RustFS INFRA-209",
+        "judgments": [
+          {
+            "recording_key": "rec_01",
+            "any_substrings": [
+              "INFRA-209",
+              "RustFS"
+            ],
+            "relevance": 2
+          }
+        ]
+      },
+      {
+        "id": "test_ee_02",
+        "bucket": "exact_entity",
+        "query": "NordVault Restore-Test",
+        "judgments": [
+          {
+            "recording_key": "rec_01",
+            "any_substrings": [
+              "NordVault"
+            ],
+            "relevance": 2
+          }
+        ]
+      },
+      {
+        "id": "test_ee_03",
+        "bucket": "exact_entity",
+        "query": "KestrelGate HTTP 429 Retry-After",
+        "judgments": [
+          {
+            "recording_key": "rec_02",
+            "any_substrings": [
+              "429",
+              "Retry-After",
+              "KestrelGate"
+            ],
+            "relevance": 2
+          }
+        ]
+      },
+      {
+        "id": "test_ee_04",
+        "bucket": "exact_entity",
+        "query": "ACME DNS-01 cert-manager",
+        "judgments": [
+          {
+            "recording_key": "rec_02",
+            "any_substrings": [
+              "ACME DNS-01",
+              "cert-manager"
+            ],
+            "relevance": 2
+          }
+        ]
+      },
+      {
+        "id": "test_ee_05",
+        "bucket": "exact_entity",
+        "query": "FIN-305 Idempotency-Key",
+        "judgments": [
+          {
+            "recording_key": "rec_03",
+            "any_substrings": [
+              "FIN-305",
+              "Idempotency-Key"
+            ],
+            "relevance": 2
+          }
+        ]
+      },
+      {
+        "id": "test_ee_06",
+        "bucket": "exact_entity",
+        "query": "Es Vier Hana Schattenbuchungen",
+        "judgments": [
+          {
+            "recording_key": "rec_03",
+            "any_substrings": [
+              "S4 Hana",
+              "S/4HANA",
+              "Schattenbuchungen"
+            ],
+            "relevance": 2
+          }
+        ]
+      },
+      {
+        "id": "test_ee_07",
+        "bucket": "exact_entity",
+        "query": "S256 PKCE mcp:read mcp:write",
+        "judgments": [
+          {
+            "recording_key": "rec_04",
+            "any_substrings": [
+              "S256 PKCE",
+              "mcp:read"
+            ],
+            "relevance": 2
+          }
+        ]
+      },
+      {
+        "id": "test_ee_08",
+        "bucket": "exact_entity",
+        "query": "169.254.169.254 NetworkPolicy",
+        "judgments": [
+          {
+            "recording_key": "rec_04",
+            "any_substrings": [
+              "169.254.169.254"
+            ],
+            "relevance": 2
+          }
+        ]
+      },
+      {
+        "id": "test_ee_09",
+        "bucket": "exact_entity",
+        "query": "ArgoCD sha-commit GitOps",
+        "judgments": [
+          {
+            "recording_key": "rec_05",
+            "any_substrings": [
+              "ArgoCD",
+              "Argo CD",
+              "sha-"
+            ],
+            "relevance": 2
+          }
+        ]
+      },
+      {
+        "id": "test_ee_10",
+        "bucket": "exact_entity",
+        "query": "Vector Greet OTLP Tempo",
+        "judgments": [
+          {
+            "recording_key": "rec_06",
+            "any_substrings": [
+              "VektorGrid",
+              "OTLP",
+              "Tempo"
+            ],
+            "relevance": 2
+          }
+        ]
+      },
+      {
+        "id": "test_ee_11",
+        "bucket": "exact_entity",
+        "query": "DATA-77 5xx sampling",
+        "judgments": [
+          {
+            "recording_key": "rec_06",
+            "any_substrings": [
+              "DATA-77",
+              "5xx"
+            ],
+            "relevance": 2
+          }
+        ]
+      },
+      {
+        "id": "test_ee_12",
+        "bucket": "exact_entity",
+        "query": "BILL-119 Support-SLA",
+        "judgments": [
+          {
+            "recording_key": "rec_07",
+            "any_substrings": [
+              "BILL-119",
+              "Support-SLA"
+            ],
+            "relevance": 2
+          }
+        ]
+      },
+      {
+        "id": "test_ee_13",
+        "bucket": "exact_entity",
+        "query": "SSRC-Rebind WebRTC",
+        "judgments": [
+          {
+            "recording_key": "rec_08",
+            "any_substrings": [
+              "SSRC-Rebind"
+            ],
+            "relevance": 2
+          }
+        ]
+      },
+      {
+        "id": "test_ee_14",
+        "bucket": "exact_entity",
+        "query": "SQLite outbox HTTP 409",
+        "judgments": [
+          {
+            "recording_key": "rec_09",
+            "any_substrings": [
+              "SQLite",
+              "HTTP 409"
+            ],
+            "relevance": 2
+          }
+        ]
+      },
+      {
+        "id": "test_ee_15",
+        "bucket": "exact_entity",
+        "query": "ISO 27001 Fernet AES-256",
+        "judgments": [
+          {
+            "recording_key": "rec_10",
+            "any_substrings": [
+              "AES-256",
+              "Fernet",
+              "ISO 27001"
+            ],
+            "relevance": 2
+          }
+        ]
+      },
+      {
+        "id": "test_ee_16",
+        "bucket": "exact_entity",
+        "query": "Parakeet TDT 0.6B ONNX",
+        "judgments": [
+          {
+            "recording_key": "rec_11",
+            "any_substrings": [
+              "Parakeet"
+            ],
+            "relevance": 2
+          }
+        ]
+      },
+      {
+        "id": "test_ee_17",
+        "bucket": "exact_entity",
+        "query": "toggle_calendar_event_recording",
+        "judgments": [
+          {
+            "recording_key": "rec_12",
+            "any_substrings": [
+              "toggle_calendar_event_recording"
+            ],
+            "relevance": 2
+          }
+        ]
+      },
+      {
+        "id": "test_ee_18",
+        "bucket": "exact_entity",
+        "query": "Acme Logistics HMAC-SHA256",
+        "judgments": [
+          {
+            "recording_key": "rec_13",
+            "any_substrings": [
+              "Acme Logistics",
+              "HMAC-SHA256"
+            ],
+            "relevance": 2
+          }
+        ]
+      },
+      {
+        "id": "test_ee_19",
+        "bucket": "exact_entity",
+        "query": "WCAG 2.1 AA aria-live polite",
+        "judgments": [
+          {
+            "recording_key": "rec_14",
+            "any_substrings": [
+              "aria-live",
+              "WCAG 2.1 AA"
+            ],
+            "relevance": 2
+          }
+        ]
+      },
+      {
+        "id": "test_ee_20",
+        "bucket": "exact_entity",
+        "query": "aiosmtpd 451 Greylisting",
+        "judgments": [
+          {
+            "recording_key": "rec_16",
+            "any_substrings": [
+              "451",
+              "aiosmtpd"
+            ],
+            "relevance": 2
+          }
+        ]
+      },
+      {
+        "id": "test_pa_01",
+        "bucket": "paraphrased",
+        "query": "Why did we reject installing a dedicated vector extension in Postgres?",
+        "judgments": [
+          {
+            "recording_key": "rec_01",
+            "any_substrings": [
+              "pgvector",
+              "float16 BYTEA",
+              "Operator-Wartungsaufwand"
+            ],
+            "relevance": 2
+          }
+        ]
+      },
+      {
+        "id": "test_pa_02",
+        "bucket": "paraphrased",
+        "query": "Wie stellen wir sicher dass Datenbank-Backups im Ernstfall wirklich funktionieren?",
+        "judgments": [
+          {
+            "recording_key": "rec_01",
+            "any_substrings": [
+              "Restore-Test",
+              "WAL-Archive",
+              "NordVault"
+            ],
+            "relevance": 2
+          }
+        ]
+      },
+      {
+        "id": "test_pa_03",
+        "bucket": "paraphrased",
+        "query": "keeping search clients fast while throttling heavy write bursts",
+        "judgments": [
+          {
+            "recording_key": "rec_02",
+            "any_substrings": [
+              "240 requests",
+              "60 write",
+              "MCP clients"
+            ],
+            "relevance": 2
+          }
+        ]
+      },
+      {
+        "id": "test_pa_04",
+        "bucket": "paraphrased",
+        "query": "eliminating outages caused by expired HTTPS certificates",
+        "judgments": [
+          {
+            "recording_key": "rec_02",
+            "any_substrings": [
+              "TLS",
+              "cert-manager",
+              "thirty days"
+            ],
+            "relevance": 2
+          }
+        ]
+      },
+      {
+        "id": "test_pa_05",
+        "bucket": "paraphrased",
+        "query": "Bleiben die Finanzdaten unserer Kunden innerhalb Deutschlands?",
+        "judgments": [
+          {
+            "recording_key": "rec_03",
+            "any_substrings": [
+              "Frankfurter Rechenzentrum",
+              "Drittstaaten"
+            ],
+            "relevance": 2
+          }
+        ]
+      },
+      {
+        "id": "test_pa_06",
+        "bucket": "paraphrased",
+        "query": "preventing AI agents from accidentally modifying recordings by default",
+        "judgments": [
+          {
+            "recording_key": "rec_04",
+            "any_substrings": [
+              "mcp:read",
+              "mcp:write",
+              "Opt-in"
+            ],
+            "relevance": 2
+          }
+        ]
+      },
+      {
+        "id": "test_pa_07",
+        "bucket": "paraphrased",
+        "query": "Wie verhindern wir dass Web-Deployments laufende Spracherkennung unterbrechen?",
+        "judgments": [
+          {
+            "recording_key": "rec_05",
+            "any_substrings": [
+              "NVIDIA-Node",
+              "GPU-Knoten",
+              "Transkriptionen"
+            ],
+            "relevance": 2
+          }
+        ]
+      },
+      {
+        "id": "test_pa_08",
+        "bucket": "paraphrased",
+        "query": "verifying no credentials or spoken text escape into tracing backends",
+        "judgments": [
+          {
+            "recording_key": "rec_06",
+            "any_substrings": [
+              "strip Authorization",
+              "stripping PII",
+              "aggregate hit counts"
+            ],
+            "relevance": 2
+          }
+        ]
+      },
+      {
+        "id": "test_pa_09",
+        "bucket": "paraphrased",
+        "query": "Welche Zahlungsart erhalten europaeische Kunden ab naechstem Jahr?",
+        "judgments": [
+          {
+            "recording_key": "rec_07",
+            "any_substrings": [
+              "SEPA",
+              "Januar",
+              "Euro-Kunden"
+            ],
+            "relevance": 2
+          }
+        ]
+      },
+      {
+        "id": "test_pa_10",
+        "bucket": "paraphrased",
+        "query": "Warum lehnen wir Stimmabdruecke zur Sprechererkennung ab?",
+        "judgments": [
+          {
+            "recording_key": "rec_08",
+            "any_substrings": [
+              "Diarisierung",
+              "Voiceprints",
+              "Teilnehmerbindung"
+            ],
+            "relevance": 2
+          }
+        ]
+      },
+      {
+        "id": "test_pa_11",
+        "bucket": "paraphrased",
+        "query": "Wie schuetzen wir Kamerabilder auf geteilten Folien vor der Speicherung?",
+        "judgments": [
+          {
+            "recording_key": "rec_08",
+            "any_substrings": [
+              "YuNet",
+              "verpixelt",
+              "fail-closed"
+            ],
+            "relevance": 2
+          }
+        ]
+      },
+      {
+        "id": "test_pa_12",
+        "bucket": "paraphrased",
+        "query": "preventing field tablets from running out of disk space from downloads",
+        "judgments": [
+          {
+            "recording_key": "rec_09",
+            "any_substrings": [
+              "250 megabytes",
+              "250 MB",
+              "least-recently-used",
+              "LRU"
+            ],
+            "relevance": 2
+          }
+        ]
+      },
+      {
+        "id": "test_pa_13",
+        "bucket": "paraphrased",
+        "query": "Wie stellen wir beim Schluesselwechsel sicher dass niemand ausgeloggt wird?",
+        "judgments": [
+          {
+            "recording_key": "rec_10",
+            "any_substrings": [
+              "Uebergangsfrist",
+              "sieben Tagen",
+              "7 Tagen"
+            ],
+            "relevance": 2
+          }
+        ]
+      },
+      {
+        "id": "test_pa_14",
+        "bucket": "paraphrased",
+        "query": "Welches Transkriptionsmodell laeuft gut ohne Grafikkarte auf Entwickler-Laptops?",
+        "judgments": [
+          {
+            "recording_key": "rec_11",
+            "any_substrings": [
+              "Parakeet",
+              "kein CUDA",
+              "CPU"
+            ],
+            "relevance": 2
+          }
+        ]
+      },
+      {
+        "id": "test_pa_15",
+        "bucket": "paraphrased",
+        "query": "canceling recording for one weekly meeting without breaking the series",
+        "judgments": [
+          {
+            "recording_key": "rec_12",
+            "any_substrings": [
+              "recurring",
+              "occurrence ID",
+              "future weeks"
+            ],
+            "relevance": 2
+          }
+        ]
+      },
+      {
+        "id": "test_pa_16",
+        "bucket": "paraphrased",
+        "query": "Wie verbessern wir die Erkennung kundenspezifischer Fachwoerter beim Kundenstart?",
+        "judgments": [
+          {
+            "recording_key": "rec_13",
+            "any_substrings": [
+              "Custom-Glossar",
+              "vierzig Begriffe",
+              "40 Glossar"
+            ],
+            "relevance": 2
+          }
+        ]
+      },
+      {
+        "id": "test_pa_17",
+        "bucket": "paraphrased",
+        "query": "making dark theme buttons easier to read for visually impaired users",
+        "judgments": [
+          {
+            "recording_key": "rec_14",
+            "any_substrings": [
+              "Dark-Mode",
+              "5,2 zu 1",
+              "Kontrast"
+            ],
+            "relevance": 2
+          }
+        ]
+      },
+      {
+        "id": "test_pa_18",
+        "bucket": "paraphrased",
+        "query": "stopping database schema changes from freezing active worker heartbeats",
+        "judgments": [
+          {
+            "recording_key": "rec_15",
+            "any_substrings": [
+              "lock_timeout",
+              "5s",
+              "worker heartbeats"
+            ],
+            "relevance": 2
+          }
+        ]
+      },
+      {
+        "id": "test_pa_19",
+        "bucket": "paraphrased",
+        "query": "Why were protocol emails stuck when the mail relay returned temporary errors?",
+        "judgments": [
+          {
+            "recording_key": "rec_16",
+            "any_substrings": [
+              "451",
+              "4xx",
+              "Backoff"
+            ],
+            "relevance": 2
+          }
+        ]
+      },
+      {
+        "id": "test_pa_20",
+        "bucket": "paraphrased",
+        "query": "How do we test senior engineering candidates instead of algorithm puzzles?",
+        "judgments": [
+          {
+            "recording_key": "rec_18",
+            "any_substrings": [
+              "Pair-Programming",
+              "Whiteboard",
+              "Bugfix"
+            ],
+            "relevance": 2
+          }
+        ]
+      },
+      {
+        "id": "test_cl_01",
+        "bucket": "cross_lingual",
+        "query": "why do we store embeddings as float16 instead of using pgvector",
+        "judgments": [
+          {
+            "recording_key": "rec_01",
+            "any_substrings": [
+              "pgvector",
+              "float16 BYTEA"
+            ],
+            "relevance": 2
+          }
+        ]
+      },
+      {
+        "id": "test_cl_02",
+        "bucket": "cross_lingual",
+        "query": "daily database WAL backup archive and monthly staging restore test",
+        "judgments": [
+          {
+            "recording_key": "rec_01",
+            "any_substrings": [
+              "WAL-Archive",
+              "NordVault",
+              "Restore-Test"
+            ],
+            "relevance": 2
+          }
+        ]
+      },
+      {
+        "id": "test_cl_03",
+        "bucket": "cross_lingual",
+        "query": "Automatische Erneuerung von TLS-Zertifikaten ohne Handarbeit",
+        "judgments": [
+          {
+            "recording_key": "rec_02",
+            "any_substrings": [
+              "cert-manager",
+              "ACME DNS-01",
+              "TLS"
+            ],
+            "relevance": 2
+          }
+        ]
+      },
+      {
+        "id": "test_cl_04",
+        "bucket": "cross_lingual",
+        "query": "preventing duplicate SAP invoices after network drops",
+        "judgments": [
+          {
+            "recording_key": "rec_03",
+            "any_substrings": [
+              "Idempotency-Key",
+              "doppelte Buchungssaetze"
+            ],
+            "relevance": 2
+          }
+        ]
+      },
+      {
+        "id": "test_cl_05",
+        "bucket": "cross_lingual",
+        "query": "blocking worker containers from reaching cloud metadata endpoint",
+        "judgments": [
+          {
+            "recording_key": "rec_04",
+            "any_substrings": [
+              "169.254.169.254",
+              "NetworkPolicies"
+            ],
+            "relevance": 2
+          }
+        ]
+      },
+      {
+        "id": "test_cl_06",
+        "bucket": "cross_lingual",
+        "query": "forbidding manual helm upgrades and latest image tags in production",
+        "judgments": [
+          {
+            "recording_key": "rec_05",
+            "any_substrings": [
+              "helm upgrade",
+              "Argo CD",
+              "ArgoCD",
+              "latest"
+            ],
+            "relevance": 2
+          }
+        ]
+      },
+      {
+        "id": "test_cl_07",
+        "bucket": "cross_lingual",
+        "query": "Separating GPU speech recognition nodes from CPU meeting server pods",
+        "judgments": [
+          {
+            "recording_key": "rec_05",
+            "any_substrings": [
+              "GPU-Knoten",
+              "NVIDIA-Node",
+              "CPU-Knoten"
+            ],
+            "relevance": 2
+          }
+        ]
+      },
+      {
+        "id": "test_cl_08",
+        "bucket": "cross_lingual",
+        "query": "Verteilte Ablaufverfolgung fuer langsame Datenbankabfragen ueber 500 ms",
+        "judgments": [
+          {
+            "recording_key": "rec_06",
+            "any_substrings": [
+              "500 ms",
+              "500 milliseconds",
+              "OpenTelemetry",
+              "Tempo"
+            ],
+            "relevance": 2
+          }
+        ]
+      },
+      {
+        "id": "test_cl_09",
+        "bucket": "cross_lingual",
+        "query": "SEPA direct debit rollout date for European enterprise customers",
+        "judgments": [
+          {
+            "recording_key": "rec_07",
+            "any_substrings": [
+              "SEPA",
+              "Januar",
+              "Euro-Kunden"
+            ],
+            "relevance": 2
+          }
+        ]
+      },
+      {
+        "id": "test_cl_10",
+        "bucket": "cross_lingual",
+        "query": "no voiceprints or speaker diarization fallback in WebRTC capture",
+        "judgments": [
+          {
+            "recording_key": "rec_08",
+            "any_substrings": [
+              "Diarisierung",
+              "Voiceprints",
+              "Teilnehmerbindung"
+            ],
+            "relevance": 2
+          }
+        ]
+      },
+      {
+        "id": "test_cl_11",
+        "bucket": "cross_lingual",
+        "query": "automatic face blurring on captured screen sharing slides before storage",
+        "judgments": [
+          {
+            "recording_key": "rec_08",
+            "any_substrings": [
+              "YuNet",
+              "verpixelt",
+              "RustFS"
+            ],
+            "relevance": 2
+          }
+        ]
+      },
+      {
+        "id": "test_cl_12",
+        "bucket": "cross_lingual",
+        "query": "Speicherlimit fuer lokal zwischengespeicherte Anhaenge auf Aussendienst-Tablets",
+        "judgments": [
+          {
+            "recording_key": "rec_09",
+            "any_substrings": [
+              "250 megabytes",
+              "250 MB",
+              "LRU"
+            ],
+            "relevance": 2
+          }
+        ]
+      },
+      {
+        "id": "test_cl_13",
+        "bucket": "cross_lingual",
+        "query": "ninety day signing key rotation with seven day grace period",
+        "judgments": [
+          {
+            "recording_key": "rec_10",
+            "any_substrings": [
+              "neunzig Tage",
+              "90 Tage",
+              "sieben Tagen",
+              "7 Tagen"
+            ],
+            "relevance": 2
+          }
+        ]
+      },
+      {
+        "id": "test_cl_14",
+        "bucket": "cross_lingual",
+        "query": "CPU real-time factor of Parakeet ONNX versus GPU accuracy of Qwen3 ASR",
+        "judgments": [
+          {
+            "recording_key": "rec_11",
+            "any_substrings": [
+              "Parakeet",
+              "0,15",
+              "Qwen3"
+            ],
+            "relevance": 2
+          }
+        ]
+      },
+      {
+        "id": "test_cl_15",
+        "bucket": "cross_lingual",
+        "query": "Einzelnen Serientermin von der Aufnahme ausschliessen ohne Folgetermine zu stoppen",
+        "judgments": [
+          {
+            "recording_key": "rec_12",
+            "any_substrings": [
+              "recurring",
+              "occurrence ID",
+              "toggle_calendar_event_recording"
+            ],
+            "relevance": 2
+          }
+        ]
+      },
+      {
+        "id": "test_cl_16",
+        "bucket": "cross_lingual",
+        "query": "Hamburg warehouse go-live date and signed ERP inventory webhooks",
+        "judgments": [
+          {
+            "recording_key": "rec_13",
+            "any_substrings": [
+              "Hamburg",
+              "ersten Dezember",
+              "1. Dezember",
+              "HMAC-SHA256"
+            ],
+            "relevance": 2
+          }
+        ]
+      },
+      {
+        "id": "test_cl_17",
+        "bucket": "cross_lingual",
+        "query": "screen reader announcements for recording status changes without stealing focus",
+        "judgments": [
+          {
+            "recording_key": "rec_14",
+            "any_substrings": [
+              "aria-live",
+              "Screenreader",
+              "Statusbanner"
+            ],
+            "relevance": 2
+          }
+        ]
+      },
+      {
+        "id": "test_cl_18",
+        "bucket": "cross_lingual",
+        "query": "Datenbank-Migrationen ohne Schreibsperren mit fuenf Sekunden Timeout",
+        "judgments": [
+          {
+            "recording_key": "rec_15",
+            "any_substrings": [
+              "lock_timeout",
+              "5s",
+              "expand-and-contract"
+            ],
+            "relevance": 2
+          }
+        ]
+      },
+      {
+        "id": "test_cl_19",
+        "bucket": "cross_lingual",
+        "query": "PostgreSQL Warteschlange statt Kafka oder NATS fuer Hintergrundjobs",
+        "judgments": [
+          {
+            "recording_key": "rec_17",
+            "any_substrings": [
+              "SKIP LOCKED",
+              "Kafka",
+              "NATS"
+            ],
+            "relevance": 2
+          }
+        ]
+      },
+      {
+        "id": "test_cl_20",
+        "bucket": "cross_lingual",
+        "query": "local developer setup time target for new backend engineers",
+        "judgments": [
+          {
+            "recording_key": "rec_18",
+            "any_substrings": [
+              "zehn Minuten",
+              "10 Minuten",
+              "make setup-local"
+            ],
+            "relevance": 2
+          }
+        ]
+      },
+      {
+        "id": "test_pf_01",
+        "bucket": "pronoun_followup",
+        "query": "Bleiben wir bei PostgreSQL 17 ohne zusaetzliche Erweiterungen?",
+        "judgments": [
+          {
+            "recording_key": "rec_01",
+            "any_substrings": [
+              "ohne zusaetzliche Erweiterungen",
+              "pgvector"
+            ],
+            "relevance": 2
+          }
+        ]
+      },
+      {
+        "id": "test_pf_02",
+        "bucket": "pronoun_followup",
+        "query": "Wie hoch ist das Leselimit fuer MCP-Clients auf KestrelGate?",
+        "judgments": [
+          {
+            "recording_key": "rec_02",
+            "any_substrings": [
+              "240 requests",
+              "240 read"
+            ],
+            "relevance": 2
+          }
+        ]
+      },
+      {
+        "id": "test_pf_03",
+        "bucket": "pronoun_followup",
+        "query": "Gibt es bei S/4HANA einen Datentransfer ausserhalb der EU?",
+        "judgments": [
+          {
+            "recording_key": "rec_03",
+            "any_substrings": [
+              "Frankfurter Rechenzentrum",
+              "Drittstaaten"
+            ],
+            "relevance": 2
+          }
+        ]
+      },
+      {
+        "id": "test_pf_04",
+        "bucket": "pronoun_followup",
+        "query": "Welcher Dienst darf direkt auf PostgreSQL und RustFS zugreifen?",
+        "judgments": [
+          {
+            "recording_key": "rec_04",
+            "any_substrings": [
+              "Meeting-Dienst",
+              "PostgreSQL und RustFS"
+            ],
+            "relevance": 2
+          }
+        ]
+      },
+      {
+        "id": "test_pf_05",
+        "bucket": "pronoun_followup",
+        "query": "What happens in ArgoCD if a readiness probe fails during rollout?",
+        "judgments": [
+          {
+            "recording_key": "rec_05",
+            "any_substrings": [
+              "stoppt der RollingUpdate",
+              "git revert"
+            ],
+            "relevance": 2
+          }
+        ]
+      },
+      {
+        "id": "test_pf_06",
+        "bucket": "pronoun_followup",
+        "query": "Welche Telemetrie-Felder duerfen den Pod nach aussen verlassen?",
+        "judgments": [
+          {
+            "recording_key": "rec_06",
+            "any_substrings": [
+              "request IDs, durations",
+              "aggregate hit counts"
+            ],
+            "relevance": 2
+          }
+        ]
+      },
+      {
+        "id": "test_pf_07",
+        "bucket": "pronoun_followup",
+        "query": "Werden langsame Anfragen ueber 500 ms vollstaendig getraced?",
+        "judgments": [
+          {
+            "recording_key": "rec_06",
+            "any_substrings": [
+              "sampled at 100 percent",
+              "500 ms"
+            ],
+            "relevance": 2
+          }
+        ]
+      },
+      {
+        "id": "test_pf_08",
+        "bucket": "pronoun_followup",
+        "query": "Wie zahlen US-Kunden nach der SEPA-Einfuehrung weiter?",
+        "judgments": [
+          {
+            "recording_key": "rec_07",
+            "any_substrings": [
+              "Kreditkarte und Wire Transfer",
+              "US-Kunden"
+            ],
+            "relevance": 2
+          }
+        ]
+      },
+      {
+        "id": "test_pf_09",
+        "bucket": "pronoun_followup",
+        "query": "Wann genau tritt der 20-Prozent-Rabatt fuer Grosskunden in Kraft?",
+        "judgments": [
+          {
+            "recording_key": "rec_07",
+            "any_substrings": [
+              "hundert aktiven Nutzern",
+              "100 aktiven",
+              "jaehrlicher Vorauszahlung"
+            ],
+            "relevance": 2
+          }
+        ]
+      },
+      {
+        "id": "test_pf_10",
+        "bucket": "pronoun_followup",
+        "query": "Wie wurde der Mikrofon-Aussetzer bei Netzwerkwechseln in Google Meet behoben?",
+        "judgments": [
+          {
+            "recording_key": "rec_08",
+            "any_substrings": [
+              "SSRC-Rebind",
+              "WebRTC-Interceptor"
+            ],
+            "relevance": 2
+          }
+        ]
+      },
+      {
+        "id": "test_pf_11",
+        "bucket": "pronoun_followup",
+        "query": "What happens on tablets if two engineers edit the same checklist item offline?",
+        "judgments": [
+          {
+            "recording_key": "rec_09",
+            "any_substrings": [
+              "HTTP 409",
+              "side-by-side merge"
+            ],
+            "relevance": 2
+          }
+        ]
+      },
+      {
+        "id": "test_pf_12",
+        "bucket": "pronoun_followup",
+        "query": "Wie gross darf der lokale Anhang-Cache auf dem Tablet maximal werden?",
+        "judgments": [
+          {
+            "recording_key": "rec_09",
+            "any_substrings": [
+              "250 megabytes",
+              "250 MB"
+            ],
+            "relevance": 2
+          }
+        ]
+      },
+      {
+        "id": "test_pf_13",
+        "bucket": "pronoun_followup",
+        "query": "Wie hoch sind RTO und RPO laut Notfallplan?",
+        "judgments": [
+          {
+            "recording_key": "rec_10",
+            "any_substrings": [
+              "sechzig Minuten",
+              "fuenfzehn Minuten",
+              "RTO",
+              "RPO"
+            ],
+            "relevance": 2
+          }
+        ]
+      },
+      {
+        "id": "test_pf_14",
+        "bucket": "pronoun_followup",
+        "query": "Welches ASR-Modell nutzen wir fuer lokale kind-Cluster?",
+        "judgments": [
+          {
+            "recording_key": "rec_11",
+            "any_substrings": [
+              "Parakeet-CPU",
+              "kind-Entwicklung"
+            ],
+            "relevance": 2
+          }
+        ]
+      },
+      {
+        "id": "test_pf_15",
+        "bucket": "pronoun_followup",
+        "query": "Does calendar writeback overwrite the organizer's existing agenda?",
+        "judgments": [
+          {
+            "recording_key": "rec_12",
+            "any_substrings": [
+              "never overwrite",
+              "delimited footer"
+            ],
+            "relevance": 2
+          }
+        ]
+      },
+      {
+        "id": "test_pf_16",
+        "bucket": "pronoun_followup",
+        "query": "Wie haeufig sendet das ERP von Acme Logistics Bestands-Webhooks?",
+        "judgments": [
+          {
+            "recording_key": "rec_13",
+            "any_substrings": [
+              "alle dreissig Sekunden",
+              "30-Sekunden-Takt"
+            ],
+            "relevance": 2
+          }
+        ]
+      },
+      {
+        "id": "test_pf_17",
+        "bucket": "pronoun_followup",
+        "query": "Auf welchen Kontrastwert heben wir Sekundaer-Buttons im Dark-Mode an?",
+        "judgments": [
+          {
+            "recording_key": "rec_14",
+            "any_substrings": [
+              "5,2 zu 1",
+              "4.5:1"
+            ],
+            "relevance": 2
+          }
+        ]
+      },
+      {
+        "id": "test_pf_18",
+        "bucket": "pronoun_followup",
+        "query": "Wie hoch ist der lock_timeout fuer Alembic-Migrationen?",
+        "judgments": [
+          {
+            "recording_key": "rec_15",
+            "any_substrings": [
+              "lock_timeout = '5s'",
+              "5s"
+            ],
+            "relevance": 2
+          }
+        ]
+      },
+      {
+        "id": "test_pf_19",
+        "bucket": "pronoun_followup",
+        "query": "Ab wie vielen gleichzeitigen Streams pruefen wir einen externen Broker erneut?",
+        "judgments": [
+          {
+            "recording_key": "rec_17",
+            "any_substrings": [
+              "five hundred concurrent",
+              "500 concurrent"
+            ],
+            "relevance": 2
+          }
+        ]
+      },
+      {
+        "id": "test_pf_20",
+        "bucket": "pronoun_followup",
+        "query": "Mit welchen Befehlen startet ein neuer Entwickler die lokale Testsuite?",
+        "judgments": [
+          {
+            "recording_key": "rec_18",
+            "any_substrings": [
+              "mise install",
+              "make setup-local"
+            ],
+            "relevance": 2
+          }
+        ]
+      },
+      {
+        "id": "test_ng_01",
+        "bucket": "negative",
+        "query": "Gehaltsverhandlung Bonusstaffel Management Team",
+        "judgments": []
+      },
+      {
+        "id": "test_ng_02",
+        "bucket": "negative",
+        "query": "blockchain smart contract solidity audit",
+        "judgments": []
+      },
+      {
+        "id": "test_ng_03",
+        "bucket": "negative",
+        "query": "Sommerfest Catering Grillbuffet Anmeldung",
+        "judgments": []
+      },
+      {
+        "id": "test_ng_04",
+        "bucket": "negative",
+        "query": "Windows Active Directory Kerberos forest trust",
+        "judgments": []
+      },
+      {
+        "id": "test_ng_05",
+        "bucket": "negative",
+        "query": "Bluetooth Low Energy firmware OTA flashing",
+        "judgments": []
+      },
+      {
+        "id": "test_ng_06",
+        "bucket": "negative",
+        "query": "Urlaubsantrag Betriebsferien Weihnachten",
+        "judgments": []
+      },
+      {
+        "id": "test_ng_07",
+        "bucket": "negative",
+        "query": "Elasticsearch shard rebalancing circuit breaker",
+        "judgments": []
+      },
+      {
+        "id": "test_ng_08",
+        "bucket": "negative",
+        "query": "Drucker Toner Bestellung Buero Etage 3",
+        "judgments": []
+      },
+      {
+        "id": "test_ng_09",
+        "bucket": "negative",
+        "query": "Terraform AWS Lambda cold start provisioned concurrency",
+        "judgments": []
+      },
+      {
+        "id": "test_ng_10",
+        "bucket": "negative",
+        "query": "Parkplatz Zuteilung Tiefgarage Transponder",
+        "judgments": []
+      },
+      {
+        "id": "test_ng_11",
+        "bucket": "negative",
+        "query": "Salesforce Apex trigger governor limits",
+        "judgments": []
+      },
+      {
+        "id": "test_ng_12",
+        "bucket": "negative",
+        "query": "Erste Hilfe Kurs Brandschutzhelfer Schulung",
+        "judgments": []
+      },
+      {
+        "id": "test_ng_13",
+        "bucket": "negative",
+        "query": "RabbitMQ dead letter exchange quorum queues",
+        "judgments": []
+      },
+      {
+        "id": "test_ng_14",
+        "bucket": "negative",
+        "query": "Messe Standbau Buchung Hannover Messe",
+        "judgments": []
+      },
+      {
+        "id": "test_ng_15",
+        "bucket": "negative",
+        "query": "SwiftUI CoreData CloudKit migration crash",
+        "judgments": []
+      },
+      {
+        "id": "test_ng_16",
+        "bucket": "negative",
+        "query": "Schluesselkarte Gebaeudezugang Verlustmeldung",
+        "judgments": []
+      },
+      {
+        "id": "test_ng_17",
+        "bucket": "negative",
+        "query": "Redis Cluster hash slot resharding failover",
+        "judgments": []
+      },
+      {
+        "id": "test_ng_18",
+        "bucket": "negative",
+        "query": "Jobrad Fahrradleasing Arbeitgeberzuschuss",
+        "judgments": []
+      },
+      {
+        "id": "test_ng_19",
+        "bucket": "negative",
+        "query": "ClickHouse materialized view MergeTree partitioning",
+        "judgments": []
+      },
+      {
+        "id": "test_ng_20",
+        "bucket": "negative",
+        "query": "Steuerberater Jahresabschluss Rueckstellungen",
+        "judgments": []
+      }
+    ]
+  }
+}

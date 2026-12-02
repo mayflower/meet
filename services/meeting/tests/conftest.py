@@ -20,7 +20,9 @@ def _deterministic_test_embedder(texts: list[str], prefix: str):
 
     import numpy as np
 
-    dim = 384
+    from wortlaut import rag as rag_module
+
+    dim = rag_module.EMBEDDING_DIM
     out = np.zeros((len(texts), dim), dtype=np.float32)
     for row_idx, raw in enumerate(texts):
         clean = " ".join(str(raw).lower().split())

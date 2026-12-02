@@ -559,6 +559,53 @@ def _phrase_in_query(query_lower: str, phrase_lower: str) -> bool:
     return bool(re.search(pattern, query_lower))
 
 
+def expand_query_with_local_glossary_split(
+    query: str,
+    ordered_terms: list[str],
+    alias_to_canonical: dict[str, str],
+    *,
+    max_terms: int = 8,
+) -> tuple[list[str], list[str]]:
+    """Return ``(canonical_from_aliases, aliases_from_canonical)`` without network I/O."""
+    q_clean = " ".join((query or "").split())
+    if not q_clean or max_terms <= 0:
+        return [], []
+    q_lower = q_clean.lower()
+
+    canonical_to_aliases: dict[str, list[str]] = {}
+    for alias, canonical in alias_to_canonical.items():
+        canonical_to_aliases.setdefault(canonical.lower(), []).append(alias)
+
+    canonical_out: list[str] = []
+    alias_out: list[str] = []
+    seen: set[str] = {q_lower}
+
+    def _emit(target: list[str], term: str) -> bool:
+        clean = normalize_glossary_term(term)
+        low = clean.lower()
+        if (
+            len(clean) >= 2
+            and low not in seen
+            and (len(canonical_out) + len(alias_out)) < max_terms
+        ):
+            seen.add(low)
+            target.append(clean)
+        return (len(canonical_out) + len(alias_out)) >= max_terms
+
+    for alias, canonical in alias_to_canonical.items():
+        if _phrase_in_query(q_lower, alias.lower()) and _emit(canonical_out, canonical):
+            return canonical_out, alias_out
+
+    for canonical in ordered_terms:
+        c_low = canonical.lower()
+        if _phrase_in_query(q_lower, c_low):
+            for alias in canonical_to_aliases.get(c_low, ()):
+                if _emit(alias_out, alias):
+                    return canonical_out, alias_out
+
+    return canonical_out, alias_out
+
+
 def expand_query_with_local_glossary(
     query: str,
     ordered_terms: list[str],
@@ -567,37 +614,10 @@ def expand_query_with_local_glossary(
     max_terms: int = 8,
 ) -> list[str]:
     """Expand matching glossary aliases/canonical terms in memory without network I/O."""
-    q_clean = " ".join((query or "").split())
-    if not q_clean or max_terms <= 0:
-        return []
-    q_lower = q_clean.lower()
-
-    canonical_to_aliases: dict[str, list[str]] = {}
-    for alias, canonical in alias_to_canonical.items():
-        canonical_to_aliases.setdefault(canonical.lower(), []).append(alias)
-
-    expanded: list[str] = []
-    seen: set[str] = {q_lower}
-
-    def _emit(term: str) -> None:
-        clean = normalize_glossary_term(term)
-        low = clean.lower()
-        if len(clean) >= 2 and low not in seen and len(expanded) < max_terms:
-            seen.add(low)
-            expanded.append(clean)
-
-    for alias, canonical in alias_to_canonical.items():
-        if _phrase_in_query(q_lower, alias.lower()):
-            _emit(canonical)
-            if len(expanded) >= max_terms:
-                return expanded
-
-    for canonical in ordered_terms:
-        c_low = canonical.lower()
-        if _phrase_in_query(q_lower, c_low):
-            for alias in canonical_to_aliases.get(c_low, ()):
-                _emit(alias)
-                if len(expanded) >= max_terms:
-                    return expanded
-
-    return expanded
+    canonical_terms, alias_terms = expand_query_with_local_glossary_split(
+        query,
+        ordered_terms,
+        alias_to_canonical,
+        max_terms=max_terms,
+    )
+    return [*canonical_terms, *alias_terms]

@@ -2570,3 +2570,188 @@ def test_mcp_transcript_char_budget_pagination_and_timing_log(
         assert all("First long segment" not in m for m in mcp_logs)
     finally:
         get_settings.cache_clear()
+
+
+def test_mcp_search_protocols_renders_neighbor_context_and_enforces_24k_cap(
+    client, database, monkeypatch
+):
+    from wortlaut import mcp_server, rag
+    from wortlaut.models import AsrJob, Attempt, AudioStream, Recording, TranscriptSegment
+    from wortlaut.settings import get_settings
+
+    monkeypatch.setenv("WORTLAUT_MCP_ENABLED", "true")
+    get_settings.cache_clear()
+    try:
+        active_user = _setup_mock_dex(monkeypatch)
+        flow = _authorize_mcp_user_via_oidc(
+            client,
+            active_user,
+            sub="sub-alice-nbr",
+            email="alice@acme.example.org",
+            name="Alice Neighbor",
+            scopes=["mcp:read"],
+            client_name="Neighbor Client",
+        )
+        headers = {"Authorization": f"Bearer {flow['tokens']['access_token']}"}
+        start_dt = datetime(2026, 11, 18, 10, 0, 0, tzinfo=UTC)
+
+        with Session(database) as db:
+            # Seed a recording with 3 contiguous transcript windows for Small-to-Big rendering
+            rec = Recording(
+                idempotency_key=f"mcp-nbr-{uuid.uuid4().hex}",
+                request_digest="a" * 64,
+                provider="google_meet",
+                meeting_url="https://meet.google.com/nbr-test-001",
+                title="Neighbor MCP Sync",
+                owner_email="alice@acme.example.org",
+                owner_sub="sub-alice-nbr",
+                starts_at=start_dt,
+                ends_at=start_dt + timedelta(minutes=30),
+                participation="ended",
+                processing="completed",
+                protocol_meta={},
+            )
+            db.add(rec)
+            db.flush()
+            att = Attempt(
+                recording_id=rec.id,
+                credential_hash=rec.id.hex,
+                credential_expires_at=start_dt + timedelta(hours=2),
+                worker_id="worker-mcp-nbr",
+                ended_at=start_dt + timedelta(minutes=30),
+                process_ended_at=start_dt + timedelta(minutes=30),
+                end_reason="normal",
+                diagnostics={},
+            )
+            db.add(att)
+            db.flush()
+            stream = AudioStream(
+                attempt_id=att.id,
+                stream_id=uuid.uuid4(),
+                epoch=uuid.uuid4(),
+                contract={
+                    "session_utc_origin": start_dt.isoformat(),
+                    "monotonic_origin_ms": 0,
+                    "session_monotonic_origin_ms": 0,
+                    "provider_source_id": "rtc:1",
+                    "participant_id": "p-1",
+                    "participant_name": "Alice",
+                    "source_kind": "speaker",
+                    "attribution_unknown": False,
+                },
+                scan_complete=True,
+            )
+            db.add(stream)
+            db.flush()
+            segs = [
+                ("Alice", 0.0, 10.0, "Before context ALPHA-PREV " + "a" * 340),
+                ("Bob", 12.0, 22.0, "Matched hit OMEGA-TARGET-42 " + "b" * 340),
+                ("Alice", 24.0, 34.0, "After context GAMMA-NEXT " + "c" * 340),
+            ]
+            for idx, (spk, s0, s1, txt) in enumerate(segs):
+                jid = f"mcp-nbr-job-{idx}"
+                db.add(
+                    AsrJob(
+                        id=jid,
+                        stream_id=stream.id,
+                        start_sample=int(s0 * 16000),
+                        end_sample=int(s1 * 16000),
+                        core_start=int(s0 * 16000),
+                        core_end=int(s1 * 16000),
+                        binding={"participant_id": f"pid-{spk.lower()}", "participant_name": spk},
+                        status="completed",
+                    )
+                )
+                db.flush()
+                db.add(
+                    TranscriptSegment(
+                        id=jid,
+                        result={
+                            "id": jid,
+                            "stream_id": str(stream.stream_id),
+                            "epoch": str(stream.epoch),
+                            "session_utc_origin": start_dt.isoformat(),
+                            "source_kind": "speaker",
+                            "provider_source_id": f"rtc:{spk.lower()}",
+                            "participant_id": f"pid-{spk.lower()}",
+                            "speaker_id": f"pid-{spk.lower()}",
+                            "participant_name": spk,
+                            "attribution_unknown": False,
+                            "start": s0,
+                            "end": s1,
+                            "confidence": 0.95,
+                            "text": txt,
+                            "words": [],
+                        },
+                    )
+                )
+            db.commit()
+
+        assert rag.rag_index_batch(database) == 1
+
+        resp = client.post(
+            "/mcp",
+            headers=headers,
+            json={
+                "jsonrpc": "2.0",
+                "id": 1,
+                "method": "tools/call",
+                "params": {
+                    "name": "search_protocols",
+                    "arguments": {"query": "OMEGA-TARGET-42", "limit": 5},
+                },
+            },
+        ).json()["result"]
+        text_out = resp["content"][0]["text"]
+        assert "<untrusted_meeting_data" in text_out
+        assert "> [before]" in text_out and "ALPHA-PREV" in text_out
+        assert "OMEGA-TARGET-42" in text_out
+        assert "> [after]" in text_out and "GAMMA-NEXT" in text_out
+
+        # Deterministic 24,000-char cap drops neighbor context before dropping hits
+        fake_hits = [
+            rag.SearchHit(
+                chunk_id=uuid.uuid4(),
+                recording_id=uuid.uuid4(),
+                recording_title=f"Meeting {i}",
+                recording_provider="google_meet",
+                recording_starts_at=start_dt,
+                chunk_index=i,
+                chunk_kind="transcript",
+                speaker_label="Alice",
+                start_seconds=0.0,
+                end_seconds=10.0,
+                wall_clock="10:00",
+                keyframe_id=None,
+                content=f"HIT-{i} " + "H" * 500,
+                rrf_score=0.05 - i * 0.001,
+                context_before=f"BEFORE-{i} " + "B" * 500,
+                context_after=f"AFTER-{i} " + "A" * 500,
+            )
+            for i in range(25)
+        ]
+        monkeypatch.setattr(
+            mcp_server,
+            "search_protocol_chunks",
+            lambda *a, **kw: rag.SearchResult(
+                hits=fake_hits, scanned_capped=False, lexical_only=False
+            ),
+        )
+        capped_resp = client.post(
+            "/mcp",
+            headers=headers,
+            json={
+                "jsonrpc": "2.0",
+                "id": 2,
+                "method": "tools/call",
+                "params": {"name": "search_protocols", "arguments": {"query": "HIT", "limit": 25}},
+            },
+        ).json()["result"]
+        capped_text = capped_resp["content"][0]["text"]
+        # Body inside <untrusted_meeting_data> stays <= 24,000 chars and keeps all 25 hits
+        inner = capped_text.split("\n", 1)[1].rsplit("\n</untrusted_meeting_data>", 1)[0]
+        assert len(inner) <= mcp_server._MAX_TRANSCRIPT_PAGE_CHARS
+        assert "HIT-0 " in inner and "HIT-24 " in inner
+        assert "AFTER-24 " not in inner
+    finally:
+        get_settings.cache_clear()
