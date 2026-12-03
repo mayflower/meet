@@ -257,6 +257,8 @@ Security-sensitive actions emit structured `key=value` records on the `wortlaut.
 | `template.create` / `template.update` / `template.delete` | Custom summary template mutations (`/v1/summary-templates`) | `template_id`, `slug`, `auto_select`, `section_count`, `principal_kind`, `principal_sub`, `principal_email` |
 | `template.preview` | Dry-run template preview (`POST /v1/summary-templates/preview`) | `recording_id`, `principal_kind`, `principal_sub`, `principal_email` |
 | `summary.generate` | Explicit protocol summary generation (`POST /v1/recordings/{id}/summary`) | `recording_id`, `template_id`, `principal_kind`, `principal_sub`, `principal_email` |
+| `mail.delivery.dispatch` | Per-recipient outbound SMTP delivery outcome (`smtp_pass`) | `recording_id`, `recipient_id`, `recipient_class`, `source`, `attachment_tier`, `status`, `smtp_code`, `error` |
+| `mail.delivery.retry` | Admin/operator manual delivery retry (`POST /v1/recordings/{id}/delivery/retry`) | `recording_id`, `actor_kind`, `actor_sub`, `retried_count` |
 
 *(See [`docs/security-threat-model.md`](security-threat-model.md) for the complete CSA / OWASP MAESTRO + OWASP AIVSS v0.8 architecture and risk register.)*
 
@@ -273,8 +275,8 @@ WORTLAUT_IMAP_USERNAME=bot@example.org
 WORTLAUT_IMAP_PASSWORD=                 # Store in ignored .env or Kubernetes Secret (wortlaut-mail)
 WORTLAUT_IMAP_FOLDER=INBOX
 WORTLAUT_MAIL_SENDER_AUTH=gateway       # "gateway" (requires WORTLAUT_TRUSTED_SENDER_HEADER) or "dkim"
-WORTLAUT_MAIL_ALLOWED_SENDER_DOMAINS=["example.org"]
-WORTLAUT_MAIL_REPLY_TO_SENDER=false
+WORTLAUT_MAIL_ALLOWED_SENDER_DOMAINS=["example.org"] # Inbound IMAP sender authentication only (never restricts outbound SMTP)
+# WORTLAUT_MAIL_REPLY_TO_SENDER=false   # Deprecated compatibility no-op: multi-inviter SMTP delivery is active by default whenever WORTLAUT_ENABLE_SMTP=true
 
 # Outbound finished protocol emails via SMTP
 WORTLAUT_ENABLE_SMTP=false
@@ -285,5 +287,12 @@ WORTLAUT_SMTP_USERNAME=bot@example.org
 WORTLAUT_SMTP_PASSWORD=                 # Store in ignored .env or Kubernetes Secret (wortlaut-mail)
 WORTLAUT_SMTP_FROM=bot@example.org
 ```
+
+Operational notes on outbound protocol delivery:
+
+- **Multi-inviter one-shot delivery (breaking change from opt-in `WORTLAUT_MAIL_REPLY_TO_SENDER`)**: Whenever `WORTLAUT_ENABLE_SMTP=true` and `WORTLAUT_SMTP_HOST` is set, every recorded inviter of a completed meeting (across OAuth calendar sync, IMAP `.ics`, REST, and MCP) receives one individual SMTP email (`To: <single recipient>`, capped at `25` recipients per recording). `WORTLAUT_MAIL_REPLY_TO_SENDER` is retained as a deprecated no-op.
+- **`WORTLAUT_RESULT_RECIPIENTS` & `WORTLAUT_MAIL_ALLOWED_SENDER_DOMAINS`**: Case-insensitive organizer/inviter-keyed entries in `WORTLAUT_RESULT_RECIPIENTS` (excluding `"default"`) are delivered alongside inviters; `"default"` is used as a fallback only when zero routable inviters exist. `WORTLAUT_MAIL_ALLOWED_SENDER_DOMAINS` applies strictly to inbound IMAP authentication and never filters outbound recipients.
+- **No bearer links & fail-closed internal vs. external classification**: Login-free `#token=wortlaut-read-…` bearer links and `curl` snippets are never embedded in outbound emails or the in-call chat introduction. Internal recipients (classified fail-closed via configured OIDC provider + `WORTLAUT_OIDC_ALLOWED_DOMAINS` / verified `owner_sub`) receive a plain OIDC Web-UI deep link; external recipients receive linkless emails and `.md` exports with a 3-tier token-free attachment fallback (`raw` → `zip_all` → `body_only`).
+- **Suppression of failed joins & empty transcripts (breaking change)**: Recordings that fail to join, cancel without speech, fail processing, or produce zero non-empty exported transcript segments send no email and persist `status="suppressed"` with a non-PII reason visible in the Web-UI Diagnostics tab.
 
 *(See [`services/meeting/src/wortlaut/settings.py`](../services/meeting/src/wortlaut/settings.py) for the complete typed settings schema and defaults.)*

@@ -17,6 +17,7 @@ from sqlalchemy import DateTime, func, or_, select
 from sqlalchemy.orm import Session
 
 from wortlaut.languages import effective_recording_language
+from wortlaut.llm import sanitize_llm_plain_text
 from wortlaut.models import (
     AsrJob,
     Attempt,
@@ -1816,6 +1817,60 @@ def _attach_resolved_citation(target: dict, source: dict) -> None:
         target["offset_seconds"] = round(max(0.0, float(off)), 2)
 
 
+def sanitize_summary_payload(raw_summary: dict[str, Any]) -> dict[str, Any]:
+    """Sanitize all LLM-generated summary strings via the shared plain-text sanitizer."""
+    out = dict(raw_summary)
+    if "summary" in out and out["summary"] is not None:
+        out["summary"] = sanitize_llm_plain_text(str(out["summary"]), preserve_newlines=True)
+    if isinstance(out.get("decisions"), list):
+        sanitized_decisions: list[Any] = []
+        for d in out["decisions"]:
+            if isinstance(d, str):
+                txt = sanitize_llm_plain_text(d, preserve_newlines=False)
+                if txt:
+                    sanitized_decisions.append(txt)
+            elif isinstance(d, dict):
+                d_copy = dict(d)
+                if "text" in d_copy and d_copy["text"] is not None:
+                    d_copy["text"] = sanitize_llm_plain_text(
+                        str(d_copy["text"]), preserve_newlines=False
+                    )
+                if "decision" in d_copy and d_copy["decision"] is not None:
+                    d_copy["decision"] = sanitize_llm_plain_text(
+                        str(d_copy["decision"]), preserve_newlines=False
+                    )
+                sanitized_decisions.append(d_copy)
+        out["decisions"] = sanitized_decisions
+    if isinstance(out.get("topics"), list):
+        sanitized_topics: list[Any] = []
+        for t in out["topics"]:
+            if isinstance(t, dict):
+                t_copy = dict(t)
+                if "title" in t_copy and t_copy["title"] is not None:
+                    t_copy["title"] = sanitize_llm_plain_text(
+                        str(t_copy["title"]), preserve_newlines=False
+                    )
+                if "details" in t_copy and t_copy["details"] is not None:
+                    t_copy["details"] = sanitize_llm_plain_text(
+                        str(t_copy["details"]), preserve_newlines=False
+                    )
+                sanitized_topics.append(t_copy)
+        out["topics"] = sanitized_topics
+    if isinstance(out.get("action_items"), list):
+        sanitized_actions: list[Any] = []
+        for a in out["action_items"]:
+            if isinstance(a, dict):
+                a_copy = dict(a)
+                for field in ("owner", "task", "due"):
+                    if field in a_copy and a_copy[field] is not None:
+                        a_copy[field] = sanitize_llm_plain_text(
+                            str(a_copy[field]), preserve_newlines=False
+                        )
+                sanitized_actions.append(a_copy)
+        out["action_items"] = sanitized_actions
+    return out
+
+
 def _resolve_summary(
     raw_summary: object,
     speaker_overrides: dict[str, str],
@@ -1876,14 +1931,39 @@ def _resolve_summary(
             item["due"] = due
         _attach_resolved_citation(item, a)
         action_items.append(item)
-    if not summary_text and not decisions and not topics and not action_items:
+    resolved: dict = sanitize_summary_payload(
+        {
+            "summary": summary_text,
+            "decisions": decisions,
+            "topics": topics,
+            "action_items": action_items,
+        }
+    )
+    resolved["decisions"] = [
+        d for d in resolved.get("decisions") or [] if isinstance(d, dict) and d.get("text")
+    ]
+    resolved["topics"] = [
+        t
+        for t in resolved.get("topics") or []
+        if isinstance(t, dict) and (t.get("title") or t.get("details"))
+    ]
+    clean_actions: list[dict] = []
+    for a in resolved.get("action_items") or []:
+        if not isinstance(a, dict) or not a.get("task"):
+            continue
+        if not a.get("owner"):
+            a["owner"] = "Team"
+        if "due" in a and not a["due"]:
+            a.pop("due", None)
+        clean_actions.append(a)
+    resolved["action_items"] = clean_actions
+    if (
+        not resolved.get("summary")
+        and not resolved["decisions"]
+        and not resolved["topics"]
+        and not resolved["action_items"]
+    ):
         return None
-    resolved: dict = {
-        "summary": summary_text,
-        "decisions": decisions,
-        "topics": topics,
-        "action_items": action_items,
-    }
     if raw_summary.get("model"):
         resolved["model"] = str(raw_summary["model"])
     if raw_summary.get("generated_at"):
@@ -1895,7 +1975,7 @@ def _resolve_summary(
     return resolved
 
 
-def render_export(data, format):
+def render_export(data, format, *, include_links: bool = True):
     if format == "json":
         return json.dumps(data, ensure_ascii=False, indent=2), "application/json"
     reasons = (
@@ -1960,7 +2040,7 @@ def render_export(data, format):
         off_val = item_obj.get("offset_seconds")
         if not ts_val:
             return ""
-        if isinstance(off_val, (int, float)) and not isinstance(off_val, bool):
+        if include_links and isinstance(off_val, (int, float)) and not isinstance(off_val, bool):
             return f" · [`{ts_val}`]({protocol_link}&t={max(0, round(float(off_val)))})"
         return f" · `{ts_val}`"
 
@@ -2072,14 +2152,17 @@ def render_export(data, format):
                     ts = short_timestamp(float(item.get("offset_seconds") or 0.0))
                     pres = _single_line(item.get("presenter")) or "Teilnehmer"
                     kf_id = _single_line(item.get("id"))
-                    kf_link = f"{protocol_link}&keyframe={kf_id}" if kf_id else protocol_link
                     slide_suffix = (
                         f" _(Folie {item_idx + 1}/{total_slides})_" if total_slides > 1 else ""
                     )
-                    lines.append(
-                        f"> **[{ts}] Screen share ({pres}):** "
-                        f"[{protocol_link}]({kf_link}){slide_suffix}"
-                    )
+                    if include_links:
+                        kf_link = f"{protocol_link}&keyframe={kf_id}" if kf_id else protocol_link
+                        lines.append(
+                            f"> **[{ts}] Screen share ({pres}):** "
+                            f"[{protocol_link}]({kf_link}){slide_suffix}"
+                        )
+                    else:
+                        lines.append(f"> **[{ts}] Screen share ({pres})**{slide_suffix}")
                     lines.append("")
                 elif kind == "pause":
                     ts_start = short_timestamp(float(item.get("offset_seconds") or 0.0))

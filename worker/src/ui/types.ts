@@ -23,13 +23,47 @@ export interface RecordingQualitySummary {
   failed_asr: boolean;
 }
 
+export type DeliveryStatus =
+  | 'not_configured'
+  | 'pending'
+  | 'sending'
+  | 'delivered'
+  | 'partial'
+  | 'failed'
+  | 'delivery_unknown'
+  | 'suppressed';
+
+export interface DeliveryRecipientInfo {
+  id: string;
+  recipient_email: string;
+  recipient_class: 'internal' | 'external';
+  source: 'inviter' | 'result_recipient';
+  status: 'pending' | 'sending' | 'delivered' | 'failed' | 'delivery_unknown';
+  attempts: number;
+  smtp_code?: number | null;
+  error?: string | null;
+  retry_at?: string | null;
+  delivered_at?: string | null;
+}
+
+export interface DeliveryRecipientCounts {
+  total: number;
+  pending: number;
+  sending: number;
+  delivered: number;
+  failed: number;
+  delivery_unknown: number;
+}
+
 export interface DeliveryInfo {
-  status: string;
+  status: DeliveryStatus | string;
   message_id?: string | null;
   attempts?: number;
   error?: string | null;
   retry_at?: string | null;
   delivered_at?: string | null;
+  recipient_counts?: DeliveryRecipientCounts;
+  recipients?: DeliveryRecipientInfo[];
   accepted_recipients?: string[];
   refused_codes?: Record<string, number>;
 }

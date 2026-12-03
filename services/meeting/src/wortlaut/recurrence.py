@@ -6,14 +6,14 @@ from itertools import islice, takewhile
 
 import recurring_ical_events
 from icalendar import Calendar
-from sqlalchemy import func, select
+from sqlalchemy import delete, func, select
 from sqlalchemy.orm import Session
 
 from wortlaut.calendar import MAIL_LOCK, event_attendee_emails, event_end_utc, meeting_link, utc
 from wortlaut.controller import request_cancellation
-from wortlaut.models import CalendarEntry, Recording
+from wortlaut.models import CalendarEntry, Delivery, Recording
 from wortlaut.settings import get_settings
-from wortlaut.validation import normalize_meeting_url
+from wortlaut.validation import add_inviter_email, normalize_meeting_url
 
 
 def expand_series(db, entry, now):
@@ -124,7 +124,12 @@ def expand_series(db, entry, now):
             continue
         if recording is None:
             identifier = hashlib.sha256((entry.id.hex + "/" + key).encode()).hexdigest()
-            meta = {"attendee_emails": attendee_emails} if attendee_emails else {}
+            all_attendees = sorted(
+                set(attendee_emails)
+                | ({entry.organizer} if entry.organizer and "@" in entry.organizer else set())
+            )
+            meta = {"attendee_emails": all_attendees} if all_attendees else {}
+            meta = add_inviter_email(meta, entry.organizer)
             db.add(
                 Recording(
                     calendar_entry_id=entry.id,
@@ -160,11 +165,27 @@ def expand_series(db, entry, now):
             recording.provider = provider
             recording.title = title
             recording.calendar_conflict = False
+            meta = dict(recording.protocol_meta or {})
+            all_attendees = set(attendee_emails)
+            if entry.organizer and "@" in entry.organizer:
+                all_attendees.add(entry.organizer)
+            if all_attendees:
+                meta["attendee_emails"] = sorted(
+                    set(meta.get("attendee_emails") or []) | all_attendees
+                )
+            meta = add_inviter_email(meta, entry.organizer)
+            recording.protocol_meta = meta
             if recording.cancelled_at and ends > now:
                 recording.cancelled_at = recording.audio_closed_at = None
                 recording.processing_finished_at = None
                 recording.processing_error = recording.participation_reason = None
                 recording.participation, recording.processing = "scheduled", "pending"
+                db.execute(
+                    delete(Delivery).where(
+                        Delivery.recording_id == recording.id,
+                        Delivery.status == "suppressed",
+                    )
+                )
     for key, recording in existing.items():
         if key not in desired and now <= recording.starts_at < cutoff:
             request_cancellation(recording, now)

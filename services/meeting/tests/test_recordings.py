@@ -1728,10 +1728,8 @@ def test_oidc_dex_pkce_exchange_and_per_user_isolation(client, database, monkeyp
     assert boot_data["default_locale"] == "de"
     assert boot_data["meet"]["display_name"] == "wortlaut (Mara Lindner)"
     assert "mara.lindner@acme.example.org" in boot_data["chat_intro"]
-    assert (
-        f"/ui#view=meetings&id={rec_mara_id}&token=wortlaut-read-{rec_mara_id}."
-        in boot_data["chat_intro"]
-    )
+    assert "wortlaut-read-" not in boot_data["chat_intro"]
+    assert "/ui#view=meetings" not in boot_data["chat_intro"]
     assert "opt out" in boot_data["chat_intro"]
     assert "/privacy" in boot_data["chat_intro"]
     opt_status = client.post(
@@ -2173,6 +2171,8 @@ def test_in_call_pause_windows_end_to_end(client, database):
         assert "#lang" not in intro
         assert "#decision" not in intro
         assert "#todo" not in intro
+        assert "wortlaut-read-" not in intro
+        assert "/ui#view=meetings" not in intro
         assert "/privacy" in intro
 
     active_voice_status = client.post(
@@ -2476,3 +2476,110 @@ def test_pause_windows_validation_rejoin_merge_and_anomaly_guard(client, databas
     assert len(merged_tx["pause_windows"]) == 2
     assert merged_tx["pause_windows"][0]["offset_seconds"] == 0.0
     assert merged_tx["pause_windows"][1]["offset_seconds"] == 110.0
+
+
+def test_worker_status_checks_streams_across_all_attempts_on_rejoin(client, database, storage):
+    from test_ingest import authenticate, begin, source
+    from test_processing import send_pcm
+
+    attempt1, cred1, identity = source(client)
+    recording_id = identity["meeting_id"]
+    with client.websocket_connect(f"/v1/attempts/{attempt1}/audio") as sock:
+        authenticate(sock, cred1)
+        sock.send_json(begin(identity))
+        sock.receive_json()
+        send_pcm(sock, identity, bytes(32000), 0, 0)
+        sock.send_json(
+            {
+                "type": "end",
+                "id": begin(identity)["id"] + "/end",
+                "stream_id": identity["stream_id"],
+                "epoch": identity["epoch"],
+                "final_sample": 16000,
+                "last_sequence": 0,
+            }
+        )
+        sock.receive_json()
+    end1 = client.post(
+        f"/v1/attempts/{attempt1}/status",
+        headers={"Authorization": "Bearer " + cred1, "X-Worker-ID": "fixture-worker"},
+        json={"participation": "ended", "reason": "normal", "ended": True, "drained": True},
+    )
+    assert end1.status_code == 200
+
+    rejoin = client.post(f"/v1/recordings/{recording_id}/rejoin", headers=API)
+    assert rejoin.status_code == 200
+    attempt2, headers2 = prepare(client, recording_id)
+    client.post(f"/v1/attempts/{attempt2}/claim", headers=headers2, json={"worker_id": "owner-2"})
+    end2 = client.post(
+        f"/v1/attempts/{attempt2}/status",
+        headers={**headers2, "X-Worker-ID": "owner-2"},
+        json={
+            "participation": "ended",
+            "reason": "lobby_timeout",
+            "ended": True,
+            "drained": True,
+            "audio_samples": 0,
+        },
+    )
+    assert end2.status_code == 200
+    with Session(database) as db:
+        rec = db.get(Recording, uuid.UUID(recording_id))
+        assert rec is not None
+        # Attempt 1 captured an AudioStream, so Attempt 2 must NOT bypass finalization.
+        assert rec.processing == "pending"
+
+
+def test_delete_recording_rejects_409_while_delivery_recipient_sending(client, database, storage):
+    from wortlaut.models import Delivery, DeliveryRecipient
+
+    rec_id = uuid.UUID(create(client, key="delete-sending-guard"))
+    obj_key = f"audio/{rec_id}/guard.pcm"
+    storage.put(obj_key, b"\x00" * 32, {"meeting_id": str(rec_id)})
+    with Session(database) as db:
+        rec = db.get(Recording, rec_id)
+        rec.participation = "ended"
+        rec.processing = "completed"
+        db.add(
+            Delivery(
+                recording_id=rec_id,
+                message_id=f"<wortlaut.{rec_id.hex}@example.org>",
+                status="sending",
+                recipients=[],
+                accepted_recipients=[],
+                refused_codes={},
+            )
+        )
+        db.flush()
+        db.add(
+            DeliveryRecipient(
+                recording_id=rec_id,
+                recipient_email="inviter@acme.example.org",
+                recipient_class="internal",
+                source="inviter",
+                message_id=f"<wortlaut.{rec_id.hex}.child1@example.org>",
+                status="sending",
+                sending_started_at=datetime.now(UTC),
+            )
+        )
+        db.commit()
+
+    resp = client.delete(f"/v1/recordings/{rec_id}", headers=API)
+    assert resp.status_code == 409
+    # S3 object and DB row must remain untouched on 409
+    assert storage.read(obj_key) == b"\x00" * 32
+    with Session(database) as db:
+        assert db.get(Recording, rec_id) is not None
+        child = db.scalar(select(DeliveryRecipient).where(DeliveryRecipient.recording_id == rec_id))
+        child.status = "delivered"
+        db.get(Delivery, rec_id).status = "delivered"
+        db.commit()
+
+    resp2 = client.delete(f"/v1/recordings/{rec_id}", headers=API)
+    assert resp2.status_code == 200
+    with Session(database) as db:
+        assert db.get(Recording, rec_id) is None
+        assert (
+            db.scalar(select(DeliveryRecipient).where(DeliveryRecipient.recording_id == rec_id))
+            is None
+        )

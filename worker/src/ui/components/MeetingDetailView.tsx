@@ -124,6 +124,8 @@ export function MeetingDetailView({
   const [titleDraft, setTitleDraft] = useState('');
 
   const isOperator = authMode.kind === 'operator';
+  const isAdmin =
+    authMode.kind === 'operator' && (!authMode.user || authMode.user.isAdmin);
   const token = authMode.kind === 'unauthenticated' ? '' : authMode.token;
   const instance = getInstanceInfo();
   const failureReasons = getFailureReasons();
@@ -1176,7 +1178,7 @@ export function MeetingDetailView({
                   <DiagnosticsTab
                     recording={recording}
                     transcript={transcript}
-                    isOperator={isOperator}
+                    isAdmin={isAdmin}
                     onRetryMail={handleRetryMail}
                     retryingMail={busyAction === 'retry-mail'}
                   />

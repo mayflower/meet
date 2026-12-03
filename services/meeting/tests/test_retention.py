@@ -293,3 +293,68 @@ def test_calendar_retention_preserves_active_series_and_historical_deduplication
         client.post(f"/v1/recordings/{result['recording_id']}/attempts", headers=API).status_code
         == 409
     )
+
+
+def test_retention_defers_while_delivery_recipient_sending_and_deletes_children_on_expiry(
+    client, database, storage
+):
+    from test_recordings import create
+
+    from wortlaut.models import Delivery, DeliveryRecipient
+
+    rec_id = uuid.UUID(create(client, key="retention-sending-child"))
+    now = datetime.now(UTC)
+    with Session(database) as db:
+        rec = db.get(Recording, rec_id)
+        rec.participation = "ended"
+        rec.processing = "completed"
+        rec.processing_finished_at = now - timedelta(days=35)
+        rec.audio_deleted_at = now - timedelta(days=34)
+        rec.protocol_meta = {"inviter_emails": ["alice@acme.example.org"]}
+        db.add(
+            Delivery(
+                recording_id=rec_id,
+                message_id=f"<wortlaut.{rec_id.hex}@example.org>",
+                status="partial",
+                recipients=[],
+                accepted_recipients=[],
+                refused_codes={},
+            )
+        )
+        db.flush()
+        db.add(
+            DeliveryRecipient(
+                recording_id=rec_id,
+                recipient_email="alice@acme.example.org",
+                recipient_class="internal",
+                source="inviter",
+                message_id=f"<wortlaut.{rec_id.hex}.c1@example.org>",
+                status="sending",
+                sending_started_at=now,
+            )
+        )
+        db.commit()
+
+    retention_pass(database)
+    with Session(database) as db:
+        rec = db.get(Recording, rec_id)
+        # Both transcript purge and metadata deletion must defer while child is sending
+        assert rec.transcript_deleted_at is None
+        assert rec.metadata_deleted_at is None
+        assert rec.protocol_meta == {"inviter_emails": ["alice@acme.example.org"]}
+        child = db.scalar(select(DeliveryRecipient).where(DeliveryRecipient.recording_id == rec_id))
+        assert child is not None
+        child.status = "delivered"
+        db.get(Delivery, rec_id).status = "delivered"
+        db.commit()
+
+    retention_pass(database)
+    with Session(database) as db:
+        rec = db.get(Recording, rec_id)
+        assert rec.transcript_deleted_at is not None
+        assert rec.metadata_deleted_at is not None
+        assert rec.protocol_meta == {}
+        assert (
+            db.scalar(select(DeliveryRecipient).where(DeliveryRecipient.recording_id == rec_id))
+            is None
+        )

@@ -680,12 +680,26 @@ export const PROCESSING_LABELS: Record<string, string> = {
 };
 
 export const DELIVERY_STATUS_LABELS: Record<string, string> = {
+  not_configured: 'Nicht konfiguriert',
   pending: 'Ausstehend',
   sending: 'Wird gesendet…',
+  delivered: 'Zugestellt',
   sent: 'Zugestellt',
+  partial: 'Teilweise zugestellt',
+  suppressed: 'Unterdrückt (kein Versand)',
   skipped: 'Übersprungen (kein Empfänger)',
   failed: 'Zustellung fehlgeschlagen',
   delivery_unknown: 'Status unklar (SMTP-Timeout)',
+};
+
+export const DELIVERY_SUPPRESSION_REASON_LABELS: Record<string, string> = {
+  pre_migration_cutoff: 'Vor Umstellung abgeschlossen',
+  delivery_window_expired: 'Zustellfenster (>24 h) abgelaufen',
+  processing_failed: 'Verarbeitung fehlgeschlagen',
+  cancelled: 'Abgebrochen (ohne Transkript)',
+  failed_join: 'Beitritt fehlgeschlagen',
+  empty_transcript: 'Leeres Transkript',
+  no_recipients: 'Keine zustellbaren Empfänger',
 };
 
 export const ATTRIBUTION_STATUS_LABELS: Record<string, string> = {

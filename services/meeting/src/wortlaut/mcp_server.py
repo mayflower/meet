@@ -25,6 +25,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from wortlaut import llm
+from wortlaut.audit import audit_safe as _audit_safe
 from wortlaut.calendar_oauth import (
     CalendarToggleScope,
     get_previous_series_context,
@@ -69,7 +70,7 @@ from wortlaut.rag import (
 from wortlaut.rate_limit import SlidingWindowRateLimiter, principal_rate_key
 from wortlaut.settings import derive_subkey, get_settings
 from wortlaut.storage import ObjectConflict, get_storage
-from wortlaut.validation import normalize_meeting_url
+from wortlaut.validation import add_inviter_email, normalize_meeting_url
 
 SUPPORTED_PROTOCOL_VERSIONS: tuple[str, ...] = tuple(
     dict.fromkeys(
@@ -139,14 +140,6 @@ def _wrap_untrusted_meeting_content(content: str, *, source: str) -> str:
         attrs=f' source="{source}"',
     )
     return f"{_UNTRUSTED_DATA_NOTICE}\n{wrapped}"
-
-
-def _audit_safe(value: object, *, max_len: int = 160) -> str:
-    text = str(value if value is not None else "-")
-    text = text.replace("\r\n", " ").replace("\r", " ").replace("\n", " ")
-    text = "".join(ch if ch >= " " and ch != "\x7f" else " " for ch in text)
-    cleaned = " ".join(text.split())
-    return cleaned[:max_len] if cleaned else "-"
 
 
 def _audit_mcp_write(
@@ -1592,6 +1585,7 @@ def _execute_tool_sync(
             meta["owner_name"] = " ".join(principal.name.split())[:120]
         if norm_lang is not None:
             meta["asr_language"] = norm_lang
+        meta = add_inviter_email(meta, principal.email)
 
         rec = Recording(
             idempotency_key=idempotency_key,

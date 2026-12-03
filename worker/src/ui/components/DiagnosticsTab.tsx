@@ -19,32 +19,40 @@ import { Button } from '@astryxdesign/core/Button';
 import { Divider } from '@astryxdesign/core/Divider';
 import {
   DELIVERY_STATUS_LABELS,
+  DELIVERY_SUPPRESSION_REASON_LABELS,
   KEYFRAME_CAPABILITY_LABELS,
   PROCESSING_LABELS,
 } from '../api';
 import {
   KEYFRAME_STRINGS,
+  localizeDeliveryReason,
   localizeDeliveryStatus,
   localizeKeyframeCapability,
   localizeProcessing,
   useI18n,
 } from '../i18n';
-import type { AttemptInfo, RecordingDetail, TranscriptExport } from '../types';
+import type {
+  AttemptInfo,
+  DeliveryRecipientInfo,
+  RecordingDetail,
+  TranscriptExport,
+} from '../types';
 
 export interface DiagnosticsTabProps {
   recording: RecordingDetail;
   transcript: TranscriptExport;
-  isOperator: boolean;
+  isAdmin: boolean;
   onRetryMail: () => void;
   retryingMail: boolean;
 }
 
 type AttemptRow = AttemptInfo & Record<string, unknown>;
+type RecipientRow = DeliveryRecipientInfo & Record<string, unknown>;
 
 export function DiagnosticsTab({
   recording,
   transcript,
-  isOperator,
+  isAdmin,
   onRetryMail,
   retryingMail,
 }: DiagnosticsTabProps) {
@@ -53,10 +61,37 @@ export function DiagnosticsTab({
   const origin = typeof window !== 'undefined' ? window.location.origin : '';
   const curlSnippet = `curl --fail -H "Authorization: Bearer $WORTLAUT_API_TOKEN" "${origin}/v1/recordings/${recording.id}/exports/json"`;
 
+  const delivery = recording.delivery;
+  const recipients = delivery?.recipients ?? [];
   const canRetryMail =
-    isOperator &&
-    recording.delivery &&
-    ['failed', 'delivery_unknown'].includes(recording.delivery.status);
+    isAdmin &&
+    ['failed', 'delivery_unknown', 'partial'].includes(
+      delivery?.status ?? ''
+    ) &&
+    Boolean(
+      recipients.some(
+        (r) => r.status === 'failed' || r.status === 'delivery_unknown'
+      )
+    );
+
+  const deliveryStatusLabel = localizeDeliveryStatus(
+    delivery?.status ?? 'pending',
+    lang,
+    DELIVERY_STATUS_LABELS
+  );
+  const deliveryReasonText = delivery?.error
+    ? delivery.status === 'suppressed'
+      ? localizeDeliveryReason(
+          delivery.error,
+          lang,
+          DELIVERY_SUPPRESSION_REASON_LABELS
+        )
+      : delivery.error
+    : null;
+  const deliveryCountSuffix =
+    delivery?.recipient_counts && delivery.recipient_counts.total > 0
+      ? ` (${delivery.recipient_counts.delivered}/${delivery.recipient_counts.total})`
+      : '';
 
   const sampleCount = recording.ingest?.durable_sample_count ?? 0;
   const sampleSec = Math.round(sampleCount / 16000);
@@ -109,6 +144,55 @@ export function DiagnosticsTab({
           {a.ended_at
             ? new Date(a.ended_at).toLocaleTimeString(localeTag)
             : tr('läuft', 'running')}
+        </Text>
+      ),
+    },
+  ];
+
+  const recipientColumns: TableColumn<RecipientRow>[] = [
+    {
+      key: 'recipient_email',
+      header: tr('Empfänger', 'Recipient'),
+      width: proportional(1.8, { minWidth: 200 }),
+      renderCell: (r) => (
+        <Text type="supporting" color="primary">
+          {r.recipient_email}
+        </Text>
+      ),
+    },
+    {
+      key: 'recipient_class',
+      header: tr('Typ', 'Audience'),
+      width: pixel(110),
+      renderCell: (r) => (
+        <Text type="supporting" color="secondary">
+          {r.recipient_class === 'internal'
+            ? tr('Intern', 'Internal')
+            : tr('Extern', 'External')}
+        </Text>
+      ),
+    },
+    {
+      key: 'status',
+      header: tr('Status', 'Status'),
+      width: proportional(1.2, { minWidth: 150 }),
+      renderCell: (r) => (
+        <Text type="supporting" color="primary">
+          {localizeDeliveryStatus(r.status, lang, DELIVERY_STATUS_LABELS)}
+          {r.smtp_code ? ` (${r.smtp_code})` : ''}
+          {r.error && !r.smtp_code ? ` (${r.error})` : ''}
+        </Text>
+      ),
+    },
+    {
+      key: 'delivered_at',
+      header: tr('Zugestellt', 'Delivered'),
+      width: pixel(130),
+      renderCell: (r) => (
+        <Text type="supporting" color="secondary" hasTabularNumbers>
+          {r.delivered_at
+            ? new Date(r.delivered_at).toLocaleTimeString(localeTag)
+            : '–'}
         </Text>
       ),
     },
@@ -195,15 +279,32 @@ export function DiagnosticsTab({
             </span>
           </MetadataListItem>
           <MetadataListItem label={tr('E-Mail-Zustellung', 'Email delivery')}>
-            {localizeDeliveryStatus(
-              recording.delivery?.status ?? 'pending',
-              lang,
-              DELIVERY_STATUS_LABELS
-            )}
-            {recording.delivery?.error ? ` (${recording.delivery.error})` : ''}
+            {deliveryStatusLabel}
+            {deliveryCountSuffix}
+            {deliveryReasonText ? ` (${deliveryReasonText})` : ''}
           </MetadataListItem>
         </MetadataList>
       </VStack>
+
+      {recipients.length > 0 && (
+        <VStack gap={2}>
+          <Heading level={2}>
+            {isAdmin
+              ? tr(
+                  `E-Mail-Empfänger (${recipients.length})`,
+                  `Email Recipients (${recipients.length})`
+                )
+              : tr('Eigene E-Mail-Zustellung', 'Your Email Delivery')}
+          </Heading>
+          <Table<RecipientRow>
+            idKey="id"
+            density="compact"
+            dividers="rows"
+            data={recipients as RecipientRow[]}
+            columns={recipientColumns}
+          />
+        </VStack>
+      )}
 
       {recording.attempts && recording.attempts.length > 0 && (
         <VStack gap={2}>

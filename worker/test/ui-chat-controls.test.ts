@@ -2653,6 +2653,15 @@ test('Web-UI stateless Ask AI Q&A box (#37): gating, archive/single citation jum
           keyframes: [],
           pause_windows: [],
           opted_out_windows: [],
+          quality: {
+            durable_sample_count: 16000,
+            has_audio_gaps: false,
+            capture_end_unknown: false,
+            attribution_unknown: false,
+            incomplete_drain: false,
+            unprocessed_audio: false,
+            failed_asr: false,
+          },
         }),
       );
       return;
@@ -2840,6 +2849,353 @@ test('Web-UI stateless Ask AI Q&A box (#37): gating, archive/single citation jum
       .locator('[data-testid="ask-ai-result"]')
       .getByText('Keine ausreichenden Belege in den zugänglichen Protokollen gefunden.')
       .waitFor({state: 'visible', timeout: 5000});
+
+    await context.close();
+  } finally {
+    await browser.close();
+    server.closeAllConnections();
+    await new Promise<void>((resolve) => server.close(() => resolve()));
+  }
+});
+
+test('Web-UI DiagnosticsTab renders suppressed, partial, delivered, and not_configured states and hides retry for non-admin OIDC users', async () => {
+  const workerRoot = fileURLToPath(new URL('..', import.meta.url));
+  const uiDistDir = join(workerRoot, 'dist', 'ui');
+  if (!existsSync(join(uiDistDir, 'app.js'))) {
+    await build({
+      root: workerRoot,
+      configFile: fileURLToPath(new URL('../vite.ui.config.ts', import.meta.url)),
+      logLevel: 'silent',
+    });
+  }
+
+  const recId = randomUUID();
+  let currentDelivery: Record<string, unknown> = {
+    status: 'suppressed',
+    error: 'failed_join',
+    delivered_at: null,
+  };
+
+  const bootPayload = {
+    failureReasons: {},
+    instance: {
+      assistantName: 'wortlaut',
+      defaultLocale: 'de',
+      botEmail: null,
+      providers: {
+        google_meet: true,
+        google_meet_auth_session: false,
+        teams: true,
+        webex: true,
+        zoom: true,
+      },
+      mail: {imapEnabled: false, smtpEnabled: true, senderAuth: 'gateway', allowedDomains: []},
+      limits: {maxActiveMeetings: 15, lobbyTimeoutSeconds: 600, emptyRoomTimeoutSeconds: 300},
+      retention: {audioHours: 24, transcriptDays: 30},
+      oidc: {
+        enabled: true,
+        issuer: 'https://idp.example.org',
+        clientId: 'wortlaut',
+        allowedDomains: ['acme.example.org'],
+      },
+      calendarOAuth: {
+        googleEnabled: false,
+        microsoftEnabled: false,
+        googleClientId: '',
+        microsoftClientId: '',
+        microsoftTenantId: 'common',
+      },
+      privacyUrl: '/privacy',
+      enable_keyframes: true,
+      llmSummaryEnabled: false,
+      llmModel: null,
+    },
+  };
+
+  const uiHtml = `<!DOCTYPE html>
+<html lang="de" data-theme="dark" data-astryx-theme="stone">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>wortlaut Delivery Diagnostics Test</title>
+  <link rel="stylesheet" href="/sdk/ui/app.css">
+</head>
+<body>
+  <div id="root"></div>
+  <script>window.__WORTLAUT_BOOT__ = ${JSON.stringify(bootPayload)};</script>
+  <script type="module" src="/sdk/ui/app.js"></script>
+</body>
+</html>`;
+
+  const makeRecordingObj = () => ({
+    id: recId,
+    provider: 'google_meet',
+    title: 'Delivery Diag Sync',
+    guest_name: null,
+    starts_at: '2026-12-03T10:00:00Z',
+    ends_at: '2026-12-03T10:30:00Z',
+    participation: 'ended',
+    processing: 'completed',
+    processing_error: null,
+    participation_reason: 'normal',
+    cancelled_at: null,
+    audio_deleted_at: null,
+    transcript_deleted_at: null,
+    metadata_deleted_at: null,
+    active_attempt_id: null,
+    calendar_entry_id: null,
+    calendar_conflict: false,
+    recurrence_key: null,
+    delivery: currentDelivery,
+    attempts: [],
+    audio: [],
+    ingest: {durable_sample_count: 16000, durable_chunk_count: 1, last_audio_activity: null},
+    asr: {
+      pending: 0,
+      failed: 0,
+      completed: 1,
+      pending_source_seconds: 0,
+      oldest_pending_seconds: null,
+    },
+    live_status: {
+      is_active: false,
+      participation: 'ended',
+      processing: 'completed',
+      active_streams: 0,
+      audio_seconds: 1,
+      active_audio_seconds: 1,
+      bound_receivers: 0,
+      bound_named_receivers: 0,
+      total_receivers: 0,
+      dom_or_signaled_participants: 0,
+      named_participants: 0,
+      dom_participants: 0,
+      data_channel_count: 0,
+      sdp_descriptions: 0,
+      last_heartbeat_at: null,
+      last_audio_activity: null,
+    },
+  });
+
+  const server = createServer(async (req, res) => {
+    const reqUrl = new URL(req.url ?? '/', 'http://127.0.0.1');
+    const path = reqUrl.pathname;
+    if (path === '/ui') {
+      res.writeHead(200, {'Content-Type': 'text/html; charset=utf-8'});
+      res.end(uiHtml);
+      return;
+    }
+    if (path.startsWith('/sdk/ui/')) {
+      const rel = normalize(path.slice('/sdk/ui/'.length)).replace(/^(\.\.(\/|\\|$))+/, '');
+      const fullPath = join(uiDistDir, rel);
+      try {
+        const bytes = await readFile(fullPath);
+        res.writeHead(200, {
+          'Content-Type': MIME_BY_EXT[extname(fullPath)] ?? 'application/octet-stream',
+        });
+        res.end(bytes);
+      } catch {
+        res.writeHead(404);
+        res.end();
+      }
+      return;
+    }
+    if (path === '/health/live') {
+      res.writeHead(200, {'Content-Type': 'application/json'});
+      res.end(JSON.stringify({status: 'ok'}));
+      return;
+    }
+    if (path === '/health/ready') {
+      res.writeHead(200, {'Content-Type': 'application/json'});
+      res.end(JSON.stringify({status: 'ready'}));
+      return;
+    }
+    if (path === '/v1/auth/me') {
+      const auth = String(req.headers.authorization ?? '');
+      const isUser = auth.includes('wortlaut-user-');
+      res.writeHead(200, {'Content-Type': 'application/json'});
+      res.end(
+        JSON.stringify(
+          isUser
+            ? {kind: 'user', is_admin: false, sub: 'sub-alice', email: 'alice@acme.example.org'}
+            : {kind: 'operator', is_admin: true, email: 'admin@acme.example.org'},
+        ),
+      );
+      return;
+    }
+    if (path === '/v1/calendar') {
+      res.writeHead(200, {'Content-Type': 'application/json'});
+      res.end(JSON.stringify({events: [], connections: [], synced_events: []}));
+      return;
+    }
+    if (path === '/v1/summary-templates') {
+      res.writeHead(200, {'Content-Type': 'application/json'});
+      res.end(JSON.stringify({templates: []}));
+      return;
+    }
+    if (path === '/v1/recordings' && req.method === 'GET') {
+      res.writeHead(200, {'Content-Type': 'application/json'});
+      res.end(JSON.stringify({items: [makeRecordingObj()], next_cursor: null}));
+      return;
+    }
+    if (path === `/v1/recordings/${recId}` && req.method === 'GET') {
+      res.writeHead(200, {'Content-Type': 'application/json'});
+      res.end(JSON.stringify(makeRecordingObj()));
+      return;
+    }
+    if (path === `/v1/recordings/${recId}/transcript` && req.method === 'GET') {
+      res.writeHead(200, {'Content-Type': 'application/json'});
+      res.end(
+        JSON.stringify({
+          recording: makeRecordingObj(),
+          recording_id: recId,
+          title: 'Delivery Diag Sync',
+          starts_at: '2026-12-03T10:00:00Z',
+          audio_available: false,
+          summary: null,
+          notes: '',
+          blend_notes_in_summary: true,
+          sources_summary: [],
+          segments: [],
+          keyframes: [],
+          pause_windows: [],
+          opted_out_windows: [],
+          quality: {
+            durable_sample_count: 16000,
+            has_audio_gaps: false,
+            capture_end_unknown: false,
+            attribution_unknown: false,
+            incomplete_drain: false,
+            unprocessed_audio: false,
+            failed_asr: false,
+          },
+        }),
+      );
+      return;
+    }
+    res.writeHead(404);
+    res.end();
+  });
+
+  server.listen(0, '127.0.0.1');
+  await once(server, 'listening');
+  const addr = server.address();
+  assert.ok(addr && typeof addr === 'object');
+  const baseUrl = `http://127.0.0.1:${addr.port}`;
+
+  const nonAdminPayload = Buffer.from(
+    JSON.stringify({
+      sub: 'sub-alice',
+      email: 'alice@acme.example.org',
+      name: 'Alice',
+      is_admin: false,
+      exp: Math.floor(Date.now() / 1000) + 3600,
+    }),
+  ).toString('base64url');
+  const nonAdminToken = `wortlaut-user-${nonAdminPayload}.fakesig`;
+
+  const browser = await chromium.launch({headless: true});
+  try {
+    const context = await browser.newContext({viewport: {width: 1280, height: 800}});
+    const page = await context.newPage();
+
+    const openDiag = async (token: string) => {
+      await page.goto('about:blank');
+      await page.goto(`${baseUrl}/ui#view=meetings&id=${recId}&token=${token}`);
+      await page
+        .getByRole('button', {name: /Diagnose|Diagnostics/})
+        .waitFor({state: 'visible', timeout: 8000});
+      await page.getByRole('button', {name: /Diagnose|Diagnostics/}).click();
+    };
+
+    // 1. Suppressed state renders localized label + suppression reason without retry button
+    await openDiag('operator-secret-token');
+    await page
+      .getByText('Unterdrückt (kein Versand) (Beitritt fehlgeschlagen)')
+      .waitFor({state: 'visible', timeout: 5000});
+    assert.equal(await page.locator('#retry-mail-btn').count(), 0);
+
+    // 2. Partial state as admin shows recipient table + retry button
+    currentDelivery = {
+      status: 'partial',
+      error: 'smtp_5xx',
+      delivered_at: '2026-12-03T10:35:00Z',
+      recipient_counts: {
+        total: 2,
+        pending: 0,
+        sending: 0,
+        delivered: 1,
+        failed: 1,
+        delivery_unknown: 0,
+      },
+      recipients: [
+        {
+          id: 'r1',
+          recipient_email: 'alice@acme.example.org',
+          recipient_class: 'internal',
+          source: 'inviter',
+          status: 'delivered',
+          attempts: 1,
+          smtp_code: null,
+          error: null,
+          retry_at: null,
+          delivered_at: '2026-12-03T10:35:00Z',
+        },
+        {
+          id: 'r2',
+          recipient_email: 'bob@partner.example.org',
+          recipient_class: 'external',
+          source: 'inviter',
+          status: 'failed',
+          attempts: 1,
+          smtp_code: 550,
+          error: 'smtp_5xx',
+          retry_at: null,
+          delivered_at: null,
+        },
+      ],
+    };
+    await openDiag('operator-secret-token');
+    await page.getByText(/Teilweise zugestellt \(1\/2\)/).waitFor({state: 'visible', timeout: 5000});
+    await page.getByText('bob@partner.example.org').waitFor({state: 'visible', timeout: 5000});
+    assert.equal(await page.locator('#retry-mail-btn').count(), 1);
+
+    // 3. Non-admin OIDC user sees own entry only and retry button is HIDDEN even when failed
+    currentDelivery = {
+      status: 'partial',
+      error: 'smtp_5xx',
+      delivered_at: '2026-12-03T10:35:00Z',
+      recipients: [
+        {
+          id: 'r1',
+          recipient_email: 'alice@acme.example.org',
+          recipient_class: 'internal',
+          source: 'inviter',
+          status: 'failed',
+          attempts: 1,
+          smtp_code: 550,
+          error: 'smtp_5xx',
+          retry_at: null,
+          delivered_at: null,
+        },
+      ],
+    };
+    await openDiag(nonAdminToken);
+    await page.getByText('Eigene E-Mail-Zustellung').waitFor({state: 'visible', timeout: 5000});
+    await page
+      .getByRole('group', {name: 'Table'})
+      .getByText('alice@acme.example.org')
+      .waitFor({state: 'visible', timeout: 5000});
+    assert.equal(await page.locator('#retry-mail-btn').count(), 0);
+
+    // 4. Delivered & not_configured states render cleanly
+    currentDelivery = {status: 'delivered', error: null, delivered_at: '2026-12-03T10:35:00Z'};
+    await openDiag('operator-secret-token');
+    await page.getByText('Zugestellt').first().waitFor({state: 'visible', timeout: 5000});
+
+    currentDelivery = {status: 'not_configured'};
+    await openDiag('operator-secret-token');
+    await page.getByText('Nicht konfiguriert').waitFor({state: 'visible', timeout: 5000});
 
     await context.close();
   } finally {

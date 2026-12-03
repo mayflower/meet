@@ -22,6 +22,7 @@ from wortlaut.controller import request_cancellation
 from wortlaut.models import CalendarEntry, MailCursor, MailImport, Recording
 from wortlaut.settings import get_settings
 from wortlaut.validation import (
+    add_inviter_email,
     extract_calendar_agenda,
     normalize_meeting_url,
     unwrap_conference_redirect,
@@ -395,21 +396,32 @@ def import_event(db, calendar, event, authenticated, mail_text, *, instant=False
             recording.provider = provider
             recording.title = title
             recording.owner_email = recording.owner_email or organizer
-            if attendee_emails or agenda:
-                meta = dict(recording.protocol_meta or {})
-                if attendee_emails:
-                    merged = set(meta.get("attendee_emails") or []) | set(attendee_emails)
-                    meta["attendee_emails"] = sorted(merged)
-                if agenda:
-                    meta["calendar_agenda"] = agenda
-                recording.protocol_meta = meta
+            meta = dict(recording.protocol_meta or {})
+            all_attendees = set(attendee_emails)
+            if organizer and "@" in organizer:
+                all_attendees.add(organizer)
+            if all_attendees:
+                merged = set(meta.get("attendee_emails") or []) | all_attendees
+                meta["attendee_emails"] = sorted(merged)
+            if agenda:
+                meta["calendar_agenda"] = agenda
+            meta = add_inviter_email(meta, organizer)
+            if authenticated and authenticated != organizer:
+                meta = add_inviter_email(meta, authenticated)
+            recording.protocol_meta = meta
             recording.calendar_conflict = False
     else:
         meta = {}
-        if attendee_emails:
-            meta["attendee_emails"] = attendee_emails
+        all_attendees = sorted(
+            set(attendee_emails) | ({organizer} if organizer and "@" in organizer else set())
+        )
+        if all_attendees:
+            meta["attendee_emails"] = all_attendees
         if agenda:
             meta["calendar_agenda"] = agenda
+        meta = add_inviter_email(meta, organizer)
+        if authenticated and authenticated != organizer:
+            meta = add_inviter_email(meta, authenticated)
         recording = Recording(
             calendar_entry_id=entry.id,
             recurrence_key="",

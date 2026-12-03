@@ -333,7 +333,7 @@ PRIVACY_HTML = (
         Der Bot <strong>__ASSISTANT_NAME__</strong> wurde von einer am Meeting teilnehmenden
         Person gezielt eingeladen, um ein schriftliches Wortprotokoll (Transkript) der
         Besprechung zu erstellen. Beim Beitritt stellt sich der Bot im Meeting-Chat vor,
-        nennt die einladende Person und verlinkt das Protokoll sowie diesen Datenschutzhinweis.
+        nennt die einladende Person und verlinkt diesen Datenschutzhinweis.
       </p>
     </section>
 
@@ -361,6 +361,12 @@ PRIVACY_HTML = (
           <strong>Zugriff auf Protokolle:</strong> Standardmäßig haben nur die einladende Person
           und bestätigte Kalendergäste nach Authentifizierung Zugriff auf das Protokoll (sowie
           Personen, denen explizit ein schreibgeschützter Lese-Link geteilt wurde).
+        </li>
+        <li>
+          <strong>Protokoll-Versand per E-Mail:</strong> Ist der E-Mail-Versand auf dieser Instanz
+          aktiviert, erhalten die einladenden Personen nach Abschluss der Transkription einmalig das
+          Protokoll per E-Mail. Interne Empfänger erhalten dabei einen Anmelde-Link zur Web-UI (ohne
+          eingebettetes Zugriffs-Token); externe E-Mails enthalten keine Web-UI-Links.
         </li>
         <li>
           <strong>Roh-Audiodaten:</strong> Temporäre Audiospuren dienen ausschließlich der
@@ -619,8 +625,8 @@ PRIVACY_HTML_EN = (
       <p>
         The assistant <strong>__ASSISTANT_NAME__</strong> was invited by a meeting participant
         to create a speaker-attributed written transcript of this session. Upon joining, it
-        announces itself in the meeting chat, names the inviter, and shares a direct link to the
-        transcript and this privacy notice.
+        announces itself in the meeting chat, names the inviter, and shares a link to this privacy
+        notice.
       </p>
     </section>
     <section class="priv-grid">
@@ -643,6 +649,12 @@ PRIVACY_HTML_EN = (
         <li>
           <strong>Access:</strong> By default, only the inviting user and confirmed calendar guests
           (plus holders of an explicit read-only share link) can view the transcript.
+        </li>
+        <li>
+          <strong>Protocol Email Delivery:</strong> When email delivery is enabled on this instance,
+          meeting inviters receive a one-shot protocol email once transcription completes. Internal
+          recipients receive a login-protected Web-UI link (without embedded bearer tokens);
+          external emails contain no Web-UI links.
         </li>
         <li>
           <strong>Raw Audio:</strong> Temporary per-speaker PCM segments are used strictly for

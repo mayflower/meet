@@ -1,7 +1,7 @@
 import html
 import re
 from html.parser import HTMLParser
-from typing import Literal
+from typing import Any, Literal
 from urllib.parse import parse_qs, unquote, urlencode, urlsplit, urlunsplit
 
 from wortlaut.settings import get_settings
@@ -265,3 +265,72 @@ def extract_calendar_agenda(
         cut = joined[:max_chars].rsplit(" ", 1)[0].rstrip(" ·,;:-")
         joined = cut if len(cut) >= max_chars // 2 else joined[:max_chars].rstrip(" ·,;:-")
     return joined or None
+
+
+_NON_ROUTABLE_EMAIL_DOMAINS = ("local", "localhost", "invalid")
+_PLACEHOLDER_EMAILS = frozenset({"ui-import@wortlaut.example.org"})
+
+
+def normalize_routable_email(raw: str | None) -> str | None:
+    """Normalize an email address and reject non-routable placeholders or malformed values."""
+    if not raw or not isinstance(raw, str):
+        return None
+    addr = raw.strip().lower()
+    if not addr or len(addr) > 320:
+        return None
+    if any(ch.isspace() or ord(ch) < 32 or ord(ch) == 127 for ch in addr):
+        return None
+    if addr.count("@") != 1:
+        return None
+    local_part, domain = addr.split("@", 1)
+    if not local_part or not domain:
+        return None
+    if domain.startswith(".") or domain.endswith(".") or ".." in domain or "." not in domain:
+        return None
+    if any(domain == bad or domain.endswith(f".{bad}") for bad in _NON_ROUTABLE_EMAIL_DOMAINS):
+        return None
+    if addr in _PLACEHOLDER_EMAILS:
+        return None
+    return addr
+
+
+def add_inviter_email(meta: dict[str, Any] | None, email: str | None) -> dict[str, Any]:
+    """Return a shallow-copied metadata dict with a normalized inviter email added.
+
+    No-op (without creating an empty `inviter_emails` key) when `email` is non-routable.
+    """
+    out = dict(meta or {})
+    clean = normalize_routable_email(email)
+    if clean is None:
+        return out
+    existing = {
+        norm
+        for raw_item in (out.get("inviter_emails") or [])
+        if isinstance(raw_item, str)
+        for norm in (normalize_routable_email(raw_item),)
+        if norm is not None
+    }
+    existing.add(clean)
+    out["inviter_emails"] = sorted(existing)
+    return out
+
+
+def remove_inviter_email(meta: dict[str, Any] | None, email: str | None) -> dict[str, Any]:
+    """Return a shallow-copied metadata dict with a normalized inviter email removed.
+
+    Preserves an explicit empty `inviter_emails: []` when the last inviter is removed.
+    """
+    out = dict(meta or {})
+    clean = normalize_routable_email(email)
+    if clean is None or "inviter_emails" not in out:
+        return out
+    existing = {
+        norm
+        for raw_item in (out.get("inviter_emails") or [])
+        if isinstance(raw_item, str)
+        for norm in (normalize_routable_email(raw_item),)
+        if norm is not None
+    }
+    existing.discard(clean)
+    out["inviter_emails"] = sorted(existing)
+    return out

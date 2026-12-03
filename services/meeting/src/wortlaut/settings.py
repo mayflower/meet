@@ -59,6 +59,8 @@ class Settings(BaseSettings):
     trusted_sender_header: str | None = None
     mail_sender_auth: Literal["gateway", "dkim"] = "gateway"
     mail_allowed_sender_domains: list[str] = []
+    # Deprecated compatibility no-op: multi-inviter delivery is active whenever
+    # enable_smtp=True and smtp_host is configured.
     mail_reply_to_sender: bool = False
     instant_invite_minutes: int = Field(default=120, ge=1, le=1440)
     organizer_permissions: dict[str, list[str]] = {}

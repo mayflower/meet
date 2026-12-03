@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- **Multi-Inviter One-Shot Protocol Email Delivery (Issue #42, Phase 1):** Added `delivery_recipients` child table (Alembic migration `0035`) with 1:1 `deliveries` rollup header, durable `protocol_meta["inviter_emails"]` tracking across OAuth calendar sync/deduplication, IMAP `.ics`, REST, and MCP, per-recipient stateless SMTP dispatch (`To: <single recipient>`, 25-recipient cap, 24h freshness guard, >2m stale lease recovery, 4xx backoff vs. terminal 5xx), role-scoped delivery API & Web-UI Diagnostics visibility with admin-only retry, bounded transient LLM summary retries during finalization, shared `sanitize_summary_payload()` URL sanitization across exports/emails/previous context, `wortlaut.audit` events (`mail.delivery.dispatch`, `mail.delivery.retry`), and Prometheus gauges (`wortlaut_mail_deliveries_total`, `wortlaut_mail_delivery_recipients_total`).
+
+### Changed
+- **Breaking — Multi-Inviter SMTP Active by Default & Deprecated `WORTLAUT_MAIL_REPLY_TO_SENDER`:** Whenever `WORTLAUT_ENABLE_SMTP=true` and `WORTLAUT_SMTP_HOST` is configured, completed protocols are emailed to all recorded inviters by default (with `WORTLAUT_RESULT_RECIPIENTS["default"]` acting as fallback only when zero routable inviters exist). `WORTLAUT_MAIL_REPLY_TO_SENDER` is retained as a deprecated no-op.
+- **Breaking — Suppressed Failed-Join & Empty-Transcript Error Emails:** Failed joins, empty transcripts, cancelled-without-speech, and processing-failed recordings no longer send error emails; they persist terminal `status="suppressed"` with a non-PII reason visible in the Web-UI.
+- **Security — Removed Login-Free Bearer Links from Emails & Meeting Chat:** Removed `#token=wortlaut-read-…` bearer links and `curl` download snippets from outbound emails (`mail.py`) and in-call chat introductions (`build_chat_intro()`). Internal recipients (classified fail-closed via OIDC) receive plain OIDC Web-UI links; external recipients receive linkless emails and `.md` exports with a 3-tier token-free attachment fallback (`raw` → `zip_all` → `body_only`).
+
 ## [0.2.0] - 2026-11-28
 
 ### Added

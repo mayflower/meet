@@ -105,12 +105,26 @@ const PARTICIPATION_EN: Record<string, string> = {
 };
 
 const DELIVERY_STATUS_EN: Record<string, string> = {
+  not_configured: 'Not configured',
   pending: 'Pending',
   sending: 'Sending…',
+  delivered: 'Delivered',
   sent: 'Delivered',
+  partial: 'Partially delivered',
+  suppressed: 'Suppressed (no email sent)',
   skipped: 'Skipped (no recipient)',
   failed: 'Delivery failed',
   delivery_unknown: 'Status unknown (SMTP timeout)',
+};
+
+const DELIVERY_SUPPRESSION_REASON_EN: Record<string, string> = {
+  pre_migration_cutoff: 'Completed prior to cutover',
+  delivery_window_expired: 'Delivery window (>24h) expired',
+  processing_failed: 'Processing failed',
+  cancelled: 'Cancelled (no transcript)',
+  failed_join: 'Meeting join failed',
+  empty_transcript: 'Empty transcript',
+  no_recipients: 'No routable recipients',
 };
 
 const ATTRIBUTION_STATUS_EN: Record<string, string> = {
@@ -190,6 +204,17 @@ export function localizeDeliveryStatus(
     return DELIVERY_STATUS_EN[status] || status;
   }
   return fallbackDe[status] || status;
+}
+
+export function localizeDeliveryReason(
+  reason: string,
+  lang: UiLang,
+  fallbackDe: Record<string, string>
+): string {
+  if (lang === 'en') {
+    return DELIVERY_SUPPRESSION_REASON_EN[reason] || reason;
+  }
+  return fallbackDe[reason] || reason;
 }
 
 export function localizeAttributionStatus(

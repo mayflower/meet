@@ -15,6 +15,7 @@ from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
+from wortlaut.audit import audit_safe as _audit_safe
 from wortlaut.models import (
     CalendarConnection,
     CalendarSeriesRule,
@@ -37,15 +38,8 @@ MAX_CUSTOM_TEMPLATES = 100
 
 _SLUG_NON_ALNUM_RE = re.compile(r"[^a-z0-9]+")
 _UNTRUSTED_TAG_RE = re.compile(r"</?untrusted_[a-z0-9_]+\b[^>]*>", re.IGNORECASE)
+
 _AUDIT_LOGGER = logging.getLogger("wortlaut.audit")
-
-
-def _audit_safe(value: object, *, max_len: int = 160) -> str:
-    text = str(value if value is not None else "-")
-    text = text.replace("\r\n", " ").replace("\r", " ").replace("\n", " ")
-    text = "".join(ch if ch >= " " and ch != "\x7f" else " " for ch in text)
-    cleaned = " ".join(text.split())
-    return cleaned[:max_len] if cleaned else "-"
 
 
 def _audit_template_mutation(

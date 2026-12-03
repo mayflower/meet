@@ -961,6 +961,25 @@ def _streams_and_jobs_ready(db: Session, recording_id) -> tuple[bool, str | None
     return True, unreadable, bool(unreadable or has_failed_job)
 
 
+_SUMMARY_RETRY_BACKOFFS_SECONDS = (15, 45)
+_SUMMARY_HTTP_STATUS_RE = re.compile(r"^(?:llm|ollama)_http_(\d{3})$")
+
+
+def _is_transient_summary_error(exc: Exception) -> bool:
+    if isinstance(exc, (httpx.HTTPError, TimeoutError)):
+        return True
+    if not isinstance(exc, RuntimeError):
+        return False
+    code_str = str(exc).strip()
+    if code_str.endswith(("_timeout", "_unreachable", "_empty_summary", "_invalid_json")):
+        return True
+    match = _SUMMARY_HTTP_STATUS_RE.match(code_str)
+    if match:
+        status_code = int(match.group(1))
+        return status_code == 429 or 500 <= status_code <= 599
+    return False
+
+
 def finalize_processing(engine):
     settings = get_settings()
     ready_ids = []
@@ -989,6 +1008,7 @@ def finalize_processing(engine):
                 continue
             if failed:
                 meta.pop("summary_claim_until", None)
+                meta.pop("summary_retry_count", None)
                 recording.protocol_meta = meta
                 recording.processing = "failed"
                 if unreadable:
@@ -1007,6 +1027,7 @@ def finalize_processing(engine):
 
     completed_ids = []
     for rec_id in ready_ids:
+        transient_summary_error = False
         if settings.llm_summary_configured():
             from wortlaut.exports import generate_protocol_summary
 
@@ -1020,13 +1041,17 @@ def finalize_processing(engine):
             except ValueError, LookupError:
                 pass
             except Exception as exc:
+                transient_summary_error = _is_transient_summary_error(exc)
                 reason = (
                     str(exc)
                     if isinstance(exc, RuntimeError) and str(exc).startswith(("ollama_", "llm_"))
                     else type(exc).__name__
                 )
                 logging.getLogger("wortlaut").warning(
-                    "llm_summary_auto_failed recording=%s error=%s", rec_id, reason
+                    "llm_summary_auto_failed recording=%s error=%s transient=%s",
+                    rec_id,
+                    reason,
+                    transient_summary_error,
                 )
 
         with Session(engine) as db:
@@ -1042,26 +1067,52 @@ def finalize_processing(engine):
             if rec is None:
                 continue
             meta = dict(rec.protocol_meta or {})
-            meta.pop("summary_claim_until", None)
-            rec.protocol_meta = meta
             ready, unreadable, failed = _streams_and_jobs_ready(db, rec.id)
             if not ready:
+                meta.pop("summary_claim_until", None)
+                rec.protocol_meta = meta
                 db.commit()
                 continue
             now = datetime.now(UTC)
             if failed:
+                meta.pop("summary_claim_until", None)
+                meta.pop("summary_retry_count", None)
+                rec.protocol_meta = meta
                 rec.processing = "failed"
                 if unreadable:
                     rec.processing_error = unreadable
                 failed_count += 1
-            else:
-                from wortlaut.rag import invalidate_recording_rag_index
+                rec.processing_finished_at = now
+                rec.audio_closed_at = now
+                db.commit()
+                continue
+            raw_retries = meta.get("summary_retry_count")
+            retry_count = (
+                raw_retries
+                if isinstance(raw_retries, int) and not isinstance(raw_retries, bool)
+                else 0
+            )
+            has_summary = bool(meta.get("summary"))
+            if (
+                transient_summary_error
+                and not has_summary
+                and retry_count < len(_SUMMARY_RETRY_BACKOFFS_SECONDS)
+            ):
+                backoff = _SUMMARY_RETRY_BACKOFFS_SECONDS[retry_count]
+                meta["summary_retry_count"] = retry_count + 1
+                meta["summary_claim_until"] = (now + timedelta(seconds=backoff)).isoformat()
+                rec.protocol_meta = meta
+                rec.processing = "processing"
+                db.commit()
+                continue
+            from wortlaut.rag import invalidate_recording_rag_index
 
-                rec.processing = "completed"
-                next_meta = dict(rec.protocol_meta or {})
-                invalidate_recording_rag_index(next_meta)
-                rec.protocol_meta = next_meta
-                completed_ids.append(rec.id)
+            meta.pop("summary_claim_until", None)
+            meta.pop("summary_retry_count", None)
+            invalidate_recording_rag_index(meta)
+            rec.protocol_meta = meta
+            rec.processing = "completed"
+            completed_ids.append(rec.id)
             rec.processing_finished_at = now
             rec.audio_closed_at = now
             db.commit()

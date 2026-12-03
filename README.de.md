@@ -174,6 +174,8 @@ WORTLAUT_OLLAMA_MODEL=qwen3.8:latest
 
 ### E-Mail-Einladungen (IMAP) & Ergebnisversand (SMTP)
 
+Fertige Protokolle werden bei aktiviertem SMTP einmalig pro abgeschlossener Aufnahme getrennt an alle einladenden Personen versendet (interne OIDC-Empfänger mit normalem Web-UI-Link ohne Login-freies Token, externe Empfänger vollständig ohne Links; Fehlermails bei fehlgeschlagenem Beitritt oder leerem Transkript werden unterdrückt; `WORTLAUT_MAIL_REPLY_TO_SENDER` ist veraltet und ohne Funktion):
+
 ```dotenv
 WORTLAUT_ENABLE_IMAP=true
 WORTLAUT_IMAP_HOST=imap.example.org
@@ -181,7 +183,6 @@ WORTLAUT_IMAP_USERNAME=bot@example.org
 WORTLAUT_IMAP_PASSWORD=REPLACE_PRIVATELY
 WORTLAUT_MAIL_SENDER_AUTH=dkim
 WORTLAUT_MAIL_ALLOWED_SENDER_DOMAINS=["example.org"]
-WORTLAUT_MAIL_REPLY_TO_SENDER=true
 WORTLAUT_ENABLE_SMTP=true
 WORTLAUT_SMTP_HOST=smtp.example.org
 WORTLAUT_SMTP_USERNAME=bot@example.org

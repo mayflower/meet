@@ -19,8 +19,16 @@ from fastapi import HTTPException
 from sqlalchemy import and_, func, or_, select
 from sqlalchemy.orm import Session
 
-from wortlaut.models import CalendarEntry, CalendarSyncedEvent, Delivery, Recording
-from wortlaut.settings import derive_subkey, get_settings
+from wortlaut.models import (
+    CalendarConnection,
+    CalendarEntry,
+    CalendarSyncedEvent,
+    Delivery,
+    DeliveryRecipient,
+    McpOAuthGrant,
+    Recording,
+)
+from wortlaut.settings import Settings, derive_subkey, get_settings
 
 AuthProviderId = Literal["oidc", "google", "entra"]
 
@@ -75,10 +83,11 @@ def _b64url_encode(raw: bytes) -> str:
     return base64.urlsafe_b64encode(raw).rstrip(b"=").decode("ascii")
 
 
-def is_admin_email(email: str | None) -> bool:
+def is_admin_email(email: str | None, settings: Settings | None = None) -> bool:
     if not email:
         return False
-    admins = {e.strip().lower() for e in get_settings().oidc_admin_emails if e.strip()}
+    cfg = settings or get_settings()
+    admins = {e.strip().lower() for e in cfg.oidc_admin_emails if e.strip()}
     return email.strip().lower() in admins
 
 
@@ -102,9 +111,11 @@ def _secret_value(secret) -> str | None:
     return val or None
 
 
-def get_configured_auth_providers() -> list[OidcProviderConfig]:
+def get_configured_auth_providers(
+    settings: Settings | None = None,
+) -> list[OidcProviderConfig]:
     """Return all enabled OIDC sign-in providers (generic OIDC, Microsoft Entra ID, Google)."""
-    s = get_settings()
+    s = settings or get_settings()
     providers: list[OidcProviderConfig] = []
 
     generic_issuer = (s.oidc_issuer or "").strip().rstrip("/")
@@ -157,8 +168,62 @@ def get_configured_auth_providers() -> list[OidcProviderConfig]:
     return providers
 
 
-def has_any_auth_provider() -> bool:
-    return bool(get_configured_auth_providers())
+def has_any_auth_provider(settings: Settings | None = None) -> bool:
+    return bool(get_configured_auth_providers(settings))
+
+
+def is_internal_recipient(db: Session, email: str, settings: Settings | None = None) -> bool:
+    """Classify an outbound mail recipient fail-closed as internal vs. external."""
+    clean = (email or "").strip().lower()
+    if not clean or "@" not in clean:
+        return False
+    cfg = settings or get_settings()
+    if not has_any_auth_provider(cfg):
+        return False
+    if is_admin_email(clean, cfg):
+        return True
+    allowed = {d.strip().lower() for d in cfg.oidc_allowed_domains if d.strip()}
+    if allowed:
+        domain = clean.rsplit("@", 1)[-1]
+        return domain in allowed
+    if (
+        db.scalar(
+            select(Recording.id)
+            .where(
+                Recording.owner_sub.is_not(None),
+                func.lower(Recording.owner_email) == clean,
+            )
+            .limit(1)
+        )
+        is not None
+    ):
+        return True
+    if (
+        db.scalar(
+            select(CalendarConnection.id)
+            .where(
+                CalendarConnection.owner_sub.is_not(None),
+                func.lower(CalendarConnection.owner_email) == clean,
+            )
+            .limit(1)
+        )
+        is not None
+    ):
+        return True
+    now = datetime.now(UTC)
+    return (
+        db.scalar(
+            select(McpOAuthGrant.id)
+            .where(
+                McpOAuthGrant.owner_sub.is_not(None),
+                func.lower(McpOAuthGrant.owner_email) == clean,
+                McpOAuthGrant.revoked_at.is_(None),
+                McpOAuthGrant.refresh_expires_at > now,
+            )
+            .limit(1)
+        )
+        is not None
+    )
 
 
 def get_auth_provider(provider_id: AuthProviderId = "oidc") -> OidcProviderConfig:
@@ -729,10 +794,24 @@ def user_recording_access_predicate(principal: Principal):
             .exists()
         )
         predicates.append(
+            select(DeliveryRecipient.id)
+            .where(
+                DeliveryRecipient.recording_id == Recording.id,
+                func.lower(DeliveryRecipient.recipient_email) == user_email,
+                DeliveryRecipient.recipient_class == "internal",
+            )
+            .correlate(Recording)
+            .exists()
+        )
+        predicates.append(
             select(Delivery.recording_id)
             .where(
                 Delivery.recording_id == Recording.id,
                 Delivery.recipients.contains([user_email]),
+                ~select(DeliveryRecipient.id)
+                .where(DeliveryRecipient.recording_id == Delivery.recording_id)
+                .correlate(Delivery)
+                .exists(),
             )
             .correlate(Recording)
             .exists()

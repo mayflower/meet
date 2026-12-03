@@ -178,7 +178,7 @@ WORTLAUT_OLLAMA_MODEL=qwen3.8:latest
 
 ### Email Invitations (IMAP) & Protocol Delivery (SMTP)
 
-Receive `.ics` calendar invitations (with DKIM verification) and automatically email finished transcripts ([mail.py](services/meeting/src/wortlaut/mail.py), [calendar.py](services/meeting/src/wortlaut/calendar.py)):
+Receive `.ics` calendar invitations (with DKIM verification) and automatically email finished protocols once per completed recording to all recorded inviters ([mail.py](services/meeting/src/wortlaut/mail.py), [calendar.py](services/meeting/src/wortlaut/calendar.py)). Internal OIDC recipients receive a plain Web-UI link (no login-free bearer tokens), external recipients receive linkless emails and `.md` exports, and failed joins / empty transcripts are suppressed without sending error emails (`WORTLAUT_MAIL_REPLY_TO_SENDER` is deprecated and ignored):
 
 ```dotenv
 WORTLAUT_ENABLE_IMAP=true
@@ -187,7 +187,6 @@ WORTLAUT_IMAP_USERNAME=bot@example.org
 WORTLAUT_IMAP_PASSWORD=REPLACE_PRIVATELY
 WORTLAUT_MAIL_SENDER_AUTH=dkim
 WORTLAUT_MAIL_ALLOWED_SENDER_DOMAINS=["example.org"]
-WORTLAUT_MAIL_REPLY_TO_SENDER=true
 WORTLAUT_ENABLE_SMTP=true
 WORTLAUT_SMTP_HOST=smtp.example.org
 WORTLAUT_SMTP_USERNAME=bot@example.org
@@ -277,7 +276,7 @@ All configuration variables and defaults are documented in [settings.py](service
 ## Subdirectories & System Boundaries
 
 - `scripts`: [./scripts/README.md](./scripts/README.md) — Developer workflow, container build (`build.sh`), Kubernetes secret bootstrap (`dev-secrets.py`), isolated `kind` setup and Tilt dev-loop (`setup.sh`, `dev.sh`), standalone local runner (`run-local.sh`), disposable Docker test harness (`test-local.sh`), Git hooks (`install-hooks.sh`), and `kind` Helm E2E verification (`e2e-kind.sh`).
-- `services`: [./services/README.md](./services/README.md) — Python 3.14 backend microservices separating the shared local speech-to-text inference service (`./services/asr/README.md`) from the stateful meeting control plane, PostgreSQL/Alembic schema (`0001`–`0034`), S3 ingest, Silero VAD segmentation, LLM/RAG/Ask AI pipelines, shared summary templates, OIDC & MCP OAuth 2.1 server, calendar sync, SMTP delivery, embedded UI, and retention (`./services/meeting/README.md`).
+- `services`: [./services/README.md](./services/README.md) — Python 3.14 backend microservices separating the shared local speech-to-text inference service (`./services/asr/README.md`) from the stateful meeting control plane, PostgreSQL/Alembic schema (`0001`–`0035`), S3 ingest, Silero VAD segmentation, LLM/RAG/Ask AI pipelines, shared summary templates, OIDC & MCP OAuth 2.1 server, calendar sync, per-recipient SMTP delivery, embedded UI, and retention (`./services/meeting/README.md`).
 - `site`: [./site/README.md](./site/README.md) — Zero-build static bilingual (`en`/`de`) product and open-source website (`wortlaut.cloud`) deployed directly to GitHub Pages with interactive client-side previews and no backend API calls.
 - `worker`: [./worker/README.md](./worker/README.md) — TypeScript/Playwright/Chromium browser capture package building the vendored Webex SDK assets, HTTPS SDK receiver page, standalone conference capture IIFE (`dist/meet/capture.js`), embedded React 19 + TanStack Query Web-UI SPA (`dist/ui/`), and Node.js worker runtime (`dist-worker/runtime/main.js`) for Google Meet, Microsoft Teams, Cisco Webex, and Zoom.
 

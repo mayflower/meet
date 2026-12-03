@@ -119,6 +119,55 @@ class Delivery(Base):
     delivered_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 
 
+class DeliveryRecipient(Base):
+    __tablename__ = "delivery_recipients"
+    __table_args__ = (
+        UniqueConstraint("message_id", name="uq_delivery_recipients_message_id"),
+        UniqueConstraint(
+            "recording_id",
+            "recipient_email",
+            name="uq_delivery_recipients_recording_email",
+        ),
+        CheckConstraint(
+            "recipient_class IN ('internal', 'external')",
+            name="ck_delivery_recipients_class",
+        ),
+        CheckConstraint(
+            "source IN ('inviter', 'result_recipient')",
+            name="ck_delivery_recipients_source",
+        ),
+        CheckConstraint(
+            "status IN ('pending', 'sending', 'delivered', 'failed', 'delivery_unknown')",
+            name="ck_delivery_recipients_status",
+        ),
+        Index("ix_delivery_recipients_recording_id", "recording_id"),
+        Index(
+            "ix_delivery_recipients_active",
+            "status",
+            "retry_at",
+            postgresql_where=text("status IN ('pending', 'sending')"),
+        ),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)
+    recording_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("deliveries.recording_id", ondelete="CASCADE")
+    )
+    recipient_email: Mapped[str] = mapped_column(String(320))
+    recipient_class: Mapped[str] = mapped_column(String(16))
+    source: Mapped[str] = mapped_column(String(32))
+    message_id: Mapped[str] = mapped_column(String(300))
+    status: Mapped[str] = mapped_column(String(32), default="pending", server_default="pending")
+    attempts: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
+    retry_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    smtp_code: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    error: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    sending_started_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
+    delivered_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+
+
 class Attempt(Base):
     __tablename__ = "attempts"
 

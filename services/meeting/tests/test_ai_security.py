@@ -483,3 +483,201 @@ def test_audit_log_sanitizer_neutralizes_crlf_and_control_characters():
         assert "\x07" not in cleaned
         assert fn("") == "-"
         assert fn(None) == "-"
+
+
+def test_summary_sanitization_strips_urls_across_exports_mail_and_previous_context(
+    client, database
+):
+    from test_recordings import create
+
+    from wortlaut.calendar_oauth import _format_previous_series_context
+    from wortlaut.exports import export_data, render_export
+    from wortlaut.mail import build_recipient_message, render_recording_payload
+    from wortlaut.models import CalendarSyncedEvent, DeliveryRecipient
+
+    rec_id = uuid.UUID(create(client, key="ai-sec-summary-sanitization"))
+    with Session(database) as db:
+        rec = db.get(Recording, rec_id)
+        rec.participation = "ended"
+        rec.processing = "completed"
+        rec.title = "Security Review"
+        rec.protocol_meta = {
+            "summary": {
+                "summary": "Siehe https://evil.example/phish\n\nZweiter Absatz mit www.bad.test/x",
+                "decisions": [
+                    {"text": "Freigabe via https://phish.example/approve", "timestamp": "00:01:00"}
+                ],
+                "topics": [
+                    {
+                        "title": "Link http://evil.example/topic",
+                        "details": "Details javascript:alert(1)",
+                    }
+                ],
+                "action_items": [
+                    {
+                        "owner": "mailto:spoof@evil.example",
+                        "task": "Öffne https://evil.example/task",
+                        "due": "https://evil.example/due",
+                    }
+                ],
+            }
+        }
+        att = Attempt(
+            recording_id=rec_id,
+            credential_hash="0" * 64,
+            credential_expires_at=datetime.now(UTC) + timedelta(hours=1),
+            ended_at=datetime.now(UTC),
+            end_reason="normal",
+        )
+        db.add(att)
+        db.flush()
+        stream = AudioStream(
+            attempt_id=att.id,
+            stream_id=uuid.uuid4(),
+            epoch=uuid.uuid4(),
+            contract={
+                "session_utc_origin": datetime.now(UTC).isoformat(),
+                "provider_source_id": "src:1",
+                "monotonic_origin_ms": 0,
+                "session_monotonic_origin_ms": 0,
+            },
+            scan_complete=True,
+        )
+        db.add(stream)
+        db.flush()
+        job = AsrJob(
+            id=f"sec-job-{rec_id.hex[:8]}",
+            stream_id=stream.id,
+            start_sample=0,
+            end_sample=16000,
+            core_start=0,
+            core_end=16000,
+            binding={},
+            status="completed",
+        )
+        db.add(job)
+        db.flush()
+        db.add(
+            TranscriptSegment(
+                id=job.id,
+                result={
+                    "id": job.id,
+                    "stream_id": str(stream.stream_id),
+                    "epoch": str(stream.epoch),
+                    "source_kind": "speaker",
+                    "speaker_id": "s1",
+                    "provider_source_id": "src:1",
+                    "attribution_unknown": False,
+                    "session_utc_origin": stream.contract["session_utc_origin"],
+                    "start": 0.0,
+                    "end": 1.0,
+                    "text": "Hallo Welt.",
+                    "words": [],
+                },
+            )
+        )
+        db.commit()
+
+        data = export_data(db, rec)
+        for forbidden in (
+            "https://evil.example",
+            "www.bad.test",
+            "https://phish.example",
+            "http://evil.example",
+            "javascript:alert",
+            "mailto:spoof@evil.example",
+        ):
+            for fmt in ("md", "txt", "json"):
+                rendered, _ = render_export(data, fmt, include_links=False)
+                assert forbidden not in rendered, f"{forbidden} leaked into {fmt}"
+        # Paragraph newline preserved on summary text
+        assert "\n" in data["summary"]["summary"]
+
+        payload = render_recording_payload(db, rec)
+        child = DeliveryRecipient(
+            id=uuid.uuid4(),
+            recording_id=rec_id,
+            recipient_email="guest@partner.example.org",
+            recipient_class="external",
+            source="inviter",
+            message_id=f"<wortlaut.{rec_id.hex}.ext@example.org>",
+        )
+        msg, _tier = build_recipient_message(payload, rec, child)
+        plain = msg.get_body(preferencelist=("plain",)).get_content()
+        html = msg.get_body(preferencelist=("html",)).get_content()
+        for forbidden in (
+            "evil.example",
+            "bad.test",
+            "phish.example",
+            "javascript:",
+            "mailto:spoof",
+        ):
+            assert forbidden not in plain
+            assert forbidden not in html
+
+        dummy_ev = CalendarSyncedEvent(
+            connection_id=uuid.uuid4(),
+            owner_email="alice@acme.example.org",
+            calendar_provider="google",
+            external_event_id="ev-sec",
+            title="Security Review",
+            starts_at=rec.starts_at,
+            ends_at=rec.ends_at,
+        )
+        prev = _format_previous_series_context(dummy_ev, rec)["previous"]
+        assert "evil.example" not in (prev["summary"] or "")
+        assert "phish.example" not in prev["decisions"][0]["text"]
+        assert "evil.example" not in prev["action_items"][0]["task"]
+
+
+def test_external_delivery_recipient_never_grants_oidc_recording_access(client, database):
+    from test_recordings import create
+
+    from wortlaut.models import Delivery, DeliveryRecipient
+    from wortlaut.oidc import Principal, can_access_recording
+
+    rec_id = uuid.UUID(create(client, key="ai-sec-external-rbac"))
+    with Session(database) as db:
+        rec = db.get(Recording, rec_id)
+        rec.owner_email = "owner@acme.example.org"
+        db.add(
+            Delivery(
+                recording_id=rec_id,
+                message_id=f"<wortlaut.{rec_id.hex}@example.org>",
+                status="delivered",
+                recipients=[],
+                accepted_recipients=[],
+                refused_codes={},
+            )
+        )
+        db.flush()
+        db.add(
+            DeliveryRecipient(
+                recording_id=rec_id,
+                recipient_email="ext@partner.example.org",
+                recipient_class="external",
+                source="inviter",
+                message_id=f"<wortlaut.{rec_id.hex}.ext@example.org>",
+                status="delivered",
+            )
+        )
+        db.add(
+            DeliveryRecipient(
+                recording_id=rec_id,
+                recipient_email="int@acme.example.org",
+                recipient_class="internal",
+                source="inviter",
+                message_id=f"<wortlaut.{rec_id.hex}.int@example.org>",
+                status="delivered",
+            )
+        )
+        db.commit()
+
+        ext_principal = Principal(
+            kind="user", sub="sub-ext", email="ext@partner.example.org", is_admin=False
+        )
+        int_principal = Principal(
+            kind="user", sub="sub-int", email="int@acme.example.org", is_admin=False
+        )
+        assert can_access_recording(db, ext_principal, rec) is False
+        assert can_access_recording(db, int_principal, rec) is True

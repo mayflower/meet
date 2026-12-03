@@ -17,12 +17,12 @@ from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 import httpx
 from cryptography.fernet import Fernet, InvalidToken, MultiFernet
 from fastapi import HTTPException
-from sqlalchemy import or_, select
+from sqlalchemy import delete, or_, select
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.orm import Session
 
 from wortlaut.controller import request_cancellation
-from wortlaut.exports import chat_reader_token
+from wortlaut.exports import chat_reader_token, sanitize_summary_payload
 from wortlaut.ingest import capacity_reached
 from wortlaut.models import (
     AsrJob,
@@ -31,14 +31,18 @@ from wortlaut.models import (
     CalendarConnection,
     CalendarSeriesRule,
     CalendarSyncedEvent,
+    Delivery,
     Recording,
     TranscriptSegment,
 )
 from wortlaut.oidc import Principal, can_access_recording
 from wortlaut.settings import derive_subkey, get_settings
 from wortlaut.validation import (
+    add_inviter_email,
     extract_calendar_agenda,
     normalize_meeting_url,
+    normalize_routable_email,
+    remove_inviter_email,
     unwrap_conference_redirect,
 )
 
@@ -1002,10 +1006,50 @@ def _merge_recording_attendees(
         recording.protocol_meta = meta
 
 
-def _find_canonical_meeting_recording(db: Session, ev: CalendarSyncedEvent) -> Recording | None:
+def _resolve_event_inviter_email(
+    db: Session,
+    ev: CalendarSyncedEvent,
+    conn: CalendarConnection | None = None,
+) -> str | None:
+    if (ev.owner_email or "").strip().lower() == "operator@local":
+        resolved_conn = (
+            conn
+            if conn is not None and conn.id == ev.connection_id
+            else db.get(CalendarConnection, ev.connection_id)
+        )
+        return resolved_conn.account_email if resolved_conn is not None else None
+    return ev.owner_email
+
+
+def other_active_event_shares_inviter(
+    db: Session,
+    recording_id: uuid.UUID,
+    normalized_email: str,
+    *,
+    exclude_event_id: uuid.UUID | None = None,
+    exclude_connection_id: uuid.UUID | None = None,
+) -> bool:
+    stmt = select(CalendarSyncedEvent).where(
+        CalendarSyncedEvent.recording_id == recording_id,
+        CalendarSyncedEvent.status == "confirmed",
+        CalendarSyncedEvent.auto_record.is_(True),
+    )
+    if exclude_event_id is not None:
+        stmt = stmt.where(CalendarSyncedEvent.id != exclude_event_id)
+    if exclude_connection_id is not None:
+        stmt = stmt.where(CalendarSyncedEvent.connection_id != exclude_connection_id)
+    for other in db.scalars(stmt).all():
+        if normalize_routable_email(_resolve_event_inviter_email(db, other)) == normalized_email:
+            return True
+    return False
+
+
+def _find_canonical_meeting_recording(
+    db: Session, ev: CalendarSyncedEvent, *, for_update: bool = True
+) -> Recording | None:
     if not ev.meeting_provider or not ev.meeting_url:
         return None
-    return db.scalar(
+    stmt = (
         select(Recording)
         .where(
             Recording.provider == ev.meeting_provider,
@@ -1022,8 +1066,127 @@ def _find_canonical_meeting_recording(db: Session, ev: CalendarSyncedEvent) -> R
             Recording.id.asc(),
         )
         .limit(1)
-        .with_for_update(key_share=True)
     )
+    if for_update:
+        stmt = stmt.with_for_update()
+    return db.scalar(stmt)
+
+
+def _lock_reconcile_recordings(
+    db: Session,
+    ev: CalendarSyncedEvent,
+    *,
+    should_record: bool,
+    is_future: bool,
+) -> tuple[Recording | None, Recording | None]:
+    if not (should_record and is_future):
+        recording = (
+            db.scalar(select(Recording).where(Recording.id == ev.recording_id).with_for_update())
+            if ev.recording_id
+            else None
+        )
+        return recording, None
+    if not ev.recording_id:
+        return None, _find_canonical_meeting_recording(db, ev, for_update=True)
+    cand = _find_canonical_meeting_recording(db, ev, for_update=False)
+    lock_ids = sorted({ev.recording_id, *([cand.id] if cand is not None else [])})
+    locked = {
+        r.id: r
+        for r in db.scalars(
+            select(Recording)
+            .where(Recording.id.in_(lock_ids))
+            .order_by(Recording.id.asc())
+            .with_for_update()
+        ).all()
+    }
+    recording = locked.get(ev.recording_id)
+    cand_locked = locked.get(cand.id) if cand is not None else None
+    canonical = (
+        cand_locked
+        if (
+            cand_locked is not None
+            and cand_locked.provider == ev.meeting_provider
+            and cand_locked.meeting_url == ev.meeting_url
+            and cand_locked.metadata_deleted_at is None
+            and cand_locked.cancelled_at is None
+            and cand_locked.participation != "ended"
+            and cand_locked.starts_at < ev.ends_at
+            and cand_locked.ends_at > ev.starts_at
+        )
+        else None
+    )
+    return recording, canonical
+
+
+def _merge_superseded_recording(
+    db: Session,
+    ev: CalendarSyncedEvent,
+    recording: Recording,
+    canonical: Recording,
+    now: datetime,
+    agenda: str | None,
+) -> Recording:
+    prev_meta = recording.protocol_meta if isinstance(recording.protocol_meta, dict) else {}
+    prev_emails = list(prev_meta.get("attendee_emails") or [])
+    prev_names = list(prev_meta.get("attendee_names") or [])
+    prev_agenda = prev_meta.get("calendar_agenda")
+    _merge_recording_attendees(canonical, prev_emails, prev_names, agenda=agenda or prev_agenda)
+    canon_meta = canonical.protocol_meta
+    if "inviter_emails" in prev_meta and isinstance(prev_meta.get("inviter_emails"), list):
+        for prev_inv in prev_meta["inviter_emails"]:
+            canon_meta = add_inviter_email(canon_meta, prev_inv)
+    elif recording.owner_email:
+        canon_meta = add_inviter_email(canon_meta, recording.owner_email)
+    if canon_meta != canonical.protocol_meta:
+        canonical.protocol_meta = canon_meta
+    ev.recording_id = canonical.id
+    other_refs = db.scalar(
+        select(CalendarSyncedEvent.id)
+        .where(
+            CalendarSyncedEvent.recording_id == recording.id,
+            CalendarSyncedEvent.id != ev.id,
+            CalendarSyncedEvent.status == "confirmed",
+            CalendarSyncedEvent.auto_record.is_(True),
+        )
+        .limit(1)
+    )
+    if other_refs is None:
+        request_cancellation(recording, now)
+        recording.metadata_deleted_at = now
+    return canonical
+
+
+def _handle_unrecorded_event(
+    db: Session,
+    ev: CalendarSyncedEvent,
+    recording: Recording | None,
+    inviter_norm: str | None,
+    now: datetime,
+) -> Recording | None:
+    if recording is not None:
+        if recording.participation == "ended" and recording.cancelled_at is None:
+            return recording
+        if recording.participation != "ended":
+            if inviter_norm and not other_active_event_shares_inviter(
+                db, recording.id, inviter_norm, exclude_event_id=ev.id
+            ):
+                recording.protocol_meta = remove_inviter_email(
+                    recording.protocol_meta, inviter_norm
+                )
+            other_active = db.scalar(
+                select(CalendarSyncedEvent.id)
+                .where(
+                    CalendarSyncedEvent.recording_id == recording.id,
+                    CalendarSyncedEvent.id != ev.id,
+                    CalendarSyncedEvent.status == "confirmed",
+                    CalendarSyncedEvent.auto_record.is_(True),
+                )
+                .limit(1)
+            )
+            if other_active is None:
+                request_cancellation(recording, now)
+    ev.recording_id = None
+    return None
 
 
 def _reconcile_synced_event_recording(
@@ -1035,46 +1198,33 @@ def _reconcile_synced_event_recording(
     agenda: str | None = None,
     *,
     allow_reactivate: bool = False,
+    conn: CalendarConnection | None = None,
 ) -> Recording | None:
-    recording = db.get(Recording, ev.recording_id) if ev.recording_id else None
+    inviter_email = _resolve_event_inviter_email(db, ev, conn)
+    inviter_norm = normalize_routable_email(inviter_email)
+    should_record = ev.status == "confirmed" and ev.auto_record
+    recording, canonical = _lock_reconcile_recordings(
+        db, ev, should_record=should_record, is_future=(ev.ends_at > now)
+    )
+
     if recording is not None and recording.metadata_deleted_at is not None:
         recording = None
         ev.recording_id = None
 
     all_emails = set(attendee_emails or [])
     all_names = set(attendee_names or [])
-    if ev.owner_email:
-        all_emails.add(ev.owner_email.strip().lower())
-    if ev.organizer_email:
-        all_emails.add(ev.organizer_email.strip().lower())
+    for addr in (ev.owner_email, inviter_norm, ev.organizer_email):
+        if addr:
+            all_emails.add(addr.strip().lower())
 
-    should_record = ev.status == "confirmed" and ev.auto_record
     if not should_record:
-        if recording is not None:
-            if recording.participation == "ended" and recording.cancelled_at is None:
-                return recording
-            if recording.participation != "ended":
-                other_active = db.scalar(
-                    select(CalendarSyncedEvent.id)
-                    .where(
-                        CalendarSyncedEvent.recording_id == recording.id,
-                        CalendarSyncedEvent.id != ev.id,
-                        CalendarSyncedEvent.status == "confirmed",
-                        CalendarSyncedEvent.auto_record.is_(True),
-                    )
-                    .limit(1)
-                )
-                if other_active is None:
-                    request_cancellation(recording, now)
-        ev.recording_id = None
-        return None
+        return _handle_unrecorded_event(db, ev, recording, inviter_norm, now)
 
     if ev.ends_at <= now:
         if recording is not None:
             _merge_recording_attendees(recording, all_emails, all_names, agenda=agenda)
         return recording
 
-    canonical = _find_canonical_meeting_recording(db, ev)
     if (
         recording is not None
         and canonical is not None
@@ -1083,25 +1233,7 @@ def _reconcile_synced_event_recording(
         and recording.active_attempt_id is None
         and recording.cancelled_at is None
     ):
-        prev_emails = list((recording.protocol_meta or {}).get("attendee_emails") or [])
-        prev_names = list((recording.protocol_meta or {}).get("attendee_names") or [])
-        prev_agenda = (recording.protocol_meta or {}).get("calendar_agenda")
-        _merge_recording_attendees(canonical, prev_emails, prev_names, agenda=agenda or prev_agenda)
-        ev.recording_id = canonical.id
-        other_refs = db.scalar(
-            select(CalendarSyncedEvent.id)
-            .where(
-                CalendarSyncedEvent.recording_id == recording.id,
-                CalendarSyncedEvent.id != ev.id,
-                CalendarSyncedEvent.status == "confirmed",
-                CalendarSyncedEvent.auto_record.is_(True),
-            )
-            .limit(1)
-        )
-        if other_refs is None:
-            request_cancellation(recording, now)
-            recording.metadata_deleted_at = now
-        recording = canonical
+        recording = _merge_superseded_recording(db, ev, recording, canonical, now, agenda)
 
     if recording is None:
         if canonical is not None:
@@ -1112,9 +1244,7 @@ def _reconcile_synced_event_recording(
             ).hexdigest()
             idemp_key = f"cal-oauth-{idemp_hash[:48]}"
             recording = db.scalar(
-                select(Recording)
-                .where(Recording.idempotency_key == idemp_key)
-                .with_for_update(key_share=True)
+                select(Recording).where(Recording.idempotency_key == idemp_key).with_for_update()
             )
             if recording is None:
                 if capacity_reached(db):
@@ -1128,6 +1258,7 @@ def _reconcile_synced_event_recording(
                     init_meta["calendar_agenda"] = agenda[:240]
                 if ev.template_id:
                     init_meta["template_id"] = ev.template_id
+                init_meta = add_inviter_email(init_meta, inviter_email)
                 recording = Recording(
                     idempotency_key=idemp_key,
                     request_digest=idemp_hash,
@@ -1145,6 +1276,9 @@ def _reconcile_synced_event_recording(
         ev.recording_id = recording.id
 
     _merge_recording_attendees(recording, all_emails, all_names, agenda=agenda)
+    updated_meta = add_inviter_email(recording.protocol_meta, inviter_email)
+    if updated_meta != recording.protocol_meta:
+        recording.protocol_meta = updated_meta
 
     can_reactivate = bool(ev.user_override is True or allow_reactivate)
     if (
@@ -1164,6 +1298,12 @@ def _reconcile_synced_event_recording(
             recording.participation_reason = None
             recording.participation = "scheduled"
             recording.processing = "pending"
+            db.execute(
+                delete(Delivery).where(
+                    Delivery.recording_id == recording.id,
+                    Delivery.status == "suppressed",
+                )
+            )
     if (
         ev.template_id
         and recording.participation == "scheduled"
@@ -1374,6 +1514,7 @@ def apply_synced_events(
                 and series_rule is not None
                 and series_rule.auto_record is True
             ),
+            conn=conn,
         )
         if event_attendees or event_attendee_names or event_agenda:
             matching_recs = db.scalars(
@@ -1385,7 +1526,7 @@ def apply_synced_events(
                     Recording.ends_at >= ev.starts_at - timedelta(hours=1),
                 )
                 .order_by(Recording.id.asc())
-                .with_for_update(key_share=True)
+                .with_for_update()
             ).all()
             for mrec in matching_recs:
                 _merge_recording_attendees(
@@ -1410,7 +1551,7 @@ def apply_synced_events(
             if ev.external_event_id not in seen_ext_ids and ev.status != "cancelled":
                 ev.status = "cancelled"
                 ev.updated_at = now
-                _reconcile_synced_event_recording(db, ev, now)
+                _reconcile_synced_event_recording(db, ev, now, conn=conn)
 
     conn.last_synced_at = now
     conn.sync_error = None
@@ -1552,7 +1693,7 @@ def toggle_synced_event(
                 occ.auto_record = enabled
                 occ.updated_at = now
                 target_recording = _reconcile_synced_event_recording(
-                    db, occ, now, allow_reactivate=enabled
+                    db, occ, now, allow_reactivate=enabled, conn=conn
                 )
             elif (
                 occ.status == "confirmed"
@@ -1587,7 +1728,7 @@ def toggle_synced_event(
                     continue
                 occ.auto_record = enabled
                 occ.updated_at = now
-                _reconcile_synced_event_recording(db, occ, now, allow_reactivate=enabled)
+                _reconcile_synced_event_recording(db, occ, now, allow_reactivate=enabled, conn=conn)
         if target_ev is None:
             raise HTTPException(404, "Synced calendar event not found")
         db.commit()
@@ -1620,7 +1761,7 @@ def toggle_synced_event(
     ev.user_override = enabled
     ev.auto_record = enabled
     ev.updated_at = now
-    recording = _reconcile_synced_event_recording(db, ev, now)
+    recording = _reconcile_synced_event_recording(db, ev, now, conn=conn)
     db.commit()
     return synced_event_json(ev, recording, conn=conn, series_rule=rule)
 
@@ -1870,7 +2011,7 @@ def update_calendar_connection_settings(
         if desired_auto != ev.auto_record:
             ev.auto_record = desired_auto
             ev.updated_at = now
-            _reconcile_synced_event_recording(db, ev, now, allow_reactivate=desired_auto)
+            _reconcile_synced_event_recording(db, ev, now, allow_reactivate=desired_auto, conn=conn)
 
     db.commit()
     return connection_json(conn)
@@ -1879,7 +2020,9 @@ def update_calendar_connection_settings(
 def _format_previous_series_context(prior_ev: CalendarSyncedEvent, rec: Recording) -> dict:
     meta = rec.protocol_meta if isinstance(rec.protocol_meta, dict) else {}
     raw_summary_obj = meta.get("summary")
-    summary_obj: dict = raw_summary_obj if isinstance(raw_summary_obj, dict) else {}
+    summary_obj: dict = (
+        sanitize_summary_payload(raw_summary_obj) if isinstance(raw_summary_obj, dict) else {}
+    )
     raw_summary = summary_obj.get("summary")
     summary_text = (
         str(raw_summary).strip() if isinstance(raw_summary, str) and raw_summary.strip() else None

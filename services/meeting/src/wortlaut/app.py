@@ -43,6 +43,8 @@ from sqlalchemy.orm import Session
 from starlette.concurrency import run_in_threadpool
 
 from wortlaut.asr import finalize_processing, inference_pass, keyframe_context_pass
+from wortlaut.audit import audit_safe as _audit_safe
+from wortlaut.audit import emit_audit_event
 from wortlaut.calendar import imap_pass, import_mail
 from wortlaut.calendar_oauth import (
     CalendarOAuthProvider,
@@ -53,6 +55,7 @@ from wortlaut.calendar_oauth import (
     exchange_calendar_oauth_code,
     fetch_connection_events_unlocked,
     get_previous_series_context,
+    other_active_event_shares_inviter,
     publish_protocol_link_to_calendar_events,
     snapshot_connection,
     synced_event_json,
@@ -76,6 +79,7 @@ from wortlaut.exports import (
     generate_protocol_summary,
     render_export,
     resolve_citation_timestamp,
+    sanitize_summary_payload,
     verify_recording_reader_token,
 )
 from wortlaut.glossary import (
@@ -98,7 +102,7 @@ from wortlaut.languages import (
     normalize_asr_language,
 )
 from wortlaut.llm import LlmBusyError, qa_concurrency_slot
-from wortlaut.mail import FAILURE_REASONS, delivery_json, smtp_pass
+from wortlaut.mail import FAILURE_REASONS, delivery_json, recompute_delivery_rollup, smtp_pass
 from wortlaut.mcp_oauth import (
     authorization_server_metadata,
     cors_oauth_headers,
@@ -136,6 +140,7 @@ from wortlaut.models import (
     CalendarSeriesRule,
     CalendarSyncedEvent,
     Delivery,
+    DeliveryRecipient,
     ProtocolChunk,
     Recording,
     RecordingKeyframe,
@@ -186,7 +191,13 @@ from wortlaut.templates import (
     validate_template_draft,
 )
 from wortlaut.ui import render_privacy, render_ui
-from wortlaut.validation import Provider, normalize_meeting_url
+from wortlaut.validation import (
+    Provider,
+    add_inviter_email,
+    normalize_meeting_url,
+    normalize_routable_email,
+    remove_inviter_email,
+)
 from wortlaut.webex import WebexUnavailable, guest_token
 
 
@@ -1064,6 +1075,7 @@ def create_recording(
         if resolved_tpl is None:
             raise HTTPException(404, "Summary template not found")
         meta["template_id"] = resolved_tpl.id
+    meta = add_inviter_email(meta, principal.email)
     recording = Recording(
         idempotency_key=idempotency_key,
         request_digest=digest,
@@ -1097,17 +1109,24 @@ async def import_calendar_message(request: Request, db: Db, principal: AuthPrinc
             raise HTTPException(413, "Mail exceeds size limit")
     result = await run_in_threadpool(import_mail, db, bytes(raw))
     if principal.kind == "user" and principal.email:
-        for item in result:
-            rec_id = item.get("recording_id")
-            if rec_id:
-                rec = db.get(Recording, uuid.UUID(str(rec_id)))
-                if rec and not rec.owner_email:
+        rec_ids = sorted(
+            {uuid.UUID(str(item["recording_id"])) for item in result if item.get("recording_id")}
+        )
+        if rec_ids:
+            locked_recs = db.scalars(
+                select(Recording)
+                .where(Recording.id.in_(rec_ids))
+                .order_by(Recording.id.asc())
+                .with_for_update()
+            ).all()
+            for rec in locked_recs:
+                if not rec.owner_email:
                     rec.owner_sub = principal.sub
                     rec.owner_email = principal.email.lower()
-                    if principal.name and principal.name.strip():
-                        meta = dict(rec.protocol_meta or {})
-                        meta.setdefault("owner_name", " ".join(principal.name.split())[:120])
-                        rec.protocol_meta = meta
+                meta = dict(rec.protocol_meta or {})
+                if principal.name and principal.name.strip():
+                    meta.setdefault("owner_name", " ".join(principal.name.split())[:120])
+                rec.protocol_meta = add_inviter_email(meta, principal.email)
     db.commit()
     return {"events": result}
 
@@ -1218,26 +1237,45 @@ def calendar_oauth_disconnect(connection_id: uuid.UUID, db: Db, principal: AuthP
         .order_by(CalendarSyncedEvent.id.asc())
         .with_for_update()
     ).all()
-    for ev in linked_events:
-        if ev.recording_id:
-            rec = db.scalar(
-                select(Recording)
-                .where(Recording.id == ev.recording_id)
-                .with_for_update(key_share=True)
+    inviter_raw = (
+        conn.account_email
+        if (conn.owner_email or "").strip().lower() == "operator@local"
+        else conn.owner_email
+    )
+    inviter_norm = normalize_routable_email(inviter_raw)
+    linked_rec_ids = sorted({ev.recording_id for ev in linked_events if ev.recording_id})
+    locked_recs = (
+        db.scalars(
+            select(Recording)
+            .where(Recording.id.in_(linked_rec_ids))
+            .order_by(Recording.id.asc())
+            .with_for_update()
+        ).all()
+        if linked_rec_ids
+        else []
+    )
+    for rec in locked_recs:
+        if (
+            rec.participation != "ended"
+            and inviter_norm
+            and not other_active_event_shares_inviter(
+                db, rec.id, inviter_norm, exclude_connection_id=conn.id
             )
-            if rec and rec.participation == "scheduled" and rec.cancelled_at is None:
-                other_active = db.scalar(
-                    select(CalendarSyncedEvent.id)
-                    .where(
-                        CalendarSyncedEvent.recording_id == rec.id,
-                        CalendarSyncedEvent.connection_id != conn.id,
-                        CalendarSyncedEvent.status == "confirmed",
-                        CalendarSyncedEvent.auto_record.is_(True),
-                    )
-                    .limit(1)
+        ):
+            rec.protocol_meta = remove_inviter_email(rec.protocol_meta, inviter_norm)
+        if rec.participation == "scheduled" and rec.cancelled_at is None:
+            other_active = db.scalar(
+                select(CalendarSyncedEvent.id)
+                .where(
+                    CalendarSyncedEvent.recording_id == rec.id,
+                    CalendarSyncedEvent.connection_id != conn.id,
+                    CalendarSyncedEvent.status == "confirmed",
+                    CalendarSyncedEvent.auto_record.is_(True),
                 )
-                if other_active is None:
-                    request_cancellation(rec, now)
+                .limit(1)
+            )
+            if other_active is None:
+                request_cancellation(rec, now)
     db.execute(delete(CalendarSyncedEvent).where(CalendarSyncedEvent.connection_id == conn.id))
     db.delete(conn)
     db.commit()
@@ -1304,15 +1342,6 @@ def create_summary_template_endpoint(
 _AUDIT_LOGGER = logging.getLogger("wortlaut.audit")
 
 
-def _audit_safe(value: object, *, max_len: int = 160) -> str:
-    """Strip CR/LF and control characters before writing structured audit log fields."""
-    text = str(value if value is not None else "-")
-    text = text.replace("\r\n", " ").replace("\r", " ").replace("\n", " ")
-    text = "".join(ch if ch >= " " and ch != "\x7f" else " " for ch in text)
-    cleaned = " ".join(text.split())
-    return cleaned[:max_len] if cleaned else "-"
-
-
 @app.post("/v1/summary-templates/preview")
 def preview_summary_template_endpoint(
     body: SummaryTemplatePreviewRequest,
@@ -1365,7 +1394,7 @@ def preview_summary_template_endpoint(
         _audit_safe(principal.sub),
         _audit_safe((principal.email or "-").lower()),
     )
-    return {"summary": summary}
+    return {"summary": sanitize_summary_payload(summary)}
 
 
 @app.patch("/v1/summary-templates/{template_id}")
@@ -1422,6 +1451,12 @@ def prometheus_metrics(db: Db):
             func.coalesce(func.sum(RecordingKeyframe.byte_size), 0),
         ).where(RecordingKeyframe.deleted_at.is_(None))
     ).one()
+    delivery_rows = db.execute(
+        select(Delivery.status, func.count()).group_by(Delivery.status)
+    ).all()
+    recipient_rows = db.execute(
+        select(DeliveryRecipient.status, func.count()).group_by(DeliveryRecipient.status)
+    ).all()
 
     def _prom_label(val: object) -> str:
         return str(val).replace("\\", "\\\\").replace("\n", "\\n").replace('"', '\\"')
@@ -1461,8 +1496,25 @@ def prometheus_metrics(db: Db):
             "# HELP wortlaut_stored_keyframe_bytes Active stored S3 keyframe bytes.",
             "# TYPE wortlaut_stored_keyframe_bytes gauge",
             f"wortlaut_stored_keyframe_bytes {stored_keyframe_bytes}",
+            "# HELP wortlaut_mail_deliveries_total Total protocol mail deliveries by status.",
+            "# TYPE wortlaut_mail_deliveries_total gauge",
         ]
     )
+    for status, count in delivery_rows:
+        lines.append(f'wortlaut_mail_deliveries_total{{status="{_prom_label(status)}"}} {count}')
+    lines.extend(
+        [
+            (
+                "# HELP wortlaut_mail_delivery_recipients_total "
+                "Total protocol mail recipients by status."
+            ),
+            "# TYPE wortlaut_mail_delivery_recipients_total gauge",
+        ]
+    )
+    for status, count in recipient_rows:
+        lines.append(
+            f'wortlaut_mail_delivery_recipients_total{{status="{_prom_label(status)}"}} {count}'
+        )
     return Response(
         "\n".join(lines) + "\n",
         media_type="text/plain; version=0.0.4; charset=utf-8",
@@ -1709,7 +1761,7 @@ def list_recordings(
         items.append(
             {
                 **recording_json(recording),
-                "delivery": delivery_json(delivery),
+                "delivery": delivery_json(delivery, include_recipients=False),
                 "quality": {
                     "status": status,
                     "no_audio_received": not samples,
@@ -1778,12 +1830,22 @@ def get_recording(
     recording, principal = _authenticate_recording_access(db, recording_id, authorization)
     is_full_view = principal.kind in ("operator", "user")
     result = recording_json(recording)
-    raw_delivery = delivery_json(db.get(Delivery, recording.id))
-    if not is_full_view and isinstance(raw_delivery, dict):
-        raw_delivery = {
-            k: v for k, v in raw_delivery.items() if k not in ("accepted_recipients", "message_id")
-        }
-    result["delivery"] = raw_delivery
+    delivery = db.get(Delivery, recording.id)
+    delivery_recipients = (
+        db.scalars(
+            select(DeliveryRecipient)
+            .where(DeliveryRecipient.recording_id == recording.id)
+            .order_by(DeliveryRecipient.recipient_email.asc())
+        ).all()
+        if delivery is not None
+        else []
+    )
+    result["delivery"] = delivery_json(
+        delivery,
+        delivery_recipients,
+        principal=principal,
+        include_recipients=True,
+    )
     attempts = db.scalars(select(Attempt).where(Attempt.recording_id == recording.id)).all()
     result["attempts"] = [
         {
@@ -1943,6 +2005,8 @@ def get_recording(
 
 @app.post("/v1/recordings/{recording_id}/delivery/retry")
 def retry_delivery(recording_id: uuid.UUID, db: Db, principal: AuthPrincipal):
+    if not (principal.is_admin or principal.kind == "operator"):
+        raise HTTPException(403, "Admin privileges required to retry delivery")
     recording = db.scalar(select(Recording).where(Recording.id == recording_id).with_for_update())
     if recording is not None and not can_access_recording(db, principal, recording):
         raise HTTPException(404, "Recording not found")
@@ -1953,11 +2017,36 @@ def retry_delivery(recording_id: uuid.UUID, db: Db, principal: AuthPrincipal):
     )
     if delivery is None:
         raise HTTPException(404, "No delivery exists")
-    if delivery.status not in ("failed", "delivery_unknown"):
+    if delivery.status not in ("failed", "delivery_unknown", "partial"):
         raise HTTPException(409, "Delivery is not awaiting a manual retry")
-    delivery.status, delivery.error, delivery.retry_at, delivery.attempts = "pending", None, None, 0
+    all_children = list(
+        db.scalars(
+            select(DeliveryRecipient)
+            .where(DeliveryRecipient.recording_id == recording_id)
+            .order_by(DeliveryRecipient.id.asc())
+            .with_for_update()
+        ).all()
+    )
+    retryable = [c for c in all_children if c.status in ("failed", "delivery_unknown")]
+    if not retryable:
+        raise HTTPException(409, "Delivery has no retryable recipients")
+    for child in retryable:
+        child.status = "pending"
+        child.error = None
+        child.retry_at = None
+        child.smtp_code = None
+        child.sending_started_at = None
+        child.attempts = 0
+    recompute_delivery_rollup(delivery, all_children)
     db.commit()
-    return delivery_json(delivery)
+    emit_audit_event(
+        "mail.delivery.retry",
+        recording_id=recording_id,
+        actor_kind=principal.kind,
+        actor_sub=principal.sub or "",
+        retried_count=len(retryable),
+    )
+    return delivery_json(delivery, all_children, principal=principal, include_recipients=True)
 
 
 @app.post("/v1/recordings/{recording_id}/reader-token")
@@ -2066,6 +2155,20 @@ def delete_recording(recording_id: uuid.UUID, db: Db, principal: AuthPrincipal):
         raise HTTPException(404, "Recording not found")
     if recording.participation in ("starting", "joining", "waiting_admission", "capturing"):
         raise HTTPException(409, "Stop active recording before deleting")
+    delivery = db.scalar(
+        select(Delivery).where(Delivery.recording_id == recording.id).with_for_update()
+    )
+    if delivery is not None:
+        sending_child = db.scalar(
+            select(DeliveryRecipient.id)
+            .where(
+                DeliveryRecipient.recording_id == recording.id,
+                DeliveryRecipient.status == "sending",
+            )
+            .limit(1)
+        )
+        if delivery.status == "sending" or sending_child is not None:
+            raise HTTPException(409, "Protocol email delivery is currently in progress")
     if get_settings().s3_access_key or recording.audio_deleted_at is None:
         try:
             get_storage().delete_recording(recording.id)
@@ -2144,15 +2247,23 @@ def rejoin_recording(recording_id: uuid.UUID, db: Db, principal: AuthPrincipal):
     if isinstance(recording.protocol_meta, dict):
         meta = dict(recording.protocol_meta)
         changed_meta = False
-        for key in ("summary", "summary_claim_until", "scheduled_ends_at", "rag_indexed_model"):
+        for key in (
+            "summary",
+            "summary_claim_until",
+            "summary_retry_count",
+            "scheduled_ends_at",
+            "rag_indexed_model",
+        ):
             if key in meta:
                 meta.pop(key, None)
                 changed_meta = True
         if changed_meta:
             recording.protocol_meta = meta
     purge_recording_rag_chunks(db, recording.id)
-    existing_delivery = db.get(Delivery, recording.id)
-    if existing_delivery is not None:
+    existing_delivery = db.scalar(
+        select(Delivery).where(Delivery.recording_id == recording.id).with_for_update()
+    )
+    if existing_delivery is not None and existing_delivery.status == "suppressed":
         db.delete(existing_delivery)
     db.commit()
     return recording_json(recording)
@@ -2444,7 +2555,7 @@ def create_recording_summary(
         _audit_safe(principal.sub),
         _audit_safe((principal.email or "-").lower()),
     )
-    return {"summary": summary}
+    return {"summary": sanitize_summary_payload(summary)}
 
 
 _QA_RATE_LIMITER = SlidingWindowRateLimiter(window_seconds=60.0, max_keys=1024)
@@ -2937,7 +3048,7 @@ def recording_display_name(db: Session, recording: Recording, settings=None) -> 
 def build_chat_intro(
     display_name: str,
     inviter: str | None,
-    recording: Recording,
+    _recording: Recording | None,
     settings,
 ) -> str | None:
     if not settings.enable_chat_intro:
@@ -2945,11 +3056,6 @@ def build_chat_intro(
     from wortlaut.settings import get_public_base_url
 
     base_url = get_public_base_url(settings)
-    cred = chat_reader_token(recording)
-    token_param = (
-        f"&token=wortlaut-read-{recording.id}.{cred.removeprefix('wortlaut-read-')}" if cred else ""
-    )
-    recording_url = f"{base_url}/ui#view=meetings&id={recording.id}{token_param}"
     privacy_url = settings.privacy_url or f"{base_url}/privacy"
     bot_label = display_name.strip() or "wortlaut"
     keyframes_on = bool(getattr(settings, "enable_keyframes", True))
@@ -2959,24 +3065,24 @@ def build_chat_intro(
             return (
                 f"{bot_label} ({who_en}) transcribes this call (+ slide snapshots, no cameras). "
                 f'Chat: "no" / "opt out" | #pause / #resume. '
-                f"Transcript: {recording_url} | Info: {privacy_url}?lang=en"
+                f"Info: {privacy_url}?lang=en"
             )
         return (
             f"{bot_label} ({who_en}) transcribes this call. "
             f'Chat: "no" / "opt out" | #pause / #resume. '
-            f"Transcript: {recording_url} | Info: {privacy_url}?lang=en"
+            f"Info: {privacy_url}?lang=en"
         )
     who = (inviter.strip() if inviter and inviter.strip() else "einem Teilnehmenden")[:48]
     if keyframes_on:
         return (
             f"{bot_label} ({who}) protokolliert (+ Folien-Standbilder, keine Kameras). "
             f'Chat: "no" / "opt out" | #pause / #resume. '
-            f"Protokoll: {recording_url} | Info: {privacy_url}"
+            f"Info: {privacy_url}"
         )
     return (
         f"{bot_label} ({who}) protokolliert dieses Meeting. "
         f'Chat: "no" / "opt out" | #pause / #resume. '
-        f"Protokoll: {recording_url} | Info: {privacy_url}"
+        f"Info: {privacy_url}"
     )
 
 
@@ -3206,7 +3312,10 @@ def worker_status(
             and body.audio_samples == 0
             and recording.processing == "pending"
             and not db.scalar(
-                select(AudioStream.id).where(AudioStream.attempt_id == attempt.id).limit(1)
+                select(AudioStream.id)
+                .join(Attempt, Attempt.id == AudioStream.attempt_id)
+                .where(Attempt.recording_id == recording.id)
+                .limit(1)
             )
         ):
             recording.processing = "completed"

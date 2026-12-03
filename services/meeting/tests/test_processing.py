@@ -1738,3 +1738,158 @@ def test_parallel_stream_duration_dedup_screenshare_speaker_and_live_active_spea
         exported_done = export_data(db, rec)
 
     assert [s["participant_name"] for s in exported_done["sources_summary"]] == ["Person A"]
+
+
+def test_finalize_processing_transient_llm_summary_retry_and_permanent_bypass(
+    client, database, monkeypatch
+):
+    from test_recordings import create
+
+    from wortlaut import exports as exports_mod
+    from wortlaut.models import Recording
+
+    monkeypatch.setenv("WORTLAUT_ENABLE_LLM_SUMMARY", "true")
+    monkeypatch.setenv("WORTLAUT_OLLAMA_URL", "http://127.0.0.1:11434")
+    get_settings.cache_clear()
+
+    # 1. Transient error retries twice (15s, 45s via summary_claim_until) and succeeds on attempt 2
+    rec1 = uuid.UUID(create(client, key="llm-retry-transient-ok"))
+    with Session(database) as db:
+        r = db.get(Recording, rec1)
+        r.participation = "ended"
+        r.processing = "pending"
+        db.commit()
+
+    calls1 = {"n": 0}
+
+    def fake_gen_recover(db, rec_id):
+        calls1["n"] += 1
+        if calls1["n"] == 1:
+            raise RuntimeError("llm_http_502")
+        rec = db.get(Recording, rec_id)
+        meta = dict(rec.protocol_meta or {})
+        meta["summary"] = {"summary": "Erfolgreiche Zusammenfassung nach Retry."}
+        rec.protocol_meta = meta
+        db.commit()
+        return meta["summary"]
+
+    monkeypatch.setattr(exports_mod, "generate_protocol_summary", fake_gen_recover)
+    finalize_processing(database)
+    with Session(database) as db:
+        r = db.get(Recording, rec1)
+        assert r.processing == "processing"
+        assert r.protocol_meta["summary_retry_count"] == 1
+        assert r.protocol_meta.get("summary_claim_until")
+        # Backoff blocks immediate re-claim
+    finalize_processing(database)
+    assert calls1["n"] == 1
+    with Session(database) as db:
+        r = db.get(Recording, rec1)
+        meta = dict(r.protocol_meta)
+        meta["summary_claim_until"] = (datetime.now(UTC) - timedelta(seconds=1)).isoformat()
+        r.protocol_meta = meta
+        db.commit()
+    finalize_processing(database)
+    assert calls1["n"] == 2
+    with Session(database) as db:
+        r = db.get(Recording, rec1)
+        assert r.processing == "completed"
+        assert "summary_retry_count" not in (r.protocol_meta or {})
+        assert "summary_claim_until" not in (r.protocol_meta or {})
+        assert r.protocol_meta["summary"]["summary"] == "Erfolgreiche Zusammenfassung nach Retry."
+
+    # 2. Permanent 401 completes immediately without retry
+    rec2 = uuid.UUID(create(client, key="llm-retry-permanent-401"))
+    with Session(database) as db:
+        r = db.get(Recording, rec2)
+        r.participation = "ended"
+        r.processing = "pending"
+        db.commit()
+
+    def fake_gen_401(db, rec_id):
+        raise RuntimeError("llm_http_401")
+
+    monkeypatch.setattr(exports_mod, "generate_protocol_summary", fake_gen_401)
+    finalize_processing(database)
+    with Session(database) as db:
+        r = db.get(Recording, rec2)
+        assert r.processing == "completed"
+        assert "summary_retry_count" not in (r.protocol_meta or {})
+
+    # 3. Exhausting 3 total attempts (initial + 2 retries) completes without stalling
+    rec3 = uuid.UUID(create(client, key="llm-retry-exhaust"))
+    with Session(database) as db:
+        r = db.get(Recording, rec3)
+        r.participation = "ended"
+        r.processing = "pending"
+        db.commit()
+
+    calls3 = {"n": 0}
+
+    def fake_gen_timeout(db, rec_id):
+        calls3["n"] += 1
+        raise RuntimeError("llm_timeout")
+
+    monkeypatch.setattr(exports_mod, "generate_protocol_summary", fake_gen_timeout)
+    for expected_retry in (1, 2):
+        finalize_processing(database)
+        with Session(database) as db:
+            r = db.get(Recording, rec3)
+            assert r.processing == "processing"
+            assert r.protocol_meta["summary_retry_count"] == expected_retry
+            meta = dict(r.protocol_meta)
+            meta["summary_claim_until"] = (datetime.now(UTC) - timedelta(seconds=1)).isoformat()
+            r.protocol_meta = meta
+            db.commit()
+    finalize_processing(database)
+    assert calls3["n"] == 3
+    with Session(database) as db:
+        r = db.get(Recording, rec3)
+        assert r.processing == "completed"
+        assert "summary_retry_count" not in (r.protocol_meta or {})
+
+    # 4. Failed ASR job is never masked by LLM retry and clears summary_retry_count
+    rec4 = uuid.UUID(create(client, key="llm-retry-asr-failed"))
+    with Session(database) as db:
+        r = db.get(Recording, rec4)
+        r.participation = "ended"
+        r.processing = "pending"
+        r.protocol_meta = {"summary_retry_count": 1}
+        att = Attempt(
+            recording_id=rec4,
+            credential_hash="0" * 64,
+            credential_expires_at=datetime.now(UTC) + timedelta(hours=1),
+            ended_at=datetime.now(UTC),
+            end_reason="normal",
+        )
+        db.add(att)
+        db.flush()
+        stream = AudioStream(
+            attempt_id=att.id,
+            stream_id=uuid.uuid4(),
+            epoch=uuid.uuid4(),
+            contract={"session_utc_origin": datetime.now(UTC).isoformat()},
+            scan_complete=True,
+        )
+        db.add(stream)
+        db.flush()
+        db.add(
+            AsrJob(
+                id=f"failed-asr-{rec4.hex[:8]}",
+                stream_id=stream.id,
+                start_sample=0,
+                end_sample=16000,
+                core_start=0,
+                core_end=16000,
+                binding={},
+                status="failed",
+                error="asr_failed",
+            )
+        )
+        db.commit()
+    finalize_processing(database)
+    with Session(database) as db:
+        r = db.get(Recording, rec4)
+        assert r.processing == "failed"
+        assert "summary_retry_count" not in (r.protocol_meta or {})
+    get_settings.cache_clear()

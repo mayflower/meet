@@ -810,11 +810,19 @@ def test_oauth_calendar_to_asr_summary_mail_and_writeback_end_to_end(
             == "Nur bei echtem Transkript verlinken"
         )
 
-        # Verify capture_anomaly flag & diagnostic warning in export + SMTP mail
+        # Verify capture_anomaly flag in export; zero-segment recording is suppressed (no email)
         neg_export = client.get(f"/v1/recordings/{lobby_rec_id}/exports/json", headers=API).json()
         assert neg_export["quality"]["capture_anomaly"] is True
 
-        assert len(smtp_receiver.messages) == 3
+        assert len(smtp_receiver.messages) == 2
+        with Session(database) as db:
+            from wortlaut.models import Delivery
+
+            neg_del = db.get(Delivery, lobby_rec_id)
+            assert neg_del is not None
+            assert neg_del.status == "suppressed"
+            assert neg_del.error == "failed_join"
+
         subjects_and_bodies = [
             (str(m["Subject"]), m.get_body(preferencelist=("plain",)).get_content())
             for m in smtp_receiver.messages
@@ -831,35 +839,25 @@ def test_oauth_calendar_to_asr_summary_mail_and_writeback_end_to_end(
             "Teams Sprint Review" in subj and "Alice Example" in body and "TO-DO-LISTE" in body
             for subj, body in subjects_and_bodies
         )
-        assert any(
-            "Skills und Kollegen Negativfall" in subj and "mögliche Erfassungsstörung" in body
-            for subj, body in subjects_and_bodies
-        )
-        # Verify speech meetings' .md email attachments contain summary & To-Do list,
-        # while the zero-segment capture_anomaly attachment omits a fabricated summary.
+        # Verify speech meetings' .md email attachments contain summary & To-Do list.
         md_by_subject = [
             (m["Subject"], part.get_content())
             for m in smtp_receiver.messages
             for part in m.iter_attachments()
             if (part.get_filename() or "").endswith(".md")
         ]
-        assert len(md_by_subject) == 3
+        assert len(md_by_subject) == 2
         speech_mds = [
             doc
             for subj, doc in md_by_subject
             if "Architektur-Sync Google" in subj or "Teams Sprint Review" in subj
         ]
-        anomaly_mds = [
-            doc for subj, doc in md_by_subject if "Skills und Kollegen Negativfall" in subj
-        ]
         assert len(speech_mds) == 2
-        assert len(anomaly_mds) == 1
         for md_doc in speech_mds:
             assert "## Zusammenfassung" in md_doc
             assert "Das Team hat das Release verbindlich für Freitag beschlossen." in md_doc
             assert "## To-Do-Liste" in md_doc
             assert "- [ ] **Alice:** Deployment vorbereiten _(Fällig: Donnerstag)_" in md_doc
-        assert "## Zusammenfassung" not in anomaly_mds[0]
     finally:
         smtp_server.stop()
         http_server.shutdown()

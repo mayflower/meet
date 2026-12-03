@@ -1,23 +1,25 @@
-"""One configured SMTP relay; durable acceptance, bounded explicit retries."""
+"""One configured SMTP relay; durable per-recipient acceptance, bounded explicit retries."""
 
 import io
-import shlex
+import logging
 import smtplib
 import ssl
 import uuid
 import zipfile
+from collections.abc import Sequence
+from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from email.message import EmailMessage
 from email.utils import formataddr, parseaddr
 from html import escape
-from urllib.parse import urlsplit
+from typing import Any, Literal
 
-from sqlalchemy import select
+from sqlalchemy import or_, select, text
 from sqlalchemy.orm import Session
 
+from wortlaut.audit import emit_audit_event
 from wortlaut.exports import (
     export_data,
-    export_reader_token,
     format_date_short_de,
     format_duration_de,
     format_period_de,
@@ -26,8 +28,32 @@ from wortlaut.exports import (
     render_export,
     wall_clock_time_de,
 )
-from wortlaut.models import Attempt, AudioChunk, AudioStream, CalendarEntry, Delivery, Recording
-from wortlaut.settings import get_settings
+from wortlaut.models import (
+    CalendarConnection,
+    CalendarEntry,
+    CalendarSyncedEvent,
+    Delivery,
+    DeliveryRecipient,
+    Recording,
+)
+from wortlaut.oidc import Principal, is_internal_recipient
+from wortlaut.settings import Settings, get_settings
+from wortlaut.validation import normalize_routable_email
+
+_MAIL_LOGGER = logging.getLogger("wortlaut.mail")
+
+_DELIVERY_FRESHNESS_WINDOW = timedelta(hours=24)
+_MAX_RECIPIENTS_PER_RECORDING = 25
+_SENDING_LEASE_TIMEOUT = timedelta(minutes=2)
+_SMTP_ADVISORY_LOCK_KEY = 0x574F52544D41494C
+
+AttachmentTier = Literal["raw", "zip_all", "body_only"]
+TransmitOutcome = Literal["accepted", "retryable", "permanent_failed", "unknown"]
+
+
+class _MessageTooLargeError(ValueError):
+    """Raised when even the body-only tier exceeds mail_attachment_limit_bytes."""
+
 
 FAILURE_REASONS = {
     "lobby_timeout": "Zeitüberschreitung im Wartebereich (Bot wurde nicht eingelassen)",
@@ -65,6 +91,10 @@ FAILURE_REASONS = {
     "worker_startup_failed": "Browser-Start im Worker fehlgeschlagen",
 }
 
+NORMAL_COMPLETED_REASONS = frozenset(
+    {"normal", "room_empty", "meeting_ended", "cancelled", "deadline"}
+)
+
 
 def effective_participation_reason(data: dict) -> str | None:
     if data.get("participation_reason"):
@@ -75,24 +105,60 @@ def effective_participation_reason(data: dict) -> str | None:
     return None
 
 
-def delivery_json(delivery):
-    if delivery is None:
-        return {"status": "not_configured" if not get_settings().enable_smtp else "pending"}
+def _recipient_json(row: DeliveryRecipient) -> dict[str, Any]:
     return {
-        "status": delivery.status,
-        "message_id": delivery.message_id,
-        "attempts": delivery.attempts,
-        "error": delivery.error,
-        "retry_at": delivery.retry_at,
-        "delivered_at": delivery.delivered_at,
-        "accepted_recipients": delivery.accepted_recipients,
-        "refused_codes": delivery.refused_codes,
+        "id": str(row.id),
+        "recipient_email": row.recipient_email,
+        "recipient_class": row.recipient_class,
+        "source": row.source,
+        "status": row.status,
+        "attempts": row.attempts,
+        "smtp_code": row.smtp_code,
+        "error": row.error,
+        "retry_at": row.retry_at,
+        "delivered_at": row.delivered_at,
     }
 
 
-NORMAL_COMPLETED_REASONS = frozenset(
-    {"normal", "room_empty", "meeting_ended", "cancelled", "deadline"}
-)
+def delivery_json(
+    delivery: Delivery | None,
+    recipients: Sequence[DeliveryRecipient] | None = None,
+    *,
+    principal: Principal | None = None,
+    include_recipients: bool = False,
+) -> dict[str, Any]:
+    if delivery is None:
+        cfg = get_settings()
+        if not (cfg.enable_smtp and cfg.smtp_host):
+            return {"status": "not_configured"}
+        return {"status": "pending", "error": None, "delivered_at": None}
+    result: dict[str, Any] = {
+        "status": delivery.status,
+        "error": delivery.error,
+        "delivered_at": delivery.delivered_at,
+    }
+    if not include_recipients or principal is None:
+        return result
+    child_list = sorted(list(recipients or ()), key=lambda r: r.recipient_email)
+    if principal.is_admin or principal.kind == "operator":
+        result["recipient_counts"] = {
+            "total": len(child_list),
+            "pending": sum(1 for r in child_list if r.status == "pending"),
+            "sending": sum(1 for r in child_list if r.status == "sending"),
+            "delivered": sum(1 for r in child_list if r.status == "delivered"),
+            "failed": sum(1 for r in child_list if r.status == "failed"),
+            "delivery_unknown": sum(1 for r in child_list if r.status == "delivery_unknown"),
+        }
+        result["recipients"] = [_recipient_json(r) for r in child_list]
+    elif principal.kind == "user":
+        caller_email = (principal.email or "").strip().lower()
+        result["recipients"] = [
+            _recipient_json(r)
+            for r in child_list
+            if caller_email and r.recipient_email.strip().lower() == caller_email
+        ]
+    return result
+
 
 _EMAIL_HEAD_STYLE = (
     "<meta charset='utf-8'>"
@@ -119,8 +185,6 @@ _EMAIL_HEAD_STYLE = (
     " .wl-emerald-text { color: #34d399 !important; }"
     " .wl-cta { background-color: #10b981 !important; color: #022c22 !important; }"
     " .wl-warn { background-color: #451a03 !important;"
-    "   border-color: #b45309 !important; color: #fbbf24 !important; }"
-    " .wl-err { background-color: #451a03 !important;"
     "   border-color: #b45309 !important; color: #fbbf24 !important; }"
     "}"
     "</style>"
@@ -181,74 +245,115 @@ def _speaker_breakdown(data: dict) -> list[dict]:
     return items
 
 
-def _build_failed_join_bodies(
-    *,
-    title: str,
-    human_provider: str,
-    human_period: str,
-    reason: str | None,
-    explanation: str | None,
-    ui_url: str,
-) -> tuple[str, str]:
-    hint = explanation or "Es wurde kein Audio im Meeting empfangen."
-    reason_code = reason or "no_audio_received"
-    plain = (
-        f"KEINE AUFNAHME · {title}\n"
-        f"{'=' * 64}\n\n"
-        f"Plattform:   {human_provider}\n"
-        f"Termin:      {human_period}\n"
-        f"Status:      Aufnahme konnte nicht gestartet werden (Grund: {reason_code})\n\n"
-        f"Ursache:\n{hint}\n\n"
-        f"In der Web-Ansicht öffnen & bei Bedarf erneut starten:\n{ui_url}\n\n"
-        "Es wurde kein Audio aufgezeichnet; daher sind keine Transkript-Anhänge enthalten.\n"
+@dataclass
+class RecordingMailPayload:
+    data: dict[str, Any]
+    has_transcript: bool
+    title: str
+    human_provider: str
+    human_period: str
+    date_short: str
+    time_origin_utc: str | None
+    summary: dict[str, Any] | None
+    speakers: list[dict[str, Any]]
+    turns: list[dict[str, Any]]
+    pause_windows: list[dict[str, Any]]
+    keyframe_count: int
+    notices: list[str]
+    shared_exports: dict[str, tuple[str, bytes, str]]
+    md_internal: tuple[str, bytes]
+    md_external: tuple[str, bytes]
+    zip_internal: bytes
+    zip_external: bytes
+
+
+def _pack_zip(entries: dict[str, bytes]) -> bytes:
+    archive = io.BytesIO()
+    with zipfile.ZipFile(archive, "w", compression=zipfile.ZIP_DEFLATED) as zipped:
+        for filename, content in entries.items():
+            info = zipfile.ZipInfo(filename)
+            info.compress_type = zipfile.ZIP_DEFLATED
+            zipped.writestr(info, content)
+    return archive.getvalue()
+
+
+def render_recording_payload(db: Session, recording: Recording) -> RecordingMailPayload:
+    data = export_data(db, recording)
+    has_transcript = any((seg.get("text") or "").strip() for seg in (data.get("segments") or []))
+    period = data["scheduled_period"]
+    quality = data["quality"]
+    reason = effective_participation_reason(data)
+    explanation = FAILURE_REASONS.get(reason) if reason else None
+    human_provider = provider_label(recording.provider)
+    human_period = format_period_de(period["start"], period["end"])
+    date_short = format_date_short_de(period["start"])
+    title = (
+        " ".join(str(recording.title).split())
+        if recording.title
+        else f"Besprechung ({human_provider})"
     )
-    html = (
-        f"<!DOCTYPE html><html lang='de'><head>{_EMAIL_HEAD_STYLE}</head>"
-        "<body class='wl-body' style='margin:0;padding:28px 12px;background:#fafaf9;"
-        "font-family:system-ui,-apple-system,Liberation Sans,sans-serif;"
-        "color:#1c1917;-webkit-font-smoothing:antialiased;'>"
-        "<div class='wl-sheet' style='max-width:640px;margin:0 auto;background:#ffffff;"
-        "border-radius:12px;border:1px solid #e7e5e4;overflow:hidden;'>"
-        "<div class='wl-rule' style='padding:16px 28px;border-bottom:1px solid #e7e5e4;'>"
-        "<table role='presentation' width='100%' cellpadding='0' cellspacing='0' border='0'>"
-        "<tr><td valign='middle'>"
-        f"{_EMAIL_BRAND_MARK_HTML}"
-        "<span class='wl-ink' style='font-size:14px;font-weight:700;color:#1c1917;"
-        "vertical-align:middle;letter-spacing:-0.01em;'>Wortlaut.cloud</span>"
-        "</td><td align='right' valign='middle'>"
-        "<span class='wl-pill' style='display:inline-block;font-size:13px;font-weight:600;"
-        "background:#fafaf9;border:1px solid #e7e5e4;color:#57534e;"
-        f"padding:3px 10px;border-radius:999px;'>{escape(human_provider)}</span>"
-        "</td></tr></table></div>"
-        "<div style='padding:24px 28px;'>"
-        "<h1 class='wl-ink' style='margin:0 0 6px;font-size:22px;font-weight:700;"
-        f"line-height:1.25;letter-spacing:-0.02em;color:#1c1917;'>{escape(title)}</h1>"
-        "<div class='wl-muted' style='font-size:13px;color:#57534e;margin-bottom:20px;"
-        f"font-variant-numeric:tabular-nums;'>{escape(human_period)}</div>"
-        "<div class='wl-err' style='background:#fef3c7;border:1px solid #fde68a;"
-        "border-radius:8px;padding:14px 16px;margin-bottom:20px;color:#78350f;"
-        "font-size:14px;line-height:1.55;'>"
-        f"<strong>Aufnahme nicht zustande gekommen:</strong> {escape(hint)}"
-        "<div style='margin-top:4px;font-size:13px;opacity:0.9;"
-        "font-family:Liberation Mono,DejaVu Sans Mono,ui-monospace,monospace;'>"
-        f"Grund: {escape(reason_code)}</div>"
-        "</div>"
-        "<table role='presentation' width='100%' cellpadding='0' cellspacing='0' border='0' "
-        "style='font-size:14px;margin-bottom:22px;border-collapse:collapse;'>"
-        "<tr><td class='wl-muted' style='padding:6px 0;color:#78716c;width:130px;'>Plattform</td>"
-        "<td class='wl-ink' style='padding:6px 0;font-weight:600;color:#1c1917;'>"
-        f"{escape(human_provider)}</td></tr>"
-        "<tr><td class='wl-muted' style='padding:6px 0;color:#78716c;'>Termin</td>"
-        "<td class='wl-ink' style='padding:6px 0;color:#1c1917;"
-        f"font-variant-numeric:tabular-nums;'>{escape(human_period)}</td></tr>"
-        "</table>"
-        f"<a href='{escape(ui_url)}' class='wl-cta' style='display:inline-block;"
-        "background:#047857;color:#ffffff;text-decoration:none;font-weight:600;"
-        "font-size:14px;padding:10px 18px;border-radius:999px;'>"
-        "In der Web-Ansicht prüfen &amp; erneut starten →</a>"
-        "</div></div></body></html>"
+
+    notices: list[str] = []
+    if bool(quality.get("capture_anomaly")):
+        notices.append(
+            "Im Raum wurden Teilnehmer signalisiert, aber keine aktiven Sprachpakete empfangen "
+            "(mögliche Erfassungsstörung)."
+        )
+    if explanation and reason not in NORMAL_COMPLETED_REASONS:
+        notices.append(explanation)
+    if quality["has_audio_gaps"]:
+        notices.append("Während der Aufnahme traten kurze Audiolücken auf.")
+    if data["processing_error"] or quality["failed_asr_ranges"]:
+        notices.append("Einzelne Audioabschnitte konnten nicht vollständig transkribiert werden.")
+
+    shared_exports: dict[str, tuple[str, bytes, str]] = {}
+    md_internal = ("", b"")
+    md_external = ("", b"")
+    zip_internal = b""
+    zip_external = b""
+    if has_transcript:
+        for fmt in ("txt", "vtt", "json"):
+            content, media_type = render_export(data, fmt)
+            filename = f"wortlaut-{recording.id}.{fmt}"
+            shared_exports[fmt] = (filename, content.encode("utf-8"), media_type)
+        md_name = f"wortlaut-{recording.id}.md"
+        md_int_str, _ = render_export(data, "md", include_links=True)
+        md_ext_str, _ = render_export(data, "md", include_links=False)
+        md_internal = (md_name, md_int_str.encode("utf-8"))
+        md_external = (md_name, md_ext_str.encode("utf-8"))
+        common_files = {fname: raw for fname, raw, _ in shared_exports.values()}
+        zip_internal = _pack_zip({md_name: md_internal[1], **common_files})
+        zip_external = _pack_zip({md_name: md_external[1], **common_files})
+
+    return RecordingMailPayload(
+        data=data,
+        has_transcript=has_transcript,
+        title=title,
+        human_provider=human_provider,
+        human_period=human_period,
+        date_short=date_short,
+        time_origin_utc=data.get("time_origin_utc") or period.get("start"),
+        summary=data.get("summary") if isinstance(data.get("summary"), dict) else None,
+        speakers=_speaker_breakdown(data),
+        turns=group_transcript_turns(data.get("segments") or []),
+        pause_windows=data.get("pause_windows") or [],
+        keyframe_count=len(data.get("keyframes") or []),
+        notices=notices,
+        shared_exports=shared_exports,
+        md_internal=md_internal,
+        md_external=md_external,
+        zip_internal=zip_internal,
+        zip_external=zip_external,
     )
-    return plain, html
+
+
+def _provenance_footer(source: str) -> str:
+    if source == "result_recipient":
+        return (
+            "Sie erhalten diese E-Mail als konfigurierter Protokoll-Empfänger "
+            "dieser wortlaut-Instanz."
+        )
+    return "Sie erhalten diese E-Mail, weil Sie wortlaut für dieses Meeting eingeplant haben."
 
 
 def _build_completed_bodies(
@@ -263,8 +368,10 @@ def _build_completed_bodies(
     pause_windows: list[dict] | None = None,
     keyframe_count: int = 0,
     notices: list[str],
-    ui_url: str,
-    reader_url: str | None,
+    is_internal: bool,
+    recording_ui_url: str | None,
+    source: str,
+    tier: AttachmentTier,
     include_inline_transcript: bool = True,
 ) -> tuple[str, str]:
     total_speech_sec = sum(s["seconds"] for s in speakers)
@@ -273,7 +380,6 @@ def _build_completed_bodies(
         if speakers
         else "Audio erfasst (keine Sprachsegmente erkannt)"
     )
-    primary_link = reader_url or ui_url
 
     summary_text = str(summary.get("summary") or "").strip() if isinstance(summary, dict) else ""
     decisions = [
@@ -314,10 +420,9 @@ def _build_completed_bodies(
         f"Plattform:    {human_provider}",
         f"Termin:       {human_period}",
         f"Sprechzeit:   {speech_summary}",
-        f"Web-Ansicht:  {primary_link}",
     ]
-    if reader_url:
-        plain_lines.append(f"Alle Meetings: {ui_url}")
+    if is_internal and recording_ui_url:
+        plain_lines.append(f"Web-Ansicht:  {recording_ui_url}")
 
     if notices:
         plain_lines.extend(["", "Hinweise zur Sitzung:"])
@@ -384,7 +489,6 @@ def _build_completed_bodies(
                 inline_truncated = True
                 break
 
-    # Chronologically interleave Off-the-Record pause windows that fall within the excerpt range
     timeline_entries: list[dict] = [
         {"kind": "turn", "start": float(t["start"]), "turn": t} for t in inline_turns
     ]
@@ -427,18 +531,58 @@ def _build_completed_bodies(
                     plain_lines.append(turn["snippet"])
                     plain_lines.append("")
             if inline_truncated:
-                plain_lines.append(
-                    "… Vollständiges Wortprotokoll im angehängten Markdown-Dokument (.md) "
-                    "sowie in der Web-Ansicht."
-                )
+                if is_internal:
+                    plain_lines.append(
+                        "… Vollständiges Wortprotokoll im angehängten Markdown-Dokument (.md) "
+                        "sowie in der Web-Ansicht."
+                    )
+                else:
+                    plain_lines.append(
+                        "… Vollständiges Wortprotokoll im angehängten Markdown-Dokument (.md)."
+                    )
                 plain_lines.append("")
 
-    plain_lines.extend(
-        [
-            "-" * 68,
-            "Anhänge: Markdown (.md), Text (.txt), Untertitel (.vtt), Rohdaten (.json)",
-        ]
-    )
+    if tier == "raw":
+        plain_attachment_note = (
+            "Anhänge: Markdown (.md), Text (.txt), Untertitel (.vtt), Rohdaten (.json)"
+        )
+        html_attachment_note = (
+            "<strong class='wl-ink' style='color:#57534e;'>Angehängte Dateien:</strong> "
+            "Markdown-Protokoll (<code>.md</code>), Text-Transkript (<code>.txt</code>), "
+            "Untertitel (<code>.vtt</code>) und strukturierte Metadaten (<code>.json</code>)."
+        )
+    elif tier == "zip_all":
+        plain_attachment_note = (
+            "Anhänge: Die vier vollständigen Exporte (.md, .txt, .vtt, .json) liegen im ZIP-Anhang."
+        )
+        html_attachment_note = (
+            "<strong class='wl-ink' style='color:#57534e;'>Angehängte Dateien:</strong> "
+            "Die vier vollständigen Exporte (<code>.md</code>, <code>.txt</code>, "
+            "<code>.vtt</code>, <code>.json</code>) liegen gebündelt im ZIP-Anhang."
+        )
+    elif is_internal and recording_ui_url:
+        plain_attachment_note = (
+            "Die vollständigen Exporte überschreiten das Anhangslimit. "
+            f"Öffnen Sie das vollständige Protokoll in der Web-Ansicht:\n{recording_ui_url}"
+        )
+        html_attachment_note = (
+            "<strong class='wl-ink' style='color:#57534e;'>Hinweis zu Anhängen:</strong> "
+            "Die vollständigen Exporte überschreiten das Anhangslimit und wurden nicht angehängt. "
+            "Öffnen Sie das vollständige Protokoll über die Schaltfläche oben in der Web-Ansicht."
+        )
+    else:
+        plain_attachment_note = (
+            "Die vollständigen Exporte überschreiten das Anhangslimit und wurden nicht angehängt. "
+            "Bitte wenden Sie sich bei Bedarf an den Meeting-Organisator."
+        )
+        html_attachment_note = (
+            "<strong class='wl-ink' style='color:#57534e;'>Hinweis zu Anhängen:</strong> "
+            "Die vollständigen Exporte überschreiten das Anhangslimit und wurden nicht angehängt. "
+            "Bitte wenden Sie sich bei Bedarf an den Meeting-Organisator."
+        )
+
+    provenance_text = _provenance_footer(source)
+    plain_lines.extend(["-" * 68, plain_attachment_note, "", provenance_text])
     plain_body = "\n".join(plain_lines).rstrip() + "\n"
 
     notice_html = ""
@@ -460,7 +604,8 @@ def _build_completed_bodies(
         if summary_text:
             summary_parts.append(
                 "<div class='wl-body-text' style='font-size:14px;line-height:1.65;"
-                f"color:#1c1917;margin-bottom:14px;'>{escape(summary_text)}</div>"
+                f"color:#1c1917;margin-bottom:14px;white-space:pre-line;'>"
+                f"{escape(summary_text)}</div>"
             )
         if decisions:
             dec_rows = []
@@ -624,11 +769,16 @@ def _build_completed_bodies(
                         f"color:#1c1917;'>{escape(turn['snippet'])}</div></div>"
                     )
             if inline_truncated:
+                trunc_text = (
+                    "Vollständiges Wortprotokoll im angehängten Markdown-Dokument "
+                    "(<code>.md</code>) oder in der interaktiven Web-Ansicht."
+                    if is_internal
+                    else "Vollständiges Wortprotokoll im angehängten Markdown-Dokument "
+                    "(<code>.md</code>)."
+                )
                 blocks.append(
                     "<div class='wl-muted' style='padding-top:12px;font-size:13px;"
-                    "color:#57534e;'>"
-                    "Vollständiges Wortprotokoll im angehängten Markdown-Dokument "
-                    "(<code>.md</code>) oder in der interaktiven Web-Ansicht.</div>"
+                    f"color:#57534e;'>{trunc_text}</div>"
                 )
             turn_blocks = "".join(blocks)
         transcript_html = (
@@ -640,7 +790,17 @@ def _build_completed_bodies(
 
     slides_meta = (
         f" · {keyframe_count} {'Bildschirm-Folie' if keyframe_count == 1 else 'Bildschirm-Folien'}"
-        if keyframe_count > 0
+        if is_internal and keyframe_count > 0
+        else ""
+    )
+    cta_html = (
+        "<div style='margin-top:16px;'>"
+        f"<a href='{escape(recording_ui_url)}' class='wl-cta' style='display:inline-block;"
+        "background:#047857;color:#ffffff;text-decoration:none;font-weight:600;"
+        "font-size:14px;padding:10px 18px;border-radius:999px;'>"
+        "Protokoll im Browser öffnen →</a>"
+        "</div>"
+        if is_internal and recording_ui_url
         else ""
     )
 
@@ -668,12 +828,8 @@ def _build_completed_bodies(
         "<div class='wl-muted' style='font-size:13px;color:#57534e;"
         "font-variant-numeric:tabular-nums;'>"
         f"{escape(human_period)} · {escape(speech_summary)}{escape(slides_meta)}</div>"
-        "<div style='margin-top:16px;'>"
-        f"<a href='{escape(primary_link)}' class='wl-cta' style='display:inline-block;"
-        "background:#047857;color:#ffffff;text-decoration:none;font-weight:600;"
-        "font-size:14px;padding:10px 18px;border-radius:999px;'>"
-        "Protokoll im Browser öffnen →</a>"
-        "</div></div>"
+        f"{cta_html}"
+        "</div>"
         "<div style='padding:24px 28px;'>"
         f"{notice_html}"
         f"{summary_html}"
@@ -681,9 +837,8 @@ def _build_completed_bodies(
         f"{transcript_html}"
         "<div class='wl-rule wl-muted' style='margin-top:24px;padding-top:16px;"
         "border-top:1px solid #e7e5e4;font-size:13px;color:#78716c;line-height:1.55;'>"
-        "<strong class='wl-ink' style='color:#57534e;'>Angehängte Dateien:</strong> "
-        "Markdown-Protokoll (<code>.md</code>), Text-Transkript (<code>.txt</code>), "
-        "Untertitel (<code>.vtt</code>) und strukturierte Metadaten (<code>.json</code>)."
+        f"<div>{html_attachment_note}</div>"
+        f"<div style='margin-top:8px;'>{escape(provenance_text)}</div>"
         "</div></div></div></body></html>"
     )
     return plain_body, html_body
@@ -699,185 +854,216 @@ def format_sender_header(raw_from: str) -> str:
     return formataddr((name, addr))
 
 
-def build_message(db, recording, delivery):
-    settings = get_settings()
-    data = export_data(db, recording)
+def _assemble_tier_message(
+    *,
+    payload: RecordingMailPayload,
+    recording: Recording,
+    recipient_row: DeliveryRecipient,
+    settings: Settings,
+    tier: AttachmentTier,
+) -> EmailMessage:
+    is_internal = recipient_row.recipient_class == "internal"
+    public_base = settings.public_base_url()
+    recording_ui_url = f"{public_base}/ui#view=meetings&id={recording.id}" if is_internal else None
+
     message = EmailMessage()
     message["From"] = format_sender_header(settings.smtp_from)
-    message["To"] = ", ".join(delivery.recipients)
-    message["Message-ID"] = delivery.message_id
-    period = data["scheduled_period"]
-    quality = data["quality"]
-    reason = effective_participation_reason(data)
-    explanation = FAILURE_REASONS.get(reason) if reason else None
-    human_provider = provider_label(recording.provider)
-    human_period = format_period_de(period["start"], period["end"])
-    date_short = format_date_short_de(period["start"])
-    public_base = settings.public_base_url()
-    ui_url = f"{public_base}/ui"
-    title = recording.title or f"Besprechung ({human_provider})"
-
-    capture_anomaly = bool(quality.get("capture_anomaly"))
-    anomaly_hint = (
-        "Im Raum wurden Teilnehmer signalisiert, aber keine aktiven Sprachpakete empfangen "
-        "(mögliche Erfassungsstörung)."
-    )
-
-    if quality["no_audio_received"]:
-        is_anomaly = capture_anomaly and reason in (None, "room_empty")
-        effective_reason = "capture_anomaly" if is_anomaly else reason
-        effective_explanation = anomaly_hint if is_anomaly else explanation
-        reason_label = effective_reason or "no_audio_received"
-        message["Subject"] = f"wortlaut · Keine Aufnahme: {title} — fehlgeschlagen ({reason_label})"
-        plain_body, html_body = _build_failed_join_bodies(
-            title=title,
-            human_provider=human_provider,
-            human_period=human_period,
-            reason=effective_reason,
-            explanation=effective_explanation,
-            ui_url=ui_url,
-        )
-        message.set_content(plain_body)
-        message.add_alternative(html_body, subtype="html")
-        return message
-
+    message["To"] = recipient_row.recipient_email
+    message["Message-ID"] = recipient_row.message_id
+    clean_title = " ".join(str(recording.title).split()) if recording.title else ""
     message["Subject"] = (
-        f"wortlaut · Wortprotokoll: {recording.title} ({date_short})"
-        if recording.title
-        else f"wortlaut · Wortprotokoll ({human_provider}, {date_short})"
+        f"wortlaut · Wortprotokoll: {clean_title} ({payload.date_short})"
+        if clean_title
+        else f"wortlaut · Wortprotokoll ({payload.human_provider}, {payload.date_short})"
     )
-    reader_cred = export_reader_token(recording) if recording.export_reader_nonce else None
-    reader_url = (
-        f"{ui_url}#token=wortlaut-read-{recording.id}.{reader_cred.removeprefix('wortlaut-read-')}"
-        if reader_cred
-        else None
-    )
-    notices: list[str] = []
-    if capture_anomaly:
-        notices.append(anomaly_hint)
-    if explanation and reason not in NORMAL_COMPLETED_REASONS:
-        notices.append(explanation)
-    if quality["has_audio_gaps"]:
-        notices.append("Während der Aufnahme traten kurze Audiolücken auf.")
-    if data["processing_error"] or quality["failed_asr_ranges"]:
-        notices.append("Einzelne Audioabschnitte konnten nicht vollständig transkribiert werden.")
 
-    time_origin_utc = data.get("time_origin_utc") or period.get("start")
-    summary_data = data.get("summary")
-    speakers = _speaker_breakdown(data)
-    turns = group_transcript_turns(data.get("segments") or [])
-    pause_windows = data.get("pause_windows") or []
-    keyframe_count = len(data.get("keyframes") or [])
     plain_body, html_body = _build_completed_bodies(
-        title=title,
-        human_provider=human_provider,
-        human_period=human_period,
-        time_origin_utc=time_origin_utc,
-        summary=summary_data,
-        speakers=speakers,
-        turns=turns,
-        pause_windows=pause_windows,
-        keyframe_count=keyframe_count,
-        notices=notices,
-        ui_url=ui_url,
-        reader_url=reader_url,
-        include_inline_transcript=True,
+        title=payload.title,
+        human_provider=payload.human_provider,
+        human_period=payload.human_period,
+        time_origin_utc=payload.time_origin_utc,
+        summary=payload.summary,
+        speakers=payload.speakers,
+        turns=payload.turns,
+        pause_windows=payload.pause_windows,
+        keyframe_count=payload.keyframe_count,
+        notices=payload.notices,
+        is_internal=is_internal,
+        recording_ui_url=recording_ui_url,
+        source=recipient_row.source,
+        tier=tier,
+        include_inline_transcript=(tier == "raw"),
     )
     message.set_content(plain_body)
     message.add_alternative(html_body, subtype="html")
 
-    exports = {}
-    for format in ("md", "txt", "vtt", "json"):
-        content, media_type = render_export(data, format)
-        major, minor = media_type.split(";", 1)[0].split("/", 1)
-        filename = f"wortlaut-{recording.id}.{format}"
-        exports[filename] = content.encode("utf-8")
-        if major == "text":
-            message.add_attachment(
-                content,
-                subtype=minor,
-                charset="utf-8",
-                filename=filename,
-            )
-        else:
-            message.add_attachment(
-                exports[filename],
-                maintype=major,
-                subtype=minor,
-                filename=filename,
-            )
-    if len(message.as_bytes()) > settings.mail_attachment_limit_bytes:
-        compact_plain, _ = _build_completed_bodies(
-            title=title,
-            human_provider=human_provider,
-            human_period=human_period,
-            time_origin_utc=time_origin_utc,
-            summary=summary_data,
-            speakers=speakers,
-            turns=turns,
-            pause_windows=pause_windows,
-            keyframe_count=keyframe_count,
-            notices=notices,
-            ui_url=ui_url,
-            reader_url=reader_url,
-            include_inline_transcript=False,
-        )
-        message.clear_content()
-        message.set_content(
-            compact_plain + "\nDie vier vollständigen Exporte liegen im ZIP-Anhang.\n"
-        )
-        archive = io.BytesIO()
-        with zipfile.ZipFile(archive, "w", compression=zipfile.ZIP_DEFLATED) as zipped:
-            for filename, content in exports.items():
-                entry = zipfile.ZipInfo(filename)
-                entry.compress_type = zipfile.ZIP_DEFLATED
-                zipped.writestr(entry, content)
+    if tier == "raw":
+        md_filename, md_bytes = payload.md_internal if is_internal else payload.md_external
         message.add_attachment(
-            archive.getvalue(),
+            md_bytes.decode("utf-8"),
+            subtype="markdown",
+            charset="utf-8",
+            filename=md_filename,
+        )
+        for fmt in ("txt", "vtt", "json"):
+            filename, raw_bytes, media_type = payload.shared_exports[fmt]
+            major, minor = media_type.split(";", 1)[0].split("/", 1)
+            if major == "text":
+                message.add_attachment(
+                    raw_bytes.decode("utf-8"),
+                    subtype=minor,
+                    charset="utf-8",
+                    filename=filename,
+                )
+            else:
+                message.add_attachment(
+                    raw_bytes,
+                    maintype=major,
+                    subtype=minor,
+                    filename=filename,
+                )
+    elif tier == "zip_all":
+        zip_bytes = payload.zip_internal if is_internal else payload.zip_external
+        message.add_attachment(
+            zip_bytes,
             maintype="application",
             subtype="zip",
             filename=f"wortlaut-{recording.id}.zip",
         )
-        if len(message.as_bytes()) > settings.mail_attachment_limit_bytes:
-            target = urlsplit(public_base)
-            if (
-                target.scheme != "https"
-                or not target.hostname
-                or target.username
-                or target.password
-                or target.query
-                or target.fragment
-            ):
-                raise ValueError("Large-export download requires an HTTPS API origin")
-            recording.export_reader_nonce = recording.export_reader_nonce or uuid.uuid4()
-            credential = export_reader_token(recording)
-            if credential is None:
-                raise ValueError("Unable to issue export reader token")
-            sig = credential.removeprefix("wortlaut-read-")
-            ui_link = f"{ui_url}#token=wortlaut-read-{recording.id}.{sig}"
-            message.clear_content()
-            base_url = public_base + f"/v1/recordings/{recording.id}/exports"
-            downloads = "\n".join(
-                f"curl --fail --header {shlex.quote('Authorization: Bearer ' + credential)} "
-                f"{shlex.quote(base_url + '/' + format)} "
-                f"--output 'wortlaut-{recording.id}.{format}'"
-                for format in ("md", "txt", "vtt", "json")
-            )
-            message.set_content(
-                compact_plain
-                + "\nDie vollständigen Exporte überschreiten auch komprimiert das Anhangslimit.\n"
-                "Lesezugang nur für die Exporte dieser Aufnahme, bis zum Ablauf der "
-                "Transkriptaufbewahrung. Dieser Zugang erlaubt keine Steuerung.\n"
-                f"Web-Ansicht (schreibgeschützter Lese-Link):\n{ui_link}\n"
-                "Download im Terminal (Zugang vertraulich behandeln):\n" + downloads + "\n"
-            )
     return message
 
 
-def transmit(message, recipients):
+def build_recipient_message(
+    payload: RecordingMailPayload,
+    recording: Recording,
+    recipient_row: DeliveryRecipient,
+    *,
+    settings: Settings | None = None,
+) -> tuple[EmailMessage, AttachmentTier]:
+    cfg = settings or get_settings()
+    limit = cfg.mail_attachment_limit_bytes
+    for tier in ("raw", "zip_all", "body_only"):
+        message = _assemble_tier_message(
+            payload=payload,
+            recording=recording,
+            recipient_row=recipient_row,
+            settings=cfg,
+            tier=tier,
+        )
+        if len(message.as_bytes()) <= limit:
+            return message, tier
+    raise _MessageTooLargeError("message_too_large")
+
+
+def resolve_delivery_recipients(
+    db: Session,
+    recording: Recording,
+    settings: Settings | None = None,
+) -> list[tuple[str, str, str]]:
+    """Resolve deduplicated `(email, recipient_class, source)` tuples capped at 25."""
+    cfg = settings or get_settings()
+    meta = recording.protocol_meta if isinstance(recording.protocol_meta, dict) else {}
+    entry = (
+        db.get(CalendarEntry, recording.calendar_entry_id) if recording.calendar_entry_id else None
+    )
+
+    inviters: set[str] = set()
+    if "inviter_emails" in meta and isinstance(meta.get("inviter_emails"), list):
+        for raw in meta["inviter_emails"]:
+            norm = normalize_routable_email(raw)
+            if norm:
+                inviters.add(norm)
+    else:
+        for raw in (recording.owner_email, entry.organizer if entry else None):
+            norm = normalize_routable_email(raw)
+            if norm:
+                inviters.add(norm)
+        synced_events = db.scalars(
+            select(CalendarSyncedEvent).where(
+                CalendarSyncedEvent.recording_id == recording.id,
+                CalendarSyncedEvent.status == "confirmed",
+                CalendarSyncedEvent.auto_record.is_(True),
+            )
+        ).all()
+        for ev in synced_events:
+            if (ev.owner_email or "").strip().lower() == "operator@local":
+                conn = db.get(CalendarConnection, ev.connection_id)
+                raw_ev = conn.account_email if conn is not None else None
+            else:
+                raw_ev = ev.owner_email
+            norm = normalize_routable_email(raw_ev)
+            if norm:
+                inviters.add(norm)
+
+    rr_map = {
+        k.strip().lower(): v
+        for k, v in (cfg.result_recipients or {}).items()
+        if isinstance(k, str) and k.strip()
+    }
+    lookup_keys: set[str] = set(inviters)
+    if entry and entry.organizer:
+        lookup_keys.add(entry.organizer.strip().lower())
+    if recording.owner_email:
+        lookup_keys.add(recording.owner_email.strip().lower())
+    lookup_keys.discard("default")
+
+    result_recips: set[str] = set()
+    for key in lookup_keys:
+        for raw in rr_map.get(key) or []:
+            norm = normalize_routable_email(raw)
+            if norm:
+                result_recips.add(norm)
+    if not inviters:
+        for raw in rr_map.get("default") or []:
+            norm = normalize_routable_email(raw)
+            if norm:
+                result_recips.add(norm)
+
+    combined: dict[str, str] = {}
+    for addr in sorted(inviters):
+        combined[addr] = "inviter"
+    for addr in sorted(result_recips):
+        if addr not in combined:
+            combined[addr] = "result_recipient"
+
+    ordered = sorted(combined.items(), key=lambda kv: (0 if kv[1] == "inviter" else 1, kv[0]))
+    if len(ordered) > _MAX_RECIPIENTS_PER_RECORDING:
+        _MAIL_LOGGER.warning(
+            "mail_recipients_truncated recording_id=%s total=%s limit=%s",
+            recording.id,
+            len(ordered),
+            _MAX_RECIPIENTS_PER_RECORDING,
+        )
+        ordered = ordered[:_MAX_RECIPIENTS_PER_RECORDING]
+
+    return [
+        (
+            email,
+            "internal" if is_internal_recipient(db, email, cfg) else "external",
+            source,
+        )
+        for email, source in ordered
+    ]
+
+
+def _classify_smtp_code(code: int | None) -> tuple[TransmitOutcome, int | None, str]:
+    if code is None:
+        return "permanent_failed", None, "recipients_refused"
+    if 400 <= code < 500:
+        return "retryable", code, "smtp_4xx"
+    if 500 <= code < 600:
+        return "permanent_failed", code, "smtp_5xx"
+    return "permanent_failed", code, "recipients_refused"
+
+
+def transmit(
+    message: EmailMessage, recipient_email: str
+) -> tuple[TransmitOutcome, int | None, str | None]:
     settings = get_settings()
     if not settings.smtp_host:
-        return "failed", {}, "smtp_host_missing"
+        return "permanent_failed", None, "smtp_host_missing"
+    if settings.smtp_username and not settings.smtp_password:
+        return "permanent_failed", None, "smtp_credentials_missing"
     connection = None
     sending = False
     try:
@@ -892,149 +1078,526 @@ def transmit(message, recipients):
             connection = smtplib.SMTP(settings.smtp_host, settings.smtp_port, timeout=15)
             if settings.smtp_tls == "starttls":
                 connection.starttls(context=ssl.create_default_context())
-        if settings.smtp_username:
-            if not settings.smtp_password:
-                return "failed", {}, "smtp_credentials_missing"
+        if settings.smtp_username and settings.smtp_password:
             connection.login(settings.smtp_username, settings.smtp_password.get_secret_value())
         sending = True
         envelope_from = parseaddr(settings.smtp_from)[1] or None
-        refused = connection.send_message(message, from_addr=envelope_from, to_addrs=recipients)
-        return "accepted", {address: int(result[0]) for address, result in refused.items()}, None
-    except smtplib.SMTPRecipientsRefused as error:
-        return (
-            "failed",
-            {address: int(result[0]) for address, result in error.recipients.items()},
-            "recipients_refused",
+        refused = connection.send_message(
+            message, from_addr=envelope_from, to_addrs=[recipient_email]
         )
+        if refused:
+            entry = refused.get(recipient_email) or next(iter(refused.values()))
+            return _classify_smtp_code(int(entry[0]))
+        return "accepted", None, None
+    except smtplib.SMTPRecipientsRefused as error:
+        entry = error.recipients.get(recipient_email) or (
+            next(iter(error.recipients.values())) if error.recipients else None
+        )
+        code = int(entry[0]) if entry is not None else None
+        return _classify_smtp_code(code)
     except smtplib.SMTPResponseException as error:
-        return "failed", {}, f"smtp_{error.smtp_code}"
+        code = int(error.smtp_code)
+        if 400 <= code < 500:
+            return "retryable", code, "smtp_4xx"
+        if 500 <= code < 600:
+            return "permanent_failed", code, "smtp_5xx"
+        return "retryable", code, "smtp_disconnected"
     except OSError, smtplib.SMTPException:
-        # Once sending begins a disconnect may follow accepted DATA. Never
-        # infer rejection or send again automatically without an SMTP answer.
-        return ("unknown" if sending else "failed"), {}, "smtp_disconnected"
+        # Once DATA begins a disconnect may follow accepted DATA; never auto-retry.
+        return ("unknown" if sending else "retryable"), None, "smtp_disconnected"
     finally:
         if connection:
             # QUIT failure after an accepted DATA reply must not erase success.
             connection.close()
 
 
-def smtp_pass(engine):
+def recompute_delivery_rollup(delivery: Delivery, recipients: Sequence[DeliveryRecipient]) -> None:
+    if not recipients:
+        return
+    statuses = [r.status for r in recipients]
+    delivered_times = [r.delivered_at for r in recipients if r.delivered_at is not None]
+    delivery.delivered_at = max(delivered_times) if delivered_times else None
+    delivery.attempts = max((r.attempts for r in recipients), default=0)
+    pending_retries = [
+        r.retry_at for r in recipients if r.status == "pending" and r.retry_at is not None
+    ]
+    delivery.retry_at = min(pending_retries) if pending_retries else None
+
+    sorted_children = sorted(recipients, key=lambda r: r.recipient_email)
+    unknown_err = next(
+        (r.error for r in sorted_children if r.status == "delivery_unknown" and r.error),
+        None,
+    )
+    failed_err = next(
+        (r.error for r in sorted_children if r.status == "failed" and r.error),
+        None,
+    )
+
+    if any(s == "sending" for s in statuses):
+        delivery.status = "sending"
+        delivery.error = None
+    elif all(s == "delivered" for s in statuses):
+        delivery.status = "delivered"
+        delivery.error = None
+    elif any(s == "delivered" for s in statuses):
+        delivery.status = "partial"
+        delivery.error = unknown_err or failed_err
+    elif any(s == "pending" for s in statuses):
+        delivery.status = "pending"
+        delivery.error = None
+    elif any(s == "delivery_unknown" for s in statuses):
+        delivery.status = "delivery_unknown"
+        delivery.error = unknown_err or failed_err
+    else:
+        delivery.status = "failed"
+        delivery.error = failed_err or unknown_err
+
+
+def _message_id_domain(settings: Settings) -> str:
+    raw_from = parseaddr(settings.smtp_from)[1]
+    return raw_from.rsplit("@", 1)[-1] if "@" in raw_from else "localhost"
+
+
+def _recover_stale_sending_leases(engine, now: datetime) -> None:
+    stale_cutoff = now - _SENDING_LEASE_TIMEOUT
+    with Session(engine) as db:
+        stale_rec_ids = list(
+            db.scalars(
+                select(DeliveryRecipient.recording_id)
+                .where(
+                    DeliveryRecipient.status == "sending",
+                    or_(
+                        DeliveryRecipient.sending_started_at.is_(None),
+                        DeliveryRecipient.sending_started_at < stale_cutoff,
+                    ),
+                )
+                .distinct()
+                .order_by(DeliveryRecipient.recording_id.asc())
+            ).all()
+        )
+        for rec_id in stale_rec_ids:
+            delivery = db.scalar(
+                select(Delivery).where(Delivery.recording_id == rec_id).with_for_update()
+            )
+            children = list(
+                db.scalars(
+                    select(DeliveryRecipient)
+                    .where(DeliveryRecipient.recording_id == rec_id)
+                    .order_by(DeliveryRecipient.id.asc())
+                    .with_for_update()
+                ).all()
+            )
+            changed = False
+            for child in children:
+                if child.status == "sending" and (
+                    child.sending_started_at is None or child.sending_started_at < stale_cutoff
+                ):
+                    child.status = "delivery_unknown"
+                    child.error = "process_interrupted"
+                    child.sending_started_at = None
+                    child.retry_at = None
+                    changed = True
+            if changed and delivery is not None:
+                recompute_delivery_rollup(delivery, children)
+        if stale_rec_ids:
+            db.commit()
+
+
+def _create_suppressed_delivery(
+    db: Session, recording_id: uuid.UUID, domain: str, reason: str
+) -> None:
+    db.add(
+        Delivery(
+            recording_id=recording_id,
+            message_id=f"<wortlaut.{recording_id.hex}@{domain}>",
+            status="suppressed",
+            error=reason,
+            recipients=[],
+            accepted_recipients=[],
+            refused_codes={},
+            attempts=0,
+        )
+    )
+    db.commit()
+    _MAIL_LOGGER.info("mail_delivery_suppressed recording_id=%s reason=%s", recording_id, reason)
+
+
+def _fail_pending_children_transcript_deleted(db: Session, rec_id: uuid.UUID) -> None:
+    delivery = db.scalar(select(Delivery).where(Delivery.recording_id == rec_id).with_for_update())
+    all_children = list(
+        db.scalars(
+            select(DeliveryRecipient)
+            .where(DeliveryRecipient.recording_id == rec_id)
+            .order_by(DeliveryRecipient.id.asc())
+            .with_for_update()
+        ).all()
+    )
+    for ch in all_children:
+        if ch.status == "pending":
+            ch.status = "failed"
+            ch.error = "transcript_deleted"
+            ch.retry_at = None
+    if delivery is not None:
+        recompute_delivery_rollup(delivery, all_children)
+    db.commit()
+
+
+def smtp_pass(engine) -> None:
     settings = get_settings()
     if not settings.smtp_host:
         return
-    now = datetime.now(UTC)
-    with Session(engine) as db:
-        # A persisted in-flight send after process restart has unknown acceptance.
-        for delivery in db.scalars(select(Delivery).where(Delivery.status == "sending")):
-            delivery.status, delivery.error = "delivery_unknown", "process_interrupted"
-        db.commit()
-        records = db.scalars(
-            select(Recording)
-            .where(
-                Recording.processing.in_(["completed", "failed"]),
-                Recording.transcript_deleted_at.is_(None),
-            )
-            .with_for_update(skip_locked=True)
-        ).all()
-        for recording in records:
-            delivery = db.get(Delivery, recording.id)
-            if delivery is not None and (
-                delivery.status != "pending" or (delivery.retry_at and delivery.retry_at > now)
-            ):
-                continue
-            if delivery is None:
-                entry = (
-                    db.get(CalendarEntry, recording.calendar_entry_id)
-                    if recording.calendar_entry_id
-                    else None
+    with engine.connect().execution_options(isolation_level="AUTOCOMMIT") as lock_conn:
+        acquired = bool(
+            lock_conn.execute(
+                text("SELECT pg_try_advisory_lock(:lock_key)"),
+                {"lock_key": _SMTP_ADVISORY_LOCK_KEY},
+            ).scalar()
+        )
+        if not acquired:
+            return
+        try:
+            now = datetime.now(UTC)
+            _recover_stale_sending_leases(engine, now)
+            rendered_cache: dict[uuid.UUID, RecordingMailPayload] = {}
+            domain = _message_id_domain(settings)
+
+            with Session(engine) as db:
+                candidate_ids = list(
+                    db.scalars(
+                        select(Recording.id)
+                        .outerjoin(Delivery, Delivery.recording_id == Recording.id)
+                        .where(
+                            Delivery.recording_id.is_(None),
+                            Recording.processing.in_(["completed", "failed"]),
+                            Recording.transcript_deleted_at.is_(None),
+                            Recording.metadata_deleted_at.is_(None),
+                        )
+                        .order_by(Recording.ends_at.asc(), Recording.id.asc())
+                    ).all()
                 )
-                recipients = settings.result_recipients.get(
-                    entry.organizer if entry else (recording.owner_email or "default"),
-                    settings.result_recipients.get("default", []),
-                )
-                if (
-                    entry
-                    and settings.mail_reply_to_sender
-                    and settings.mail_sender_auth == "dkim"
-                    and entry.organizer.rsplit("@", 1)[-1] in settings.mail_allowed_sender_domains
-                ):
-                    recipients = [entry.organizer]
-                elif (
-                    not entry
-                    and recording.owner_email
-                    and settings.mail_reply_to_sender
-                    and (
-                        not settings.mail_allowed_sender_domains
-                        or recording.owner_email.rsplit("@", 1)[-1].lower()
-                        in {d.lower() for d in settings.mail_allowed_sender_domains}
+
+            for rec_id in candidate_ids:
+                with Session(engine) as db:
+                    recording = db.scalar(
+                        select(Recording)
+                        .where(Recording.id == rec_id)
+                        .with_for_update(skip_locked=True)
                     )
-                ):
-                    recipients = [recording.owner_email]
-                has_audio = db.scalar(
-                    select(AudioChunk.id)
-                    .join(AudioStream)
-                    .join(Attempt)
-                    .where(
-                        Attempt.recording_id == recording.id,
-                        AudioChunk.sample_count > 0,
+                    if (
+                        recording is None
+                        or recording.transcript_deleted_at is not None
+                        or recording.metadata_deleted_at is not None
+                        or db.get(Delivery, rec_id) is not None
+                    ):
+                        continue
+                    if recording.processing == "failed":
+                        _create_suppressed_delivery(db, recording.id, domain, "processing_failed")
+                        continue
+                    finished_at = recording.processing_finished_at or recording.ends_at
+                    if finished_at < now - _DELIVERY_FRESHNESS_WINDOW:
+                        _create_suppressed_delivery(
+                            db, recording.id, domain, "delivery_window_expired"
+                        )
+                        continue
+                    payload = render_recording_payload(db, recording)
+                    if not payload.has_transcript:
+                        if recording.cancelled_at is not None:
+                            reason = "cancelled"
+                        elif effective_participation_reason(payload.data) in FAILURE_REASONS:
+                            reason = "failed_join"
+                        else:
+                            reason = "empty_transcript"
+                        _create_suppressed_delivery(db, recording.id, domain, reason)
+                        continue
+                    resolved = resolve_delivery_recipients(db, recording, settings)
+                    if not resolved:
+                        _create_suppressed_delivery(db, recording.id, domain, "no_recipients")
+                        continue
+                    delivery = Delivery(
+                        recording_id=recording.id,
+                        message_id=f"<wortlaut.{recording.id.hex}@{domain}>",
+                        status="pending",
+                        recipients=[],
+                        accepted_recipients=[],
+                        refused_codes={},
+                        attempts=0,
                     )
-                    .limit(1)
+                    db.add(delivery)
+                    db.flush()
+                    for email, recipient_class, source in resolved:
+                        child_id = uuid.uuid4()
+                        db.add(
+                            DeliveryRecipient(
+                                id=child_id,
+                                recording_id=recording.id,
+                                recipient_email=email,
+                                recipient_class=recipient_class,
+                                source=source,
+                                message_id=(
+                                    f"<wortlaut.{recording.id.hex}.{child_id.hex[:12]}@{domain}>"
+                                ),
+                                status="pending",
+                                attempts=0,
+                            )
+                        )
+                    db.commit()
+                    rendered_cache[recording.id] = payload
+
+            with Session(engine) as db:
+                pending_rec_ids = list(
+                    db.scalars(
+                        select(DeliveryRecipient.recording_id)
+                        .where(
+                            DeliveryRecipient.status == "pending",
+                            or_(
+                                DeliveryRecipient.retry_at.is_(None),
+                                DeliveryRecipient.retry_at <= now,
+                            ),
+                        )
+                        .distinct()
+                        .order_by(DeliveryRecipient.recording_id.asc())
+                    ).all()
                 )
-                end_reason = recording.participation_reason or db.scalar(
-                    select(Attempt.end_reason)
-                    .where(
-                        Attempt.recording_id == recording.id,
-                        Attempt.end_reason.is_not(None),
+
+            for rec_id in pending_rec_ids:
+                with Session(engine) as db:
+                    recording = db.scalar(
+                        select(Recording)
+                        .where(Recording.id == rec_id)
+                        .with_for_update(skip_locked=True)
                     )
-                    .order_by(Attempt.ended_at.desc().nullslast())
-                    .limit(1)
-                )
-                failed_join = (
-                    recording.participation == "ended"
-                    and recording.cancelled_at is None
-                    and (entry is not None or end_reason in FAILURE_REASONS)
-                )
-                if (not has_audio and not failed_join) or not recipients:
-                    continue
-                domain = parseaddr(settings.smtp_from)[1].rsplit("@", 1)[-1]
-                delivery = Delivery(
-                    recording_id=recording.id,
-                    message_id=f"<wortlaut.{recording.id.hex}@{domain}>",
-                    recipients=list(dict.fromkeys(recipients)),
-                    accepted_recipients=[],
-                )
-                db.add(delivery)
-                db.flush()
+                    if recording is None:
+                        continue
+                    if (
+                        recording.transcript_deleted_at is not None
+                        or recording.metadata_deleted_at is not None
+                    ):
+                        _fail_pending_children_transcript_deleted(db, rec_id)
+                        continue
+                    payload = rendered_cache.get(rec_id)
+                    if payload is None:
+                        payload = render_recording_payload(db, recording)
+                        rendered_cache[rec_id] = payload
+                    if not payload.has_transcript:
+                        _fail_pending_children_transcript_deleted(db, rec_id)
+                        continue
+                    child_ids = list(
+                        db.scalars(
+                            select(DeliveryRecipient.id)
+                            .where(
+                                DeliveryRecipient.recording_id == rec_id,
+                                DeliveryRecipient.status == "pending",
+                                or_(
+                                    DeliveryRecipient.retry_at.is_(None),
+                                    DeliveryRecipient.retry_at <= now,
+                                ),
+                            )
+                            .order_by(
+                                DeliveryRecipient.recipient_email.asc(),
+                                DeliveryRecipient.id.asc(),
+                            )
+                        ).all()
+                    )
+
+                for child_id in child_ids:
+                    message: EmailMessage | None = None
+                    attachment_tier: AttachmentTier = "raw"
+                    recipient_email = ""
+                    recipient_class = ""
+                    source = ""
+                    with Session(engine) as db:
+                        recording = db.scalar(
+                            select(Recording)
+                            .where(Recording.id == rec_id)
+                            .with_for_update(skip_locked=True)
+                        )
+                        if recording is None:
+                            continue
+                        delivery = db.scalar(
+                            select(Delivery)
+                            .where(Delivery.recording_id == rec_id)
+                            .with_for_update()
+                        )
+                        all_children = list(
+                            db.scalars(
+                                select(DeliveryRecipient)
+                                .where(DeliveryRecipient.recording_id == rec_id)
+                                .order_by(DeliveryRecipient.id.asc())
+                                .with_for_update()
+                            ).all()
+                        )
+                        child = next((c for c in all_children if c.id == child_id), None)
+                        if delivery is None or child is None:
+                            continue
+                        claim_now = datetime.now(UTC)
+                        if child.status != "pending" or (
+                            child.retry_at is not None and child.retry_at > claim_now
+                        ):
+                            continue
+                        if (
+                            recording.transcript_deleted_at is not None
+                            or recording.metadata_deleted_at is not None
+                        ):
+                            child.status = "failed"
+                            child.error = "transcript_deleted"
+                            child.retry_at = None
+                            recompute_delivery_rollup(delivery, all_children)
+                            db.commit()
+                            continue
+
+                        recipient_email = child.recipient_email
+                        recipient_class = child.recipient_class
+                        source = child.source
+                        try:
+                            message, attachment_tier = build_recipient_message(
+                                payload, recording, child, settings=settings
+                            )
+                        except _MessageTooLargeError:
+                            child.status = "failed"
+                            child.error = "message_too_large"
+                            child.retry_at = None
+                            recompute_delivery_rollup(delivery, all_children)
+                            db.commit()
+                            _MAIL_LOGGER.warning(
+                                "mail_delivery_dispatch recording_id=%s recipient_id=%s "
+                                "recipient_class=%s source=%s attachment_tier=body_only "
+                                "status=failed smtp_code=- error=message_too_large has_summary=%s",
+                                rec_id,
+                                child_id,
+                                recipient_class,
+                                source,
+                                bool(payload.summary),
+                            )
+                            emit_audit_event(
+                                "mail.delivery.dispatch",
+                                recording_id=rec_id,
+                                recipient_id=child_id,
+                                recipient_class=recipient_class,
+                                source=source,
+                                attachment_tier="body_only",
+                                status="failed",
+                                smtp_code="-",
+                                error="message_too_large",
+                            )
+                            continue
+                        except ValueError, TypeError, UnicodeError:
+                            child.status = "failed"
+                            child.error = "mail_configuration_invalid"
+                            child.retry_at = None
+                            recompute_delivery_rollup(delivery, all_children)
+                            db.commit()
+                            _MAIL_LOGGER.warning(
+                                "mail_delivery_dispatch recording_id=%s recipient_id=%s "
+                                "recipient_class=%s source=%s attachment_tier=raw "
+                                "status=failed smtp_code=- error=mail_configuration_invalid "
+                                "has_summary=%s",
+                                rec_id,
+                                child_id,
+                                recipient_class,
+                                source,
+                                bool(payload.summary),
+                            )
+                            emit_audit_event(
+                                "mail.delivery.dispatch",
+                                recording_id=rec_id,
+                                recipient_id=child_id,
+                                recipient_class=recipient_class,
+                                source=source,
+                                attachment_tier="raw",
+                                status="failed",
+                                smtp_code="-",
+                                error="mail_configuration_invalid",
+                            )
+                            continue
+
+                        child.status = "sending"
+                        child.sending_started_at = claim_now
+                        child.attempts += 1
+                        recompute_delivery_rollup(delivery, all_children)
+                        db.commit()
+
+                    if message is None:
+                        continue
+
+                    outcome, smtp_code, err_code = transmit(message, recipient_email)
+
+                    with Session(engine) as db:
+                        delivery = db.scalar(
+                            select(Delivery)
+                            .where(Delivery.recording_id == rec_id)
+                            .with_for_update()
+                        )
+                        all_children = list(
+                            db.scalars(
+                                select(DeliveryRecipient)
+                                .where(DeliveryRecipient.recording_id == rec_id)
+                                .order_by(DeliveryRecipient.id.asc())
+                                .with_for_update()
+                            ).all()
+                        )
+                        child = next((c for c in all_children if c.id == child_id), None)
+                        if delivery is None or child is None:
+                            continue
+                        done_now = datetime.now(UTC)
+                        child.sending_started_at = None
+                        child.smtp_code = smtp_code
+                        if outcome == "accepted":
+                            child.status = "delivered"
+                            child.error = None
+                            child.retry_at = None
+                            child.delivered_at = done_now
+                        elif outcome == "unknown":
+                            child.status = "delivery_unknown"
+                            child.error = err_code or "smtp_disconnected"
+                            child.retry_at = None
+                        elif outcome == "permanent_failed":
+                            child.status = "failed"
+                            child.error = err_code or "smtp_5xx"
+                            child.retry_at = None
+                        else:
+                            child.error = err_code or "smtp_4xx"
+                            if child.attempts >= settings.mail_max_attempts:
+                                child.status = "failed"
+                                child.retry_at = None
+                            else:
+                                child.status = "pending"
+                                child.retry_at = done_now + timedelta(seconds=60 * child.attempts)
+                        final_status = child.status
+                        final_error = child.error or "-"
+                        recompute_delivery_rollup(delivery, all_children)
+                        db.commit()
+
+                    _MAIL_LOGGER.info(
+                        "mail_delivery_dispatch recording_id=%s recipient_id=%s "
+                        "recipient_class=%s source=%s attachment_tier=%s status=%s "
+                        "smtp_code=%s error=%s has_summary=%s",
+                        rec_id,
+                        child_id,
+                        recipient_class,
+                        source,
+                        attachment_tier,
+                        final_status,
+                        smtp_code if smtp_code is not None else "-",
+                        final_error,
+                        bool(payload.summary),
+                    )
+                    emit_audit_event(
+                        "mail.delivery.dispatch",
+                        recording_id=rec_id,
+                        recipient_id=child_id,
+                        recipient_class=recipient_class,
+                        source=source,
+                        attachment_tier=attachment_tier,
+                        status=final_status,
+                        smtp_code=smtp_code if smtp_code is not None else "-",
+                        error=final_error,
+                    )
+        finally:
             try:
-                message = build_message(db, recording, delivery)
-            except ValueError, TypeError, UnicodeError:
-                delivery.status, delivery.error = "failed", "mail_configuration_invalid"
-                db.commit()
-                continue
-            pending = [
-                address
-                for address in delivery.recipients
-                if address not in delivery.accepted_recipients
-            ]
-            delivery.status, delivery.attempts = "sending", delivery.attempts + 1
-            db.commit()
-            status, refused, reason = transmit(message, pending)
-            if status == "accepted":
-                delivery.accepted_recipients = list(
-                    dict.fromkeys(
-                        delivery.accepted_recipients
-                        + [address for address in pending if address not in refused]
-                    )
+                lock_conn.execute(
+                    text("SELECT pg_advisory_unlock(:lock_key)"),
+                    {"lock_key": _SMTP_ADVISORY_LOCK_KEY},
                 )
-            delivery.refused_codes = refused
-            if status == "unknown":
-                delivery.status, delivery.error = "delivery_unknown", reason
-            elif status == "accepted" and not refused:
-                delivery.status, delivery.error, delivery.delivered_at = "delivered", None, now
-            else:
-                delivery.status = (
-                    "failed" if delivery.attempts >= settings.mail_max_attempts else "pending"
-                )
-                delivery.error = reason or "recipients_refused"
-                delivery.retry_at = now + timedelta(seconds=60 * delivery.attempts)
-            db.commit()
+            except Exception as exc:
+                _MAIL_LOGGER.warning("smtp_advisory_unlock_failed error=%s", type(exc).__name__)
+                lock_conn.invalidate()
