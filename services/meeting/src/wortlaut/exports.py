@@ -441,7 +441,7 @@ def speaker_label(segment, participant_names: dict[str, str] | None = None):
     if segment["source_kind"] == "share_audio":
         return "Freigabe-Audio"
     if segment["attribution_unknown"]:
-        return f"Quelle {segment['provider_source_id']} (Zuordnung unklar)"
+        return "Sprecher unklar"
     pid = segment.get("participant_id") or segment.get("speaker_id")
     resolved_name = segment.get("participant_name") or (
         participant_names.get(pid) if participant_names and pid else None

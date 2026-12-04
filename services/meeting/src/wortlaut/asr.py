@@ -661,7 +661,7 @@ def _collect_asr_context_glossary(
         *verbose_visual_terms,
     ]:
         term = " ".join(str(raw_term or "").split())[:60]
-        if term and term.lower() not in seen_terms and len(glossary_terms) < 48:
+        if term and term.lower() not in seen_terms and len(glossary_terms) < 64:
             seen_terms.add(term.lower())
             glossary_terms.append(term)
     return glossary_terms
@@ -720,26 +720,35 @@ def _build_asr_context_and_echo(
         clean_title = _sanitize_prompt_title(recording.title)
         if clean_title:
             parts.append(f"{'Thema' if use_de_labels else 'Topic'}: {clean_title}")
+    agenda_part = ""
     if recording is not None and isinstance(recording.protocol_meta, dict):
         raw_agenda = recording.protocol_meta.get("calendar_agenda")
         clean_agenda = " ".join(str(raw_agenda or "").split())[:140]
         if clean_agenda and clean_agenda.lower() != clean_title.lower():
-            parts.append(f"Agenda: {clean_agenda}")
-    if participant_list:
-        parts.append(
-            f"{'Teilnehmende' if use_de_labels else 'Participants'}: {', '.join(participant_list)}"
-        )
+            agenda_part = f"Agenda: {clean_agenda}"
+    participants_part = (
+        f"{'Teilnehmende' if use_de_labels else 'Participants'}: {', '.join(participant_list)}"
+        if participant_list
+        else ""
+    )
     prior_part = (
         f"{'Vorheriger Kontext' if use_de_labels else 'Prior context'}: {prior_text}"
         if prior_text
         else ""
     )
+    # Reserve space for topic, participants, agenda, and prior context within the 1200-char
+    # prompt budget while placing Glossary right after Topic so domain terms are never crowded out.
+    max_prompt_chars = 1200
     if glossary_terms:
-        prefix_len = sum(len(p) + 3 for p in parts)
-        prior_reserve = (len(prior_part) + 3) if prior_part else 0
+        reserved = (
+            sum(len(p) + 3 for p in parts)
+            + ((len(participants_part) + 3) if participants_part else 0)
+            + ((len(agenda_part) + 3) if agenda_part else 0)
+            + ((len(prior_part) + 3) if prior_part else 0)
+        )
         glossary_label = f"{'Glossar' if use_de_labels else 'Glossary'}: "
-        available = 600 - prefix_len - prior_reserve - len(glossary_label)
-        glossary_budget = min(320, available) if available >= 20 else 0
+        available = max_prompt_chars - reserved - len(glossary_label)
+        glossary_budget = min(650, max(available, 360))
         glossary_line = ""
         for term in glossary_terms:
             next_val = f"{glossary_line}, {term}" if glossary_line else term
@@ -748,6 +757,10 @@ def _build_asr_context_and_echo(
             glossary_line = next_val
         if glossary_line:
             parts.append(f"{glossary_label}{glossary_line}")
+    if participants_part:
+        parts.append(participants_part)
+    if agenda_part:
+        parts.append(agenda_part)
     if prior_part:
         parts.append(prior_part)
     speaker_name = (
@@ -762,7 +775,11 @@ def _build_asr_context_and_echo(
     )
     if not parts:
         return None, echo_candidates
-    return " | ".join(parts)[:600], echo_candidates
+    prompt = " | ".join(parts)[:max_prompt_chars]
+    # Keep UTF-8 encoded length <= 1500 bytes (<= 2000 base64 chars) for header compatibility.
+    while len(prompt.encode("utf-8")) > 1500:
+        prompt = prompt[:-20].rstrip()
+    return prompt or None, echo_candidates
 
 
 def build_asr_context_prompt(

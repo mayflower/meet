@@ -498,7 +498,7 @@ class QwenASR:
 
         duration = len(audio) / RATE
         budget = PREFIX_TOKENS + math.ceil(duration * TOKENS_PER_SECOND)
-        clean_prompt = " ".join((context_prompt or "").split())[:600] or None
+        clean_prompt = " ".join((context_prompt or "").split())[:1200] or None
         allowed_ids, kin_ids, forbidden_ids = self._resolve_gate_params(allowed_languages)
         # Gently normalize quiet microphone segments before boundary padding so
         # synthetic silence stays exact zero and never skews active-speech RMS.
@@ -1163,13 +1163,13 @@ def infer(
 def _decode_context_header(raw_b64: str | None) -> str | None:
     if not raw_b64:
         return None
-    if len(raw_b64) > 2048:
+    if len(raw_b64) > 4096:
         raise HTTPException(400, "Context prompt exceeds limit")
     try:
         decoded = base64.b64decode(raw_b64.encode("ascii"), validate=True).decode("utf-8")
     except binascii.Error, UnicodeDecodeError:
         raise HTTPException(400, "Invalid context prompt encoding") from None
-    cleaned = " ".join(decoded.split())[:600]
+    cleaned = " ".join(decoded.split())[:1200]
     return cleaned or None
 
 
@@ -1178,7 +1178,7 @@ async def transcribe(
     request: Request,
     authorization: str | None = Header(default=None),
     x_job_id: str = Header(min_length=64, max_length=64),
-    x_asr_context_b64: str | None = Header(default=None, max_length=2048),
+    x_asr_context_b64: str | None = Header(default=None, max_length=4096),
     x_primary_language: str | None = Header(default=None, max_length=64),
     x_asr_languages: str | None = Header(default=None, max_length=512),
 ):

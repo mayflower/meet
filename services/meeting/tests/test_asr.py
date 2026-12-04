@@ -1903,3 +1903,120 @@ def test_env_glossary_alias_mappings_and_concise_keyframe_visual_terms(
             assert exported["segments"][0]["text"] == "Wir nutzen AcmePay und AcmePay."
     finally:
         get_settings.cache_clear()
+
+
+def test_large_glossary_preserved_with_many_participants_and_human_unknown_speaker_label(
+    database, monkeypatch
+):
+    from wortlaut.asr import build_asr_context_prompt
+    from wortlaut.exports import speaker_label
+    from wortlaut.models import AsrJob, Attempt, AudioStream, Recording, TranscriptSegment
+    from wortlaut.settings import get_settings
+
+    # Unknown speaker label is human-readable rather than exposing raw receiver UUIDs.
+    assert (
+        speaker_label(
+            {
+                "source_kind": "speaker",
+                "attribution_unknown": True,
+                "provider_source_id": "teams:e976c2ea-a2ee-4245-bdcf-acdeaee9222d:receiver:2",
+                "speaker_id": None,
+            }
+        )
+        == "Sprecher unklar"
+    )
+
+    glossary_csv = (
+        "mAIstack, Wortlaut, Synia, Astryx, Mayflower, Azure, OVHcloud, Jitsi, "
+        "BigBlueButton, Personio, Mainova, Hertener Stadtwerke, Europa-Park, s.Oliver, "
+        "Komm.ONE, Databricks, Genie Spaces, Unity Catalog, Ragas, DeepEval, Bucketeer, "
+        "OFREP, MkDocs, Diataxis, Langfuse, LangGraph, HubSpot, Vaillant, Jira, SonarQube"
+    )
+    monkeypatch.setenv("WORTLAUT_ASR_GLOSSARY", glossary_csv)
+    get_settings.cache_clear()
+    try:
+        now = datetime.now(UTC)
+        participants = [f"Teilnehmer {idx} Beispielname" for idx in range(1, 12)]
+        with Session(database) as db:
+            rec = Recording(
+                id=uuid.uuid4(),
+                idempotency_key=f"large-glossary-{uuid.uuid4().hex}",
+                request_digest="d" * 64,
+                provider="teams",
+                meeting_url="https://teams.microsoft.com/l/meetup-join/example",
+                starts_at=now,
+                ends_at=now + timedelta(hours=1),
+                participation="active",
+                processing="processing",
+                title="Abstimmung mayflower x s.Oliver",
+                protocol_meta={
+                    "calendar_agenda": (
+                        "Technische Abstimmung zur Databricks-Anbindung, App Registrations "
+                        "und Langfuse-Observability für den produktiven Betrieb."
+                    ),
+                    "attendee_names": participants,
+                },
+            )
+            db.add(rec)
+            db.flush()
+            att = Attempt(
+                recording_id=rec.id,
+                credential_hash="c" * 64,
+                credential_expires_at=now + timedelta(hours=1),
+            )
+            db.add(att)
+            db.flush()
+            stream = AudioStream(
+                attempt_id=att.id,
+                stream_id=uuid.uuid4(),
+                epoch=uuid.uuid4(),
+                contract={"provider_source_id": "teams-rcv-2", "participant_name": participants[0]},
+            )
+            db.add(stream)
+            db.flush()
+            prev_job = AsrJob(
+                id=str(uuid.uuid4()),
+                stream_id=stream.id,
+                start_sample=0,
+                end_sample=32000,
+                core_start=0,
+                core_end=32000,
+                status="completed",
+                binding=dict(stream.contract),
+            )
+            cur_job = AsrJob(
+                id=str(uuid.uuid4()),
+                stream_id=stream.id,
+                start_sample=32000,
+                end_sample=64000,
+                core_start=32000,
+                core_end=64000,
+                status="processing",
+                binding=dict(stream.contract),
+            )
+            db.add_all([prev_job, cur_job])
+            db.flush()
+            db.add(
+                TranscriptSegment(
+                    id=prev_job.id,
+                    result={
+                        "id": prev_job.id,
+                        "confidence": 0.94,
+                        "text": (
+                            "Wir müssen die Databricks-Workspaces und die beiden App "
+                            "Registrations bis Donnerstag sauber verifizieren."
+                        ),
+                    },
+                )
+            )
+            db.commit()
+
+            prompt = build_asr_context_prompt(db, cur_job, stream, get_settings())
+            assert prompt is not None
+            assert len(prompt) <= 1200
+            assert len(prompt.encode("utf-8")) <= 1500
+            for expected_term in ("mAIstack", "s.Oliver", "Databricks", "Langfuse", "SonarQube"):
+                assert expected_term in prompt, f"Missing glossary term {expected_term} in {prompt}"
+            assert prompt.index("Glossar:") < prompt.index("Agenda:")
+    finally:
+        get_settings.cache_clear()

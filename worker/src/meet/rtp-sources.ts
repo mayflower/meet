@@ -1,4 +1,36 @@
 const MIN_RTP_VOICE_LEVEL = 0.004;
+// On pooled SFU receivers (e.g. Microsoft Teams), a quiet secondary CSRC (breath,
+// keyboard noise, mic bleed just above MIN_RTP_VOICE_LEVEL) should not break active
+// speaker attribution when one speaker clearly dominates the RTP packet (+12 dB / 4x).
+// Genuinely competing double-talk at comparable volume stays fail-closed.
+const MIN_DOMINANT_VOICE_LEVEL = 0.02;
+const DOMINANT_SPEAKER_RATIO = 4.0;
+
+function pickDominantOrAll(candidates: RTCRtpContributingSource[]): number[] {
+  const levelBySource = new Map<number, number | null>();
+  for (const item of candidates) {
+    const level =
+      typeof item.audioLevel === 'number' && Number.isFinite(item.audioLevel)
+        ? item.audioLevel
+        : null;
+    const prev = levelBySource.get(item.source);
+    if (prev === undefined || (level !== null && (prev === null || level > prev))) {
+      levelBySource.set(item.source, level);
+    }
+  }
+  const entries = [...levelBySource.entries()];
+  if (entries.length <= 1) return entries.map(([source]) => source);
+  if (entries.every(([, level]) => level !== null)) {
+    const ranked = (entries as Array<[number, number]>).sort((a, b) => b[1] - a[1]);
+    if (
+      ranked[0][1] >= MIN_DOMINANT_VOICE_LEVEL &&
+      ranked[0][1] >= ranked[1][1] * DOMINANT_SPEAKER_RATIO
+    ) {
+      return [ranked[0][0]];
+    }
+  }
+  return entries.map(([source]) => source);
+}
 
 function rtpTimestampNewer(a: number, b: number): boolean {
   const diff = (a - b) >>> 0;
@@ -54,15 +86,15 @@ export function classifyRecentRtpSources(items: RTCRtpContributingSource[]): {
           }
         }
         return {
-          sources: withRtpTs.filter((item) => item.rtpTimestamp === latestRtpTs).map((item) => item.source),
+          sources: pickDominantOrAll(withRtpTs.filter((item) => item.rtpTimestamp === latestRtpTs)),
           onlySilent: false,
         };
       }
       const simultaneous = freshVoiced.filter((item) => withinMs(item, maxVoicedTs, 15));
       if (simultaneous.length > 0) {
-        return {sources: simultaneous.map((item) => item.source), onlySilent: false};
+        return {sources: pickDominantOrAll(simultaneous), onlySilent: false};
       }
-      return {sources: freshVoiced.map((item) => item.source), onlySilent: false};
+      return {sources: pickDominantOrAll(freshVoiced), onlySilent: false};
     }
   }
 
