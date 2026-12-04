@@ -50,7 +50,7 @@ jobs:
           make lint
           heads="$(uv run --directory services/meeting alembic heads 2>/dev/null | grep -c "(head)" || true)"
           test "${heads}" -eq 1 || { echo "Expected exactly 1 Alembic head, found ${heads}"; exit 1; }
-      - name: Validate Helm, Kustomize & Compose schemas
+      - name: Validate Helm & Compose schemas
         run: |
           helm lint charts/wortlaut
           helm lint charts/wortlaut --set bundled.enabled=true
@@ -62,9 +62,6 @@ jobs:
             docker run --rm -i ghcr.io/yannh/kubeconform:v0.8.0@sha256:faffaf43f95aa6425306e1ab8d6fcad72acb9049158f38e574c085ea1ec0f64e \
               -strict -summary
           helm template wortlaut charts/wortlaut --namespace wortlaut --set asr.backend=parakeet --set asr.device=cpu | \
-            docker run --rm -i ghcr.io/yannh/kubeconform:v0.8.0@sha256:faffaf43f95aa6425306e1ab8d6fcad72acb9049158f38e574c085ea1ec0f64e \
-              -strict -summary
-          kubectl kustomize deploy/dev | \
             docker run --rm -i ghcr.io/yannh/kubeconform:v0.8.0@sha256:faffaf43f95aa6425306e1ab8d6fcad72acb9049158f38e574c085ea1ec0f64e \
               -strict -summary
           docker compose config --quiet

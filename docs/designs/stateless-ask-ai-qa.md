@@ -1,7 +1,7 @@
 # Stateless "Ask AI" Q&A Over Indexed Protocols (#37)
 
 *   **Author:** johannhartmann
-*   **Status:** Proposed
+*   **Status:** Implemented
 *   **Date:** 2026-11-30
 
 --------------------------------------------------------------------------------

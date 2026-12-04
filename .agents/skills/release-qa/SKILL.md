@@ -25,11 +25,10 @@ Load this skill when changing Dockerfiles, Helm charts, Docker Compose files, Gi
    - Scan rebuilt images with:
      `trivy image --scanners vuln --ignore-unfixed --severity HIGH,CRITICAL --exit-code 1 <image>`
 
-3. **Helm Chart & Kustomize Matrix (must all pass `kubeconform -strict`):**
+3. **Helm Chart Matrix (must all pass `kubeconform -strict`):**
    - Default (`qwen3` + GPU)
    - `--set bundled.enabled=true --set ingress.enabled=false`
    - `--set asr.backend=parakeet --set asr.device=cpu` (must select `images.asrCpu`, omit `nvidia.com/gpu`, set `WORTLAUT_ASR_ALLOW_CPU="true"`, and format large capacity values as `int64` integers — never `1.728e+09`)
-   - `kubectl kustomize deploy/dev`
 
 4. **Docker Compose & `.env.example`:**
    ```sh

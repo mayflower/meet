@@ -270,36 +270,3 @@ make test-local    # Run linters + full PostgreSQL, S3, and worker integration t
 ```
 
 All configuration variables and defaults are documented in [settings.py](services/meeting/src/wortlaut/settings.py) and [docs/configuration.md](docs/configuration.md). Please report security vulnerabilities privately via [SECURITY.md](SECURITY.md).
-
----
-
-## Subdirectories & System Boundaries
-
-- `scripts`: [./scripts/README.md](./scripts/README.md) — Developer workflow, container build (`build.sh`), Kubernetes secret bootstrap (`dev-secrets.py`), isolated `kind` setup and Tilt dev-loop (`setup.sh`, `dev.sh`), standalone local runner (`run-local.sh`), disposable Docker test harness (`test-local.sh`), Git hooks (`install-hooks.sh`), and `kind` Helm E2E verification (`e2e-kind.sh`).
-- `services`: [./services/README.md](./services/README.md) — Python 3.14 backend microservices separating the shared local speech-to-text inference service (`./services/asr/README.md`) from the stateful meeting control plane, PostgreSQL/Alembic schema (`0001`–`0035`), S3 ingest, Silero VAD segmentation, LLM/RAG/Ask AI pipelines, shared summary templates, OIDC & MCP OAuth 2.1 server, calendar sync, per-recipient SMTP delivery, embedded UI, and retention (`./services/meeting/README.md`).
-- `site`: [./site/README.md](./site/README.md) — Zero-build static bilingual (`en`/`de`) product and open-source website (`wortlaut.cloud`) deployed directly to GitHub Pages with interactive client-side previews and no backend API calls.
-- `worker`: [./worker/README.md](./worker/README.md) — TypeScript/Playwright/Chromium browser capture package building the vendored Webex SDK assets, HTTPS SDK receiver page, standalone conference capture IIFE (`dist/meet/capture.js`), embedded React 19 + TanStack Query Web-UI SPA (`dist/ui/`), and Node.js worker runtime (`dist-worker/runtime/main.js`) for Google Meet, Microsoft Teams, Cisco Webex, and Zoom.
-
-## Global Invariants
-
-- **Pre-mix per-source audio & fail-closed speaker attribution**: Every supported provider (`google_meet`, `teams`, `webex`, `zoom`) captures isolated per-`MediaStreamTrack` 16 kHz mono `pcm_s16le` audio before conference mixing (`worker/src/capture.ts`, `worker/src/meet-page.ts`) and processes each `AudioStream` independently through Silero VAD and ASR without audio mixing, voiceprints, or diarization (`services/meeting/src/wortlaut/processing.py`, `services/meeting/src/wortlaut/asr.py`). Ambiguous or unbound sources fail closed to `attribution_unknown: true` with no identity fields attached.
-- **Fail-closed outbound media & screen-share privacy**: Browser workers reject outbound audio and non-virtual camera `RTCRtpSender` tracks, enforce strict origin/frame/schema checks on `wortlautMeetBridge`, and admit screen-share keyframes strictly from verified, non-camera, non-opted-out presenter streams (`<= 1280×720`, `<= 1.5 MiB` PNG, max 60 keyframes).
-- **End-to-end opt-out & off-the-record enforcement**: Live chat opt-outs and `#pause` zero audio PCM in worker memory before bridge crossing, suppress virtual video tile voice/transcript telemetry, zero audio at ingest, fail-closed reject presenter keyframes, retroactively purge opted-out transcript segments/keyframes/S3 PCM, and fail-closed block audio snippets on opted-out ranges.
-- **Browser-close-before-ended & crash-safe reconciliation**: Workers report terminal `ended` status only after confirmed `browser.close()`, while the meeting controller commits `Attempt`/`job_name` and `job_create_requested_at` prior to external Secret/Job creation, never treats missing Jobs/Pods as termination proof, and releases `wortlaut/termination-observed` finalizers only after persisting `process_ended_at`.
-- **Single-flight ASR & no accidental CPU fallback**: `services/asr/app.py` requires `WORTLAUT_ASR_TOKEN` at startup, enforces constant-time bearer auth, serializes inference via a process-global non-blocking lock (`429` on contention), latches permanent `503` on fatal accelerator faults, and refuses silent CPU fallback in `auto` mode unless `WORTLAUT_ASR_DEVICE=cpu` or `WORTLAUT_ASR_ALLOW_CPU=true`.
-- **Strict multi-tenant, prompt-isolation & token security (MAESTRO + OWASP AIVSS v0.8)**: Conference pages receive zero backend URLs or bearer credentials; Web-UI isolates scoped reader tokens (`sessionStorage`) from operator/OIDC tokens (`localStorage`) and strips `#token=` fragments; OIDC, Calendar OAuth2, and MCP OAuth 2.1 enforce PKCE `S256`, per-user SQL RBAC pre-filtering across API/exports/RAG/Ask AI/MCP, and SHA-256 hashed credential storage. All untrusted inputs (transcripts, slide context, user notes, custom summary templates, Ask AI questions/evidence, and search queries) are strictly separated from immutable system prompts via `llm.wrap_untrusted_data`, synthesized plain-text outputs strip external/executable URLs deterministically (`llm.sanitize_llm_plain_text`), and security-sensitive operations emit structured `wortlaut.audit` events (see [`docs/security-threat-model.md`](docs/security-threat-model.md)).
-- **Isolated developer Kubernetes contexts**: Repository scripts (`scripts/setup.sh`, `scripts/dev.sh`, `scripts/build.sh`, `scripts/dev-secrets.py`, `scripts/e2e-kind.sh`) isolate kubeconfig files under `.dev/` (`0700`/`0600`), never modify `~/.kube/config`, and verify explicit `--context` and `--namespace` on every cluster operation.
-
-## Global Side Effects
-
-- **PostgreSQL 17**: Linear Alembic schema (`0001`–`0034`) across 21 ORM tables, advisory locks (`749836123`, `749836124`, `749836125`), `FOR UPDATE [SKIP LOCKED]` coordination, and PostgreSQL `tsvector` GIN full-text + packed float16 ONNX embedding storage for hybrid RAG and stateless Ask AI.
-- **S3 / RustFS Object Storage**: Framed `WORTLAUT1` binary PCM chunks (`audio/{recording_id}/`) and screen-share PNGs (`keyframes/{recording_id}/`) managed through tiered retention and immediate opt-out/delete purging.
-- **Compute & Runtime Orchestration**: Ephemeral Chromium/Xvfb/`xdotool` conference workers scheduled as Kubernetes Jobs/Pods/Secrets, Docker containers, or local Node subprocesses; Hugging Face model downloads and GPU/CPU/ONNX inference (`Qwen3-ASR`, `Parakeet TDT ONNX`, `Silero VAD`, `YuNet`, `snowflake-arctic-embed-m-v2.0` INT8 256d MRL).
-- **External Integrations**: HTTPS/WebSocket/WebRTC connections to Google Meet, Microsoft Teams, Cisco Webex, and Zoom; OIDC/Entra/Google Auth, Google Calendar & Microsoft Graph OAuth2 sync/write-back, IMAP/DKIM & SMTP mail, optional Ollama/OpenAI-compatible chat completions, OTLP/HTTP trace export, and static GitHub Pages deployment for `site/`.
-
-## System Verification
-
-- Run: `make test-local` (full linters + disposable PostgreSQL 17 & RustFS integration tests across Python and worker suites)
-- Run: `make lint` / `make qa` (static analysis, secret scan, typechecks, Helm & workflow QA)
-- Run: `uv run --directory services/meeting pytest` (Meeting & ASR Python test suites)
-- Run: `npm --prefix worker test && npm --prefix worker run build && npm --prefix worker run typecheck && npm --prefix worker run lint` (Worker & Web-UI unit/build/lint checks)

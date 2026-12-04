@@ -2322,6 +2322,117 @@ class ProtocolUpdateRequest(BaseModel):
     opted_out_speakers: list[str] | None = None
 
 
+def _apply_summary_update(
+    db: Session, recording: Recording, meta: dict, summary_req: ProtocolSummaryInput
+) -> None:
+    current_export = export_data(db, recording)
+    origin_utc = current_export.get("time_origin_utc")
+    cur_segments = current_export.get("segments") or []
+    cur_keyframes = current_export.get("keyframes") or []
+    cleaned_summary_text = summary_req.summary.strip()
+
+    cleaned_decisions: list[dict] = []
+    for d in summary_req.decisions:
+        d_txt = " ".join(d.text.split())
+        if not d_txt:
+            continue
+        d_item: dict = {"text": d_txt}
+        d_ts, d_off = resolve_citation_timestamp(
+            d.timestamp,
+            d.offset_seconds if not (d.timestamp or "").strip() else None,
+            origin_utc=origin_utc,
+            segments=cur_segments,
+            keyframes=cur_keyframes,
+        )
+        if d_ts and d_off is not None:
+            d_item["timestamp"] = d_ts
+            d_item["offset_seconds"] = d_off
+        cleaned_decisions.append(d_item)
+
+    cleaned_topics: list[dict] = []
+    for t in summary_req.topics:
+        t_title = " ".join(t.title.split())
+        t_details = " ".join(t.details.split())
+        if not (t_title or t_details):
+            continue
+        t_item: dict = {"title": t_title, "details": t_details}
+        t_ts, t_off = resolve_citation_timestamp(
+            t.timestamp,
+            t.offset_seconds if not (t.timestamp or "").strip() else None,
+            origin_utc=origin_utc,
+            segments=cur_segments,
+            keyframes=cur_keyframes,
+        )
+        if t_ts and t_off is not None:
+            t_item["timestamp"] = t_ts
+            t_item["offset_seconds"] = t_off
+        cleaned_topics.append(t_item)
+
+    cleaned_actions: list[dict] = []
+    for a in summary_req.action_items:
+        task = " ".join(a.task.split())
+        if not task:
+            continue
+        item: dict = {"owner": " ".join(a.owner.split()) or "Team", "task": task}
+        due = " ".join((a.due or "").split())
+        if due:
+            item["due"] = due
+        a_ts, a_off = resolve_citation_timestamp(
+            a.timestamp,
+            a.offset_seconds if not (a.timestamp or "").strip() else None,
+            origin_utc=origin_utc,
+            segments=cur_segments,
+            keyframes=cur_keyframes,
+        )
+        if a_ts and a_off is not None:
+            item["timestamp"] = a_ts
+            item["offset_seconds"] = a_off
+        cleaned_actions.append(item)
+
+    if cleaned_summary_text or cleaned_decisions or cleaned_topics or cleaned_actions:
+        raw_prev_summary = meta.get("summary")
+        prev_summary: dict = raw_prev_summary if isinstance(raw_prev_summary, dict) else {}
+        updated_summary: dict = {
+            "summary": cleaned_summary_text,
+            "decisions": cleaned_decisions,
+            "topics": cleaned_topics,
+            "action_items": cleaned_actions,
+            "generated_at": datetime.now(UTC).isoformat(),
+        }
+        if prev_summary.get("template_id"):
+            updated_summary["template_id"] = prev_summary["template_id"]
+        if prev_summary.get("template_name"):
+            updated_summary["template_name"] = prev_summary["template_name"]
+        meta["summary"] = updated_summary
+    else:
+        meta.pop("summary", None)
+
+
+def _apply_segment_edits(
+    db: Session, recording: Recording, meta: dict, segment_edits: dict[str, str]
+) -> None:
+    prior_turn_ends = {
+        str(seg.get("segment_id") or seg.get("id") or ""): float(seg["end"])
+        for seg in export_data(db, recording)["segments"]
+    }
+    cur_edits = dict(meta.get("segment_edits") or {})
+    cur_bounds = dict(meta.get("segment_edit_bounds") or {})
+    for k, v in segment_edits.items():
+        key = str(k).strip()[:120]
+        if not key:
+            continue
+        val = str(v).strip()[:10000]
+        if val:
+            cur_edits[key] = val
+            if key in prior_turn_ends:
+                cur_bounds[key] = prior_turn_ends[key]
+        else:
+            cur_edits.pop(key, None)
+            cur_bounds.pop(key, None)
+    meta["segment_edits"] = cur_edits
+    meta["segment_edit_bounds"] = cur_bounds
+
+
 @app.patch("/v1/recordings/{recording_id}")
 def update_recording_protocol(
     recording_id: uuid.UUID,
@@ -2363,111 +2474,9 @@ def update_recording_protocol(
     except ValueError as exc:
         raise HTTPException(422, str(exc)) from None
     if body.summary is not None:
-        current_export = export_data(db, recording)
-        origin_utc = current_export.get("time_origin_utc")
-        cur_segments = current_export.get("segments") or []
-        cur_keyframes = current_export.get("keyframes") or []
-        cleaned_summary_text = body.summary.summary.strip()
-
-        cleaned_decisions: list[dict] = []
-        for d in body.summary.decisions:
-            d_txt = " ".join(d.text.split())
-            if not d_txt:
-                continue
-            d_item: dict = {"text": d_txt}
-            d_ts, d_off = resolve_citation_timestamp(
-                d.timestamp,
-                d.offset_seconds if not (d.timestamp or "").strip() else None,
-                origin_utc=origin_utc,
-                segments=cur_segments,
-                keyframes=cur_keyframes,
-            )
-            if d_ts and d_off is not None:
-                d_item["timestamp"] = d_ts
-                d_item["offset_seconds"] = d_off
-            cleaned_decisions.append(d_item)
-
-        cleaned_topics: list[dict] = []
-        for t in body.summary.topics:
-            t_title = " ".join(t.title.split())
-            t_details = " ".join(t.details.split())
-            if not (t_title or t_details):
-                continue
-            t_item: dict = {"title": t_title, "details": t_details}
-            t_ts, t_off = resolve_citation_timestamp(
-                t.timestamp,
-                t.offset_seconds if not (t.timestamp or "").strip() else None,
-                origin_utc=origin_utc,
-                segments=cur_segments,
-                keyframes=cur_keyframes,
-            )
-            if t_ts and t_off is not None:
-                t_item["timestamp"] = t_ts
-                t_item["offset_seconds"] = t_off
-            cleaned_topics.append(t_item)
-
-        cleaned_actions: list[dict] = []
-        for a in body.summary.action_items:
-            task = " ".join(a.task.split())
-            if not task:
-                continue
-            item: dict = {
-                "owner": " ".join(a.owner.split()) or "Team",
-                "task": task,
-            }
-            due = " ".join((a.due or "").split())
-            if due:
-                item["due"] = due
-            a_ts, a_off = resolve_citation_timestamp(
-                a.timestamp,
-                a.offset_seconds if not (a.timestamp or "").strip() else None,
-                origin_utc=origin_utc,
-                segments=cur_segments,
-                keyframes=cur_keyframes,
-            )
-            if a_ts and a_off is not None:
-                item["timestamp"] = a_ts
-                item["offset_seconds"] = a_off
-            cleaned_actions.append(item)
-
-        if cleaned_summary_text or cleaned_decisions or cleaned_topics or cleaned_actions:
-            raw_prev_summary = meta.get("summary")
-            prev_summary: dict = raw_prev_summary if isinstance(raw_prev_summary, dict) else {}
-            updated_summary: dict = {
-                "summary": cleaned_summary_text,
-                "decisions": cleaned_decisions,
-                "topics": cleaned_topics,
-                "action_items": cleaned_actions,
-                "generated_at": datetime.now(UTC).isoformat(),
-            }
-            if prev_summary.get("template_id"):
-                updated_summary["template_id"] = prev_summary["template_id"]
-            if prev_summary.get("template_name"):
-                updated_summary["template_name"] = prev_summary["template_name"]
-            meta["summary"] = updated_summary
-        else:
-            meta.pop("summary", None)
+        _apply_summary_update(db, recording, meta, body.summary)
     if body.segment_edits is not None:
-        prior_turn_ends = {
-            str(seg.get("segment_id") or seg.get("id") or ""): float(seg["end"])
-            for seg in export_data(db, recording)["segments"]
-        }
-        cur_edits = dict(meta.get("segment_edits") or {})
-        cur_bounds = dict(meta.get("segment_edit_bounds") or {})
-        for k, v in body.segment_edits.items():
-            key = str(k).strip()[:120]
-            if not key:
-                continue
-            val = str(v).strip()[:10000]
-            if val:
-                cur_edits[key] = val
-                if key in prior_turn_ends:
-                    cur_bounds[key] = prior_turn_ends[key]
-            else:
-                cur_edits.pop(key, None)
-                cur_bounds.pop(key, None)
-        meta["segment_edits"] = cur_edits
-        meta["segment_edit_bounds"] = cur_bounds
+        _apply_segment_edits(db, recording, meta, body.segment_edits)
     if body.opted_out_speakers is not None:
         cleaned_opt_out: list[str] = []
         seen_opt_out: set[str] = set()
@@ -3184,6 +3193,139 @@ def bootstrap(
     }
 
 
+def _apply_worker_opt_outs(
+    db: Session, recording: Recording, attempt: Attempt, opted_out_items: list[str]
+) -> None:
+    meta = dict(recording.protocol_meta or {})
+    cur_opted = list(meta.get("opted_out_speakers") or [])
+    seen_opted = {str(x).strip().lower() for x in cur_opted if str(x).strip()}
+    changed_opted = False
+    for item in opted_out_items:
+        val = str(item).strip()[:200]
+        if val and val.lower() not in seen_opted and len(cur_opted) < 64:
+            seen_opted.add(val.lower())
+            cur_opted.append(val)
+            changed_opted = True
+    if changed_opted:
+        meta["opted_out_speakers"] = cur_opted
+        meta.pop("summary", None)
+        recording.protocol_meta = meta
+    purge_opted_out_transcript_segments(db, recording, [attempt])
+    purge_opted_out_keyframes(db, recording, [attempt])
+    purge_opted_out_audio_chunks(db, recording, [attempt])
+    cur_meta = recording.protocol_meta if isinstance(recording.protocol_meta, dict) else {}
+    had_rag_marker = "rag_indexed_model" in cur_meta
+    if had_rag_marker:
+        next_meta = dict(cur_meta)
+        invalidate_recording_rag_index(next_meta)
+        recording.protocol_meta = next_meta
+    if changed_opted or had_rag_marker or recording.processing == "completed":
+        purge_recording_rag_chunks(db, recording.id)
+
+
+def _maybe_extend_recording_overtime(
+    recording: Recording,
+    attempt: Attempt,
+    body: WorkerStatus,
+    *,
+    prev_active_samples: int,
+    prev_audio_samples: int,
+    now: datetime,
+    settings,
+) -> None:
+    if not (
+        body.participation == "capturing"
+        and recording.cancelled_at is None
+        and recording.audio_closed_at is None
+        and settings.max_overtime_seconds > 0
+        and settings.bootstrap_lifetime_seconds == 0
+        and now >= recording.ends_at - timedelta(minutes=2)
+    ):
+        return
+    dom_count = body.participant_sources.dom_participants
+    is_sdk_worker = body.configured_speaker_slots is not None
+    has_live_participants = (
+        dom_count >= 1
+        if dom_count is not None
+        else (is_sdk_worker and body.participant_sources.total >= 2)
+    )
+    speech_advancing = body.streams > 0 and (
+        body.active_audio_samples > prev_active_samples
+        or (is_sdk_worker and body.audio_samples > prev_audio_samples)
+    )
+    active_share = bool(body.keyframes and body.keyframes.active_share)
+    if not (speech_advancing or has_live_participants or active_share):
+        return
+    meta = dict(recording.protocol_meta or {})
+    raw_sched = meta.get("scheduled_ends_at")
+    scheduled_ends_at = (
+        datetime.fromisoformat(raw_sched).astimezone(UTC)
+        if isinstance(raw_sched, str) and raw_sched
+        else recording.ends_at
+    )
+    hard_cap = scheduled_ends_at + timedelta(seconds=settings.max_overtime_seconds)
+    if recording.ends_at >= hard_cap:
+        return
+    next_ends_at = min(hard_cap, max(recording.ends_at, now) + timedelta(minutes=15))
+    if next_ends_at <= recording.ends_at:
+        return
+    if "scheduled_ends_at" not in meta:
+        meta["scheduled_ends_at"] = scheduled_ends_at.isoformat()
+        recording.protocol_meta = meta
+    recording.ends_at = next_ends_at
+    attempt.credential_expires_at = max(
+        attempt.credential_expires_at,
+        recording.ends_at + timedelta(minutes=2),
+    )
+
+
+def _build_live_transcript_tail(db: Session, recording: Recording, settings) -> list[dict]:
+    has_any_segment = db.scalar(
+        select(TranscriptSegment.id)
+        .join(AsrJob, AsrJob.id == TranscriptSegment.id)
+        .join(AudioStream, AudioStream.id == AsrJob.stream_id)
+        .join(Attempt, Attempt.id == AudioStream.attempt_id)
+        .where(Attempt.recording_id == recording.id)
+        .limit(1)
+    )
+    if has_any_segment is None:
+        return []
+    is_en = settings.default_locale == "en"
+    exported = export_data(db, recording, tail_segments_limit=48)
+    live_transcript: list[dict] = []
+    last_spk_key: tuple[str, str] | None = None
+    for seg in exported["segments"][-24:]:
+        if seg.get("attribution_unknown") and seg.get("source_kind") != "share_audio":
+            continue
+        text_val = " ".join(str(seg.get("text") or "").split())
+        if not text_val:
+            continue
+        if seg.get("source_kind") == "share_audio":
+            spk = "Screen Share" if is_en else "Freigabe-Audio"
+            spk_identity = "share_audio"
+        else:
+            clean_name = " ".join(str(seg.get("participant_name") or "").split())
+            spk = (clean_name if clean_name else ("Participant" if is_en else "Teilnehmer"))[:80]
+            spk_identity = str(seg.get("participant_id") or seg["speaker_id"])
+        cur_key = (spk_identity, spk)
+        if (
+            live_transcript
+            and last_spk_key == cur_key
+            and len(live_transcript[-1]["text"]) + 1 + len(text_val) <= 420
+        ):
+            live_transcript[-1]["text"] = f"{live_transcript[-1]['text']} {text_val}"
+        else:
+            live_transcript.append(
+                {
+                    "speaker": spk,
+                    "text": text_val[:420],
+                    "start": round(float(seg["start"]), 2),
+                }
+            )
+            last_spk_key = cur_key
+    return live_transcript[-8:]
+
+
 @app.post("/v1/attempts/{attempt_id}/status")
 def worker_status(
     attempt_id: uuid.UUID,
@@ -3235,74 +3377,18 @@ def worker_status(
         )
     attempt.diagnostics = diag_dump
     if body.participant_sources.opted_out:
-        meta = dict(recording.protocol_meta or {})
-        cur_opted = list(meta.get("opted_out_speakers") or [])
-        seen_opted = {str(x).strip().lower() for x in cur_opted if str(x).strip()}
-        changed_opted = False
-        for item in body.participant_sources.opted_out:
-            val = str(item).strip()[:200]
-            if val and val.lower() not in seen_opted and len(cur_opted) < 64:
-                seen_opted.add(val.lower())
-                cur_opted.append(val)
-                changed_opted = True
-        if changed_opted:
-            meta["opted_out_speakers"] = cur_opted
-            meta.pop("summary", None)
-            recording.protocol_meta = meta
-        purge_opted_out_transcript_segments(db, recording, [attempt])
-        purge_opted_out_keyframes(db, recording, [attempt])
-        purge_opted_out_audio_chunks(db, recording, [attempt])
-        cur_meta = recording.protocol_meta if isinstance(recording.protocol_meta, dict) else {}
-        had_rag_marker = "rag_indexed_model" in cur_meta
-        if had_rag_marker:
-            next_meta = dict(cur_meta)
-            invalidate_recording_rag_index(next_meta)
-            recording.protocol_meta = next_meta
-        if changed_opted or had_rag_marker or recording.processing == "completed":
-            purge_recording_rag_chunks(db, recording.id)
+        _apply_worker_opt_outs(db, recording, attempt, body.participant_sources.opted_out)
     recording.participation = body.participation
     settings = get_settings()
-    if (
-        body.participation == "capturing"
-        and recording.cancelled_at is None
-        and recording.audio_closed_at is None
-        and settings.max_overtime_seconds > 0
-        and settings.bootstrap_lifetime_seconds == 0
-        and now >= recording.ends_at - timedelta(minutes=2)
-    ):
-        dom_count = body.participant_sources.dom_participants
-        is_sdk_worker = body.configured_speaker_slots is not None
-        has_live_participants = (
-            dom_count >= 1
-            if dom_count is not None
-            else (is_sdk_worker and body.participant_sources.total >= 2)
-        )
-        speech_advancing = body.streams > 0 and (
-            body.active_audio_samples > prev_active_samples
-            or (is_sdk_worker and body.audio_samples > prev_audio_samples)
-        )
-        active_share = bool(body.keyframes and body.keyframes.active_share)
-        room_active = speech_advancing or has_live_participants or active_share
-        if room_active:
-            meta = dict(recording.protocol_meta or {})
-            raw_sched = meta.get("scheduled_ends_at")
-            scheduled_ends_at = (
-                datetime.fromisoformat(raw_sched).astimezone(UTC)
-                if isinstance(raw_sched, str) and raw_sched
-                else recording.ends_at
-            )
-            hard_cap = scheduled_ends_at + timedelta(seconds=settings.max_overtime_seconds)
-            if recording.ends_at < hard_cap:
-                next_ends_at = min(hard_cap, max(recording.ends_at, now) + timedelta(minutes=15))
-                if next_ends_at > recording.ends_at:
-                    if "scheduled_ends_at" not in meta:
-                        meta["scheduled_ends_at"] = scheduled_ends_at.isoformat()
-                        recording.protocol_meta = meta
-                    recording.ends_at = next_ends_at
-                    attempt.credential_expires_at = max(
-                        attempt.credential_expires_at,
-                        recording.ends_at + timedelta(minutes=2),
-                    )
+    _maybe_extend_recording_overtime(
+        recording,
+        attempt,
+        body,
+        prev_active_samples=prev_active_samples,
+        prev_audio_samples=prev_audio_samples,
+        now=now,
+        settings=settings,
+    )
     if body.participation == "ended":
         attempt.ended_at = now
         attempt.end_reason = body.reason or "normal"
@@ -3331,52 +3417,11 @@ def worker_status(
     transcript_deleted = recording.transcript_deleted_at is not None
     db.commit()
     record_worker_status_telemetry(recording, attempt, body)
-    live_transcript: list[dict] = []
-    if body.participation == "capturing" and not transcript_deleted:
-        has_any_segment = db.scalar(
-            select(TranscriptSegment.id)
-            .join(AsrJob, AsrJob.id == TranscriptSegment.id)
-            .join(AudioStream, AudioStream.id == AsrJob.stream_id)
-            .join(Attempt, Attempt.id == AudioStream.attempt_id)
-            .where(Attempt.recording_id == recording.id)
-            .limit(1)
-        )
-        if has_any_segment is not None:
-            is_en = settings.default_locale == "en"
-            exported = export_data(db, recording, tail_segments_limit=48)
-            last_spk_key: tuple[str, str] | None = None
-            for seg in exported["segments"][-24:]:
-                if seg.get("attribution_unknown") and seg.get("source_kind") != "share_audio":
-                    continue
-                text_val = " ".join(str(seg.get("text") or "").split())
-                if not text_val:
-                    continue
-                if seg.get("source_kind") == "share_audio":
-                    spk = "Screen Share" if is_en else "Freigabe-Audio"
-                    spk_identity = "share_audio"
-                else:
-                    clean_name = " ".join(str(seg.get("participant_name") or "").split())
-                    spk = (
-                        clean_name if clean_name else ("Participant" if is_en else "Teilnehmer")
-                    )[:80]
-                    spk_identity = str(seg.get("participant_id") or seg["speaker_id"])
-                cur_key = (spk_identity, spk)
-                if (
-                    live_transcript
-                    and last_spk_key == cur_key
-                    and len(live_transcript[-1]["text"]) + 1 + len(text_val) <= 420
-                ):
-                    live_transcript[-1]["text"] = f"{live_transcript[-1]['text']} {text_val}"
-                else:
-                    live_transcript.append(
-                        {
-                            "speaker": spk,
-                            "text": text_val[:420],
-                            "start": round(float(seg["start"]), 2),
-                        }
-                    )
-                    last_spk_key = cur_key
-            live_transcript = live_transcript[-8:]
+    live_transcript = (
+        _build_live_transcript_tail(db, recording, settings)
+        if body.participation == "capturing" and not transcript_deleted
+        else []
+    )
     opted_out_speakers = (
         list((recording.protocol_meta or {}).get("opted_out_speakers") or [])
         if isinstance(recording.protocol_meta, dict)

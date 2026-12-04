@@ -10,6 +10,15 @@ import {ZoomBrowser} from './zoom-browser.js';
 import {isZoomMeeting} from '../src/zoom-url.js';
 import {launchBrowser, nativeMeetInput} from './browser.js';
 
+interface WortlautSdkGlobal {
+  stop: (reason: string) => Promise<void> | void;
+  inspectReceivers: () => Promise<Record<string, unknown>> | Record<string, unknown>;
+  renewGuest: (guest: unknown) => Promise<void> | void;
+  start: (config: {bootstrap: unknown; credential: string; worker_id: string}) => Promise<void>;
+  state: Record<string, unknown>;
+}
+type WortlautSdkWindow = Window & {wortlaut?: WortlautSdkGlobal};
+
 const api = process.env.WORTLAUT_API_URL;
 const attemptId = process.env.WORTLAUT_ATTEMPT_ID;
 const credential = process.env.WORTLAUT_BOOTSTRAP_CREDENTIAL;
@@ -101,7 +110,9 @@ async function run(api: string, credential: string) {
       let timer: ReturnType<typeof setTimeout> | undefined;
       try {
         await Promise.race([
-          meet ? meet.stop(reason) : page.evaluate((r) => (window as any).wortlaut.stop(r), reason),
+          meet
+            ? meet.stop(reason)
+            : page.evaluate((r) => (window as WortlautSdkWindow).wortlaut?.stop(r), reason),
           new Promise<never>((_, reject) => {
             timer = setTimeout(() => reject(new Error('Stop deadline exceeded')), 30000);
           }),
@@ -133,7 +144,9 @@ async function run(api: string, credential: string) {
   let lastMediaLogAt = -Infinity;
   async function monitor() {
     while (!stopping) {
-      const state = meet ? await meet.inspect() : await page.evaluate(() => (window as any).wortlaut.inspectReceivers());
+      const state = meet
+        ? await meet.inspect()
+        : (await page.evaluate(() => (window as WortlautSdkWindow).wortlaut!.inspectReceivers()) as Awaited<ReturnType<MeetBrowser['inspect']>>);
       await meet?.updateVideoTile({participation: state.participation});
       diagnostics = {capability: state.capability, streams: state.streams,
         configured_speaker_slots: state.configured_speaker_slots, configured_share_slots: state.configured_share_slots,
@@ -213,7 +226,10 @@ async function run(api: string, credential: string) {
           const renewed = await request(`/v1/attempts/${attemptId}/bootstrap`, 'GET', undefined,
             Math.min(deadline, guestStopAt));
           if (stopping) return;
-          await page.evaluate((guest) => (window as any).wortlaut.renewGuest(guest), renewed.guest);
+          await page.evaluate(
+            (guest) => (window as WortlautSdkWindow).wortlaut?.renewGuest(guest),
+            renewed.guest,
+          );
           scheduleGuest(renewed);
         } catch {
           await stop('guest_renewal_failed');
@@ -262,11 +278,11 @@ async function run(api: string, credential: string) {
     else scheduleGuest(bootstrap);
     await Promise.race([page.goto(pageUrl.href, {waitUntil: 'domcontentloaded', timeout: 60000}), stopped]);
     if (!stopping) {
-      if (!meet) await Promise.race([page.waitForFunction(() => Boolean((window as any).wortlaut),
+      if (!meet) await Promise.race([page.waitForFunction(() => Boolean((window as WortlautSdkWindow).wortlaut),
         undefined, {timeout: 30000}), stopped]);
       if (!stopping) await Promise.race([
         Promise.all([
-          meet ? meet.join() : page.evaluate((config) => (window as any).wortlaut.start(config),
+          meet ? meet.join() : page.evaluate((config) => (window as WortlautSdkWindow).wortlaut!.start(config),
             {bootstrap, credential, worker_id: workerId}),
           monitor(),
         ]),
@@ -285,7 +301,9 @@ async function run(api: string, credential: string) {
     clearTimeout(guestExpiryTimer);
     await stopping;
     try {
-      const state = meet ? await meet.inspect() : await page.evaluate(() => (window as any).wortlaut.state);
+      const state = meet
+        ? await meet.inspect()
+        : (await page.evaluate(() => (window as WortlautSdkWindow).wortlaut!.state) as Awaited<ReturnType<MeetBrowser['inspect']>>);
       diagnostics = {capability: state.capability, streams: state.streams,
         configured_speaker_slots: state.configured_speaker_slots, configured_share_slots: state.configured_share_slots,
         audio_samples: state.audio_samples, active_audio_samples: state.active_audio_samples ?? 0,

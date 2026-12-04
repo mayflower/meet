@@ -1,7 +1,7 @@
 [project]
 name = "wortlaut-meeting"
 version = "0.2.0"
-description = "Webex capture coordination and durable per-source transcription"
+description = "Self-hosted multi-provider meeting capture coordination and per-source transcription"
 requires-python = ">=3.14,<3.15"
 dependencies = [
   "fastapi>=0.115,<1",
@@ -95,19 +95,6 @@ max-complexity = 25
     "DTZ",
 ]
 "migrations/**" = ["C901", "E501", "S101"]
-# Existing high-complexity orchestrators tracked for incremental decomposition;
-# new modules and helpers remain guarded by C901 <= 25.
-"src/wortlaut/app.py" = ["C901"]
-"src/wortlaut/asr.py" = ["C901"]
-"src/wortlaut/calendar.py" = ["C901"]
-"src/wortlaut/controller.py" = ["C901"]
-"src/wortlaut/exports.py" = ["C901"]
-"src/wortlaut/keyframe_privacy.py" = ["C901"]
-"src/wortlaut/mail.py" = ["C901"]
-"src/wortlaut/mcp_server.py" = ["C901"]
-"src/wortlaut/processing.py" = ["C901"]
-"src/wortlaut/rag.py" = ["C901"]
-"src/wortlaut/recurrence.py" = ["C901"]
 
 [tool.basedpyright]
 pythonVersion = "3.14"

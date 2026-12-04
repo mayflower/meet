@@ -50,24 +50,67 @@ FAVICON_DATA_URI = (
     "%3C/g%3E%3C/svg%3E"
 )
 
-_PRIVACY_STYLE_BLOCK = """  <style>
-    :root {
+STONE_THEME_VARS_CSS = """    :root {
       color-scheme: light dark;
-      --priv-bg: light-dark(#fafaf9, #111113);
-      --priv-surface: light-dark(#ffffff, #18181b);
-      --priv-muted-bg: light-dark(#f5f5f4, #222226);
-      --priv-border: light-dark(#e7e5e4, #27272a);
-      --priv-text: light-dark(#1c1917, #fafaf9);
-      --priv-muted: light-dark(#57534e, #a8a29e);
-      --priv-emerald: light-dark(#047857, #34d399);
-      --priv-emerald-bg: light-dark(rgba(5, 150, 105, 0.09), rgba(16, 185, 129, 0.12));
-      --priv-emerald-border: light-dark(rgba(5, 150, 105, 0.28), rgba(16, 185, 129, 0.32));
-      --priv-amber: light-dark(#92400e, #fbbf24);
-      --priv-amber-bg: light-dark(#fffbeb, rgba(245, 158, 11, 0.09));
-      --priv-amber-border: light-dark(#fde68a, rgba(245, 158, 11, 0.34));
+      --bg: light-dark(#fafaf9, #111113);
+      --surface: light-dark(#ffffff, #18181b);
+      --muted-bg: light-dark(#f5f5f4, #222226);
+      --border: light-dark(#e7e5e4, #27272a);
+      --text: light-dark(#1c1917, #fafaf9);
+      --muted: light-dark(#57534e, #a8a29e);
+      --accent: light-dark(#047857, #10b981);
+      --accent-fg: light-dark(#ffffff, #052e16);
+      --accent-hover: light-dark(#065f46, #34d399);
+      --emerald-ink: light-dark(#047857, #34d399);
+      --emerald-bg: light-dark(rgba(5, 150, 105, 0.09), rgba(16, 185, 129, 0.12));
+      --emerald-border: light-dark(rgba(5, 150, 105, 0.28), rgba(16, 185, 129, 0.32));
+      --amber: light-dark(#92400e, #fbbf24);
+      --amber-bg: light-dark(#fffbeb, rgba(245, 158, 11, 0.09));
+      --amber-border: light-dark(#fde68a, rgba(245, 158, 11, 0.34));
+      --danger-bg: light-dark(#fef2f2, rgba(239, 68, 68, 0.12));
+      --danger-border: light-dark(#fecaca, rgba(239, 68, 68, 0.36));
+      --danger-text: light-dark(#991b1b, #fca5a5);
     }
     html[data-theme="light"] { color-scheme: light; }
-    html[data-theme="dark"] { color-scheme: dark; }
+    html[data-theme="dark"] { color-scheme: dark; }"""
+
+STONE_THEME_INIT_SCRIPT = """  <script>
+    (function () {
+      try {
+        var m = localStorage.getItem('wortlaut-theme-mode');
+        var sys = window.matchMedia('(prefers-color-scheme: dark)').matches;
+        var dark = m === 'dark' || (m !== 'light' && sys);
+        document.documentElement.setAttribute('data-theme', dark ? 'dark' : 'light');
+      } catch (e) {}
+    })();
+  </script>"""
+
+BRAND_WAVEFORM_SVG = (
+    '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" '
+    'stroke-width="2.2" stroke-linecap="round">'
+    '<path d="M2 10v3"/><path d="M6 6v11"/><path d="M10 3v18"/>'
+    '<path d="M14 8v7"/><path d="M18 5v13"/><path d="M22 10v3"/>'
+    "</svg>"
+)
+
+_PRIVACY_STYLE_BLOCK = (
+    "  <style>\n"
+    + STONE_THEME_VARS_CSS
+    + """
+    :root {
+      --priv-bg: var(--bg);
+      --priv-surface: var(--surface);
+      --priv-muted-bg: var(--muted-bg);
+      --priv-border: var(--border);
+      --priv-text: var(--text);
+      --priv-muted: var(--muted);
+      --priv-emerald: var(--emerald-ink);
+      --priv-emerald-bg: var(--emerald-bg);
+      --priv-emerald-border: var(--emerald-border);
+      --priv-amber: var(--amber);
+      --priv-amber-bg: var(--amber-bg);
+      --priv-amber-border: var(--amber-border);
+    }
     *, *::before, *::after { box-sizing: border-box; }
     html, body {
       margin: 0;
@@ -265,25 +308,11 @@ _PRIVACY_STYLE_BLOCK = """  <style>
       text-underline-offset: 0.2em;
     }
   </style>
-  <script>
-    (function () {
-      try {
-        var m = localStorage.getItem('wortlaut-theme-mode');
-        var sys = window.matchMedia('(prefers-color-scheme: dark)').matches;
-        var dark = m === 'dark' || (m !== 'light' && sys);
-        document.documentElement.setAttribute('data-theme', dark ? 'dark' : 'light');
-      } catch (e) {}
-    })();
-  </script>"""
-
-_BRAND_MARK_SVG = (
-    '<span class="priv-mark" aria-hidden="true">'
-    '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" '
-    'stroke-width="2.2" stroke-linecap="round">'
-    '<path d="M2 10v3"/><path d="M6 6v11"/><path d="M10 3v18"/>'
-    '<path d="M14 8v7"/><path d="M18 5v13"/><path d="M22 10v3"/>'
-    "</svg></span>"
+"""
+    + STONE_THEME_INIT_SCRIPT
 )
+
+_BRAND_MARK_SVG = f'<span class="priv-mark" aria-hidden="true">{BRAND_WAVEFORM_SVG}</span>'
 
 PRIVACY_HTML = (
     """<!DOCTYPE html>

@@ -41,12 +41,13 @@ def _yunet_session() -> ort.InferenceSession:
     )
 
 
-def _decode_png_8bit(png_bytes: bytes) -> tuple[np.ndarray, int] | None:
-    """Decode non-interlaced 8-bit Grayscale/RGB/Palette/RGBA PNG into (H, W, C) uint8."""
+def _parse_png_chunks(
+    png_bytes: bytes,
+) -> tuple[int, int, int, bytes, bytes | None, bytes | None] | None:
     if len(png_bytes) < 33 or png_bytes[:8] != PNG_SIGNATURE:
         return None
     pos = 8
-    width = height = bit_depth = color_type = interlace = -1
+    width = height = color_type = -1
     idat = bytearray()
     palette: bytes | None = None
     trns: bytes | None = None
@@ -84,6 +85,50 @@ def _decode_png_8bit(png_bytes: bytes) -> tuple[np.ndarray, int] | None:
 
     if width <= 0 or height <= 0 or not idat:
         return None
+    return width, height, color_type, bytes(idat), palette, trns
+
+
+def _unfilter_png_row(
+    ft: int, row: np.ndarray, prev: bytearray, width: int, channels: int, stride: int
+) -> np.ndarray | None:
+    if ft == 0:
+        return row.copy()
+    if ft == 1:
+        r_ch = row.reshape(width, channels).astype(np.int32)
+        return (np.cumsum(r_ch, axis=0) & 0xFF).astype(np.uint8).reshape(stride)
+    if ft == 2:
+        prev_np = np.frombuffer(prev, dtype=np.uint8).astype(np.int16)
+        return ((row.astype(np.int16) + prev_np) & 0xFF).astype(np.uint8)
+    if ft == 3:
+        rb = row.tobytes()
+        cb = bytearray(stride)
+        for i in range(stride):
+            a = cb[i - channels] if i >= channels else 0
+            cb[i] = (rb[i] + ((a + prev[i]) >> 1)) & 0xFF
+        return np.frombuffer(cb, dtype=np.uint8).copy()
+    if ft == 4:
+        rb = row.tobytes()
+        cb = bytearray(stride)
+        for i in range(stride):
+            a = cb[i - channels] if i >= channels else 0
+            b = prev[i]
+            c = prev[i - channels] if i >= channels else 0
+            p = a + b - c
+            pa = p - a if p >= a else a - p
+            pb = p - b if p >= b else b - p
+            pc = p - c if p >= c else c - p
+            pr = a if (pa <= pb and pa <= pc) else (b if pb <= pc else c)
+            cb[i] = (rb[i] + pr) & 0xFF
+        return np.frombuffer(cb, dtype=np.uint8).copy()
+    return None
+
+
+def _decode_png_8bit(png_bytes: bytes) -> tuple[np.ndarray, int] | None:
+    """Decode non-interlaced 8-bit Grayscale/RGB/Palette/RGBA PNG into (H, W, C) uint8."""
+    parsed = _parse_png_chunks(png_bytes)
+    if parsed is None:
+        return None
+    width, height, color_type, idat, palette, trns = parsed
     channels = {0: 1, 2: 3, 3: 1, 6: 4}[color_type]
     if color_type == 3 and (palette is None or len(palette) < 3 or len(palette) % 3 != 0):
         return None
@@ -92,7 +137,7 @@ def _decode_png_8bit(png_bytes: bytes) -> tuple[np.ndarray, int] | None:
     expected_raw = height * (1 + stride)
     dobj = zlib.decompressobj()
     try:
-        raw = dobj.decompress(bytes(idat), max_length=expected_raw + 64)
+        raw = dobj.decompress(idat, max_length=expected_raw + 64)
         if not dobj.eof or dobj.unconsumed_tail:
             return None
         tail = dobj.flush(64)
@@ -108,38 +153,8 @@ def _decode_png_8bit(png_bytes: bytes) -> tuple[np.ndarray, int] | None:
     prev = bytearray(stride)
 
     for y in range(height):
-        ft = int(raw_np[y, 0])
-        row = raw_np[y, 1:]
-        if ft == 0:
-            cur = row.copy()
-        elif ft == 1:
-            r_ch = row.reshape(width, channels).astype(np.int32)
-            cur = (np.cumsum(r_ch, axis=0) & 0xFF).astype(np.uint8).reshape(stride)
-        elif ft == 2:
-            prev_np = np.frombuffer(prev, dtype=np.uint8).astype(np.int16)
-            cur = ((row.astype(np.int16) + prev_np) & 0xFF).astype(np.uint8)
-        elif ft == 3:
-            rb = row.tobytes()
-            cb = bytearray(stride)
-            for i in range(stride):
-                a = cb[i - channels] if i >= channels else 0
-                cb[i] = (rb[i] + ((a + prev[i]) >> 1)) & 0xFF
-            cur = np.frombuffer(cb, dtype=np.uint8).copy()
-        elif ft == 4:
-            rb = row.tobytes()
-            cb = bytearray(stride)
-            for i in range(stride):
-                a = cb[i - channels] if i >= channels else 0
-                b = prev[i]
-                c = prev[i - channels] if i >= channels else 0
-                p = a + b - c
-                pa = p - a if p >= a else a - p
-                pb = p - b if p >= b else b - p
-                pc = p - c if p >= c else c - p
-                pr = a if (pa <= pb and pa <= pc) else (b if pb <= pc else c)
-                cb[i] = (rb[i] + pr) & 0xFF
-            cur = np.frombuffer(cb, dtype=np.uint8).copy()
-        else:
+        cur = _unfilter_png_row(int(raw_np[y, 0]), raw_np[y, 1:], prev, width, channels, stride)
+        if cur is None:
             return None
         out[y] = cur
         prev = bytearray(cur.tobytes())

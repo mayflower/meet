@@ -356,6 +356,314 @@ def _provenance_footer(source: str) -> str:
     return "Sie erhalten diese E-Mail, weil Sie wortlaut für dieses Meeting eingeplant haben."
 
 
+def _plain_ts_tag(item_obj: dict) -> str:
+    ts_v = " ".join(str(item_obj.get("timestamp") or "").split())
+    return f" [{ts_v}]" if ts_v else ""
+
+
+def _html_ts_tag(item_obj: dict) -> str:
+    ts_v = " ".join(str(item_obj.get("timestamp") or "").split())
+    if not ts_v:
+        return ""
+    return (
+        " <span class='wl-pill' style='display:inline-block;font-size:12px;"
+        "font-family:Liberation Mono,DejaVu Sans Mono,ui-monospace,monospace;"
+        "font-variant-numeric:tabular-nums;background:#fafaf9;border:1px solid #e7e5e4;"
+        f"color:#78716c;padding:1px 7px;border-radius:999px;'>{escape(ts_v)}</span>"
+    )
+
+
+def _attachment_notes(
+    tier: AttachmentTier, *, is_internal: bool, recording_ui_url: str | None
+) -> tuple[str, str]:
+    if tier == "raw":
+        return (
+            "Anhänge: Markdown (.md), Text (.txt), Untertitel (.vtt), Rohdaten (.json)",
+            "<strong class='wl-ink' style='color:#57534e;'>Angehängte Dateien:</strong> "
+            "Markdown-Protokoll (<code>.md</code>), Text-Transkript (<code>.txt</code>), "
+            "Untertitel (<code>.vtt</code>) und strukturierte Metadaten (<code>.json</code>).",
+        )
+    if tier == "zip_all":
+        return (
+            "Anhänge: Die vier vollständigen Exporte (.md, .txt, .vtt, .json) "
+            "liegen im ZIP-Anhang.",
+            "<strong class='wl-ink' style='color:#57534e;'>Angehängte Dateien:</strong> "
+            "Die vier vollständigen Exporte (<code>.md</code>, <code>.txt</code>, "
+            "<code>.vtt</code>, <code>.json</code>) liegen gebündelt im ZIP-Anhang.",
+        )
+    if is_internal and recording_ui_url:
+        return (
+            "Die vollständigen Exporte überschreiten das Anhangslimit. "
+            f"Öffnen Sie das vollständige Protokoll in der Web-Ansicht:\n{recording_ui_url}",
+            "<strong class='wl-ink' style='color:#57534e;'>Hinweis zu Anhängen:</strong> "
+            "Die vollständigen Exporte überschreiten das Anhangslimit und wurden nicht angehängt. "
+            "Öffnen Sie das vollständige Protokoll über die Schaltfläche oben in der Web-Ansicht.",
+        )
+    msg = (
+        "Die vollständigen Exporte überschreiten das Anhangslimit und wurden nicht angehängt. "
+        "Bitte wenden Sie sich bei Bedarf an den Meeting-Organisator."
+    )
+    return (
+        msg,
+        f"<strong class='wl-ink' style='color:#57534e;'>Hinweis zu Anhängen:</strong> {msg}",
+    )
+
+
+def _build_inline_timeline(
+    turns: list[dict],
+    pause_windows: list[dict] | None,
+    *,
+    include_inline_transcript: bool,
+) -> tuple[list[dict], bool]:
+    if not include_inline_transcript:
+        return [], False
+    inline_turns: list[dict] = []
+    inline_truncated = False
+    if turns:
+        char_budget = 3600
+        used_chars = 0
+        for turn in turns:
+            snippet = turn["text"]
+            if len(snippet) > 420:
+                snippet = snippet[:417].rstrip() + "…"
+                inline_truncated = True
+            if used_chars + len(snippet) > char_budget and inline_turns:
+                inline_truncated = True
+                break
+            inline_turns.append({**turn, "snippet": snippet})
+            used_chars += len(snippet)
+            if len(inline_turns) >= 24 and len(turns) > 24:
+                inline_truncated = True
+                break
+    entries: list[dict] = [
+        {"kind": "turn", "start": float(t["start"]), "turn": t} for t in inline_turns
+    ]
+    if pause_windows:
+        max_shown_start = max((float(t["start"]) for t in inline_turns), default=float("inf"))
+        for pw in pause_windows:
+            p_start = float(pw.get("offset_seconds") or pw.get("start") or 0.0)
+            if not inline_truncated or p_start <= max_shown_start + 30.0:
+                entries.append({"kind": "pause", "start": p_start, "pause": pw})
+        entries.sort(key=lambda e: (e["start"], 0 if e["kind"] == "pause" else 1))
+    return entries, inline_truncated
+
+
+def _render_plain_transcript_lines(
+    timeline_entries: list[dict],
+    *,
+    time_origin_utc: str | None,
+    inline_truncated: bool,
+    is_internal: bool,
+) -> list[str]:
+    lines = ["", "WORTPROTOKOLL", "-" * 68]
+    if not timeline_entries:
+        lines.append("Keine gesprochenen Textsegmente im Aufzeichnungszeitraum erkannt.")
+        return lines
+    for item in timeline_entries:
+        if item["kind"] == "pause":
+            pw = item["pause"]
+            p_s = float(pw.get("offset_seconds") or pw.get("start") or 0.0)
+            ts0 = wall_clock_time_de(time_origin_utc, p_s)
+            p_end = (
+                pw.get("end_offset_seconds")
+                if pw.get("end_offset_seconds") is not None
+                else pw.get("end")
+            )
+            ts_range = (
+                f"{ts0}–{wall_clock_time_de(time_origin_utc, float(p_end))}"
+                if p_end is not None
+                else f"ab {ts0}"
+            )
+            by = " ".join(str(pw.get("by") or pw.get("paused_by") or "").split())
+            who = f" ({by})" if by else ""
+            lines.extend([f"[{ts_range}] Off-the-Record-Pause{who}", ""])
+        else:
+            turn = item["turn"]
+            ts = wall_clock_time_de(time_origin_utc, turn["start"])
+            lines.extend([f"[{ts}] {turn['speaker']}:", turn["snippet"], ""])
+    if inline_truncated:
+        if is_internal:
+            lines.append(
+                "… Vollständiges Wortprotokoll im angehängten Markdown-Dokument (.md) "
+                "sowie in der Web-Ansicht."
+            )
+        else:
+            lines.append("… Vollständiges Wortprotokoll im angehängten Markdown-Dokument (.md).")
+        lines.append("")
+    return lines
+
+
+def _render_html_summary_section(
+    summary_text: str, decisions: list[dict], topics: list[dict], actions: list[dict]
+) -> str:
+    if not (summary_text or decisions or topics or actions):
+        return ""
+    summary_parts: list[str] = []
+    if summary_text:
+        summary_parts.append(
+            "<div class='wl-body-text' style='font-size:14px;line-height:1.65;"
+            f"color:#1c1917;margin-bottom:14px;white-space:pre-line;'>{escape(summary_text)}</div>"
+        )
+    if decisions:
+        dec_rows = [
+            "<li class='wl-body-text' style='margin:6px 0;font-size:14px;"
+            f"line-height:1.58;color:#1c1917;'>{escape(' '.join(str(d['text']).split()))}"
+            f"{_html_ts_tag(d)}</li>"
+            for d in decisions
+        ]
+        summary_parts.append(
+            "<div style='margin-top:10px;margin-bottom:12px;'>"
+            "<div class='wl-emerald-text' style='font-size:13px;font-weight:600;"
+            "color:#047857;margin-bottom:6px;'>Entscheidungen</div>"
+            f"<ul style='margin:0;padding-left:18px;'>{''.join(dec_rows)}</ul></div>"
+        )
+    if topics:
+        topic_rows = []
+        for t in topics:
+            t_title = " ".join(str(t.get("title") or "Thema").split())
+            t_details = " ".join(str(t.get("details") or "").split())
+            body_html = (
+                f"<strong class='wl-ink'>{escape(t_title)}:</strong> {escape(t_details)}"
+                if t_details
+                else f"<strong>{escape(t_title)}</strong>"
+            )
+            topic_rows.append(
+                "<li class='wl-body-text' style='margin:6px 0;font-size:14px;"
+                f"line-height:1.58;color:#1c1917;'>{body_html}{_html_ts_tag(t)}</li>"
+            )
+        summary_parts.append(
+            "<div style='margin-top:10px;'>"
+            "<div class='wl-muted' style='font-size:13px;font-weight:600;"
+            "color:#57534e;margin-bottom:6px;'>"
+            "Besprochene Themen &amp; Ergebnisse</div>"
+            f"<ul style='margin:0;padding-left:18px;'>{''.join(topic_rows)}</ul></div>"
+        )
+    if actions:
+        action_rows = []
+        for a in actions:
+            owner = " ".join(str(a.get("owner") or "Team").split()) or "Team"
+            task = " ".join(str(a["task"]).split())
+            due = " ".join(str(a.get("due") or "").split())
+            due_html = (
+                f" <span class='wl-muted' style='color:#78716c;font-size:13px;'>"
+                f"(Fällig: {escape(due)})</span>"
+                if due
+                else ""
+            )
+            action_rows.append(
+                "<div class='wl-body-text' style='margin:6px 0;font-size:14px;"
+                "line-height:1.55;color:#1c1917;'>"
+                f"☐ <strong class='wl-ink'>{escape(owner)}:</strong> "
+                f"{escape(task)}{due_html}{_html_ts_tag(a)}</div>"
+            )
+        action_items_html = "".join(action_rows)
+    else:
+        action_items_html = (
+            "<div class='wl-muted' style='font-size:13px;line-height:1.5;color:#78716c;'>"
+            "Keine offenen Aufgaben vereinbart.</div>"
+        )
+    summary_parts.append(
+        "<div class='wl-rule-soft' style='margin-top:14px;padding-top:12px;"
+        "border-top:1px solid #e7e5e4;'>"
+        "<div class='wl-emerald-text' style='font-size:13px;font-weight:600;"
+        "color:#047857;margin-bottom:6px;'>To-Do-Liste</div>"
+        f"{action_items_html}</div>"
+    )
+    return (
+        "<div class='wl-rule' style='padding-bottom:22px;margin-bottom:22px;"
+        "border-bottom:1px solid #e7e5e4;'>"
+        "<h2 class='wl-ink' style='margin:0 0 12px;font-size:16px;font-weight:600;"
+        "letter-spacing:-0.01em;color:#1c1917;'>Zusammenfassung &amp; Aufgaben</h2>"
+        + "".join(summary_parts)
+        + "</div>"
+    )
+
+
+def _render_html_transcript_section(
+    timeline_entries: list[dict],
+    initials_by_speaker: dict[str, str],
+    *,
+    time_origin_utc: str | None,
+    inline_truncated: bool,
+    is_internal: bool,
+) -> str:
+    if not timeline_entries:
+        turn_blocks = (
+            "<p class='wl-muted' style='color:#78716c;font-size:14px;margin:0;'>"
+            "Keine gesprochenen Textsegmente im Aufzeichnungszeitraum erkannt.</p>"
+        )
+    else:
+        blocks = []
+        for item in timeline_entries:
+            if item["kind"] == "pause":
+                pw = item["pause"]
+                p_s = float(pw.get("offset_seconds") or pw.get("start") or 0.0)
+                ts0 = wall_clock_time_de(time_origin_utc, p_s)
+                p_end = (
+                    pw.get("end_offset_seconds")
+                    if pw.get("end_offset_seconds") is not None
+                    else pw.get("end")
+                )
+                ts_range = (
+                    f"{ts0} – {wall_clock_time_de(time_origin_utc, float(p_end))}"
+                    if p_end is not None
+                    else f"ab {ts0}"
+                )
+                by = " ".join(str(pw.get("by") or pw.get("paused_by") or "").split())
+                who_html = f" · {escape(by)}" if by else ""
+                blocks.append(
+                    "<div class='wl-warn' style='margin:10px 0;padding:8px 12px;"
+                    "background:#fef3c7;border:1px solid #fde68a;border-radius:8px;"
+                    "font-size:13px;color:#78350f;'>"
+                    f"<strong>Off-the-Record-Pause</strong> · {escape(ts_range)}{who_html}"
+                    "</div>"
+                )
+            else:
+                turn = item["turn"]
+                initials = initials_by_speaker.get(
+                    turn["speaker"], _speaker_initials(turn["speaker"])
+                )
+                ts = wall_clock_time_de(time_origin_utc, turn["start"])
+                blocks.append(
+                    "<div class='wl-rule-soft' style='padding:12px 0;"
+                    "border-bottom:1px solid #e7e5e4;'>"
+                    "<div style='margin-bottom:5px;'>"
+                    "<span class='wl-avatar' style='display:inline-block;width:22px;"
+                    "height:22px;line-height:20px;text-align:center;border-radius:999px;"
+                    "background:#fafaf9;border:1px solid #e7e5e4;color:#57534e;"
+                    "font-size:13px;font-weight:700;vertical-align:middle;margin-right:7px;'>"
+                    f"{escape(initials[:1])}</span>"
+                    "<span class='wl-ink' style='font-weight:600;font-size:14px;"
+                    f"color:#1c1917;vertical-align:middle;'>{escape(turn['speaker'])}</span>"
+                    "<span class='wl-ts' style='font-size:13px;color:#78716c;"
+                    "margin-left:8px;vertical-align:middle;"
+                    "font-family:Liberation Mono,DejaVu Sans Mono,ui-monospace,monospace;'>"
+                    f"{ts}</span>"
+                    "</div>"
+                    "<div class='wl-body-text' style='font-size:14px;line-height:1.6;"
+                    f"color:#1c1917;'>{escape(turn['snippet'])}</div></div>"
+                )
+        if inline_truncated:
+            trunc_text = (
+                "Vollständiges Wortprotokoll im angehängten Markdown-Dokument "
+                "(<code>.md</code>) oder in der interaktiven Web-Ansicht."
+                if is_internal
+                else "Vollständiges Wortprotokoll im angehängten Markdown-Dokument "
+                "(<code>.md</code>)."
+            )
+            blocks.append(
+                "<div class='wl-muted' style='padding-top:12px;font-size:13px;"
+                f"color:#57534e;'>{trunc_text}</div>"
+            )
+        turn_blocks = "".join(blocks)
+    return (
+        "<div style='margin-top:4px;'>"
+        "<h2 class='wl-ink' style='margin:0 0 8px;font-size:16px;font-weight:600;"
+        "letter-spacing:-0.01em;color:#1c1917;'>Wortprotokoll</h2>"
+        f"{turn_blocks}</div>"
+    )
+
+
 def _build_completed_bodies(
     *,
     title: str,
@@ -398,21 +706,6 @@ def _build_completed_bodies(
         if isinstance(a, dict) and str(a.get("task") or "").strip()
     ]
 
-    def _plain_ts(item_obj: dict) -> str:
-        ts_v = " ".join(str(item_obj.get("timestamp") or "").split())
-        return f" [{ts_v}]" if ts_v else ""
-
-    def _html_ts(item_obj: dict) -> str:
-        ts_v = " ".join(str(item_obj.get("timestamp") or "").split())
-        if not ts_v:
-            return ""
-        return (
-            " <span class='wl-pill' style='display:inline-block;font-size:12px;"
-            "font-family:Liberation Mono,DejaVu Sans Mono,ui-monospace,monospace;"
-            "font-variant-numeric:tabular-nums;background:#fafaf9;border:1px solid #e7e5e4;"
-            f"color:#78716c;padding:1px 7px;border-radius:999px;'>{escape(ts_v)}</span>"
-        )
-
     plain_lines = [
         f"WORTPROTOKOLL · {title}",
         "=" * 68,
@@ -423,7 +716,6 @@ def _build_completed_bodies(
     ]
     if is_internal and recording_ui_url:
         plain_lines.append(f"Web-Ansicht:  {recording_ui_url}")
-
     if notices:
         plain_lines.extend(["", "Hinweise zur Sitzung:"])
         plain_lines.extend(f"• {note}" for note in notices)
@@ -437,16 +729,16 @@ def _build_completed_bodies(
             if summary_text:
                 plain_lines.append("")
             plain_lines.append("Entscheidungen:")
-            for d in decisions:
-                d_txt = " ".join(str(d["text"]).split())
-                plain_lines.append(f"• {d_txt}{_plain_ts(d)}")
+            plain_lines.extend(
+                f"• {' '.join(str(d['text']).split())}{_plain_ts_tag(d)}" for d in decisions
+            )
         if topics:
             if summary_text or decisions:
                 plain_lines.append("")
             for t in topics:
                 t_title = " ".join(str(t.get("title") or "Thema").split())
                 t_details = " ".join(str(t.get("details") or "").split())
-                t_ts = _plain_ts(t)
+                t_ts = _plain_ts_tag(t)
                 plain_lines.append(
                     f"• {t_title}: {t_details}{t_ts}" if t_details else f"• {t_title}{t_ts}"
                 )
@@ -459,7 +751,7 @@ def _build_completed_bodies(
                 task = " ".join(str(a["task"]).split())
                 due = " ".join(str(a.get("due") or "").split())
                 suffix = f" (Fällig: {due})" if due else ""
-                plain_lines.append(f"[ ] {owner}: {task}{suffix}{_plain_ts(a)}")
+                plain_lines.append(f"[ ] {owner}: {task}{suffix}{_plain_ts_tag(a)}")
         else:
             plain_lines.append("Keine offenen Aufgaben vereinbart.")
 
@@ -470,117 +762,22 @@ def _build_completed_bodies(
         )
 
     initials_by_speaker = {sp["name"]: sp["initials"] for sp in speakers}
-    inline_turns: list[dict] = []
-    inline_truncated = False
-    if include_inline_transcript and turns:
-        char_budget = 3600
-        used_chars = 0
-        for turn in turns:
-            snippet = turn["text"]
-            if len(snippet) > 420:
-                snippet = snippet[:417].rstrip() + "…"
-                inline_truncated = True
-            if used_chars + len(snippet) > char_budget and inline_turns:
-                inline_truncated = True
-                break
-            inline_turns.append({**turn, "snippet": snippet})
-            used_chars += len(snippet)
-            if len(inline_turns) >= 24 and len(turns) > 24:
-                inline_truncated = True
-                break
-
-    timeline_entries: list[dict] = [
-        {"kind": "turn", "start": float(t["start"]), "turn": t} for t in inline_turns
-    ]
-    if include_inline_transcript and pause_windows:
-        max_shown_start = max((float(t["start"]) for t in inline_turns), default=float("inf"))
-        for pw in pause_windows:
-            p_start = float(pw.get("offset_seconds") or pw.get("start") or 0.0)
-            if not inline_truncated or p_start <= max_shown_start + 30.0:
-                timeline_entries.append({"kind": "pause", "start": p_start, "pause": pw})
-        timeline_entries.sort(key=lambda e: (e["start"], 0 if e["kind"] == "pause" else 1))
-
+    timeline_entries, inline_truncated = _build_inline_timeline(
+        turns, pause_windows, include_inline_transcript=include_inline_transcript
+    )
     if include_inline_transcript:
-        plain_lines.extend(["", "WORTPROTOKOLL", "-" * 68])
-        if not timeline_entries:
-            plain_lines.append("Keine gesprochenen Textsegmente im Aufzeichnungszeitraum erkannt.")
-        else:
-            for item in timeline_entries:
-                if item["kind"] == "pause":
-                    pw = item["pause"]
-                    p_s = float(pw.get("offset_seconds") or pw.get("start") or 0.0)
-                    ts0 = wall_clock_time_de(time_origin_utc, p_s)
-                    p_end = (
-                        pw.get("end_offset_seconds")
-                        if pw.get("end_offset_seconds") is not None
-                        else pw.get("end")
-                    )
-                    ts_range = (
-                        f"{ts0}–{wall_clock_time_de(time_origin_utc, float(p_end))}"
-                        if p_end is not None
-                        else f"ab {ts0}"
-                    )
-                    by = " ".join(str(pw.get("by") or pw.get("paused_by") or "").split())
-                    who = f" ({by})" if by else ""
-                    plain_lines.append(f"[{ts_range}] Off-the-Record-Pause{who}")
-                    plain_lines.append("")
-                else:
-                    turn = item["turn"]
-                    ts = wall_clock_time_de(time_origin_utc, turn["start"])
-                    plain_lines.append(f"[{ts}] {turn['speaker']}:")
-                    plain_lines.append(turn["snippet"])
-                    plain_lines.append("")
-            if inline_truncated:
-                if is_internal:
-                    plain_lines.append(
-                        "… Vollständiges Wortprotokoll im angehängten Markdown-Dokument (.md) "
-                        "sowie in der Web-Ansicht."
-                    )
-                else:
-                    plain_lines.append(
-                        "… Vollständiges Wortprotokoll im angehängten Markdown-Dokument (.md)."
-                    )
-                plain_lines.append("")
-
-    if tier == "raw":
-        plain_attachment_note = (
-            "Anhänge: Markdown (.md), Text (.txt), Untertitel (.vtt), Rohdaten (.json)"
-        )
-        html_attachment_note = (
-            "<strong class='wl-ink' style='color:#57534e;'>Angehängte Dateien:</strong> "
-            "Markdown-Protokoll (<code>.md</code>), Text-Transkript (<code>.txt</code>), "
-            "Untertitel (<code>.vtt</code>) und strukturierte Metadaten (<code>.json</code>)."
-        )
-    elif tier == "zip_all":
-        plain_attachment_note = (
-            "Anhänge: Die vier vollständigen Exporte (.md, .txt, .vtt, .json) liegen im ZIP-Anhang."
-        )
-        html_attachment_note = (
-            "<strong class='wl-ink' style='color:#57534e;'>Angehängte Dateien:</strong> "
-            "Die vier vollständigen Exporte (<code>.md</code>, <code>.txt</code>, "
-            "<code>.vtt</code>, <code>.json</code>) liegen gebündelt im ZIP-Anhang."
-        )
-    elif is_internal and recording_ui_url:
-        plain_attachment_note = (
-            "Die vollständigen Exporte überschreiten das Anhangslimit. "
-            f"Öffnen Sie das vollständige Protokoll in der Web-Ansicht:\n{recording_ui_url}"
-        )
-        html_attachment_note = (
-            "<strong class='wl-ink' style='color:#57534e;'>Hinweis zu Anhängen:</strong> "
-            "Die vollständigen Exporte überschreiten das Anhangslimit und wurden nicht angehängt. "
-            "Öffnen Sie das vollständige Protokoll über die Schaltfläche oben in der Web-Ansicht."
-        )
-    else:
-        plain_attachment_note = (
-            "Die vollständigen Exporte überschreiten das Anhangslimit und wurden nicht angehängt. "
-            "Bitte wenden Sie sich bei Bedarf an den Meeting-Organisator."
-        )
-        html_attachment_note = (
-            "<strong class='wl-ink' style='color:#57534e;'>Hinweis zu Anhängen:</strong> "
-            "Die vollständigen Exporte überschreiten das Anhangslimit und wurden nicht angehängt. "
-            "Bitte wenden Sie sich bei Bedarf an den Meeting-Organisator."
+        plain_lines.extend(
+            _render_plain_transcript_lines(
+                timeline_entries,
+                time_origin_utc=time_origin_utc,
+                inline_truncated=inline_truncated,
+                is_internal=is_internal,
+            )
         )
 
+    plain_attachment_note, html_attachment_note = _attachment_notes(
+        tier, is_internal=is_internal, recording_ui_url=recording_ui_url
+    )
     provenance_text = _provenance_footer(source)
     plain_lines.extend(["-" * 68, plain_attachment_note, "", provenance_text])
     plain_body = "\n".join(plain_lines).rstrip() + "\n"
@@ -598,111 +795,27 @@ def _build_completed_bodies(
             f"{items_html}</div>"
         )
 
-    summary_html = ""
-    if has_summary_content:
-        summary_parts = []
-        if summary_text:
-            summary_parts.append(
-                "<div class='wl-body-text' style='font-size:14px;line-height:1.65;"
-                f"color:#1c1917;margin-bottom:14px;white-space:pre-line;'>"
-                f"{escape(summary_text)}</div>"
-            )
-        if decisions:
-            dec_rows = []
-            for d in decisions:
-                d_txt = " ".join(str(d["text"]).split())
-                dec_rows.append(
-                    "<li class='wl-body-text' style='margin:6px 0;font-size:14px;"
-                    f"line-height:1.58;color:#1c1917;'>{escape(d_txt)}{_html_ts(d)}</li>"
-                )
-            summary_parts.append(
-                "<div style='margin-top:10px;margin-bottom:12px;'>"
-                "<div class='wl-emerald-text' style='font-size:13px;font-weight:600;"
-                "color:#047857;margin-bottom:6px;'>Entscheidungen</div>"
-                f"<ul style='margin:0;padding-left:18px;'>{''.join(dec_rows)}</ul></div>"
-            )
-        if topics:
-            topic_rows = []
-            for t in topics:
-                t_title = " ".join(str(t.get("title") or "Thema").split())
-                t_details = " ".join(str(t.get("details") or "").split())
-                body_html = (
-                    f"<strong class='wl-ink'>{escape(t_title)}:</strong> {escape(t_details)}"
-                    if t_details
-                    else f"<strong>{escape(t_title)}</strong>"
-                )
-                topic_rows.append(
-                    "<li class='wl-body-text' style='margin:6px 0;font-size:14px;"
-                    f"line-height:1.58;color:#1c1917;'>{body_html}{_html_ts(t)}</li>"
-                )
-            summary_parts.append(
-                "<div style='margin-top:10px;'>"
-                "<div class='wl-muted' style='font-size:13px;font-weight:600;"
-                "color:#57534e;margin-bottom:6px;'>"
-                "Besprochene Themen &amp; Ergebnisse</div>"
-                f"<ul style='margin:0;padding-left:18px;'>{''.join(topic_rows)}</ul></div>"
-            )
-        if actions:
-            action_rows = []
-            for a in actions:
-                owner = " ".join(str(a.get("owner") or "Team").split()) or "Team"
-                task = " ".join(str(a["task"]).split())
-                due = " ".join(str(a.get("due") or "").split())
-                due_html = (
-                    f" <span class='wl-muted' style='color:#78716c;font-size:13px;'>"
-                    f"(Fällig: {escape(due)})</span>"
-                    if due
-                    else ""
-                )
-                action_rows.append(
-                    "<div class='wl-body-text' style='margin:6px 0;font-size:14px;"
-                    "line-height:1.55;color:#1c1917;'>"
-                    f"☐ <strong class='wl-ink'>{escape(owner)}:</strong> "
-                    f"{escape(task)}{due_html}{_html_ts(a)}</div>"
-                )
-            action_items_html = "".join(action_rows)
-        else:
-            action_items_html = (
-                "<div class='wl-muted' style='font-size:13px;line-height:1.5;color:#78716c;'>"
-                "Keine offenen Aufgaben vereinbart.</div>"
-            )
-        summary_parts.append(
-            "<div class='wl-rule-soft' style='margin-top:14px;padding-top:12px;"
-            "border-top:1px solid #e7e5e4;'>"
-            "<div class='wl-emerald-text' style='font-size:13px;font-weight:600;"
-            "color:#047857;margin-bottom:6px;'>To-Do-Liste</div>"
-            f"{action_items_html}</div>"
-        )
-        summary_html = (
-            "<div class='wl-rule' style='padding-bottom:22px;margin-bottom:22px;"
-            "border-bottom:1px solid #e7e5e4;'>"
-            "<h2 class='wl-ink' style='margin:0 0 12px;font-size:16px;font-weight:600;"
-            "letter-spacing:-0.01em;color:#1c1917;'>Zusammenfassung &amp; Aufgaben</h2>"
-            + "".join(summary_parts)
-            + "</div>"
-        )
+    summary_html = _render_html_summary_section(summary_text, decisions, topics, actions)
 
     speakers_html = ""
     if speakers:
-        rows = []
-        for sp in speakers:
-            pct = max(3, min(100, sp["share_pct"]))
-            rows.append(
-                "<div style='margin-bottom:11px;'>"
-                "<table role='presentation' width='100%' cellpadding='0' cellspacing='0' "
-                "border='0' style='margin-bottom:4px;'><tr>"
-                "<td class='wl-ink' style='font-size:13px;font-weight:600;color:#1c1917;'>"
-                f"{escape(sp['name'])}</td>"
-                "<td align='right' class='wl-muted' style='font-size:13px;color:#78716c;"
-                "font-family:Liberation Mono,DejaVu Sans Mono,ui-monospace,monospace;'>"
-                f"{escape(sp['duration'])} · {sp['share_pct']}&nbsp;%</td>"
-                "</tr></table>"
-                "<div class='wl-track' style='height:6px;background:#e7e5e4;"
-                "border-radius:999px;overflow:hidden;'>"
-                f"<div class='wl-bar' style='width:{pct}%;height:6px;background:#059669;"
-                "border-radius:999px;'></div>"
-                "</div></div>"
-            )
+        rows = [
+            "<div style='margin-bottom:11px;'>"
+            "<table role='presentation' width='100%' cellpadding='0' cellspacing='0' "
+            "border='0' style='margin-bottom:4px;'><tr>"
+            "<td class='wl-ink' style='font-size:13px;font-weight:600;color:#1c1917;'>"
+            f"{escape(sp['name'])}</td>"
+            "<td align='right' class='wl-muted' style='font-size:13px;color:#78716c;"
+            "font-family:Liberation Mono,DejaVu Sans Mono,ui-monospace,monospace;'>"
+            f"{escape(sp['duration'])} · {sp['share_pct']}&nbsp;%</td>"
+            "</tr></table>"
+            "<div class='wl-track' style='height:6px;background:#e7e5e4;"
+            "border-radius:999px;overflow:hidden;'>"
+            f"<div class='wl-bar' style='width:{max(3, min(100, sp['share_pct']))}%;height:6px;"
+            "background:#059669;border-radius:999px;'></div>"
+            "</div></div>"
+            for sp in speakers
+        ]
         speakers_html = (
             "<div class='wl-rule' style='padding-bottom:16px;margin-bottom:22px;"
             "border-bottom:1px solid #e7e5e4;'>"
@@ -710,83 +823,17 @@ def _build_completed_bodies(
             "letter-spacing:-0.01em;color:#1c1917;'>Sprecheranteile</h2>" + "".join(rows) + "</div>"
         )
 
-    transcript_html = ""
-    if include_inline_transcript:
-        if not timeline_entries:
-            turn_blocks = (
-                "<p class='wl-muted' style='color:#78716c;font-size:14px;margin:0;'>"
-                "Keine gesprochenen Textsegmente im Aufzeichnungszeitraum erkannt.</p>"
-            )
-        else:
-            blocks = []
-            for item in timeline_entries:
-                if item["kind"] == "pause":
-                    pw = item["pause"]
-                    p_s = float(pw.get("offset_seconds") or pw.get("start") or 0.0)
-                    ts0 = wall_clock_time_de(time_origin_utc, p_s)
-                    p_end = (
-                        pw.get("end_offset_seconds")
-                        if pw.get("end_offset_seconds") is not None
-                        else pw.get("end")
-                    )
-                    ts_range = (
-                        f"{ts0} – {wall_clock_time_de(time_origin_utc, float(p_end))}"
-                        if p_end is not None
-                        else f"ab {ts0}"
-                    )
-                    by = " ".join(str(pw.get("by") or pw.get("paused_by") or "").split())
-                    who_html = f" · {escape(by)}" if by else ""
-                    blocks.append(
-                        "<div class='wl-warn' style='margin:10px 0;padding:8px 12px;"
-                        "background:#fef3c7;border:1px solid #fde68a;border-radius:8px;"
-                        "font-size:13px;color:#78350f;'>"
-                        f"<strong>Off-the-Record-Pause</strong> · {escape(ts_range)}{who_html}"
-                        "</div>"
-                    )
-                else:
-                    turn = item["turn"]
-                    initials = initials_by_speaker.get(
-                        turn["speaker"], _speaker_initials(turn["speaker"])
-                    )
-                    ts = wall_clock_time_de(time_origin_utc, turn["start"])
-                    blocks.append(
-                        "<div class='wl-rule-soft' style='padding:12px 0;"
-                        "border-bottom:1px solid #e7e5e4;'>"
-                        "<div style='margin-bottom:5px;'>"
-                        "<span class='wl-avatar' style='display:inline-block;width:22px;"
-                        "height:22px;line-height:20px;text-align:center;border-radius:999px;"
-                        "background:#fafaf9;border:1px solid #e7e5e4;color:#57534e;"
-                        "font-size:13px;font-weight:700;vertical-align:middle;margin-right:7px;'>"
-                        f"{escape(initials[:1])}</span>"
-                        "<span class='wl-ink' style='font-weight:600;font-size:14px;"
-                        f"color:#1c1917;vertical-align:middle;'>{escape(turn['speaker'])}</span>"
-                        "<span class='wl-ts' style='font-size:13px;color:#78716c;"
-                        "margin-left:8px;vertical-align:middle;"
-                        "font-family:Liberation Mono,DejaVu Sans Mono,ui-monospace,monospace;'>"
-                        f"{ts}</span>"
-                        "</div>"
-                        "<div class='wl-body-text' style='font-size:14px;line-height:1.6;"
-                        f"color:#1c1917;'>{escape(turn['snippet'])}</div></div>"
-                    )
-            if inline_truncated:
-                trunc_text = (
-                    "Vollständiges Wortprotokoll im angehängten Markdown-Dokument "
-                    "(<code>.md</code>) oder in der interaktiven Web-Ansicht."
-                    if is_internal
-                    else "Vollständiges Wortprotokoll im angehängten Markdown-Dokument "
-                    "(<code>.md</code>)."
-                )
-                blocks.append(
-                    "<div class='wl-muted' style='padding-top:12px;font-size:13px;"
-                    f"color:#57534e;'>{trunc_text}</div>"
-                )
-            turn_blocks = "".join(blocks)
-        transcript_html = (
-            "<div style='margin-top:4px;'>"
-            "<h2 class='wl-ink' style='margin:0 0 8px;font-size:16px;font-weight:600;"
-            "letter-spacing:-0.01em;color:#1c1917;'>Wortprotokoll</h2>"
-            f"{turn_blocks}</div>"
+    transcript_html = (
+        _render_html_transcript_section(
+            timeline_entries,
+            initials_by_speaker,
+            time_origin_utc=time_origin_utc,
+            inline_truncated=inline_truncated,
+            is_internal=is_internal,
         )
+        if include_inline_transcript
+        else ""
+    )
 
     slides_meta = (
         f" · {keyframe_count} {'Bildschirm-Folie' if keyframe_count == 1 else 'Bildschirm-Folien'}"
@@ -1242,6 +1289,291 @@ def _fail_pending_children_transcript_deleted(db: Session, rec_id: uuid.UUID) ->
     db.commit()
 
 
+def _log_delivery_dispatch(
+    *,
+    rec_id: uuid.UUID,
+    child_id: uuid.UUID,
+    recipient_class: str,
+    source: str,
+    attachment_tier: str,
+    status: str,
+    smtp_code: int | None,
+    error: str,
+    has_summary: bool,
+    warning: bool = False,
+) -> None:
+    code_val = smtp_code if smtp_code is not None else "-"
+    log_fn = _MAIL_LOGGER.warning if warning else _MAIL_LOGGER.info
+    log_fn(
+        "mail_delivery_dispatch recording_id=%s recipient_id=%s "
+        "recipient_class=%s source=%s attachment_tier=%s status=%s "
+        "smtp_code=%s error=%s has_summary=%s",
+        rec_id,
+        child_id,
+        recipient_class,
+        source,
+        attachment_tier,
+        status,
+        code_val,
+        error,
+        has_summary,
+    )
+    emit_audit_event(
+        "mail.delivery.dispatch",
+        recording_id=rec_id,
+        recipient_id=child_id,
+        recipient_class=recipient_class,
+        source=source,
+        attachment_tier=attachment_tier,
+        status=status,
+        smtp_code=code_val,
+        error=error,
+    )
+
+
+def _plan_new_deliveries(
+    engine,
+    *,
+    settings,
+    domain: str,
+    now: datetime,
+    rendered_cache: dict[uuid.UUID, RecordingMailPayload],
+) -> None:
+    with Session(engine) as db:
+        candidate_ids = list(
+            db.scalars(
+                select(Recording.id)
+                .outerjoin(Delivery, Delivery.recording_id == Recording.id)
+                .where(
+                    Delivery.recording_id.is_(None),
+                    Recording.processing.in_(["completed", "failed"]),
+                    Recording.transcript_deleted_at.is_(None),
+                    Recording.metadata_deleted_at.is_(None),
+                )
+                .order_by(Recording.ends_at.asc(), Recording.id.asc())
+            ).all()
+        )
+
+    for rec_id in candidate_ids:
+        with Session(engine) as db:
+            recording = db.scalar(
+                select(Recording).where(Recording.id == rec_id).with_for_update(skip_locked=True)
+            )
+            if (
+                recording is None
+                or recording.transcript_deleted_at is not None
+                or recording.metadata_deleted_at is not None
+                or db.get(Delivery, rec_id) is not None
+            ):
+                continue
+            if recording.processing == "failed":
+                _create_suppressed_delivery(db, recording.id, domain, "processing_failed")
+                continue
+            finished_at = recording.processing_finished_at or recording.ends_at
+            if finished_at < now - _DELIVERY_FRESHNESS_WINDOW:
+                _create_suppressed_delivery(db, recording.id, domain, "delivery_window_expired")
+                continue
+            payload = render_recording_payload(db, recording)
+            if not payload.has_transcript:
+                if recording.cancelled_at is not None:
+                    reason = "cancelled"
+                elif effective_participation_reason(payload.data) in FAILURE_REASONS:
+                    reason = "failed_join"
+                else:
+                    reason = "empty_transcript"
+                _create_suppressed_delivery(db, recording.id, domain, reason)
+                continue
+            resolved = resolve_delivery_recipients(db, recording, settings)
+            if not resolved:
+                _create_suppressed_delivery(db, recording.id, domain, "no_recipients")
+                continue
+            delivery = Delivery(
+                recording_id=recording.id,
+                message_id=f"<wortlaut.{recording.id.hex}@{domain}>",
+                status="pending",
+                recipients=[],
+                accepted_recipients=[],
+                refused_codes={},
+                attempts=0,
+            )
+            db.add(delivery)
+            db.flush()
+            for email, recipient_class, source in resolved:
+                child_id = uuid.uuid4()
+                db.add(
+                    DeliveryRecipient(
+                        id=child_id,
+                        recording_id=recording.id,
+                        recipient_email=email,
+                        recipient_class=recipient_class,
+                        source=source,
+                        message_id=f"<wortlaut.{recording.id.hex}.{child_id.hex[:12]}@{domain}>",
+                        status="pending",
+                        attempts=0,
+                    )
+                )
+            db.commit()
+            rendered_cache[recording.id] = payload
+
+
+def _dispatch_pending_recipient(
+    engine,
+    *,
+    rec_id: uuid.UUID,
+    child_id: uuid.UUID,
+    payload: RecordingMailPayload,
+    settings,
+) -> None:
+    message: EmailMessage | None = None
+    attachment_tier: AttachmentTier = "raw"
+    recipient_email = ""
+    recipient_class = ""
+    source = ""
+    with Session(engine) as db:
+        recording = db.scalar(
+            select(Recording).where(Recording.id == rec_id).with_for_update(skip_locked=True)
+        )
+        if recording is None:
+            return
+        delivery = db.scalar(
+            select(Delivery).where(Delivery.recording_id == rec_id).with_for_update()
+        )
+        all_children = list(
+            db.scalars(
+                select(DeliveryRecipient)
+                .where(DeliveryRecipient.recording_id == rec_id)
+                .order_by(DeliveryRecipient.id.asc())
+                .with_for_update()
+            ).all()
+        )
+        child = next((c for c in all_children if c.id == child_id), None)
+        if delivery is None or child is None:
+            return
+        claim_now = datetime.now(UTC)
+        if child.status != "pending" or (child.retry_at is not None and child.retry_at > claim_now):
+            return
+        if recording.transcript_deleted_at is not None or recording.metadata_deleted_at is not None:
+            child.status = "failed"
+            child.error = "transcript_deleted"
+            child.retry_at = None
+            recompute_delivery_rollup(delivery, all_children)
+            db.commit()
+            return
+
+        recipient_email = child.recipient_email
+        recipient_class = child.recipient_class
+        source = child.source
+        try:
+            message, attachment_tier = build_recipient_message(
+                payload, recording, child, settings=settings
+            )
+        except _MessageTooLargeError:
+            child.status = "failed"
+            child.error = "message_too_large"
+            child.retry_at = None
+            recompute_delivery_rollup(delivery, all_children)
+            db.commit()
+            _log_delivery_dispatch(
+                rec_id=rec_id,
+                child_id=child_id,
+                recipient_class=recipient_class,
+                source=source,
+                attachment_tier="body_only",
+                status="failed",
+                smtp_code=None,
+                error="message_too_large",
+                has_summary=bool(payload.summary),
+                warning=True,
+            )
+            return
+        except ValueError, TypeError, UnicodeError:
+            child.status = "failed"
+            child.error = "mail_configuration_invalid"
+            child.retry_at = None
+            recompute_delivery_rollup(delivery, all_children)
+            db.commit()
+            _log_delivery_dispatch(
+                rec_id=rec_id,
+                child_id=child_id,
+                recipient_class=recipient_class,
+                source=source,
+                attachment_tier="raw",
+                status="failed",
+                smtp_code=None,
+                error="mail_configuration_invalid",
+                has_summary=bool(payload.summary),
+                warning=True,
+            )
+            return
+
+        child.status = "sending"
+        child.sending_started_at = claim_now
+        child.attempts += 1
+        recompute_delivery_rollup(delivery, all_children)
+        db.commit()
+
+    if message is None:
+        return
+
+    outcome, smtp_code, err_code = transmit(message, recipient_email)
+
+    with Session(engine) as db:
+        delivery = db.scalar(
+            select(Delivery).where(Delivery.recording_id == rec_id).with_for_update()
+        )
+        all_children = list(
+            db.scalars(
+                select(DeliveryRecipient)
+                .where(DeliveryRecipient.recording_id == rec_id)
+                .order_by(DeliveryRecipient.id.asc())
+                .with_for_update()
+            ).all()
+        )
+        child = next((c for c in all_children if c.id == child_id), None)
+        if delivery is None or child is None:
+            return
+        done_now = datetime.now(UTC)
+        child.sending_started_at = None
+        child.smtp_code = smtp_code
+        if outcome == "accepted":
+            child.status = "delivered"
+            child.error = None
+            child.retry_at = None
+            child.delivered_at = done_now
+        elif outcome == "unknown":
+            child.status = "delivery_unknown"
+            child.error = err_code or "smtp_disconnected"
+            child.retry_at = None
+        elif outcome == "permanent_failed":
+            child.status = "failed"
+            child.error = err_code or "smtp_5xx"
+            child.retry_at = None
+        else:
+            child.error = err_code or "smtp_4xx"
+            if child.attempts >= settings.mail_max_attempts:
+                child.status = "failed"
+                child.retry_at = None
+            else:
+                child.status = "pending"
+                child.retry_at = done_now + timedelta(seconds=60 * child.attempts)
+        final_status = child.status
+        final_error = child.error or "-"
+        recompute_delivery_rollup(delivery, all_children)
+        db.commit()
+
+    _log_delivery_dispatch(
+        rec_id=rec_id,
+        child_id=child_id,
+        recipient_class=recipient_class,
+        source=source,
+        attachment_tier=attachment_tier,
+        status=final_status,
+        smtp_code=smtp_code,
+        error=final_error,
+        has_summary=bool(payload.summary),
+    )
+
+
 def smtp_pass(engine) -> None:
     settings = get_settings()
     if not settings.smtp_host:
@@ -1260,88 +1592,9 @@ def smtp_pass(engine) -> None:
             _recover_stale_sending_leases(engine, now)
             rendered_cache: dict[uuid.UUID, RecordingMailPayload] = {}
             domain = _message_id_domain(settings)
-
-            with Session(engine) as db:
-                candidate_ids = list(
-                    db.scalars(
-                        select(Recording.id)
-                        .outerjoin(Delivery, Delivery.recording_id == Recording.id)
-                        .where(
-                            Delivery.recording_id.is_(None),
-                            Recording.processing.in_(["completed", "failed"]),
-                            Recording.transcript_deleted_at.is_(None),
-                            Recording.metadata_deleted_at.is_(None),
-                        )
-                        .order_by(Recording.ends_at.asc(), Recording.id.asc())
-                    ).all()
-                )
-
-            for rec_id in candidate_ids:
-                with Session(engine) as db:
-                    recording = db.scalar(
-                        select(Recording)
-                        .where(Recording.id == rec_id)
-                        .with_for_update(skip_locked=True)
-                    )
-                    if (
-                        recording is None
-                        or recording.transcript_deleted_at is not None
-                        or recording.metadata_deleted_at is not None
-                        or db.get(Delivery, rec_id) is not None
-                    ):
-                        continue
-                    if recording.processing == "failed":
-                        _create_suppressed_delivery(db, recording.id, domain, "processing_failed")
-                        continue
-                    finished_at = recording.processing_finished_at or recording.ends_at
-                    if finished_at < now - _DELIVERY_FRESHNESS_WINDOW:
-                        _create_suppressed_delivery(
-                            db, recording.id, domain, "delivery_window_expired"
-                        )
-                        continue
-                    payload = render_recording_payload(db, recording)
-                    if not payload.has_transcript:
-                        if recording.cancelled_at is not None:
-                            reason = "cancelled"
-                        elif effective_participation_reason(payload.data) in FAILURE_REASONS:
-                            reason = "failed_join"
-                        else:
-                            reason = "empty_transcript"
-                        _create_suppressed_delivery(db, recording.id, domain, reason)
-                        continue
-                    resolved = resolve_delivery_recipients(db, recording, settings)
-                    if not resolved:
-                        _create_suppressed_delivery(db, recording.id, domain, "no_recipients")
-                        continue
-                    delivery = Delivery(
-                        recording_id=recording.id,
-                        message_id=f"<wortlaut.{recording.id.hex}@{domain}>",
-                        status="pending",
-                        recipients=[],
-                        accepted_recipients=[],
-                        refused_codes={},
-                        attempts=0,
-                    )
-                    db.add(delivery)
-                    db.flush()
-                    for email, recipient_class, source in resolved:
-                        child_id = uuid.uuid4()
-                        db.add(
-                            DeliveryRecipient(
-                                id=child_id,
-                                recording_id=recording.id,
-                                recipient_email=email,
-                                recipient_class=recipient_class,
-                                source=source,
-                                message_id=(
-                                    f"<wortlaut.{recording.id.hex}.{child_id.hex[:12]}@{domain}>"
-                                ),
-                                status="pending",
-                                attempts=0,
-                            )
-                        )
-                    db.commit()
-                    rendered_cache[recording.id] = payload
+            _plan_new_deliveries(
+                engine, settings=settings, domain=domain, now=now, rendered_cache=rendered_cache
+            )
 
             with Session(engine) as db:
                 pending_rec_ids = list(
@@ -1400,197 +1653,12 @@ def smtp_pass(engine) -> None:
                     )
 
                 for child_id in child_ids:
-                    message: EmailMessage | None = None
-                    attachment_tier: AttachmentTier = "raw"
-                    recipient_email = ""
-                    recipient_class = ""
-                    source = ""
-                    with Session(engine) as db:
-                        recording = db.scalar(
-                            select(Recording)
-                            .where(Recording.id == rec_id)
-                            .with_for_update(skip_locked=True)
-                        )
-                        if recording is None:
-                            continue
-                        delivery = db.scalar(
-                            select(Delivery)
-                            .where(Delivery.recording_id == rec_id)
-                            .with_for_update()
-                        )
-                        all_children = list(
-                            db.scalars(
-                                select(DeliveryRecipient)
-                                .where(DeliveryRecipient.recording_id == rec_id)
-                                .order_by(DeliveryRecipient.id.asc())
-                                .with_for_update()
-                            ).all()
-                        )
-                        child = next((c for c in all_children if c.id == child_id), None)
-                        if delivery is None or child is None:
-                            continue
-                        claim_now = datetime.now(UTC)
-                        if child.status != "pending" or (
-                            child.retry_at is not None and child.retry_at > claim_now
-                        ):
-                            continue
-                        if (
-                            recording.transcript_deleted_at is not None
-                            or recording.metadata_deleted_at is not None
-                        ):
-                            child.status = "failed"
-                            child.error = "transcript_deleted"
-                            child.retry_at = None
-                            recompute_delivery_rollup(delivery, all_children)
-                            db.commit()
-                            continue
-
-                        recipient_email = child.recipient_email
-                        recipient_class = child.recipient_class
-                        source = child.source
-                        try:
-                            message, attachment_tier = build_recipient_message(
-                                payload, recording, child, settings=settings
-                            )
-                        except _MessageTooLargeError:
-                            child.status = "failed"
-                            child.error = "message_too_large"
-                            child.retry_at = None
-                            recompute_delivery_rollup(delivery, all_children)
-                            db.commit()
-                            _MAIL_LOGGER.warning(
-                                "mail_delivery_dispatch recording_id=%s recipient_id=%s "
-                                "recipient_class=%s source=%s attachment_tier=body_only "
-                                "status=failed smtp_code=- error=message_too_large has_summary=%s",
-                                rec_id,
-                                child_id,
-                                recipient_class,
-                                source,
-                                bool(payload.summary),
-                            )
-                            emit_audit_event(
-                                "mail.delivery.dispatch",
-                                recording_id=rec_id,
-                                recipient_id=child_id,
-                                recipient_class=recipient_class,
-                                source=source,
-                                attachment_tier="body_only",
-                                status="failed",
-                                smtp_code="-",
-                                error="message_too_large",
-                            )
-                            continue
-                        except ValueError, TypeError, UnicodeError:
-                            child.status = "failed"
-                            child.error = "mail_configuration_invalid"
-                            child.retry_at = None
-                            recompute_delivery_rollup(delivery, all_children)
-                            db.commit()
-                            _MAIL_LOGGER.warning(
-                                "mail_delivery_dispatch recording_id=%s recipient_id=%s "
-                                "recipient_class=%s source=%s attachment_tier=raw "
-                                "status=failed smtp_code=- error=mail_configuration_invalid "
-                                "has_summary=%s",
-                                rec_id,
-                                child_id,
-                                recipient_class,
-                                source,
-                                bool(payload.summary),
-                            )
-                            emit_audit_event(
-                                "mail.delivery.dispatch",
-                                recording_id=rec_id,
-                                recipient_id=child_id,
-                                recipient_class=recipient_class,
-                                source=source,
-                                attachment_tier="raw",
-                                status="failed",
-                                smtp_code="-",
-                                error="mail_configuration_invalid",
-                            )
-                            continue
-
-                        child.status = "sending"
-                        child.sending_started_at = claim_now
-                        child.attempts += 1
-                        recompute_delivery_rollup(delivery, all_children)
-                        db.commit()
-
-                    if message is None:
-                        continue
-
-                    outcome, smtp_code, err_code = transmit(message, recipient_email)
-
-                    with Session(engine) as db:
-                        delivery = db.scalar(
-                            select(Delivery)
-                            .where(Delivery.recording_id == rec_id)
-                            .with_for_update()
-                        )
-                        all_children = list(
-                            db.scalars(
-                                select(DeliveryRecipient)
-                                .where(DeliveryRecipient.recording_id == rec_id)
-                                .order_by(DeliveryRecipient.id.asc())
-                                .with_for_update()
-                            ).all()
-                        )
-                        child = next((c for c in all_children if c.id == child_id), None)
-                        if delivery is None or child is None:
-                            continue
-                        done_now = datetime.now(UTC)
-                        child.sending_started_at = None
-                        child.smtp_code = smtp_code
-                        if outcome == "accepted":
-                            child.status = "delivered"
-                            child.error = None
-                            child.retry_at = None
-                            child.delivered_at = done_now
-                        elif outcome == "unknown":
-                            child.status = "delivery_unknown"
-                            child.error = err_code or "smtp_disconnected"
-                            child.retry_at = None
-                        elif outcome == "permanent_failed":
-                            child.status = "failed"
-                            child.error = err_code or "smtp_5xx"
-                            child.retry_at = None
-                        else:
-                            child.error = err_code or "smtp_4xx"
-                            if child.attempts >= settings.mail_max_attempts:
-                                child.status = "failed"
-                                child.retry_at = None
-                            else:
-                                child.status = "pending"
-                                child.retry_at = done_now + timedelta(seconds=60 * child.attempts)
-                        final_status = child.status
-                        final_error = child.error or "-"
-                        recompute_delivery_rollup(delivery, all_children)
-                        db.commit()
-
-                    _MAIL_LOGGER.info(
-                        "mail_delivery_dispatch recording_id=%s recipient_id=%s "
-                        "recipient_class=%s source=%s attachment_tier=%s status=%s "
-                        "smtp_code=%s error=%s has_summary=%s",
-                        rec_id,
-                        child_id,
-                        recipient_class,
-                        source,
-                        attachment_tier,
-                        final_status,
-                        smtp_code if smtp_code is not None else "-",
-                        final_error,
-                        bool(payload.summary),
-                    )
-                    emit_audit_event(
-                        "mail.delivery.dispatch",
-                        recording_id=rec_id,
-                        recipient_id=child_id,
-                        recipient_class=recipient_class,
-                        source=source,
-                        attachment_tier=attachment_tier,
-                        status=final_status,
-                        smtp_code=smtp_code if smtp_code is not None else "-",
-                        error=final_error,
+                    _dispatch_pending_recipient(
+                        engine,
+                        rec_id=rec_id,
+                        child_id=child_id,
+                        payload=payload,
+                        settings=settings,
                     )
         finally:
             try:

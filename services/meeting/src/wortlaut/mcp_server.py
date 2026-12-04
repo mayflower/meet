@@ -1,8 +1,9 @@
-"""Authenticated MCP Streamable HTTP server built on the official `mcp` Python SDK."""
+"""Authenticated stateless MCP Streamable HTTP server using `mcp.types` schemas."""
 
 import base64
 import hashlib
 import hmac
+import importlib.metadata
 import json
 import logging
 import secrets
@@ -84,6 +85,10 @@ SUPPORTED_PROTOCOL_VERSIONS: tuple[str, ...] = tuple(
     )
 )
 DEFAULT_PROTOCOL_VERSION = "2025-06-18"
+try:
+    _SERVER_VERSION = importlib.metadata.version("wortlaut-meeting")
+except importlib.metadata.PackageNotFoundError:
+    _SERVER_VERSION = "0.2.0"
 _LOOPBACK_HOSTS = frozenset({"127.0.0.1", "localhost", "::1"})
 _LOCAL_SERVER_HOSTS = frozenset({"127.0.0.1", "localhost", "::1", "testserver"})
 
@@ -1013,915 +1018,960 @@ def _merge_mcp_summary_fields(
     return True, merged
 
 
+def _tool_list_recordings(
+    scope: _McpCallScope, arguments: dict[str, Any]
+) -> mcp_types.CallToolResult:
+    if arguments.get("query") is not None and str(arguments.get("query")).strip():
+        return _tool_error(
+            "list_recordings no longer accepts 'query'; use search_protocols(query=...) instead."
+        )
+    limit = max(1, min(50, _parse_int(arguments.get("limit"), 20, "limit")))
+    provider = str(arguments["provider"]) if arguments.get("provider") else None
+    status_filter = str(arguments.get("status") or "").strip().lower() or None
+    since_dt = parse_date_bound(arguments.get("since"), "since", is_upper=False)
+    until_dt = parse_date_bound(arguments.get("until"), "until", is_upper=True)
+
+    base_stmt = select(Recording).where(Recording.metadata_deleted_at.is_(None))
+    if since_dt is not None:
+        base_stmt = base_stmt.where(Recording.ends_at >= since_dt)
+    if until_dt is not None:
+        base_stmt = base_stmt.where(Recording.starts_at <= until_dt)
+    if status_filter == "upcoming":
+        base_stmt = base_stmt.where(Recording.participation == "scheduled")
+    elif status_filter == "active":
+        base_stmt = base_stmt.where(
+            or_(
+                ~Recording.participation.in_(("scheduled", "ended")),
+                Recording.processing == "processing",
+            )
+        )
+    elif status_filter == "completed":
+        base_stmt = base_stmt.where(
+            Recording.processing == "completed",
+            or_(
+                Recording.participation_reason.is_(None),
+                Recording.participation_reason.in_(("normal", "room_empty")),
+            ),
+        )
+    elif status_filter == "failed":
+        base_stmt = base_stmt.where(
+            or_(
+                Recording.processing == "failed",
+                and_(
+                    Recording.participation == "ended",
+                    Recording.participation_reason.is_not(None),
+                    ~Recording.participation_reason.in_(_NON_FAILURE_END_REASONS),
+                ),
+            )
+        )
+    elif status_filter is not None:
+        raise ValueError(
+            f"Invalid status {status_filter!r}; expected upcoming, active, completed, failed."
+        )
+
+    stmt, empty_for_principal = apply_recordings_search_filters(
+        base_stmt,
+        principal=scope.auth.principal,
+        provider=provider,
+        q=None,
+    )
+    if empty_for_principal:
+        return _tool_result("No recordings found.")
+
+    rows = scope.db.scalars(
+        stmt.order_by(desc(Recording.starts_at), desc(Recording.id)).limit(limit)
+    ).all()
+    if not rows:
+        return _tool_result("No matching recordings found.")
+
+    lines = [f"Found {len(rows)} recording(s):"]
+    for rec in rows:
+        title = rec.title or f"{rec.provider} meeting"
+        lines.append(
+            f"- **{title}** (`{rec.id}`) · {rec.provider} · "
+            f"{rec.starts_at.strftime('%Y-%m-%d %H:%M UTC')} · {_human_status_label(rec)}"
+        )
+    return _tool_result("\n".join(lines))
+
+
+def _assemble_search_hits(
+    notices: list[str],
+    items: list[dict[str, str | None]],
+    extra_note: str | None = None,
+) -> str:
+    parts: list[str] = [*notices]
+    for item in items:
+        if item["before"] is None and item["after"] is None:
+            parts.append(item["inline"] or "")
+        else:
+            lines_for_hit = [item["header"] or ""]
+            if item["before"] is not None:
+                lines_for_hit.append(item["before"])
+            lines_for_hit.append(item["body"] or "")
+            if item["after"] is not None:
+                lines_for_hit.append(item["after"])
+            parts.append("\n".join(lines_for_hit))
+    if extra_note:
+        parts.append(extra_note)
+    return "\n".join(parts)
+
+
+def _trim_search_payload(notices: list[str], rendered_hits: list[dict[str, str | None]]) -> str:
+    payload_text = _assemble_search_hits(notices, rendered_hits)
+    if len(payload_text) > _MAX_TRANSCRIPT_PAGE_CHARS:
+        # Drop neighbor context first (lowest-ranked hits first) before dropping hits.
+        for idx in range(len(rendered_hits) - 1, -1, -1):
+            for edge in ("after", "before"):
+                if rendered_hits[idx][edge] is not None:
+                    rendered_hits[idx][edge] = None
+                    payload_text = _assemble_search_hits(notices, rendered_hits)
+                    if len(payload_text) <= _MAX_TRANSCRIPT_PAGE_CHARS:
+                        return payload_text
+    if len(payload_text) <= _MAX_TRANSCRIPT_PAGE_CHARS:
+        return payload_text
+    trunc_note = f"_Note: Output truncated to {_MAX_TRANSCRIPT_PAGE_CHARS:,} characters._"
+    while (
+        len(rendered_hits) > 1
+        and len(_assemble_search_hits(notices, rendered_hits, trunc_note))
+        > _MAX_TRANSCRIPT_PAGE_CHARS
+    ):
+        rendered_hits.pop()
+    payload_text = _assemble_search_hits(notices, rendered_hits, trunc_note)
+    if len(payload_text) > _MAX_TRANSCRIPT_PAGE_CHARS:
+        budget = max(0, _MAX_TRANSCRIPT_PAGE_CHARS - len(trunc_note) - 4)
+        if budget > 0:
+            return payload_text[:budget] + "...\n" + trunc_note
+        return trunc_note[:_MAX_TRANSCRIPT_PAGE_CHARS]
+    return payload_text
+
+
+def _tool_search_protocols(
+    scope: _McpCallScope, arguments: dict[str, Any]
+) -> mcp_types.CallToolResult:
+    raw_query = arguments.get("query")
+    query_str = str(raw_query or "").strip() if isinstance(raw_query, str) else ""
+    if not query_str:
+        return _tool_error("query must be a non-empty string.")
+    rec_id_arg = _parse_uuid(arguments["recording_id"]) if arguments.get("recording_id") else None
+    speaker_arg = str(arguments.get("speaker") or "").strip() or None
+    kind_arg = str(arguments.get("kind") or "all").strip().lower() or "all"
+    provider_arg = str(arguments.get("provider") or "").strip().lower() or None
+    limit_arg = max(1, min(30, _parse_int(arguments.get("limit"), 10, "limit")))
+
+    res = search_protocol_chunks(
+        scope.db,
+        scope.auth.principal,
+        query=query_str,
+        recording_id=rec_id_arg,
+        speaker=speaker_arg,
+        kind=kind_arg,
+        since=arguments.get("since"),
+        until=arguments.get("until"),
+        provider=provider_arg,
+        limit=limit_arg,
+        context_window=1,
+    )
+    notices: list[str] = []
+    if res.scanned_capped:
+        notices.append(
+            f"_Note: Vector scan capped at the {MAX_VECTOR_SCAN_CHUNKS:,} most recent chunks; "
+            "older matches rely on full-text search._"
+        )
+    if res.lexical_only:
+        notices.append("_Note: Lexical search only (local ONNX embedding model unavailable)._")
+    if not res.hits:
+        return _tool_result("\n".join([*notices, "No matching protocol passages found."]))
+
+    rendered_hits: list[dict[str, str | None]] = []
+    for rank_idx, hit in enumerate(res.hits, start=1):
+        date_str = hit.recording_starts_at.strftime("%Y-%m-%d")
+        cite = _format_citation_tag(
+            {"timestamp": hit.wall_clock, "offset_seconds": hit.start_seconds}
+        ).strip()
+        cite_part = f" · {cite}" if cite else ""
+        kf_suffix = f" (keyframe_id=`{hit.keyframe_id}`)" if hit.keyframe_id is not None else ""
+        speaker_prefix = (
+            f"**{hit.speaker_label}**: "
+            if (hit.chunk_kind == "slide" and hit.speaker_label)
+            else ""
+        )
+        header = (
+            f"{rank_idx}. **{hit.recording_title}** (`{hit.recording_id}`, {date_str}) · "
+            f"`{hit.chunk_kind}`{cite_part}{kf_suffix}"
+        )
+        if "\n" in hit.content:
+            body_indented = "\n".join(f"   {ln}" for ln in hit.content.splitlines())
+            inline_block = f"{header}\n{body_indented}"
+        else:
+            body_indented = f"   {speaker_prefix}{hit.content}"
+            inline_block = f"{header} {speaker_prefix}{hit.content}"
+
+        before_block = (
+            "\n".join(f"   > [before] {ln}" for ln in hit.context_before.splitlines())
+            if hit.context_before
+            else None
+        )
+        after_block = (
+            "\n".join(f"   > [after] {ln}" for ln in hit.context_after.splitlines())
+            if hit.context_after
+            else None
+        )
+        rendered_hits.append(
+            {
+                "header": header,
+                "inline": inline_block,
+                "body": body_indented,
+                "before": before_block,
+                "after": after_block,
+            }
+        )
+
+    payload_text = _trim_search_payload(notices, rendered_hits)
+    return _tool_result(_wrap_untrusted_meeting_content(payload_text, source="search_protocols"))
+
+
+def _tool_get_recording(
+    scope: _McpCallScope, arguments: dict[str, Any]
+) -> mcp_types.CallToolResult:
+    origin = public_origin(scope.request)
+    rec_id = _parse_uuid(arguments.get("recording_id"))
+    rec = _get_accessible_recording(scope.db, scope.auth.principal, rec_id)
+    title = rec.title or f"{rec.provider} meeting"
+    lang = effective_recording_language(rec, get_settings())
+    lines = [
+        f"# {title}",
+        f"- ID: `{rec.id}`",
+        f"- Provider: `{rec.provider}` · Language: `{lang}`",
+        f"- Scheduled: {rec.starts_at.strftime('%Y-%m-%d %H:%M')}–"
+        f"{rec.ends_at.strftime('%H:%M UTC')}",
+        f"- Status: {_human_status_label(rec)}",
+        f"- UI: {origin}/ui#view=meetings&id={rec.id}",
+    ]
+    if rec.transcript_deleted_at is not None:
+        lines.append("\n_Transcript retention window has expired._")
+        return _tool_result("\n".join(lines))
+
+    exp = export_data(scope.db, rec)
+    segs: list[dict[str, Any]] = list(exp.get("segments") or [])
+    keyframes: list[dict[str, Any]] = list(exp.get("keyframes") or [])
+    pause_windows: list[dict[str, Any]] = list(exp.get("pause_windows") or [])
+    speakers = sorted(
+        {str(s.get("speaker_label") or s.get("speaker_name") or "Unknown") for s in segs}
+    )
+    lines.append(
+        f"- Segments: {len(segs)} · Keyframes: {len(keyframes)} · "
+        f"Pause windows: {len(pause_windows)}"
+    )
+    if rec.participation_reason and rec.participation_reason != "normal":
+        lines.append(f"- End reason: `{rec.participation_reason}`")
+    if len(segs) == 0 and rec.participation == "ended" and rec.processing == "completed":
+        lines.append("- Note: No speech segments were captured for this recording.")
+    if speakers:
+        lines.append(f"- Speakers ({len(speakers)}): {', '.join(speakers)}")
+
+    summary = exp.get("summary")
+    if isinstance(summary, dict):
+        _append_summary_markdown(lines, summary, include_topics=True)
+
+    notes = str(exp.get("notes") or "").strip()
+    if notes:
+        lines.extend(["", "## Notes", notes])
+
+    if pause_windows:
+        lines.extend(["", "## Off-the-Record Pause Windows"])
+        for pw in pause_windows:
+            s_ts = short_timestamp(float(pw.get("offset_seconds") or 0.0))
+            end_off = pw.get("end_offset_seconds")
+            e_ts = short_timestamp(float(end_off)) if end_off is not None else "ongoing"
+            by = f" ({pw.get('by')})" if pw.get("by") else ""
+            lines.append(f"- [{s_ts}–{e_ts}] Off-the-Record{by}")
+
+    if keyframes:
+        lines.extend(["", "## Screen-Share Keyframes"])
+        for kf in keyframes:
+            off = round(float(kf.get("offset_seconds") or 0.0))
+            ts = kf.get("wall_clock") or short_timestamp(off)
+            uri = f"wortlaut://recordings/{rec.id}/keyframes/{kf['id']}.png"
+            vc = kf.get("visual_context")
+            vc_summary = f" — {vc['summary']}" if isinstance(vc, dict) and vc.get("summary") else ""
+            lines.append(
+                f"- [{ts} / +{off}s] **{kf.get('presenter') or 'Screen'}** "
+                f"(keyframe_id=`{kf['id']}`, `{uri}`){vc_summary}"
+            )
+
+    return _tool_result(_wrap_untrusted_meeting_content("\n".join(lines), source="get_recording"))
+
+
+def _filter_transcript_entries(
+    exp: dict[str, Any],
+    *,
+    speaker_filter: str,
+    query_filter: str,
+    start_sec: float | None,
+    end_sec: float | None,
+) -> tuple[
+    list[dict[str, Any]],
+    list[dict[str, Any]],
+    list[dict[str, Any]],
+    list[dict[str, Any]],
+]:
+    filtered_segments: list[dict[str, Any]] = []
+    for seg in exp.get("segments") or []:
+        spk = str(
+            seg.get("speaker_label") or seg.get("speaker_name") or seg.get("speaker_id") or ""
+        )
+        txt = str(seg.get("text") or "")
+        s_start = float(seg.get("start") or 0.0)
+        s_end = float(seg.get("end") or 0.0)
+        spk_id = str(seg.get("speaker_id") or "").lower()
+        if speaker_filter and speaker_filter not in spk.lower() and speaker_filter not in spk_id:
+            continue
+        if query_filter and query_filter not in txt.lower():
+            continue
+        if start_sec is not None and s_end < float(start_sec):
+            continue
+        if end_sec is not None and s_start > float(end_sec):
+            continue
+        filtered_segments.append(seg)
+
+    out_keyframes: list[dict[str, Any]] = []
+    for kf in exp.get("keyframes") or []:
+        pres = str(kf.get("presenter") or "").lower()
+        pid = str(kf.get("participant_id") or "").lower()
+        kf_offset = float(kf.get("offset_seconds") or 0.0)
+        vc = kf.get("visual_context")
+        vc_text = (
+            f"{vc.get('summary') or ''} {' '.join(vc.get('terms') or [])}".lower()
+            if isinstance(vc, dict)
+            else ""
+        )
+        if speaker_filter and speaker_filter not in pres and speaker_filter not in pid:
+            continue
+        if query_filter and query_filter not in pres and query_filter not in vc_text:
+            continue
+        if start_sec is not None and kf_offset < float(start_sec):
+            continue
+        if end_sec is not None and kf_offset > float(end_sec):
+            continue
+        out_keyframes.append(kf)
+
+    def _window_in_range(items: list[dict[str, Any]]) -> list[dict[str, Any]]:
+        if speaker_filter or query_filter:
+            return []
+        return [
+            item
+            for item in items
+            if (start_sec is None or float(item.get("offset_seconds") or 0.0) >= float(start_sec))
+            and (end_sec is None or float(item.get("offset_seconds") or 0.0) <= float(end_sec))
+        ]
+
+    return (
+        filtered_segments,
+        out_keyframes,
+        _window_in_range(list(exp.get("pause_windows") or [])),
+        _window_in_range(list(exp.get("opted_out_windows") or [])),
+    )
+
+
+def _tool_get_transcript(
+    scope: _McpCallScope, arguments: dict[str, Any]
+) -> mcp_types.CallToolResult:
+    rec_id = _parse_uuid(arguments.get("recording_id"))
+    rec = _get_accessible_recording(scope.db, scope.auth.principal, rec_id)
+    if rec.transcript_deleted_at is not None:
+        return _tool_error("Transcript retention window has expired for this recording.")
+    exp = export_data(scope.db, rec)
+    origin_utc = exp.get("time_origin_utc")
+    all_segments: list[dict[str, Any]] = list(exp.get("segments") or [])
+
+    speaker_filter = str(arguments.get("speaker") or "").strip().lower()
+    query_filter = str(arguments.get("query") or "").strip().lower()
+    start_sec = _parse_float(arguments.get("start_seconds"), "start_seconds")
+    end_sec = _parse_float(arguments.get("end_seconds"), "end_seconds")
+    offset = max(0, _parse_int(arguments.get("offset"), 0, "offset"))
+    limit = max(1, min(250, _parse_int(arguments.get("limit"), 80, "limit")))
+
+    filtered, out_keyframes, out_pauses, out_opt_outs = _filter_transcript_entries(
+        exp,
+        speaker_filter=speaker_filter,
+        query_filter=query_filter,
+        start_sec=start_sec,
+        end_sec=end_sec,
+    )
+
+    total_matching = len(filtered)
+    page: list[dict[str, Any]] = []
+    char_budget = 0
+    for seg in filtered[offset : offset + limit]:
+        seg_len = len(str(seg.get("text") or "")) + 80
+        if page and char_budget + seg_len > _MAX_TRANSCRIPT_PAGE_CHARS:
+            break
+        page.append(seg)
+        char_budget += seg_len
+    next_hint = (
+        f" · next offset={offset + len(page)}" if (offset + len(page)) < total_matching else ""
+    )
+    md_lines = [
+        f"# {rec.title or rec.provider} ({rec.starts_at.strftime('%Y-%m-%d %H:%M UTC')})",
+        f"Showing {len(page)} of {total_matching} segment(s) (offset={offset}{next_hint}):\n",
+    ]
+    if total_matching == 0 and speaker_filter and all_segments:
+        known_speakers = sorted(
+            {
+                str(s.get("speaker_label") or s.get("speaker_name") or "Unknown")
+                for s in all_segments
+            }
+        )
+        md_lines.append(
+            f"No segments matched speaker={arguments.get('speaker')!r}. "
+            f"Available speakers: {', '.join(known_speakers)}."
+        )
+    page_start = float(page[0].get("start") or 0.0) if page else 0.0
+    page_end = float(page[-1].get("end") or page_start) if page else float("inf")
+    in_page_opt_outs = [
+        ow
+        for ow in out_opt_outs
+        if (offset == 0 or float(ow.get("offset_seconds") or 0.0) >= page_start)
+        and (
+            (offset + len(page)) >= total_matching
+            or float(ow.get("offset_seconds") or 0.0) <= page_end
+        )
+    ]
+    timeline_md: list[tuple[float, int, str]] = []
+    for idx, seg in enumerate(page):
+        s_start = float(seg.get("start") or 0.0)
+        speaker_label = str(
+            seg.get("speaker_label")
+            or seg.get("speaker_name")
+            or ("Unbound Speaker" if seg.get("attribution_unknown") else "Speaker")
+        )
+        clock_label = (
+            wall_clock_time_de(origin_utc, s_start) if origin_utc else short_timestamp(s_start)
+        )
+        timeline_md.append(
+            (
+                s_start,
+                idx,
+                f"[{clock_label} / +{round(s_start)}s] **{speaker_label}**: "
+                f"{seg.get('text') or ''}",
+            )
+        )
+    for idx, ow in enumerate(in_page_opt_outs):
+        ow_start = float(ow.get("offset_seconds") or 0.0)
+        clock_label = (
+            wall_clock_time_de(origin_utc, ow_start) if origin_utc else short_timestamp(ow_start)
+        )
+        timeline_md.append(
+            (
+                ow_start,
+                100000 + idx,
+                f"[{clock_label} / +{round(ow_start)}s] **(OPTED OUT COMMENT)**",
+            )
+        )
+    timeline_md.sort(key=lambda item: (item[0], item[1]))
+    md_lines.extend(line for _, _, line in timeline_md)
+
+    if out_pauses:
+        md_lines.append("\nOff-the-record pause windows:")
+        for pw in out_pauses:
+            s_ts = short_timestamp(float(pw.get("offset_seconds") or 0.0))
+            end_off = pw.get("end_offset_seconds")
+            e_ts = short_timestamp(float(end_off)) if end_off is not None else "ongoing"
+            by = f" ({pw.get('by')})" if pw.get("by") else ""
+            md_lines.append(f"- [{s_ts}–{e_ts}] **OFF THE RECORD{by}**")
+
+    if out_keyframes:
+        md_lines.append("\nScreen-share keyframes:")
+        for kf in out_keyframes:
+            off = round(float(kf.get("offset_seconds") or 0.0))
+            ts = kf.get("wall_clock") or short_timestamp(off)
+            uri = f"wortlaut://recordings/{rec.id}/keyframes/{kf['id']}.png"
+            vc = kf.get("visual_context")
+            vc_summary = f" — {vc['summary']}" if isinstance(vc, dict) and vc.get("summary") else ""
+            md_lines.append(
+                f"- [{ts} / +{off}s] **{kf.get('presenter') or 'Screen'}** "
+                f"(keyframe_id=`{kf['id']}`, `{uri}`){vc_summary}"
+            )
+
+    return _tool_result(
+        _wrap_untrusted_meeting_content("\n".join(md_lines), source="get_transcript")
+    )
+
+
+def _tool_get_keyframe(scope: _McpCallScope, arguments: dict[str, Any]) -> mcp_types.CallToolResult:
+    rec_id = _parse_uuid(arguments.get("recording_id"), "recording_id")
+    kf_id = _parse_uuid(arguments.get("keyframe_id"), "keyframe_id")
+    rec = _get_accessible_recording(scope.db, scope.auth.principal, rec_id)
+    if rec.transcript_deleted_at is not None:
+        return _tool_error("Transcript retention window has expired for this recording.")
+    kf, png_bytes = _load_verified_keyframe(scope.db, rec, kf_id)
+    exp = export_data(scope.db, rec)
+    kf_meta = next(
+        (item for item in (exp.get("keyframes") or []) if item.get("id") == str(kf.id)),
+        None,
+    )
+    off = round(float((kf_meta or {}).get("offset_seconds") or 0.0))
+    ts = (kf_meta or {}).get("wall_clock") or short_timestamp(off)
+    presenter = (kf_meta or {}).get("presenter") or kf.participant_name or "Screen"
+    caption_lines = [
+        f"Keyframe `{kf.id}` · [{ts} / +{off}s] · Presenter: **{presenter}** "
+        f"({kf.width}×{kf.height})"
+    ]
+    vc = (kf_meta or {}).get("visual_context")
+    if isinstance(vc, dict):
+        if vc.get("summary"):
+            caption_lines.append(f"Slide context: {vc['summary']}")
+        if vc.get("terms"):
+            caption_lines.append(f"Visible terms: {', '.join(str(t) for t in vc['terms'])}")
+    b64_png = base64.b64encode(png_bytes).decode("ascii")
+    return _tool_result(
+        _wrap_untrusted_meeting_content("\n".join(caption_lines), source="get_keyframe"),
+        extra_content=[mcp_types.ImageContent(type="image", data=b64_png, mime_type="image/png")],
+    )
+
+
+def _tool_schedule_recording(
+    scope: _McpCallScope, arguments: dict[str, Any]
+) -> mcp_types.CallToolResult:
+    origin = public_origin(scope.request)
+    principal = scope.auth.principal
+    raw_url = str(arguments.get("meeting_url") or "").strip()
+    if not raw_url:
+        return _tool_error("meeting_url is required.")
+    try:
+        provider, normalized_url = normalize_meeting_url(raw_url)
+    except ValueError as exc:
+        return _tool_error(str(exc))
+
+    now = datetime.now(UTC)
+    raw_starts = arguments.get("starts_at")
+    if raw_starts:
+        try:
+            starts_at = datetime.fromisoformat(str(raw_starts))
+        except ValueError:
+            return _tool_error(
+                "starts_at must be a valid ISO-8601 datetime with timezone "
+                "(e.g. '2026-11-20T14:00:00+01:00' or 'Z'); omit starts_at to join now."
+            )
+        if starts_at.tzinfo is None:
+            return _tool_error(
+                "starts_at requires an explicit timezone offset (e.g. 'Z' or '+01:00'); "
+                "omit starts_at to join immediately."
+            )
+        starts_at = starts_at.astimezone(UTC)
+    else:
+        starts_at = now
+
+    duration_min = max(
+        5, min(240, _parse_int(arguments.get("duration_minutes"), 60, "duration_minutes"))
+    )
+    ends_at = starts_at + timedelta(minutes=duration_min)
+    title = " ".join(str(arguments.get("title") or "").split())[:200] or None
+    raw_lang = arguments.get("language")
+    norm_lang: str | None = None
+    if raw_lang is not None and str(raw_lang).strip():
+        try:
+            norm_lang = normalize_asr_language(str(raw_lang))
+        except ValueError as exc:
+            return _tool_error(str(exc))
+
+    if capacity_reached(scope.db):
+        return _tool_error("Recording capacity limit reached on this wortlaut instance.")
+
+    idempotency_key = f"mcp-{uuid.uuid4()}"
+    digest_payload: dict[str, Any] = {
+        "meeting_url": normalized_url,
+        "starts_at": starts_at.isoformat(),
+        "ends_at": ends_at.isoformat(),
+    }
+    if provider != "webex":
+        digest_payload["provider"] = provider
+    if title is not None:
+        digest_payload["title"] = title
+    if norm_lang is not None:
+        digest_payload["language"] = norm_lang
+    digest = hashlib.sha256(json.dumps(digest_payload, sort_keys=True).encode()).hexdigest()
+
+    meta: dict[str, Any] = {}
+    if principal.name and principal.name.strip():
+        meta["owner_name"] = " ".join(principal.name.split())[:120]
+    if norm_lang is not None:
+        meta["asr_language"] = norm_lang
+    meta = add_inviter_email(meta, principal.email)
+
+    rec = Recording(
+        idempotency_key=idempotency_key,
+        request_digest=digest,
+        meeting_url=normalized_url,
+        provider=provider,
+        title=title,
+        owner_sub=principal.sub,
+        owner_email=principal.email.lower() if principal.email else None,
+        starts_at=starts_at,
+        ends_at=ends_at,
+        protocol_meta=meta,
+    )
+    scope.db.add(rec)
+    try:
+        scope.db.commit()
+    except IntegrityError:
+        scope.db.rollback()
+        _audit_mcp_write(scope, tool="schedule_recording", outcome="conflict")
+        return _tool_error("Conflicting recording schedule request.")
+
+    _audit_mcp_write(
+        scope,
+        tool="schedule_recording",
+        outcome="ok",
+        recording_id=str(rec.id),
+        detail=rec.provider,
+    )
+    return _tool_result(
+        f"Scheduled {rec.provider} recording `{rec.id}` "
+        f"({rec.starts_at.isoformat()} -> {rec.ends_at.isoformat()}) · "
+        f"{origin}/ui#view=meetings&id={rec.id}"
+    )
+
+
+def _tool_cancel_recording(
+    scope: _McpCallScope, arguments: dict[str, Any]
+) -> mcp_types.CallToolResult:
+    rec_id = _parse_uuid(arguments.get("recording_id"))
+    _get_accessible_recording(scope.db, scope.auth.principal, rec_id, for_update=False)
+    rec = cancel_recording_and_unlink_calendar(scope.db, rec_id, datetime.now(UTC))
+    if rec is None:
+        _audit_mcp_write(
+            scope,
+            tool="cancel_recording",
+            outcome="not_found",
+            recording_id=str(rec_id),
+        )
+        return _tool_error(f"Recording {rec_id} not found.")
+    scope.db.commit()
+    _audit_mcp_write(
+        scope,
+        tool="cancel_recording",
+        outcome="ok",
+        recording_id=str(rec.id),
+        detail=rec.participation,
+    )
+    return _tool_result(f"Cancelled recording `{rec.id}` (participation=`{rec.participation}`).")
+
+
+def _tool_update_protocol(
+    scope: _McpCallScope, arguments: dict[str, Any]
+) -> mcp_types.CallToolResult:
+    rec_id = _parse_uuid(arguments.get("recording_id"))
+    rec = _get_accessible_recording(scope.db, scope.auth.principal, rec_id, for_update=True)
+    if rec.transcript_deleted_at is not None:
+        _audit_mcp_write(
+            scope,
+            tool="update_protocol",
+            outcome="expired",
+            recording_id=str(rec.id),
+        )
+        return _tool_error("Transcript retention window has expired for this recording.")
+    meta = dict(rec.protocol_meta or {})
+    try:
+        meta = apply_protocol_metadata_fields(
+            rec,
+            meta,
+            title=arguments.get("title"),
+            has_title="title" in arguments and arguments["title"] is not None,
+            language=arguments.get("language"),
+            has_language="language" in arguments and arguments["language"] is not None,
+            notes=arguments.get("notes"),
+            has_notes="notes" in arguments and arguments["notes"] is not None,
+            speaker_overrides=(
+                arguments["speaker_overrides"]
+                if isinstance(arguments.get("speaker_overrides"), dict)
+                else None
+            ),
+            term_replacements=(
+                arguments["term_replacements"]
+                if isinstance(arguments.get("term_replacements"), dict)
+                else None
+            ),
+        )
+        exp = export_data(scope.db, rec)
+        touched_summary, merged_summary = _merge_mcp_summary_fields(
+            meta.get("summary"),
+            arguments,
+            origin_utc=exp.get("time_origin_utc"),
+            segments=exp.get("segments") or [],
+            keyframes=exp.get("keyframes") or [],
+        )
+        if touched_summary:
+            if merged_summary is not None:
+                meta["summary"] = merged_summary
+            else:
+                meta.pop("summary", None)
+    except ValueError as exc:
+        _audit_mcp_write(
+            scope,
+            tool="update_protocol",
+            outcome="invalid_input",
+            recording_id=str(rec.id),
+        )
+        return _tool_error(str(exc))
+    invalidate_recording_rag_index(meta)
+    rec.protocol_meta = meta
+    scope.db.commit()
+    _audit_mcp_write(
+        scope,
+        tool="update_protocol",
+        outcome="ok",
+        recording_id=str(rec.id),
+        detail=",".join(sorted(str(k) for k in arguments if k != "recording_id"))[:120] or "-",
+    )
+    return _tool_result(
+        f"Updated protocol `{rec.id}` "
+        f"(title={rec.title!r}, language={effective_recording_language(rec, get_settings())})."
+    )
+
+
+def _resolve_calendar_window(arguments: dict[str, Any]) -> tuple[datetime, datetime]:
+    since_dt = parse_date_bound(arguments.get("since"), "since", is_upper=False)
+    until_dt = parse_date_bound(arguments.get("until"), "until", is_upper=True)
+    horizon = timedelta(days=get_settings().calendar_horizon_days)
+    if since_dt is None and until_dt is None:
+        resolved_since = datetime.now(UTC)
+        resolved_until = resolved_since + horizon
+    elif until_dt is None and since_dt is not None:
+        resolved_since = since_dt
+        resolved_until = since_dt + horizon
+    elif since_dt is None and until_dt is not None:
+        resolved_since = until_dt - horizon
+        resolved_until = until_dt
+    else:
+        resolved_since = since_dt if since_dt is not None else datetime.now(UTC)
+        resolved_until = until_dt if until_dt is not None else resolved_since + horizon
+    if resolved_until < resolved_since:
+        raise ValueError("until must be on or after since.")
+    return resolved_since, resolved_until
+
+
+def _format_calendar_event_line(ev: dict[str, Any], *, is_operator: bool) -> str:
+    title = str(ev.get("title") or "").strip() or "Untitled meeting"
+    time_range = _format_utc_range(str(ev["starts_at"]), str(ev["ends_at"]))
+    auto_state = "auto_record=on" if ev.get("auto_record") else "auto_record=off"
+    parts = [
+        f"**{title}**",
+        f"id=`{ev['id']}`",
+        time_range,
+        f"meeting_provider=`{ev['meeting_provider']}`",
+        f"calendar_provider=`{ev['calendar_provider']}`",
+        f"`{auto_state}`",
+    ]
+    if not ev.get("auto_record"):
+        skip_reason = ev.get("skip_reason")
+        if skip_reason:
+            parts.append(f"skip_reason=`{skip_reason}`")
+        elif ev.get("user_override") is False:
+            parts.append("reason=`user_override_off`")
+        elif not ev.get("is_self_organized"):
+            parts.append("reason=`external_invite`")
+    if ev.get("series_id"):
+        parts.append(f"series_id=`{ev['series_id']}`")
+    if is_operator and ev.get("owner_email"):
+        parts.append(f"owner_email=`{ev['owner_email']}`")
+    if ev.get("recording_id"):
+        rec_info = f"recording_id=`{ev['recording_id']}`"
+        if ev.get("recording_participation"):
+            rec_info += f" participation=`{ev['recording_participation']}`"
+        if ev.get("recording_processing"):
+            rec_info += f" processing=`{ev['recording_processing']}`"
+        parts.append(rec_info)
+    return "- " + " | ".join(parts)
+
+
+def _tool_list_calendar_events(
+    scope: _McpCallScope, arguments: dict[str, Any]
+) -> mcp_types.CallToolResult:
+    resolved_since, resolved_until = _resolve_calendar_window(arguments)
+
+    raw_provider = arguments.get("provider")
+    provider_filter: str | None = None
+    if raw_provider is not None:
+        if not isinstance(raw_provider, str):
+            raise ValueError(f"provider must be a string (got {type(raw_provider).__name__}).")
+        prov = raw_provider.strip().lower()
+        if prov:
+            if prov not in VALID_PROVIDERS:
+                raise ValueError(
+                    f"Invalid provider {raw_provider!r}. Allowed: {', '.join(VALID_PROVIDERS)}."
+                )
+            provider_filter = prov
+
+    raw_include_skipped = arguments.get("include_skipped")
+    if raw_include_skipped is None:
+        include_skipped = True
+    elif isinstance(raw_include_skipped, bool):
+        include_skipped = raw_include_skipped
+    else:
+        raise ValueError(
+            f"include_skipped must be a boolean (got {type(raw_include_skipped).__name__})."
+        )
+
+    limit = max(1, min(50, _parse_int(arguments.get("limit"), 25, "limit")))
+    events, has_conn, sync_errors = query_synced_calendar_events(
+        scope.db,
+        scope.auth.principal,
+        since=resolved_since,
+        until=resolved_until,
+        provider=provider_filter,
+        include_skipped=include_skipped,
+        limit=limit,
+    )
+    if not events:
+        if not has_conn:
+            return _tool_result(
+                "No Google Calendar or Microsoft 365 account is connected in wortlaut."
+            )
+        msg = "No synced calendar events found in the requested window."
+        if sync_errors:
+            msg += " Note: Calendar sync reported an error; check /ui#view=calendar for details."
+        return _tool_result(msg)
+
+    lines = [f"Found {len(events)} synced calendar event(s):"]
+    if sync_errors:
+        lines.append("- Sync warning: Calendar sync reported an error; check /ui#view=calendar.")
+    lines.append("")
+    is_operator = scope.auth.principal.kind == "operator"
+    lines.extend(_format_calendar_event_line(ev, is_operator=is_operator) for ev in events)
+    return _tool_result(
+        _wrap_untrusted_meeting_content("\n".join(lines), source="list_calendar_events")
+    )
+
+
+def _tool_toggle_calendar_event_recording(
+    scope: _McpCallScope, arguments: dict[str, Any]
+) -> mcp_types.CallToolResult:
+    event_id = _parse_uuid(
+        arguments.get("event_id"),
+        "event_id",
+        hint=_CALENDAR_EVENT_UUID_HINT,
+    )
+    raw_enabled = arguments.get("enabled")
+    if not isinstance(raw_enabled, bool):
+        raise ValueError(f"enabled must be a boolean (got {type(raw_enabled).__name__}).")
+    raw_scope = arguments.get("scope")
+    scope_arg: CalendarToggleScope
+    if raw_scope is None or (isinstance(raw_scope, str) and raw_scope.strip().lower() == "event"):
+        scope_arg = "event"
+    elif isinstance(raw_scope, str) and raw_scope.strip().lower() == "series":
+        scope_arg = "series"
+    else:
+        raise ValueError("scope must be 'event' or 'series'.")
+
+    cal_principal = _calendar_principal(scope.auth.principal)
+    result = toggle_synced_event(
+        scope.db,
+        cal_principal,
+        event_id,
+        raw_enabled,
+        scope=scope_arg,
+    )
+    ends_dt = datetime.fromisoformat(str(result["ends_at"])).astimezone(UTC)
+    capacity_unscheduled = (
+        raw_enabled and result.get("recording_id") is None and ends_dt > datetime.now(UTC)
+    )
+    audit_detail = f"event={event_id} scope={scope_arg} enabled={raw_enabled}"
+    if capacity_unscheduled:
+        audit_detail += " capacity_unscheduled=true"
+    _audit_mcp_write(
+        scope,
+        tool="toggle_calendar_event_recording",
+        outcome="ok",
+        recording_id=str(result["recording_id"]) if result.get("recording_id") else None,
+        detail=audit_detail,
+    )
+    title = str(result.get("title") or "").strip() or "Untitled meeting"
+    lines = [
+        f"# {title}",
+        f"- Event ID: `{result['id']}`",
+        f"- Scope: `{scope_arg}`",
+        f"- Auto-record: `{'on' if result.get('auto_record') else 'off'}`",
+    ]
+    if result.get("series_auto_record") is not None:
+        lines.append(f"- Series rule: `{'on' if result['series_auto_record'] else 'off'}`")
+    if result.get("recording_id"):
+        part = result.get("recording_participation") or "scheduled"
+        lines.append(f"- Recording: `{result['recording_id']}` (`{part}`)")
+    else:
+        lines.append("- Recording: none")
+    if capacity_unscheduled:
+        lines.append(
+            "- Warning: System capacity limit reached; auto_record was saved "
+            "but no recording could be scheduled yet."
+        )
+    return _tool_result(
+        _wrap_untrusted_meeting_content("\n".join(lines), source="toggle_calendar_event_recording")
+    )
+
+
+def _tool_get_previous_meeting_context(
+    scope: _McpCallScope, arguments: dict[str, Any]
+) -> mcp_types.CallToolResult:
+    event_id = _parse_uuid(
+        arguments.get("event_id"),
+        "event_id",
+        hint=_CALENDAR_EVENT_UUID_HINT,
+    )
+    cal_principal = _calendar_principal(scope.auth.principal)
+    ctx = get_previous_series_context(scope.db, cal_principal, event_id)
+    prev = ctx.get("previous")
+    if not isinstance(prev, dict):
+        return _tool_result("No completed previous session found for this calendar event.")
+    title = str(prev.get("title") or "").strip() or "Untitled meeting"
+    started = (
+        datetime.fromisoformat(str(prev["starts_at"]))
+        .astimezone(UTC)
+        .strftime("%Y-%m-%d %H:%M UTC")
+    )
+    lines = [
+        f"# {title}",
+        f"- Previous recording ID: `{prev['previous_recording_id']}`",
+        f"- Started: {started}",
+    ]
+    has_summary_content = _append_summary_markdown(lines, prev, include_topics=False)
+    if not has_summary_content:
+        lines.extend(
+            [
+                "",
+                "_No summary generated for the previous session. Use get_recording or "
+                "get_transcript with previous_recording_id to inspect the transcript._",
+            ]
+        )
+    return _tool_result(
+        _wrap_untrusted_meeting_content("\n".join(lines), source="get_previous_meeting_context")
+    )
+
+
+_TOOL_HANDLERS = {
+    "list_recordings": _tool_list_recordings,
+    "search_protocols": _tool_search_protocols,
+    "get_recording": _tool_get_recording,
+    "get_transcript": _tool_get_transcript,
+    "get_keyframe": _tool_get_keyframe,
+    "schedule_recording": _tool_schedule_recording,
+    "cancel_recording": _tool_cancel_recording,
+    "update_protocol": _tool_update_protocol,
+    "list_calendar_events": _tool_list_calendar_events,
+    "toggle_calendar_event_recording": _tool_toggle_calendar_event_recording,
+    "get_previous_meeting_context": _tool_get_previous_meeting_context,
+}
+
+
 def _execute_tool_sync(
     scope: _McpCallScope,
     name: str,
     arguments: dict[str, Any],
 ) -> mcp_types.CallToolResult:
-    origin = public_origin(scope.request)
-    db = scope.db
-    principal = scope.auth.principal
-
-    if name == "list_recordings":
-        if arguments.get("query") is not None and str(arguments.get("query")).strip():
-            return _tool_error(
-                "list_recordings no longer accepts 'query'; use search_protocols(query=...) "
-                "instead."
-            )
-        limit = max(1, min(50, _parse_int(arguments.get("limit"), 20, "limit")))
-        provider = str(arguments["provider"]) if arguments.get("provider") else None
-        status_filter = str(arguments.get("status") or "").strip().lower() or None
-        since_dt = parse_date_bound(arguments.get("since"), "since", is_upper=False)
-        until_dt = parse_date_bound(arguments.get("until"), "until", is_upper=True)
-
-        base_stmt = select(Recording).where(Recording.metadata_deleted_at.is_(None))
-        if since_dt is not None:
-            base_stmt = base_stmt.where(Recording.ends_at >= since_dt)
-        if until_dt is not None:
-            base_stmt = base_stmt.where(Recording.starts_at <= until_dt)
-        if status_filter == "upcoming":
-            base_stmt = base_stmt.where(Recording.participation == "scheduled")
-        elif status_filter == "active":
-            base_stmt = base_stmt.where(
-                or_(
-                    ~Recording.participation.in_(("scheduled", "ended")),
-                    Recording.processing == "processing",
-                )
-            )
-        elif status_filter == "completed":
-            base_stmt = base_stmt.where(
-                Recording.processing == "completed",
-                or_(
-                    Recording.participation_reason.is_(None),
-                    Recording.participation_reason.in_(("normal", "room_empty")),
-                ),
-            )
-        elif status_filter == "failed":
-            base_stmt = base_stmt.where(
-                or_(
-                    Recording.processing == "failed",
-                    and_(
-                        Recording.participation == "ended",
-                        Recording.participation_reason.is_not(None),
-                        ~Recording.participation_reason.in_(_NON_FAILURE_END_REASONS),
-                    ),
-                )
-            )
-        elif status_filter is not None:
-            raise ValueError(
-                f"Invalid status {status_filter!r}; expected upcoming, active, completed, failed."
-            )
-
-        stmt, empty_for_principal = apply_recordings_search_filters(
-            base_stmt,
-            principal=principal,
-            provider=provider,
-            q=None,
-        )
-        if empty_for_principal:
-            return _tool_result("No recordings found.")
-
-        rows = db.scalars(
-            stmt.order_by(desc(Recording.starts_at), desc(Recording.id)).limit(limit)
-        ).all()
-        if not rows:
-            return _tool_result("No matching recordings found.")
-
-        lines = [f"Found {len(rows)} recording(s):"]
-        for rec in rows:
-            title = rec.title or f"{rec.provider} meeting"
-            lines.append(
-                f"- **{title}** (`{rec.id}`) · {rec.provider} · "
-                f"{rec.starts_at.strftime('%Y-%m-%d %H:%M UTC')} · {_human_status_label(rec)}"
-            )
-        return _tool_result("\n".join(lines))
-
-    if name == "search_protocols":
-        raw_query = arguments.get("query")
-        query_str = str(raw_query or "").strip() if isinstance(raw_query, str) else ""
-        if not query_str:
-            return _tool_error("query must be a non-empty string.")
-        rec_id_arg = (
-            _parse_uuid(arguments["recording_id"]) if arguments.get("recording_id") else None
-        )
-        speaker_arg = str(arguments.get("speaker") or "").strip() or None
-        kind_arg = str(arguments.get("kind") or "all").strip().lower() or "all"
-        provider_arg = str(arguments.get("provider") or "").strip().lower() or None
-        limit_arg = max(1, min(30, _parse_int(arguments.get("limit"), 10, "limit")))
-
-        res = search_protocol_chunks(
-            db,
-            principal,
-            query=query_str,
-            recording_id=rec_id_arg,
-            speaker=speaker_arg,
-            kind=kind_arg,
-            since=arguments.get("since"),
-            until=arguments.get("until"),
-            provider=provider_arg,
-            limit=limit_arg,
-            context_window=1,
-        )
-        notices: list[str] = []
-        if res.scanned_capped:
-            notices.append(
-                f"_Note: Vector scan capped at the {MAX_VECTOR_SCAN_CHUNKS:,} most recent chunks; "
-                "older matches rely on full-text search._"
-            )
-        if res.lexical_only:
-            notices.append("_Note: Lexical search only (local ONNX embedding model unavailable)._")
-        if not res.hits:
-            return _tool_result("\n".join([*notices, "No matching protocol passages found."]))
-
-        rendered_hits: list[dict[str, str | None]] = []
-        for rank_idx, hit in enumerate(res.hits, start=1):
-            date_str = hit.recording_starts_at.strftime("%Y-%m-%d")
-            cite = _format_citation_tag(
-                {"timestamp": hit.wall_clock, "offset_seconds": hit.start_seconds}
-            ).strip()
-            cite_part = f" · {cite}" if cite else ""
-            kf_suffix = f" (keyframe_id=`{hit.keyframe_id}`)" if hit.keyframe_id is not None else ""
-            speaker_prefix = (
-                f"**{hit.speaker_label}**: "
-                if (hit.chunk_kind == "slide" and hit.speaker_label)
-                else ""
-            )
-            header = (
-                f"{rank_idx}. **{hit.recording_title}** (`{hit.recording_id}`, {date_str}) · "
-                f"`{hit.chunk_kind}`{cite_part}{kf_suffix}"
-            )
-            if "\n" in hit.content:
-                body_indented = "\n".join(f"   {ln}" for ln in hit.content.splitlines())
-                inline_block = f"{header}\n{body_indented}"
-            else:
-                body_indented = f"   {speaker_prefix}{hit.content}"
-                inline_block = f"{header} {speaker_prefix}{hit.content}"
-
-            before_block: str | None = None
-            if hit.context_before:
-                before_block = "\n".join(
-                    f"   > [before] {ln}" for ln in hit.context_before.splitlines()
-                )
-            after_block: str | None = None
-            if hit.context_after:
-                after_block = "\n".join(
-                    f"   > [after] {ln}" for ln in hit.context_after.splitlines()
-                )
-            rendered_hits.append(
-                {
-                    "header": header,
-                    "inline": inline_block,
-                    "body": body_indented,
-                    "before": before_block,
-                    "after": after_block,
-                }
-            )
-
-        def _assemble(items: list[dict[str, str | None]], extra_note: str | None = None) -> str:
-            parts: list[str] = [*notices]
-            for item in items:
-                if item["before"] is None and item["after"] is None:
-                    parts.append(item["inline"] or "")
-                else:
-                    lines_for_hit = [item["header"] or ""]
-                    if item["before"] is not None:
-                        lines_for_hit.append(item["before"])
-                    lines_for_hit.append(item["body"] or "")
-                    if item["after"] is not None:
-                        lines_for_hit.append(item["after"])
-                    parts.append("\n".join(lines_for_hit))
-            if extra_note:
-                parts.append(extra_note)
-            return "\n".join(parts)
-
-        payload_text = _assemble(rendered_hits)
-        if len(payload_text) > _MAX_TRANSCRIPT_PAGE_CHARS:
-            # Drop neighbor context first (lowest-ranked hits first) before dropping hits.
-            for idx in range(len(rendered_hits) - 1, -1, -1):
-                if rendered_hits[idx]["after"] is not None:
-                    rendered_hits[idx]["after"] = None
-                    payload_text = _assemble(rendered_hits)
-                    if len(payload_text) <= _MAX_TRANSCRIPT_PAGE_CHARS:
-                        break
-                if rendered_hits[idx]["before"] is not None:
-                    rendered_hits[idx]["before"] = None
-                    payload_text = _assemble(rendered_hits)
-                    if len(payload_text) <= _MAX_TRANSCRIPT_PAGE_CHARS:
-                        break
-
-        if len(payload_text) > _MAX_TRANSCRIPT_PAGE_CHARS:
-            trunc_note = f"_Note: Output truncated to {_MAX_TRANSCRIPT_PAGE_CHARS:,} characters._"
-            while (
-                len(rendered_hits) > 1
-                and len(_assemble(rendered_hits, trunc_note)) > _MAX_TRANSCRIPT_PAGE_CHARS
-            ):
-                rendered_hits.pop()
-            payload_text = _assemble(rendered_hits, trunc_note)
-            if len(payload_text) > _MAX_TRANSCRIPT_PAGE_CHARS:
-                budget = max(0, _MAX_TRANSCRIPT_PAGE_CHARS - len(trunc_note) - 4)
-                if budget > 0:
-                    payload_text = payload_text[:budget] + "...\n" + trunc_note
-                else:
-                    payload_text = trunc_note[:_MAX_TRANSCRIPT_PAGE_CHARS]
-
-        return _tool_result(
-            _wrap_untrusted_meeting_content(payload_text, source="search_protocols")
-        )
-
-    if name == "get_recording":
-        rec_id = _parse_uuid(arguments.get("recording_id"))
-        rec = _get_accessible_recording(db, principal, rec_id)
-        title = rec.title or f"{rec.provider} meeting"
-        lang = effective_recording_language(rec, get_settings())
-        lines = [
-            f"# {title}",
-            f"- ID: `{rec.id}`",
-            f"- Provider: `{rec.provider}` · Language: `{lang}`",
-            f"- Scheduled: {rec.starts_at.strftime('%Y-%m-%d %H:%M')}–"
-            f"{rec.ends_at.strftime('%H:%M UTC')}",
-            f"- Status: {_human_status_label(rec)}",
-            f"- UI: {origin}/ui#view=meetings&id={rec.id}",
-        ]
-        if rec.transcript_deleted_at is not None:
-            lines.append("\n_Transcript retention window has expired._")
-            return _tool_result("\n".join(lines))
-
-        exp = export_data(db, rec)
-        segs: list[dict[str, Any]] = list(exp.get("segments") or [])
-        keyframes: list[dict[str, Any]] = list(exp.get("keyframes") or [])
-        pause_windows: list[dict[str, Any]] = list(exp.get("pause_windows") or [])
-        speakers = sorted(
-            {str(s.get("speaker_label") or s.get("speaker_name") or "Unknown") for s in segs}
-        )
-        lines.append(
-            f"- Segments: {len(segs)} · Keyframes: {len(keyframes)} · "
-            f"Pause windows: {len(pause_windows)}"
-        )
-        if rec.participation_reason and rec.participation_reason != "normal":
-            lines.append(f"- End reason: `{rec.participation_reason}`")
-        if len(segs) == 0 and rec.participation == "ended" and rec.processing == "completed":
-            lines.append("- Note: No speech segments were captured for this recording.")
-        if speakers:
-            lines.append(f"- Speakers ({len(speakers)}): {', '.join(speakers)}")
-
-        summary = exp.get("summary")
-        if isinstance(summary, dict):
-            _append_summary_markdown(lines, summary, include_topics=True)
-
-        notes = str(exp.get("notes") or "").strip()
-        if notes:
-            lines.extend(["", "## Notes", notes])
-
-        if pause_windows:
-            lines.extend(["", "## Off-the-Record Pause Windows"])
-            for pw in pause_windows:
-                s_ts = short_timestamp(float(pw.get("offset_seconds") or 0.0))
-                end_off = pw.get("end_offset_seconds")
-                e_ts = short_timestamp(float(end_off)) if end_off is not None else "ongoing"
-                by = f" ({pw.get('by')})" if pw.get("by") else ""
-                lines.append(f"- [{s_ts}–{e_ts}] Off-the-Record{by}")
-
-        if keyframes:
-            lines.extend(["", "## Screen-Share Keyframes"])
-            for kf in keyframes:
-                off = round(float(kf.get("offset_seconds") or 0.0))
-                ts = kf.get("wall_clock") or short_timestamp(off)
-                uri = f"wortlaut://recordings/{rec.id}/keyframes/{kf['id']}.png"
-                vc = kf.get("visual_context")
-                vc_summary = (
-                    f" — {vc['summary']}" if isinstance(vc, dict) and vc.get("summary") else ""
-                )
-                lines.append(
-                    f"- [{ts} / +{off}s] **{kf.get('presenter') or 'Screen'}** "
-                    f"(keyframe_id=`{kf['id']}`, `{uri}`){vc_summary}"
-                )
-
-        return _tool_result(
-            _wrap_untrusted_meeting_content("\n".join(lines), source="get_recording")
-        )
-
-    if name == "get_transcript":
-        rec_id = _parse_uuid(arguments.get("recording_id"))
-        rec = _get_accessible_recording(db, principal, rec_id)
-        if rec.transcript_deleted_at is not None:
-            return _tool_error("Transcript retention window has expired for this recording.")
-        exp = export_data(db, rec)
-        origin_utc = exp.get("time_origin_utc")
-        all_segments: list[dict[str, Any]] = list(exp.get("segments") or [])
-        all_keyframes: list[dict[str, Any]] = list(exp.get("keyframes") or [])
-        all_pauses: list[dict[str, Any]] = list(exp.get("pause_windows") or [])
-        all_opt_outs: list[dict[str, Any]] = list(exp.get("opted_out_windows") or [])
-
-        speaker_filter = str(arguments.get("speaker") or "").strip().lower()
-        query_filter = str(arguments.get("query") or "").strip().lower()
-        start_sec = _parse_float(arguments.get("start_seconds"), "start_seconds")
-        end_sec = _parse_float(arguments.get("end_seconds"), "end_seconds")
-        offset = max(0, _parse_int(arguments.get("offset"), 0, "offset"))
-        limit = max(1, min(250, _parse_int(arguments.get("limit"), 80, "limit")))
-
-        filtered = []
-        for seg in all_segments:
-            spk = str(
-                seg.get("speaker_label") or seg.get("speaker_name") or seg.get("speaker_id") or ""
-            )
-            txt = str(seg.get("text") or "")
-            s_start = float(seg.get("start") or 0.0)
-            s_end = float(seg.get("end") or 0.0)
-            spk_id = str(seg.get("speaker_id") or "").lower()
-            if (
-                speaker_filter
-                and speaker_filter not in spk.lower()
-                and speaker_filter not in spk_id
-            ):
-                continue
-            if query_filter and query_filter not in txt.lower():
-                continue
-            if start_sec is not None and s_end < float(start_sec):
-                continue
-            if end_sec is not None and s_start > float(end_sec):
-                continue
-            filtered.append(seg)
-
-        out_keyframes = []
-        for kf in all_keyframes:
-            pres = str(kf.get("presenter") or "").lower()
-            pid = str(kf.get("participant_id") or "").lower()
-            kf_offset = float(kf.get("offset_seconds") or 0.0)
-            vc_text = ""
-            if isinstance(kf.get("visual_context"), dict):
-                vc_text = (
-                    f"{kf['visual_context'].get('summary') or ''} "
-                    f"{' '.join(kf['visual_context'].get('terms') or [])}"
-                ).lower()
-            if speaker_filter and speaker_filter not in pres and speaker_filter not in pid:
-                continue
-            if query_filter and query_filter not in pres and query_filter not in vc_text:
-                continue
-            if start_sec is not None and kf_offset < float(start_sec):
-                continue
-            if end_sec is not None and kf_offset > float(end_sec):
-                continue
-            out_keyframes.append(kf)
-
-        out_pauses = []
-        for pw in all_pauses:
-            if speaker_filter or query_filter:
-                continue
-            pw_offset = float(pw.get("offset_seconds") or 0.0)
-            if start_sec is not None and pw_offset < float(start_sec):
-                continue
-            if end_sec is not None and pw_offset > float(end_sec):
-                continue
-            out_pauses.append(pw)
-
-        out_opt_outs = []
-        for ow in all_opt_outs:
-            if speaker_filter or query_filter:
-                continue
-            ow_offset = float(ow.get("offset_seconds") or 0.0)
-            if start_sec is not None and ow_offset < float(start_sec):
-                continue
-            if end_sec is not None and ow_offset > float(end_sec):
-                continue
-            out_opt_outs.append(ow)
-
-        total_matching = len(filtered)
-        raw_page = filtered[offset : offset + limit]
-        page: list[dict[str, Any]] = []
-        char_budget = 0
-        for seg in raw_page:
-            seg_len = len(str(seg.get("text") or "")) + 80
-            if page and char_budget + seg_len > _MAX_TRANSCRIPT_PAGE_CHARS:
-                break
-            page.append(seg)
-            char_budget += seg_len
-        next_hint = (
-            f" · next offset={offset + len(page)}" if (offset + len(page)) < total_matching else ""
-        )
-        md_lines = [
-            f"# {rec.title or rec.provider} ({rec.starts_at.strftime('%Y-%m-%d %H:%M UTC')})",
-            f"Showing {len(page)} of {total_matching} segment(s) (offset={offset}{next_hint}):\n",
-        ]
-        if total_matching == 0 and speaker_filter and all_segments:
-            known_speakers = sorted(
-                {
-                    str(s.get("speaker_label") or s.get("speaker_name") or "Unknown")
-                    for s in all_segments
-                }
-            )
-            md_lines.append(
-                f"No segments matched speaker={arguments.get('speaker')!r}. "
-                f"Available speakers: {', '.join(known_speakers)}."
-            )
-        page_start = float(page[0].get("start") or 0.0) if page else 0.0
-        page_end = float(page[-1].get("end") or page_start) if page else float("inf")
-        in_page_opt_outs = [
-            ow
-            for ow in out_opt_outs
-            if (offset == 0 or float(ow.get("offset_seconds") or 0.0) >= page_start)
-            and (
-                (offset + len(page)) >= total_matching
-                or float(ow.get("offset_seconds") or 0.0) <= page_end
-            )
-        ]
-        timeline_md: list[tuple[float, int, str]] = []
-        for idx, seg in enumerate(page):
-            s_start = float(seg.get("start") or 0.0)
-            speaker_label = str(
-                seg.get("speaker_label")
-                or seg.get("speaker_name")
-                or ("Unbound Speaker" if seg.get("attribution_unknown") else "Speaker")
-            )
-            clock_label = (
-                wall_clock_time_de(origin_utc, s_start) if origin_utc else short_timestamp(s_start)
-            )
-            timeline_md.append(
-                (
-                    s_start,
-                    idx,
-                    f"[{clock_label} / +{round(s_start)}s] **{speaker_label}**: "
-                    f"{seg.get('text') or ''}",
-                )
-            )
-        for idx, ow in enumerate(in_page_opt_outs):
-            ow_start = float(ow.get("offset_seconds") or 0.0)
-            clock_label = (
-                wall_clock_time_de(origin_utc, ow_start)
-                if origin_utc
-                else short_timestamp(ow_start)
-            )
-            timeline_md.append(
-                (
-                    ow_start,
-                    100000 + idx,
-                    f"[{clock_label} / +{round(ow_start)}s] **(OPTED OUT COMMENT)**",
-                )
-            )
-        timeline_md.sort(key=lambda item: (item[0], item[1]))
-        for _, _, line in timeline_md:
-            md_lines.append(line)
-
-        if out_pauses:
-            md_lines.append("\nOff-the-record pause windows:")
-            for pw in out_pauses:
-                s_ts = short_timestamp(float(pw.get("offset_seconds") or 0.0))
-                end_off = pw.get("end_offset_seconds")
-                e_ts = short_timestamp(float(end_off)) if end_off is not None else "ongoing"
-                by = f" ({pw.get('by')})" if pw.get("by") else ""
-                md_lines.append(f"- [{s_ts}–{e_ts}] **OFF THE RECORD{by}**")
-
-        if out_keyframes:
-            md_lines.append("\nScreen-share keyframes:")
-            for kf in out_keyframes:
-                off = round(float(kf.get("offset_seconds") or 0.0))
-                ts = kf.get("wall_clock") or short_timestamp(off)
-                uri = f"wortlaut://recordings/{rec.id}/keyframes/{kf['id']}.png"
-                vc = kf.get("visual_context")
-                vc_summary = (
-                    f" — {vc['summary']}" if isinstance(vc, dict) and vc.get("summary") else ""
-                )
-                md_lines.append(
-                    f"- [{ts} / +{off}s] **{kf.get('presenter') or 'Screen'}** "
-                    f"(keyframe_id=`{kf['id']}`, `{uri}`){vc_summary}"
-                )
-
-        return _tool_result(
-            _wrap_untrusted_meeting_content("\n".join(md_lines), source="get_transcript")
-        )
-
-    if name == "get_keyframe":
-        rec_id = _parse_uuid(arguments.get("recording_id"), "recording_id")
-        kf_id = _parse_uuid(arguments.get("keyframe_id"), "keyframe_id")
-        rec = _get_accessible_recording(db, principal, rec_id)
-        if rec.transcript_deleted_at is not None:
-            return _tool_error("Transcript retention window has expired for this recording.")
-        kf, png_bytes = _load_verified_keyframe(db, rec, kf_id)
-        exp = export_data(db, rec)
-        kf_meta = next(
-            (item for item in (exp.get("keyframes") or []) if item.get("id") == str(kf.id)),
-            None,
-        )
-        off = round(float((kf_meta or {}).get("offset_seconds") or 0.0))
-        ts = (kf_meta or {}).get("wall_clock") or short_timestamp(off)
-        presenter = (kf_meta or {}).get("presenter") or kf.participant_name or "Screen"
-        caption_lines = [
-            f"Keyframe `{kf.id}` · [{ts} / +{off}s] · Presenter: **{presenter}** "
-            f"({kf.width}×{kf.height})"
-        ]
-        vc = (kf_meta or {}).get("visual_context")
-        if isinstance(vc, dict):
-            if vc.get("summary"):
-                caption_lines.append(f"Slide context: {vc['summary']}")
-            if vc.get("terms"):
-                caption_lines.append(f"Visible terms: {', '.join(str(t) for t in vc['terms'])}")
-        b64_png = base64.b64encode(png_bytes).decode("ascii")
-        return _tool_result(
-            _wrap_untrusted_meeting_content("\n".join(caption_lines), source="get_keyframe"),
-            extra_content=[
-                mcp_types.ImageContent(type="image", data=b64_png, mime_type="image/png")
-            ],
-        )
-
-    if name == "schedule_recording":
-        raw_url = str(arguments.get("meeting_url") or "").strip()
-        if not raw_url:
-            return _tool_error("meeting_url is required.")
-        try:
-            provider, normalized_url = normalize_meeting_url(raw_url)
-        except ValueError as exc:
-            return _tool_error(str(exc))
-
-        now = datetime.now(UTC)
-        raw_starts = arguments.get("starts_at")
-        if raw_starts:
-            try:
-                starts_at = datetime.fromisoformat(str(raw_starts))
-            except ValueError:
-                return _tool_error(
-                    "starts_at must be a valid ISO-8601 datetime with timezone "
-                    "(e.g. '2026-11-20T14:00:00+01:00' or 'Z'); omit starts_at to join now."
-                )
-            if starts_at.tzinfo is None:
-                return _tool_error(
-                    "starts_at requires an explicit timezone offset (e.g. 'Z' or '+01:00'); "
-                    "omit starts_at to join immediately."
-                )
-            starts_at = starts_at.astimezone(UTC)
-        else:
-            starts_at = now
-
-        duration_min = max(
-            5, min(240, _parse_int(arguments.get("duration_minutes"), 60, "duration_minutes"))
-        )
-        ends_at = starts_at + timedelta(minutes=duration_min)
-        title = " ".join(str(arguments.get("title") or "").split())[:200] or None
-        raw_lang = arguments.get("language")
-        norm_lang: str | None = None
-        if raw_lang is not None and str(raw_lang).strip():
-            try:
-                norm_lang = normalize_asr_language(str(raw_lang))
-            except ValueError as exc:
-                return _tool_error(str(exc))
-
-        if capacity_reached(db):
-            return _tool_error("Recording capacity limit reached on this wortlaut instance.")
-
-        idempotency_key = f"mcp-{uuid.uuid4()}"
-        digest_payload: dict[str, Any] = {
-            "meeting_url": normalized_url,
-            "starts_at": starts_at.isoformat(),
-            "ends_at": ends_at.isoformat(),
-        }
-        if provider != "webex":
-            digest_payload["provider"] = provider
-        if title is not None:
-            digest_payload["title"] = title
-        if norm_lang is not None:
-            digest_payload["language"] = norm_lang
-        digest = hashlib.sha256(json.dumps(digest_payload, sort_keys=True).encode()).hexdigest()
-
-        meta: dict[str, Any] = {}
-        if principal.name and principal.name.strip():
-            meta["owner_name"] = " ".join(principal.name.split())[:120]
-        if norm_lang is not None:
-            meta["asr_language"] = norm_lang
-        meta = add_inviter_email(meta, principal.email)
-
-        rec = Recording(
-            idempotency_key=idempotency_key,
-            request_digest=digest,
-            meeting_url=normalized_url,
-            provider=provider,
-            title=title,
-            owner_sub=principal.sub,
-            owner_email=principal.email.lower() if principal.email else None,
-            starts_at=starts_at,
-            ends_at=ends_at,
-            protocol_meta=meta,
-        )
-        db.add(rec)
-        try:
-            db.commit()
-        except IntegrityError:
-            db.rollback()
-            _audit_mcp_write(scope, tool="schedule_recording", outcome="conflict")
-            return _tool_error("Conflicting recording schedule request.")
-
-        _audit_mcp_write(
-            scope,
-            tool="schedule_recording",
-            outcome="ok",
-            recording_id=str(rec.id),
-            detail=rec.provider,
-        )
-        return _tool_result(
-            f"Scheduled {rec.provider} recording `{rec.id}` "
-            f"({rec.starts_at.isoformat()} -> {rec.ends_at.isoformat()}) · "
-            f"{origin}/ui#view=meetings&id={rec.id}"
-        )
-
-    if name == "cancel_recording":
-        rec_id = _parse_uuid(arguments.get("recording_id"))
-        _get_accessible_recording(db, principal, rec_id, for_update=False)
-        rec = cancel_recording_and_unlink_calendar(db, rec_id, datetime.now(UTC))
-        if rec is None:
-            _audit_mcp_write(
-                scope,
-                tool="cancel_recording",
-                outcome="not_found",
-                recording_id=str(rec_id),
-            )
-            return _tool_error(f"Recording {rec_id} not found.")
-        db.commit()
-        _audit_mcp_write(
-            scope,
-            tool="cancel_recording",
-            outcome="ok",
-            recording_id=str(rec.id),
-            detail=rec.participation,
-        )
-        return _tool_result(
-            f"Cancelled recording `{rec.id}` (participation=`{rec.participation}`)."
-        )
-
-    if name == "update_protocol":
-        rec_id = _parse_uuid(arguments.get("recording_id"))
-        rec = _get_accessible_recording(db, principal, rec_id, for_update=True)
-        if rec.transcript_deleted_at is not None:
-            _audit_mcp_write(
-                scope,
-                tool="update_protocol",
-                outcome="expired",
-                recording_id=str(rec.id),
-            )
-            return _tool_error("Transcript retention window has expired for this recording.")
-        meta = dict(rec.protocol_meta or {})
-        try:
-            meta = apply_protocol_metadata_fields(
-                rec,
-                meta,
-                title=arguments.get("title"),
-                has_title="title" in arguments and arguments["title"] is not None,
-                language=arguments.get("language"),
-                has_language="language" in arguments and arguments["language"] is not None,
-                notes=arguments.get("notes"),
-                has_notes="notes" in arguments and arguments["notes"] is not None,
-                speaker_overrides=(
-                    arguments["speaker_overrides"]
-                    if isinstance(arguments.get("speaker_overrides"), dict)
-                    else None
-                ),
-                term_replacements=(
-                    arguments["term_replacements"]
-                    if isinstance(arguments.get("term_replacements"), dict)
-                    else None
-                ),
-            )
-            exp = export_data(db, rec)
-            touched_summary, merged_summary = _merge_mcp_summary_fields(
-                meta.get("summary"),
-                arguments,
-                origin_utc=exp.get("time_origin_utc"),
-                segments=exp.get("segments") or [],
-                keyframes=exp.get("keyframes") or [],
-            )
-            if touched_summary:
-                if merged_summary is not None:
-                    meta["summary"] = merged_summary
-                else:
-                    meta.pop("summary", None)
-        except ValueError as exc:
-            _audit_mcp_write(
-                scope,
-                tool="update_protocol",
-                outcome="invalid_input",
-                recording_id=str(rec.id),
-            )
-            return _tool_error(str(exc))
-        invalidate_recording_rag_index(meta)
-        rec.protocol_meta = meta
-        db.commit()
-        _audit_mcp_write(
-            scope,
-            tool="update_protocol",
-            outcome="ok",
-            recording_id=str(rec.id),
-            detail=",".join(sorted(str(k) for k in arguments if k != "recording_id"))[:120] or "-",
-        )
-        return _tool_result(
-            f"Updated protocol `{rec.id}` "
-            f"(title={rec.title!r}, language={effective_recording_language(rec, get_settings())})."
-        )
-
-    if name == "list_calendar_events":
-        since_dt = parse_date_bound(arguments.get("since"), "since", is_upper=False)
-        until_dt = parse_date_bound(arguments.get("until"), "until", is_upper=True)
-        horizon = timedelta(days=get_settings().calendar_horizon_days)
-        if since_dt is None and until_dt is None:
-            resolved_since = datetime.now(UTC)
-            resolved_until = resolved_since + horizon
-        elif until_dt is None and since_dt is not None:
-            resolved_since = since_dt
-            resolved_until = since_dt + horizon
-        elif since_dt is None and until_dt is not None:
-            resolved_since = until_dt - horizon
-            resolved_until = until_dt
-        else:
-            resolved_since = since_dt if since_dt is not None else datetime.now(UTC)
-            resolved_until = until_dt if until_dt is not None else resolved_since + horizon
-        if resolved_until < resolved_since:
-            raise ValueError("until must be on or after since.")
-
-        raw_provider = arguments.get("provider")
-        provider_filter: str | None = None
-        if raw_provider is not None:
-            if not isinstance(raw_provider, str):
-                raise ValueError(f"provider must be a string (got {type(raw_provider).__name__}).")
-            prov = raw_provider.strip().lower()
-            if prov:
-                if prov not in VALID_PROVIDERS:
-                    raise ValueError(
-                        f"Invalid provider {raw_provider!r}. Allowed: {', '.join(VALID_PROVIDERS)}."
-                    )
-                provider_filter = prov
-
-        raw_include_skipped = arguments.get("include_skipped")
-        if raw_include_skipped is None:
-            include_skipped = True
-        elif isinstance(raw_include_skipped, bool):
-            include_skipped = raw_include_skipped
-        else:
-            raise ValueError(
-                f"include_skipped must be a boolean (got {type(raw_include_skipped).__name__})."
-            )
-
-        limit = max(1, min(50, _parse_int(arguments.get("limit"), 25, "limit")))
-        events, has_conn, sync_errors = query_synced_calendar_events(
-            scope.db,
-            scope.auth.principal,
-            since=resolved_since,
-            until=resolved_until,
-            provider=provider_filter,
-            include_skipped=include_skipped,
-            limit=limit,
-        )
-        if not events:
-            if not has_conn:
-                return _tool_result(
-                    "No Google Calendar or Microsoft 365 account is connected in wortlaut."
-                )
-            msg = "No synced calendar events found in the requested window."
-            if sync_errors:
-                msg += (
-                    " Note: Calendar sync reported an error; check /ui#view=calendar for details."
-                )
-            return _tool_result(msg)
-
-        lines = [f"Found {len(events)} synced calendar event(s):"]
-        if sync_errors:
-            lines.append(
-                "- Sync warning: Calendar sync reported an error; check /ui#view=calendar."
-            )
-        lines.append("")
-        for ev in events:
-            title = str(ev.get("title") or "").strip() or "Untitled meeting"
-            time_range = _format_utc_range(str(ev["starts_at"]), str(ev["ends_at"]))
-            auto_state = "auto_record=on" if ev.get("auto_record") else "auto_record=off"
-            parts = [
-                f"**{title}**",
-                f"id=`{ev['id']}`",
-                time_range,
-                f"meeting_provider=`{ev['meeting_provider']}`",
-                f"calendar_provider=`{ev['calendar_provider']}`",
-                f"`{auto_state}`",
-            ]
-            if not ev.get("auto_record"):
-                skip_reason = ev.get("skip_reason")
-                if skip_reason:
-                    parts.append(f"skip_reason=`{skip_reason}`")
-                elif ev.get("user_override") is False:
-                    parts.append("reason=`user_override_off`")
-                elif not ev.get("is_self_organized"):
-                    parts.append("reason=`external_invite`")
-            if ev.get("series_id"):
-                parts.append(f"series_id=`{ev['series_id']}`")
-            if scope.auth.principal.kind == "operator" and ev.get("owner_email"):
-                parts.append(f"owner_email=`{ev['owner_email']}`")
-            if ev.get("recording_id"):
-                rec_info = f"recording_id=`{ev['recording_id']}`"
-                if ev.get("recording_participation"):
-                    rec_info += f" participation=`{ev['recording_participation']}`"
-                if ev.get("recording_processing"):
-                    rec_info += f" processing=`{ev['recording_processing']}`"
-                parts.append(rec_info)
-            lines.append("- " + " | ".join(parts))
-        return _tool_result(
-            _wrap_untrusted_meeting_content("\n".join(lines), source="list_calendar_events")
-        )
-
-    if name == "toggle_calendar_event_recording":
-        event_id = _parse_uuid(
-            arguments.get("event_id"),
-            "event_id",
-            hint=_CALENDAR_EVENT_UUID_HINT,
-        )
-        raw_enabled = arguments.get("enabled")
-        if not isinstance(raw_enabled, bool):
-            raise ValueError(f"enabled must be a boolean (got {type(raw_enabled).__name__}).")
-        raw_scope = arguments.get("scope")
-        scope_arg: CalendarToggleScope
-        if raw_scope is None or (
-            isinstance(raw_scope, str) and raw_scope.strip().lower() == "event"
-        ):
-            scope_arg = "event"
-        elif isinstance(raw_scope, str) and raw_scope.strip().lower() == "series":
-            scope_arg = "series"
-        else:
-            raise ValueError("scope must be 'event' or 'series'.")
-
-        cal_principal = _calendar_principal(scope.auth.principal)
-        result = toggle_synced_event(
-            scope.db,
-            cal_principal,
-            event_id,
-            raw_enabled,
-            scope=scope_arg,
-        )
-        ends_dt = datetime.fromisoformat(str(result["ends_at"])).astimezone(UTC)
-        capacity_unscheduled = (
-            raw_enabled and result.get("recording_id") is None and ends_dt > datetime.now(UTC)
-        )
-        audit_detail = f"event={event_id} scope={scope_arg} enabled={raw_enabled}"
-        if capacity_unscheduled:
-            audit_detail += " capacity_unscheduled=true"
-        _audit_mcp_write(
-            scope,
-            tool="toggle_calendar_event_recording",
-            outcome="ok",
-            recording_id=str(result["recording_id"]) if result.get("recording_id") else None,
-            detail=audit_detail,
-        )
-        title = str(result.get("title") or "").strip() or "Untitled meeting"
-        lines = [
-            f"# {title}",
-            f"- Event ID: `{result['id']}`",
-            f"- Scope: `{scope_arg}`",
-            f"- Auto-record: `{'on' if result.get('auto_record') else 'off'}`",
-        ]
-        if result.get("series_auto_record") is not None:
-            lines.append(f"- Series rule: `{'on' if result['series_auto_record'] else 'off'}`")
-        if result.get("recording_id"):
-            part = result.get("recording_participation") or "scheduled"
-            lines.append(f"- Recording: `{result['recording_id']}` (`{part}`)")
-        else:
-            lines.append("- Recording: none")
-        if capacity_unscheduled:
-            lines.append(
-                "- Warning: System capacity limit reached; auto_record was saved "
-                "but no recording could be scheduled yet."
-            )
-        return _tool_result(
-            _wrap_untrusted_meeting_content(
-                "\n".join(lines), source="toggle_calendar_event_recording"
-            )
-        )
-
-    if name == "get_previous_meeting_context":
-        event_id = _parse_uuid(
-            arguments.get("event_id"),
-            "event_id",
-            hint=_CALENDAR_EVENT_UUID_HINT,
-        )
-        cal_principal = _calendar_principal(scope.auth.principal)
-        ctx = get_previous_series_context(scope.db, cal_principal, event_id)
-        prev = ctx.get("previous")
-        if not isinstance(prev, dict):
-            return _tool_result("No completed previous session found for this calendar event.")
-        title = str(prev.get("title") or "").strip() or "Untitled meeting"
-        started = (
-            datetime.fromisoformat(str(prev["starts_at"]))
-            .astimezone(UTC)
-            .strftime("%Y-%m-%d %H:%M UTC")
-        )
-        lines = [
-            f"# {title}",
-            f"- Previous recording ID: `{prev['previous_recording_id']}`",
-            f"- Started: {started}",
-        ]
-        has_summary_content = _append_summary_markdown(lines, prev, include_topics=False)
-        if not has_summary_content:
-            lines.extend(
-                [
-                    "",
-                    "_No summary generated for the previous session. Use get_recording or "
-                    "get_transcript with previous_recording_id to inspect the transcript._",
-                ]
-            )
-        return _tool_result(
-            _wrap_untrusted_meeting_content("\n".join(lines), source="get_previous_meeting_context")
-        )
-
-    raise MCPError(mcp_types.INVALID_PARAMS, f"Unknown tool: {name}")
+    handler = _TOOL_HANDLERS.get(name)
+    if handler is None:
+        raise MCPError(mcp_types.INVALID_PARAMS, f"Unknown tool: {name}")
+    return handler(scope, arguments)
 
 
 def _sdk_list_tools(scope: _McpCallScope) -> mcp_types.ListToolsResult:
@@ -2148,7 +2198,7 @@ def _dispatch_via_mcp_sdk(
             ),
             server_info=mcp_types.Implementation(
                 name=get_settings().assistant_name,
-                version="0.1.0",
+                version=_SERVER_VERSION,
             ),
             instructions=(
                 "Speaker-isolated meeting protocols and synced calendars "

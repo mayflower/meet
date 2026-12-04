@@ -1,7 +1,7 @@
 # One-Shot Multi-Inviter Protocol Email Delivery & Bearer-Link Removal (Issue #42, Phase 1)
 
 *   **Author:** @mariahaubner / @johannhartmann
-*   **Status:** Proposed
+*   **Status:** Implemented (Phase 1)
 *   **Date:** 2026-12-03
 
 ## Overview

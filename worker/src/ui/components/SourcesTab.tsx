@@ -13,7 +13,7 @@ import { Text } from '@astryxdesign/core/Text';
 import { VStack } from '@astryxdesign/core/VStack';
 import { EmptyState } from '@astryxdesign/core/EmptyState';
 import { formatDurationHuman, getSourceFilterKey } from '../api';
-import { useI18n } from '../i18n';
+import { formatPercent, useI18n } from '../i18n';
 import type { SourceSummary } from '../types';
 import { StatusIndicator } from './ui/primitives';
 
@@ -136,7 +136,7 @@ export function SourcesTab({
             />
           </div>
           <Text type="supporting" color="primary" weight="semibold" hasTabularNumbers>
-            {lang === 'en' ? `${src.share_pct}%` : `${src.share_pct} %`}
+            {formatPercent(src.share_pct, lang)}
           </Text>
         </HStack>
       ),
@@ -250,9 +250,7 @@ export function SourcesTab({
                         color="secondary"
                         hasTabularNumbers
                       >
-                        {lang === 'en'
-                          ? `${src.share_pct}% · ${formatDurationHuman(src.speech_seconds || 0)} · ${src.segment_count || 0} turns`
-                          : `${src.share_pct} % · ${formatDurationHuman(src.speech_seconds || 0)} · ${src.segment_count || 0} Beiträge`}
+                        {`${formatPercent(src.share_pct, lang)} · ${formatDurationHuman(src.speech_seconds || 0)} · ${src.segment_count || 0} ${tr('Beiträge', 'turns')}`}
                       </Text>
                     </VStack>
                   </HStack>

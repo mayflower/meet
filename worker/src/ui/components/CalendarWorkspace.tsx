@@ -46,7 +46,7 @@ import {
   updateCalendarConnection,
   updateCalendarEventTemplate,
 } from '../api';
-import { useI18n, type UiLang } from '../i18n';
+import { formatMeetingSlot, useI18n, type UiLang } from '../i18n';
 import type {
   CalendarConnectionInfo,
   CalendarEvent,
@@ -375,50 +375,10 @@ function formatCalendarSlot(
   endsAt: string | null | undefined,
   lang: UiLang
 ): string {
-  const localeTag = lang === 'en' ? 'en-US' : 'de-DE';
-  if (!startsAt) return lang === 'en' ? 'Recurring' : 'Serie';
-  const start = new Date(startsAt);
-  const now = new Date();
-  const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
-  const tomorrow = new Date(today.getTime() + 86400000);
-  const yesterday = new Date(today.getTime() - 86400000);
-  const targetDay = new Date(
-    start.getFullYear(),
-    start.getMonth(),
-    start.getDate()
-  );
-
-  let dayPrefix: string;
-  if (targetDay.getTime() === today.getTime()) {
-    dayPrefix = lang === 'en' ? 'Today' : 'Heute';
-  } else if (targetDay.getTime() === tomorrow.getTime()) {
-    dayPrefix = lang === 'en' ? 'Tomorrow' : 'Morgen';
-  } else if (targetDay.getTime() === yesterday.getTime()) {
-    dayPrefix = lang === 'en' ? 'Yesterday' : 'Gestern';
-  } else {
-    dayPrefix = start.toLocaleDateString(localeTag, {
-      weekday: 'short',
-      day: '2-digit',
-      month: '2-digit',
-      ...(start.getFullYear() !== now.getFullYear() ? { year: 'numeric' } : {}),
-    });
-  }
-
-  const startTime = start.toLocaleTimeString(localeTag, {
-    hour: '2-digit',
-    minute: '2-digit',
-    hour12: false,
+  return formatMeetingSlot(startsAt, endsAt, lang, {
+    includeYesterday: true,
+    includeYearIfDifferent: true,
   });
-  if (endsAt) {
-    const end = new Date(endsAt);
-    const endTime = end.toLocaleTimeString(localeTag, {
-      hour: '2-digit',
-      minute: '2-digit',
-      hour12: false,
-    });
-    return `${dayPrefix}, ${startTime} – ${endTime}`;
-  }
-  return `${dayPrefix}, ${startTime}`;
 }
 
 export function CalendarWorkspace({

@@ -51,7 +51,12 @@ import {
   PreviousSeriesContextCard,
   usePreviousSeriesContext,
 } from './CalendarWorkspace';
-import { buildAsrLanguageOptions, useI18n, type UiLang } from '../i18n';
+import {
+  buildAsrLanguageOptions,
+  formatMeetingSlot,
+  useI18n,
+  type UiLang,
+} from '../i18n';
 import {
   formatBotDisplayName,
   type CalendarConnectionInfo,
@@ -113,46 +118,7 @@ function formatUpcomingSlot(
   endsAt: string | null | undefined,
   lang: UiLang
 ): string {
-  const localeTag = lang === 'en' ? 'en-US' : 'de-DE';
-  if (!startsAt) return lang === 'en' ? 'Recurring' : 'Serie';
-  const start = new Date(startsAt);
-  const now = new Date();
-  const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
-  const tomorrow = new Date(today.getTime() + 86400000);
-  const targetDay = new Date(
-    start.getFullYear(),
-    start.getMonth(),
-    start.getDate()
-  );
-
-  let dayPrefix: string;
-  if (targetDay.getTime() === today.getTime()) {
-    dayPrefix = lang === 'en' ? 'Today' : 'Heute';
-  } else if (targetDay.getTime() === tomorrow.getTime()) {
-    dayPrefix = lang === 'en' ? 'Tomorrow' : 'Morgen';
-  } else {
-    dayPrefix = start.toLocaleDateString(localeTag, {
-      weekday: 'short',
-      day: '2-digit',
-      month: '2-digit',
-    });
-  }
-
-  const startTime = start.toLocaleTimeString(localeTag, {
-    hour: '2-digit',
-    minute: '2-digit',
-    hour12: false,
-  });
-  if (endsAt) {
-    const end = new Date(endsAt);
-    const endTime = end.toLocaleTimeString(localeTag, {
-      hour: '2-digit',
-      minute: '2-digit',
-      hour12: false,
-    });
-    return `${dayPrefix}, ${startTime} – ${endTime}`;
-  }
-  return `${dayPrefix}, ${startTime}`;
+  return formatMeetingSlot(startsAt, endsAt, lang);
 }
 
 export function RecordingSidebar({

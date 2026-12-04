@@ -234,13 +234,7 @@ def release_pod_evidence(core, attempt, namespace):
                 raise
 
 
-def reconcile_attempt(db, recording, attempt, batch, core, now):
-    namespace = get_settings().namespace
-    if attempt.process_ended_at is not None:
-        release_pod_evidence(core, attempt, namespace)
-        forget_secret(core, attempt, namespace)
-        attempt.secret_deleted_at = now
-        return
+def _ensure_attempt_job(db, recording, attempt, batch, core, namespace, now):
     job = read_job(batch, attempt.job_name, namespace)
     if job is not None:
         if (job.metadata.labels or {}).get(LABEL) != str(attempt.id) or (
@@ -250,13 +244,14 @@ def reconcile_attempt(db, recording, attempt, batch, core, now):
                 "unknown",
                 "job_identity_changed",
             )
-            return
+            return None, recording
         attempt.job_uid = job.metadata.uid
-    elif attempt.job_uid or attempt.worker_id or attempt.pod_uids:
+        return job, recording
+    if attempt.job_uid or attempt.worker_id or attempt.pod_uids:
         # A deleted/force-deleted object is not evidence that its process ended.
         recording.participation, recording.participation_reason = "unknown", "job_missing"
-        return
-    elif recording.cancelled_at or recording.audio_closed_at or recording.ends_at <= now:
+        return None, recording
+    if recording.cancelled_at or recording.audio_closed_at or recording.ends_at <= now:
         # No Job has ever been observed. Never create it after an atomic cancellation.
         # Inspect Pods too: a lost Create response may have preceded Job deletion.
         pods = core.list_namespaced_pod(
@@ -272,99 +267,141 @@ def reconcile_attempt(db, recording, attempt, batch, core, now):
             attempt.secret_deleted_at = now
         else:
             recording.participation, recording.participation_reason = "unknown", "job_missing"
-        return
-    else:
-        # An intent without observed identity or claim is retryable with the
-        # same Job/attempt/credential. A Pod from a lost Create still fences it.
-        if attempt.job_create_requested_at:
-            pods = core.list_namespaced_pod(
-                namespace, label_selector=f"{LABEL}={attempt.id}", _request_timeout=TIMEOUT
-            ).items
-            if pods:
-                recording.participation, recording.participation_reason = "unknown", "job_missing"
-                return
-        # A persisted attempt precedes Secret creation. Recover a lost Secret
-        # response, but never launch a Job with a missing bootstrap credential.
-        try:
-            secret = core.read_namespaced_secret(
-                attempt.job_name, namespace, _request_timeout=TIMEOUT
-            )
-        except ApiException as error:
-            if error.status != 404:
-                raise
-            pods = core.list_namespaced_pod(
-                namespace, label_selector=f"{LABEL}={attempt.id}", _request_timeout=TIMEOUT
-            ).items
-            if not attempt.job_create_requested_at and not pods:
-                attempt.ended_at = attempt.process_ended_at = now
-                attempt.end_reason = "bootstrap_secret_missing"
-                recording.participation, recording.participation_reason = (
-                    "ended",
-                    attempt.end_reason,
-                )
-                db.commit()
-                forget_secret(core, attempt, namespace)
-                attempt.secret_deleted_at = now
-            else:
-                recording.participation, recording.participation_reason = (
-                    "unknown",
-                    "bootstrap_secret_missing",
-                )
-            return
-        if (secret.metadata.labels or {}).get(LABEL) != str(attempt.id):
-            recording.participation, recording.participation_reason = (
-                "unknown",
-                "bootstrap_secret_identity_changed",
-            )
-            return
-        # Record intent before the network call. If its result is lost and the
-        # Job later disappears, even a restart cannot mistake that for no start.
-        attempt.job_create_requested_at = attempt.job_create_requested_at or now
-        db.commit()
-        recording = db.scalar(
-            select(Recording).where(Recording.id == attempt.recording_id).with_for_update()
-        )
-        db.refresh(attempt)
-        if recording.cancelled_at or recording.audio_closed_at or recording.ends_at <= now:
-            if attempt.worker_id:
-                recording.participation, recording.participation_reason = "unknown", "job_missing"
-                return
+        return None, recording
+    # An intent without observed identity or claim is retryable with the
+    # same Job/attempt/credential. A Pod from a lost Create still fences it.
+    if attempt.job_create_requested_at:
+        pods = core.list_namespaced_pod(
+            namespace, label_selector=f"{LABEL}={attempt.id}", _request_timeout=TIMEOUT
+        ).items
+        if pods:
+            recording.participation, recording.participation_reason = "unknown", "job_missing"
+            return None, recording
+    # A persisted attempt precedes Secret creation. Recover a lost Secret
+    # response, but never launch a Job with a missing bootstrap credential.
+    try:
+        secret = core.read_namespaced_secret(attempt.job_name, namespace, _request_timeout=TIMEOUT)
+    except ApiException as error:
+        if error.status != 404:
+            raise
+        pods = core.list_namespaced_pod(
+            namespace, label_selector=f"{LABEL}={attempt.id}", _request_timeout=TIMEOUT
+        ).items
+        if not attempt.job_create_requested_at and not pods:
             attempt.ended_at = attempt.process_ended_at = now
-            attempt.end_reason = "cancelled" if recording.cancelled_at else "deadline"
-            recording.participation, recording.participation_reason = "ended", attempt.end_reason
+            attempt.end_reason = "bootstrap_secret_missing"
+            recording.participation, recording.participation_reason = (
+                "ended",
+                attempt.end_reason,
+            )
             db.commit()
             forget_secret(core, attempt, namespace)
             attempt.secret_deleted_at = now
-            return
-        # A Create conflict means adopting this same named Job, never a new name.
-        try:
-            job = batch.create_namespaced_job(
-                namespace, job_body(recording, attempt), _request_timeout=TIMEOUT
-            )
-        except ApiException as error:
-            if error.status in (400, 401, 403, 422):
-                # An authoritative rejection did not create a process. Preserve
-                # the attempt tombstone, prohibit claims and release its Secret.
-                attempt.ended_at = attempt.process_ended_at = now
-                attempt.end_reason = "job_create_rejected"
-                recording.participation = "ended"
-                recording.participation_reason = attempt.end_reason
-                db.commit()
-                forget_secret(core, attempt, namespace)
-                attempt.secret_deleted_at = now
-                return
-            if error.status != 409:
-                raise
-            job = read_job(batch, attempt.job_name, namespace)
-        if job is None or (job.metadata.labels or {}).get(LABEL) != str(attempt.id):
+        else:
             recording.participation, recording.participation_reason = (
                 "unknown",
-                "job_identity_changed",
+                "bootstrap_secret_missing",
             )
-            return
-        attempt.job_uid = job.metadata.uid
-        if attempt.worker_id is None:
-            recording.participation, recording.participation_reason = "preparing", None
+        return None, recording
+    if (secret.metadata.labels or {}).get(LABEL) != str(attempt.id):
+        recording.participation, recording.participation_reason = (
+            "unknown",
+            "bootstrap_secret_identity_changed",
+        )
+        return None, recording
+    # Record intent before the network call. If its result is lost and the
+    # Job later disappears, even a restart cannot mistake that for no start.
+    attempt.job_create_requested_at = attempt.job_create_requested_at or now
+    db.commit()
+    recording = db.scalar(
+        select(Recording).where(Recording.id == attempt.recording_id).with_for_update()
+    )
+    db.refresh(attempt)
+    if recording.cancelled_at or recording.audio_closed_at or recording.ends_at <= now:
+        if attempt.worker_id:
+            recording.participation, recording.participation_reason = "unknown", "job_missing"
+            return None, recording
+        attempt.ended_at = attempt.process_ended_at = now
+        attempt.end_reason = "cancelled" if recording.cancelled_at else "deadline"
+        recording.participation, recording.participation_reason = "ended", attempt.end_reason
+        db.commit()
+        forget_secret(core, attempt, namespace)
+        attempt.secret_deleted_at = now
+        return None, recording
+    # A Create conflict means adopting this same named Job, never a new name.
+    try:
+        job = batch.create_namespaced_job(
+            namespace, job_body(recording, attempt), _request_timeout=TIMEOUT
+        )
+    except ApiException as error:
+        if error.status in (400, 401, 403, 422):
+            # An authoritative rejection did not create a process. Preserve
+            # the attempt tombstone, prohibit claims and release its Secret.
+            attempt.ended_at = attempt.process_ended_at = now
+            attempt.end_reason = "job_create_rejected"
+            recording.participation = "ended"
+            recording.participation_reason = attempt.end_reason
+            db.commit()
+            forget_secret(core, attempt, namespace)
+            attempt.secret_deleted_at = now
+            return None, recording
+        if error.status != 409:
+            raise
+        job = read_job(batch, attempt.job_name, namespace)
+    if job is None or (job.metadata.labels or {}).get(LABEL) != str(attempt.id):
+        recording.participation, recording.participation_reason = "unknown", "job_identity_changed"
+        return None, recording
+    attempt.job_uid = job.metadata.uid
+    if attempt.worker_id is None:
+        recording.participation, recording.participation_reason = "preparing", None
+    return job, recording
+
+
+def _sync_attempt_deadline(batch, recording, attempt, job, namespace, now):
+    if recording.cancelled_at or recording.audio_closed_at or recording.ends_at <= now:
+        # The deadline sends SIGTERM and deletes Pods. Our finalizer retains
+        # their exit status until termination is durably recorded above.
+        elapsed = int((now - job.status.start_time).total_seconds()) if job.status.start_time else 0
+        deadline = max(1, elapsed)
+        if not job.spec.active_deadline_seconds or job.spec.active_deadline_seconds > deadline:
+            batch.patch_namespaced_job(
+                attempt.job_name,
+                namespace,
+                {
+                    "metadata": {"resourceVersion": job.metadata.resource_version},
+                    "spec": {"activeDeadlineSeconds": deadline},
+                },
+                _request_timeout=TIMEOUT,
+            )
+    elif job.status.start_time and attempt.credential_expires_at > now:
+        target_deadline = max(
+            1, int((attempt.credential_expires_at - job.status.start_time).total_seconds())
+        )
+        if (
+            job.spec.active_deadline_seconds
+            and target_deadline > job.spec.active_deadline_seconds + 30
+        ):
+            batch.patch_namespaced_job(
+                attempt.job_name,
+                namespace,
+                {
+                    "metadata": {"resourceVersion": job.metadata.resource_version},
+                    "spec": {"activeDeadlineSeconds": target_deadline},
+                },
+                _request_timeout=TIMEOUT,
+            )
+
+
+def reconcile_attempt(db, recording, attempt, batch, core, now):
+    namespace = get_settings().namespace
+    if attempt.process_ended_at is not None:
+        release_pod_evidence(core, attempt, namespace)
+        forget_secret(core, attempt, namespace)
+        attempt.secret_deleted_at = now
+        return
+    job, recording = _ensure_attempt_job(db, recording, attempt, batch, core, namespace, now)
+    if job is None:
+        return
     pods = core.list_namespaced_pod(
         namespace, label_selector=f"{LABEL}={attempt.id}", _request_timeout=TIMEOUT
     ).items
@@ -404,38 +441,7 @@ def reconcile_attempt(db, recording, attempt, batch, core, now):
         forget_secret(core, attempt, namespace)
         attempt.secret_deleted_at = now
         return
-    if recording.cancelled_at or recording.audio_closed_at or recording.ends_at <= now:
-        # The deadline sends SIGTERM and deletes Pods. Our finalizer retains
-        # their exit status until termination is durably recorded above.
-        elapsed = int((now - job.status.start_time).total_seconds()) if job.status.start_time else 0
-        deadline = max(1, elapsed)
-        if not job.spec.active_deadline_seconds or job.spec.active_deadline_seconds > deadline:
-            batch.patch_namespaced_job(
-                attempt.job_name,
-                namespace,
-                {
-                    "metadata": {"resourceVersion": job.metadata.resource_version},
-                    "spec": {"activeDeadlineSeconds": deadline},
-                },
-                _request_timeout=TIMEOUT,
-            )
-    elif job.status.start_time and attempt.credential_expires_at > now:
-        target_deadline = max(
-            1, int((attempt.credential_expires_at - job.status.start_time).total_seconds())
-        )
-        if (
-            job.spec.active_deadline_seconds
-            and target_deadline > job.spec.active_deadline_seconds + 30
-        ):
-            batch.patch_namespaced_job(
-                attempt.job_name,
-                namespace,
-                {
-                    "metadata": {"resourceVersion": job.metadata.resource_version},
-                    "spec": {"activeDeadlineSeconds": target_deadline},
-                },
-                _request_timeout=TIMEOUT,
-            )
+    _sync_attempt_deadline(batch, recording, attempt, job, namespace, now)
     if previous - current:
         recording.participation, recording.participation_reason = "unknown", "pod_missing"
     elif (

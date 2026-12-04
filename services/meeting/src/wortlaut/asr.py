@@ -518,13 +518,14 @@ def retry_job(engine, identifier: str, reason: str, permanent: bool, *, delay_se
         db.commit()
 
 
-def _build_asr_context_and_echo(
-    db: Session, job: AsrJob, stream: AudioStream, settings=None
-) -> tuple[str | None, dict[str, Any]]:
-    settings = settings or get_settings()
-    attempt = db.get(Attempt, stream.attempt_id) if stream.attempt_id else None
-    recording = db.get(Recording, attempt.recording_id) if attempt else None
-
+def _collect_asr_context_participants(
+    db: Session,
+    recording: Recording | None,
+    attempt: Attempt | None,
+    job: AsrJob,
+    stream: AudioStream,
+    meta: dict[str, Any],
+) -> tuple[list[str], dict[str, str], set[str]]:
     attempts = (
         db.scalars(select(Attempt).where(Attempt.recording_id == recording.id)).all()
         if recording is not None
@@ -548,9 +549,6 @@ def _build_asr_context_and_echo(
         b_pid = str(job.binding.get("participant_id") or job.binding.get("speaker_id") or "current")
         raw_names[b_pid] = " ".join(str(job.binding["participant_name"]).split())
 
-    meta = (
-        recording.protocol_meta if recording and isinstance(recording.protocol_meta, dict) else {}
-    )
     _, opted_out_norm = (
         collect_opted_out_speakers(recording, attempts, raw_names)
         if recording is not None
@@ -560,22 +558,14 @@ def _build_asr_context_and_echo(
     if isinstance(speaker_overrides, dict):
         for ov_key, ov_val in speaker_overrides.items():
             clean_ov = " ".join(str(ov_val or "").split())
-            if not clean_ov:
-                continue
-            if is_speaker_opted_out(
-                opted_out_norm,
-                participant_id=str(ov_key),
-                participant_name=clean_ov,
+            if clean_ov and not is_speaker_opted_out(
+                opted_out_norm, participant_id=str(ov_key), participant_name=clean_ov
             ):
-                continue
-            raw_names[f"override:{ov_key}"] = clean_ov
+                raw_names[f"override:{ov_key}"] = clean_ov
     for idx_att, att_name in enumerate(meta.get("attendee_names") or []):
         clean_att = " ".join(str(att_name or "").split())
-        if not clean_att:
-            continue
-        if is_speaker_opted_out(opted_out_norm, participant_name=clean_att):
-            continue
-        raw_names.setdefault(f"attendee:{idx_att}", clean_att)
+        if clean_att and not is_speaker_opted_out(opted_out_norm, participant_name=clean_att):
+            raw_names.setdefault(f"attendee:{idx_att}", clean_att)
 
     participant_list: list[str] = []
     seen_names: set[str] = set()
@@ -588,7 +578,19 @@ def _build_asr_context_and_echo(
         participant_list.append(pname[:60])
         if len(participant_list) >= 16:
             break
+    return participant_list, raw_names, opted_out_norm
 
+
+def _collect_asr_context_glossary(
+    db: Session,
+    recording: Recording | None,
+    job: AsrJob,
+    stream: AudioStream,
+    meta: dict[str, Any],
+    raw_names: dict[str, str],
+    opted_out_norm: set[str],
+    settings,
+) -> list[str]:
     from wortlaut.exports import extract_org_glossary_hints
     from wortlaut.glossary import resolve_recording_glossary
 
@@ -598,12 +600,11 @@ def _build_asr_context_and_echo(
     )
     org_hints = extract_org_glossary_hints(meta.get("attendee_emails"))
     resolved_glossary_terms, _ = resolve_recording_glossary(db, recording, settings)
-    glossary_terms: list[str] = []
-    seen_terms: set[str] = set()
     term_replacements = meta.get("term_replacements")
     replacement_targets = (
         list(term_replacements.values()) if isinstance(term_replacements, dict) else []
     )
+
     visual_terms: list[str] = []
     raw_kf_ctx = meta.get("keyframe_context")
     if recording is not None and isinstance(raw_kf_ctx, dict) and raw_kf_ctx:
@@ -646,8 +647,11 @@ def _build_asr_context_and_echo(
                 visual_terms.extend(
                     vt for vt in (entry_kf.get("terms") or []) if isinstance(vt, str) and vt.strip()
                 )
+
     concise_visual_terms = [vt for vt in visual_terms if len(vt.strip()) <= 32]
     verbose_visual_terms = [vt for vt in visual_terms if len(vt.strip()) > 32]
+    glossary_terms: list[str] = []
+    seen_terms: set[str] = set()
     for raw_term in [
         *replacement_targets,
         *resolved_glossary_terms,
@@ -660,28 +664,50 @@ def _build_asr_context_and_echo(
         if term and term.lower() not in seen_terms and len(glossary_terms) < 48:
             seen_terms.add(term.lower())
             glossary_terms.append(term)
+    return glossary_terms
 
-    prior_text = ""
-    if stream.id is not None:
-        prior_seg = db.scalar(
-            select(TranscriptSegment)
-            .join(AsrJob, AsrJob.id == TranscriptSegment.id)
-            .where(
-                AsrJob.stream_id == stream.id,
-                AsrJob.id != job.id,
-                AsrJob.end_sample <= job.start_sample + RATE,
-                AsrJob.end_sample >= max(0, job.start_sample - 15 * RATE),
-            )
-            .order_by(AsrJob.end_sample.desc())
-            .limit(1)
+
+def _load_prior_asr_text(db: Session, stream: AudioStream, job: AsrJob) -> str:
+    if stream.id is None:
+        return ""
+    prior_seg = db.scalar(
+        select(TranscriptSegment)
+        .join(AsrJob, AsrJob.id == TranscriptSegment.id)
+        .where(
+            AsrJob.stream_id == stream.id,
+            AsrJob.id != job.id,
+            AsrJob.end_sample <= job.start_sample + RATE,
+            AsrJob.end_sample >= max(0, job.start_sample - 15 * RATE),
         )
-        if prior_seg is not None and isinstance(prior_seg.result, dict):
-            prior_conf = prior_seg.result.get("confidence")
-            conf_ok = not _is_number(prior_conf) or float(prior_conf) >= 0.45
-            if conf_ok and not stream_binding_opted_out(db, stream, prior_seg.result):
-                candidate = " ".join(str(prior_seg.result.get("text") or "").split())
-                if candidate:
-                    prior_text = candidate[-120:]
+        .order_by(AsrJob.end_sample.desc())
+        .limit(1)
+    )
+    if prior_seg is None or not isinstance(prior_seg.result, dict):
+        return ""
+    prior_conf = prior_seg.result.get("confidence")
+    conf_ok = not _is_number(prior_conf) or float(prior_conf) >= 0.45
+    if not conf_ok or stream_binding_opted_out(db, stream, prior_seg.result):
+        return ""
+    candidate = " ".join(str(prior_seg.result.get("text") or "").split())
+    return candidate[-120:] if candidate else ""
+
+
+def _build_asr_context_and_echo(
+    db: Session, job: AsrJob, stream: AudioStream, settings=None
+) -> tuple[str | None, dict[str, Any]]:
+    settings = settings or get_settings()
+    attempt = db.get(Attempt, stream.attempt_id) if stream.attempt_id else None
+    recording = db.get(Recording, attempt.recording_id) if attempt else None
+    meta = (
+        recording.protocol_meta if recording and isinstance(recording.protocol_meta, dict) else {}
+    )
+    participant_list, raw_names, opted_out_norm = _collect_asr_context_participants(
+        db, recording, attempt, job, stream, meta
+    )
+    glossary_terms = _collect_asr_context_glossary(
+        db, recording, job, stream, meta, raw_names, opted_out_norm, settings
+    )
+    prior_text = _load_prior_asr_text(db, stream, job)
 
     lang_spec = effective_recording_language(recording, settings)
     use_de_labels = lang_spec == "German" or (

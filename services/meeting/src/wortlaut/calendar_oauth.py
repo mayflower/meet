@@ -3,7 +3,6 @@
 import base64
 import hashlib
 import html
-import json
 import logging
 import re
 import uuid
@@ -15,6 +14,7 @@ from urllib.parse import quote, urlsplit
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 import httpx
+import jwt
 from cryptography.fernet import Fernet, InvalidToken, MultiFernet
 from fastapi import HTTPException
 from sqlalchemy import delete, or_, select
@@ -146,14 +146,17 @@ def _decode_jwt_email(id_token: str | None) -> str | None:
     if not id_token or id_token.count(".") != 2:
         return None
     try:
-        payload_b64 = id_token.split(".")[1]
-        pad = "=" * (-len(payload_b64) % 4)
-        claims = json.loads(base64.urlsafe_b64decode(payload_b64 + pad).decode("utf-8"))
+        claims = jwt.decode(
+            id_token,
+            options={"verify_signature": False, "verify_exp": False, "verify_aud": False},
+        )
+        if not isinstance(claims, dict):
+            return None
         for key in ("email", "preferred_username", "upn"):
             val = claims.get(key)
             if isinstance(val, str) and "@" in val:
                 return val.strip().lower()
-    except Exception:
+    except jwt.PyJWTError:
         return None
     return None
 

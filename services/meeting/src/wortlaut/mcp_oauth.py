@@ -37,7 +37,12 @@ from wortlaut.oidc import (
     verify_user_session_token,
 )
 from wortlaut.settings import derive_subkey, get_settings
-from wortlaut.ui import FAVICON_DATA_URI
+from wortlaut.ui import (
+    BRAND_WAVEFORM_SVG,
+    FAVICON_DATA_URI,
+    STONE_THEME_INIT_SCRIPT,
+    STONE_THEME_VARS_CSS,
+)
 
 MCP_SCOPES: tuple[str, ...] = ("mcp:read", "mcp:write")
 DEFAULT_SCOPE_STRING = "mcp:read"
@@ -492,6 +497,191 @@ def _verify_consent_cookie(request: Request, auth_id: uuid.UUID) -> bool:
     return secrets.compare_digest(sig, expected)
 
 
+_OAUTH_CARD_CSS = (
+    STONE_THEME_VARS_CSS
+    + """
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      min-height: 100vh;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 24px;
+      background: var(--bg);
+      color: var(--text);
+      font-family: system-ui, -apple-system, sans-serif;
+      line-height: 1.55;
+      -webkit-font-smoothing: antialiased;
+    }
+    .card {
+      width: 100%;
+      max-width: 520px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      overflow: hidden;
+    }
+    .card-top {
+      padding: 14px 24px;
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+    }
+    .brand {
+      display: inline-flex;
+      align-items: center;
+      gap: 9px;
+      font-size: 13.5px;
+      font-weight: 700;
+      letter-spacing: -0.01em;
+      color: var(--text);
+    }
+    .brand-mark {
+      width: 26px;
+      height: 26px;
+      border-radius: 7px;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      background: var(--emerald-bg);
+      border: 1px solid var(--emerald-border);
+      color: var(--emerald-ink);
+    }
+    .proto-pill {
+      display: inline-block;
+      font-size: 11.5px;
+      font-weight: 600;
+      color: var(--muted);
+      background: var(--muted-bg);
+      border: 1px solid var(--border);
+      padding: 2px 9px;
+      border-radius: 999px;
+    }
+    .card-body { padding: 24px; }
+    h1 {
+      margin: 0 0 6px;
+      font-size: 20px;
+      font-weight: 700;
+      letter-spacing: -0.02em;
+      line-height: 1.28;
+    }
+    .sub { margin: 0 0 18px; font-size: 13.5px; color: var(--muted); }
+    .meta-box {
+      background: var(--muted-bg);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 11px 14px;
+      margin-bottom: 16px;
+      font-size: 12.5px;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+    .meta-row { display: flex; justify-content: space-between; gap: 12px; }
+    .meta-key { color: var(--muted); flex-shrink: 0; }
+    .meta-val {
+      font-weight: 600;
+      text-align: right;
+      overflow-wrap: anywhere;
+      font-family: 'Liberation Mono', 'DejaVu Sans Mono', ui-monospace, monospace;
+      font-size: 13px;
+    }
+    .scope-item {
+      display: flex;
+      align-items: flex-start;
+      gap: 10px;
+      padding: 12px 14px;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      margin-bottom: 10px;
+      cursor: pointer;
+    }
+    .scope-item input {
+      margin-top: 3px;
+      accent-color: var(--accent);
+      width: 16px;
+      height: 16px;
+      flex-shrink: 0;
+    }
+    .scope-title { font-size: 13.5px; font-weight: 600; display: block; }
+    .scope-desc { font-size: 12.5px; color: var(--muted); display: block; margin-top: 2px; }
+    .field-group { margin-bottom: 16px; }
+    .field-group label { display: block; font-size: 13px; font-weight: 600; margin-bottom: 6px; }
+    .field-group input {
+      width: 100%;
+      padding: 9px 12px;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+      background: var(--bg);
+      color: var(--text);
+      font-size: 13.5px;
+    }
+    .field-group input:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+    .err-box {
+      background: var(--danger-bg);
+      border: 1px solid var(--danger-border);
+      color: var(--danger-text);
+      padding: 10px 12px;
+      border-radius: 8px;
+      font-size: 13px;
+      margin-bottom: 16px;
+    }
+    .actions { display: flex; gap: 10px; margin-top: 20px; }
+    .stack { display: flex; flex-direction: column; gap: 10px; }
+    button, .btn {
+      flex: 1;
+      display: block;
+      text-align: center;
+      text-decoration: none;
+      padding: 9px 16px;
+      border-radius: 999px;
+      font-size: 13.5px;
+      font-weight: 600;
+      cursor: pointer;
+      border: 1px solid var(--border);
+      transition: background 0.15s ease;
+    }
+    .btn-primary { background: var(--accent); color: var(--accent-fg); border-color: transparent; }
+    .btn-primary:hover { background: var(--accent-hover); }
+    .btn-secondary { background: transparent; color: var(--text); }
+    .btn-secondary:hover { background: var(--muted-bg); }
+    .hint { margin: 16px 0 0; font-size: 12px; color: var(--muted); text-align: center; }"""
+)
+
+
+def _render_oauth_card_html(*, lang: str, title: str, body_html: str) -> str:
+    return f"""<!DOCTYPE html>
+<html lang="{lang}" data-theme="dark" data-astryx-theme="stone">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{title}</title>
+  <link rel="icon" type="image/svg+xml" href="{FAVICON_DATA_URI}">
+  <style>
+{_OAUTH_CARD_CSS}
+  </style>
+{STONE_THEME_INIT_SCRIPT}
+</head>
+<body>
+  <main class="card">
+    <div class="card-top">
+      <span class="brand">
+        <span class="brand-mark" aria-hidden="true">{BRAND_WAVEFORM_SVG}</span>
+        <span>Wortlaut.cloud</span>
+      </span>
+      <span class="proto-pill">MCP · OAuth 2.1</span>
+    </div>
+    <div class="card-body">
+{body_html}
+    </div>
+  </main>
+</body>
+</html>"""
+
+
 def _render_consent_html(
     *,
     auth_row: McpOAuthAuthorization,
@@ -613,217 +803,7 @@ def _render_consent_html(
         """
     )
 
-    return f"""<!DOCTYPE html>
-<html lang="{"en" if is_en else "de"}" data-theme="dark" data-astryx-theme="stone">
-<head>
-  <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>{title}</title>
-  <link rel="icon" type="image/svg+xml" href="{FAVICON_DATA_URI}">
-  <style>
-    :root {{
-      color-scheme: light dark;
-      --bg: light-dark(#fafaf9, #111113);
-      --surface: light-dark(#ffffff, #18181b);
-      --muted-bg: light-dark(#f5f5f4, #222226);
-      --border: light-dark(#e7e5e4, #27272a);
-      --text: light-dark(#1c1917, #fafaf9);
-      --muted: light-dark(#57534e, #a8a29e);
-      --accent: light-dark(#047857, #10b981);
-      --accent-fg: light-dark(#ffffff, #052e16);
-      --accent-hover: light-dark(#065f46, #34d399);
-      --emerald-ink: light-dark(#047857, #34d399);
-      --emerald-bg: light-dark(rgba(5, 150, 105, 0.09), rgba(16, 185, 129, 0.12));
-      --emerald-border: light-dark(rgba(5, 150, 105, 0.28), rgba(16, 185, 129, 0.32));
-      --danger-bg: light-dark(#fef2f2, rgba(239, 68, 68, 0.12));
-      --danger-border: light-dark(#fecaca, rgba(239, 68, 68, 0.36));
-      --danger-text: light-dark(#991b1b, #fca5a5);
-    }}
-    html[data-theme="light"] {{ color-scheme: light; }}
-    html[data-theme="dark"] {{ color-scheme: dark; }}
-    * {{ box-sizing: border-box; }}
-    body {{
-      margin: 0;
-      min-height: 100vh;
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      padding: 24px;
-      background: var(--bg);
-      color: var(--text);
-      font-family: system-ui, -apple-system, sans-serif;
-      line-height: 1.55;
-      -webkit-font-smoothing: antialiased;
-    }}
-    .card {{
-      width: 100%;
-      max-width: 520px;
-      background: var(--surface);
-      border: 1px solid var(--border);
-      border-radius: 12px;
-      overflow: hidden;
-    }}
-    .card-top {{
-      padding: 14px 24px;
-      border-bottom: 1px solid var(--border);
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      gap: 12px;
-    }}
-    .brand {{
-      display: inline-flex;
-      align-items: center;
-      gap: 9px;
-      font-size: 13.5px;
-      font-weight: 700;
-      letter-spacing: -0.01em;
-      color: var(--text);
-    }}
-    .brand-mark {{
-      width: 26px;
-      height: 26px;
-      border-radius: 7px;
-      display: inline-flex;
-      align-items: center;
-      justify-content: center;
-      background: var(--emerald-bg);
-      border: 1px solid var(--emerald-border);
-      color: var(--emerald-ink);
-    }}
-    .proto-pill {{
-      display: inline-block;
-      font-size: 11.5px;
-      font-weight: 600;
-      color: var(--muted);
-      background: var(--muted-bg);
-      border: 1px solid var(--border);
-      padding: 2px 9px;
-      border-radius: 999px;
-    }}
-    .card-body {{
-      padding: 24px;
-    }}
-    h1 {{
-      margin: 0 0 6px;
-      font-size: 20px;
-      font-weight: 700;
-      letter-spacing: -0.02em;
-      line-height: 1.28;
-    }}
-    .sub {{ margin: 0 0 18px; font-size: 13.5px; color: var(--muted); }}
-    .meta-box {{
-      background: var(--muted-bg);
-      border: 1px solid var(--border);
-      border-radius: 8px;
-      padding: 11px 14px;
-      margin-bottom: 16px;
-      font-size: 12.5px;
-      display: flex;
-      flex-direction: column;
-      gap: 6px;
-    }}
-    .meta-row {{ display: flex; justify-content: space-between; gap: 12px; }}
-    .meta-key {{ color: var(--muted); flex-shrink: 0; }}
-    .meta-val {{
-      font-weight: 600;
-      text-align: right;
-      overflow-wrap: anywhere;
-      font-family: 'Liberation Mono', 'DejaVu Sans Mono', ui-monospace, monospace;
-      font-size: 13px;
-    }}
-    .scope-item {{
-      display: flex;
-      align-items: flex-start;
-      gap: 10px;
-      padding: 12px 14px;
-      border: 1px solid var(--border);
-      border-radius: 8px;
-      margin-bottom: 10px;
-      cursor: pointer;
-    }}
-    .scope-item input {{
-      margin-top: 3px;
-      accent-color: var(--accent);
-      width: 16px;
-      height: 16px;
-      flex-shrink: 0;
-    }}
-    .scope-title {{ font-size: 13.5px; font-weight: 600; display: block; }}
-    .scope-desc {{ font-size: 12.5px; color: var(--muted); display: block; margin-top: 2px; }}
-    .field-group {{ margin-bottom: 16px; }}
-    .field-group label {{ display: block; font-size: 13px; font-weight: 600; margin-bottom: 6px; }}
-    .field-group input {{
-      width: 100%;
-      padding: 9px 12px;
-      border-radius: 8px;
-      border: 1px solid var(--border);
-      background: var(--bg);
-      color: var(--text);
-      font-size: 13.5px;
-    }}
-    .field-group input:focus-visible {{
-      outline: 2px solid var(--accent);
-      outline-offset: 1px;
-    }}
-    .err-box {{
-      background: var(--danger-bg);
-      border: 1px solid var(--danger-border);
-      color: var(--danger-text);
-      padding: 10px 12px;
-      border-radius: 8px;
-      font-size: 13px;
-      margin-bottom: 16px;
-    }}
-    .actions {{ display: flex; gap: 10px; margin-top: 20px; }}
-    button {{
-      flex: 1;
-      padding: 9px 16px;
-      border-radius: 999px;
-      font-size: 13.5px;
-      font-weight: 600;
-      cursor: pointer;
-      border: 1px solid var(--border);
-      transition: background 0.15s ease;
-    }}
-    .btn-primary {{
-      background: var(--accent);
-      color: var(--accent-fg);
-      border-color: transparent;
-    }}
-    .btn-primary:hover {{ background: var(--accent-hover); }}
-    .btn-secondary {{ background: transparent; color: var(--text); }}
-    .btn-secondary:hover {{ background: var(--muted-bg); }}
-    .hint {{ margin: 16px 0 0; font-size: 12px; color: var(--muted); text-align: center; }}
-  </style>
-  <script>
-    (function () {{
-      try {{
-        var m = localStorage.getItem('wortlaut-theme-mode');
-        var sys = window.matchMedia('(prefers-color-scheme: dark)').matches;
-        var dark = m === 'dark' || (m !== 'light' && sys);
-        document.documentElement.setAttribute('data-theme', dark ? 'dark' : 'light');
-      }} catch (e) {{}}
-    }})();
-  </script>
-</head>
-<body>
-  <main class="card">
-    <div class="card-top">
-      <span class="brand">
-        <span class="brand-mark" aria-hidden="true">
-          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor"
-               stroke-width="2.2" stroke-linecap="round">
-            <path d="M2 10v3"/><path d="M6 6v11"/><path d="M10 3v18"/>
-            <path d="M14 8v7"/><path d="M18 5v13"/><path d="M22 10v3"/>
-          </svg>
-        </span>
-        <span>Wortlaut.cloud</span>
-      </span>
-      <span class="proto-pill">MCP · OAuth 2.1</span>
-    </div>
-    <div class="card-body">
-      <h1>{heading}</h1>
+    body_html = f"""      <h1>{heading}</h1>
       <p class="sub">{subtitle}</p>
       {err_block}
       <form method="post" action="/oauth/consent">
@@ -854,11 +834,8 @@ def _render_consent_html(
           </button>
         </div>
       </form>
-      <p class="hint">{revoke_hint}</p>
-    </div>
-  </main>
-</body>
-</html>"""
+      <p class="hint">{revoke_hint}</p>"""
+    return _render_oauth_card_html(lang="en" if is_en else "de", title=title, body_html=body_html)
 
 
 def _build_mcp_oidc_redirect(
@@ -919,57 +896,12 @@ def _render_provider_chooser_html(
             f'<a class="{cls}" href="{html.escape(href, quote=True)}">{html.escape(label)}</a>'
         )
     buttons_html = "\n      ".join(buttons)
-    return f"""<!DOCTYPE html>
-<html lang="{"en" if is_en else "de"}">
-<head>
-  <meta charset="utf-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <meta name="color-scheme" content="dark light" />
-  <link rel="icon" href="{FAVICON_DATA_URI}" />
-  <title>{title}</title>
-  <style>
-    :root {{ color-scheme: dark light; }}
-    body {{
-      margin: 0; font-family: system-ui, -apple-system, sans-serif;
-      background: #101018; color: #f0f0f9; min-height: 100vh;
-      display: flex; align-items: center; justify-content: center; padding: 24px;
-    }}
-    @media (prefers-color-scheme: light) {{
-      body {{ background: #f0f0f7; color: #25252a; }}
-      .card {{ background: #ffffff; border-color: rgba(37,37,42,0.12); }}
-      .muted {{ color: #646472; }}
-      .btn-secondary {{ background: #f4f4f8; color: #25252a; border-color: rgba(37,37,42,0.14); }}
-    }}
-    .card {{
-      width: 100%; max-width: 420px; background: #1b1b21;
-      border: 1px solid rgba(240,240,249,0.12); border-radius: 14px; padding: 28px;
-      box-sizing: border-box;
-    }}
-    h1 {{ margin: 0 0 8px; font-size: 1.25rem; font-weight: 600; }}
-    .muted {{ margin: 0 0 20px; font-size: 0.92rem; color: #a1a1b5; line-height: 1.45; }}
-    .stack {{ display: flex; flex-direction: column; gap: 10px; }}
-    .btn {{
-      display: block; text-align: center; text-decoration: none; font-weight: 600;
-      font-size: 0.95rem; padding: 11px 16px; border-radius: 999px;
-      border: 1px solid transparent; transition: opacity .15s;
-    }}
-    .btn:hover {{ opacity: 0.9; }}
-    .btn-primary {{ background: #10b981; color: #052e16; }}
-    .btn-secondary {{
-      background: #252530; color: #f0f0f9; border-color: rgba(240,240,249,0.16);
-    }}
-  </style>
-</head>
-<body>
-  <main class="card">
-    <h1>{heading}</h1>
-    <p class="muted">{subtitle}</p>
-    <div class="stack">
-      {buttons_html}
-    </div>
-  </main>
-</body>
-</html>"""
+    body_html = f"""      <h1>{heading}</h1>
+      <p class="sub">{subtitle}</p>
+      <div class="stack">
+        {buttons_html}
+      </div>"""
+    return _render_oauth_card_html(lang="en" if is_en else "de", title=title, body_html=body_html)
 
 
 def select_mcp_oidc_provider(

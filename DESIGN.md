@@ -110,4 +110,3 @@ Do:
 Map: worker/src/ui/
 Map: worker/runtime/video-tile.ts
 Map: worker/package.json
-Full: .impeccable/design-full.md (read a section when you need its detail)

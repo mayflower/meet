@@ -91,8 +91,9 @@ def test_oidc_discovery_and_pyjwt_es256_eddsa_verification(client, monkeypatch):
         cfg["authorization_endpoint"]
         == "https://sso.corp.internal/realms/main/protocol/openid-connect/auth"
     )
+    oidc_provider = oidc_mod.get_auth_provider("oidc")
     assert (
-        oidc_mod.get_oidc_token_endpoint()
+        oidc_mod.get_provider_token_endpoint(oidc_provider)
         == "http://keycloak.svc:8080/realms/main/protocol/openid-connect/token"
     )
 
@@ -114,7 +115,9 @@ def test_oidc_discovery_and_pyjwt_es256_eddsa_verification(client, monkeypatch):
             algorithm=alg,
             headers={"kid": kid},
         )
-        claims = oidc_mod.verify_dex_id_token(tok, expected_nonce="n-123")
+        claims = oidc_mod.verify_provider_id_token(
+            tok, provider=oidc_provider, expected_nonce="n-123"
+        )
         assert claims["sub"] == f"user-{alg}"
         assert claims["email"] == "clara@acme.example.org"
 

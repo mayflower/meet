@@ -199,8 +199,13 @@ def event_attendee_emails(event) -> list[str]:
     return sorted(found)
 
 
-def import_event(db, calendar, event, authenticated, mail_text, *, instant=False, subject=None):
-    settings = get_settings()
+def _mark_active_recordings_conflict(recordings) -> None:
+    for item in recordings:
+        if item.participation != "ended":
+            item.calendar_conflict = True
+
+
+def _validate_calendar_event_header(calendar, event, authenticated, settings):
     uid = str(event.get("UID", ""))
     organizer = str(event.get("ORGANIZER", ""))
     if not organizer.lower().startswith("mailto:"):
@@ -223,6 +228,128 @@ def import_event(db, calendar, event, authenticated, mail_text, *, instant=False
     method = str(calendar.get("METHOD", "")).upper()
     if method not in ("REQUEST", "CANCEL"):
         raise ValueError("method_unsupported")
+    return uid, organizer, sequence, stamp, method
+
+
+def _build_ics_recording_meta(
+    existing_meta: dict | None,
+    *,
+    attendee_emails: list[str],
+    organizer: str,
+    authenticated: str | None,
+    agenda: str | None,
+) -> dict:
+    meta = dict(existing_meta or {})
+    all_attendees = set(attendee_emails)
+    if organizer and "@" in organizer:
+        all_attendees.add(organizer)
+    if all_attendees:
+        meta["attendee_emails"] = sorted(set(meta.get("attendee_emails") or []) | all_attendees)
+    if agenda:
+        meta["calendar_agenda"] = agenda
+    meta = add_inviter_email(meta, organizer)
+    if authenticated and authenticated != organizer:
+        meta = add_inviter_email(meta, authenticated)
+    return meta
+
+
+def _upsert_single_event_recording(
+    db,
+    entry: CalendarEntry,
+    recording: Recording | None,
+    *,
+    event,
+    mail_text: str,
+    digest: str,
+    organizer: str,
+    authenticated: str | None,
+    instant: bool,
+    subject: str | None,
+) -> Recording:
+    starts = utc(event.decoded("DTSTART"))
+    ends = event_end_utc(event, starts)
+    if instant:
+        starts = recording.starts_at if recording else datetime.now(UTC)
+    if ends <= starts:
+        raise ValueError("calendar_end_invalid")
+    link = meeting_link(event, mail_text)
+    provider, link = normalize_meeting_url(link)
+    title = " ".join(str(event.get("SUMMARY", "")).split())[:200] or subject or None
+    attendee_emails = event_attendee_emails(event)
+    raw_desc = event.get("DESCRIPTION")
+    agenda = extract_calendar_agenda(
+        str(raw_desc) if raw_desc is not None and str(raw_desc).strip() else mail_text
+    )
+    entry.status = "accepted"
+    db.flush()
+    if recording:
+        raw_sched = (
+            recording.protocol_meta.get("scheduled_ends_at")
+            if isinstance(recording.protocol_meta, dict)
+            else None
+        )
+        baseline_ends = (
+            datetime.fromisoformat(raw_sched).astimezone(UTC)
+            if isinstance(raw_sched, str) and raw_sched
+            else recording.ends_at
+        )
+        if recording.participation == "ended":
+            entry.reason = "historical_unchanged"
+        elif recording.active_attempt_id and (
+            recording.starts_at != starts
+            or recording.meeting_url != link
+            or recording.provider != provider
+            or baseline_ends != ends
+        ):
+            entry.status, entry.reason = "conflict", "active_change_conflict"
+            recording.calendar_conflict = True
+        else:
+            recording.starts_at, recording.meeting_url = starts, link
+            if not recording.active_attempt_id or ends > recording.ends_at:
+                recording.ends_at = ends
+            recording.provider = provider
+            recording.title = title
+            recording.owner_email = recording.owner_email or organizer
+            recording.protocol_meta = _build_ics_recording_meta(
+                recording.protocol_meta,
+                attendee_emails=attendee_emails,
+                organizer=organizer,
+                authenticated=authenticated,
+                agenda=agenda,
+            )
+            recording.calendar_conflict = False
+        return recording
+
+    meta = _build_ics_recording_meta(
+        None,
+        attendee_emails=attendee_emails,
+        organizer=organizer,
+        authenticated=authenticated,
+        agenda=agenda,
+    )
+    recording = Recording(
+        calendar_entry_id=entry.id,
+        recurrence_key="",
+        idempotency_key="calendar-" + entry.id.hex,
+        request_digest=digest,
+        meeting_url=link,
+        provider=provider,
+        title=title,
+        owner_email=organizer,
+        starts_at=starts,
+        ends_at=ends,
+        protocol_meta=meta,
+    )
+    db.add(recording)
+    db.flush()
+    return recording
+
+
+def import_event(db, calendar, event, authenticated, mail_text, *, instant=False, subject=None):
+    settings = get_settings()
+    uid, organizer, sequence, stamp, method = _validate_calendar_event_header(
+        calendar, event, authenticated, settings
+    )
     link_conflict = False
     if method == "REQUEST":
         starts = utc(event.decoded("DTSTART"))
@@ -287,9 +414,7 @@ def import_event(db, calendar, event, authenticated, mail_text, *, instant=False
             if digest != entry.digest:
                 entry.status, entry.reason = "conflict", "same_version_conflict"
                 entry.conflict_digest = digest
-                for item in recordings:
-                    if item.participation != "ended":
-                        item.calendar_conflict = True
+                _mark_active_recordings_conflict(recordings)
             return {**entry_json(entry, recording), "import": "replay"}
     else:
         entry = CalendarEntry(
@@ -327,9 +452,7 @@ def import_event(db, calendar, event, authenticated, mail_text, *, instant=False
         return entry_json(entry, recording)
     if link_conflict:
         entry.status, entry.reason = "conflict", "meeting_link_ambiguous"
-        for item in recordings:
-            if item.participation != "ended":
-                item.calendar_conflict = True
+        _mark_active_recordings_conflict(recordings)
         db.flush()
         return entry_json(entry, recording)
     if (
@@ -337,106 +460,29 @@ def import_event(db, calendar, event, authenticated, mail_text, *, instant=False
         and entry.recurrence_anchor is not None
         and (not is_series or entry.recurrence_anchor != recurrence_anchor(event))
     ):
-        for item in recordings:
-            if item.participation != "ended":
-                item.calendar_conflict = True
+        _mark_active_recordings_conflict(recordings)
         entry.status, entry.reason = "unsupported", "series_anchor_change_unsupported"
         db.flush()
         return entry_json(entry, recording)
     if recurrence or is_series:
         if is_series and not recurrence_key:
             entry.recurrence_anchor = recurrence_anchor(event)
-        for item in recordings:
-            if item.participation != "ended":
-                item.calendar_conflict = True
+        _mark_active_recordings_conflict(recordings)
         entry.status, entry.reason = "not_expanded", "recurrence_pending"
         db.flush()
         return entry_json(entry, recording)
-    starts = utc(event.decoded("DTSTART"))
-    ends = event_end_utc(event, starts)
-    if instant:
-        starts = recording.starts_at if recording else datetime.now(UTC)
-    if ends <= starts:
-        raise ValueError("calendar_end_invalid")
-    link = meeting_link(event, mail_text)
-    provider, link = normalize_meeting_url(link)
-    title = " ".join(str(event.get("SUMMARY", "")).split())[:200] or subject or None
-    attendee_emails = event_attendee_emails(event)
-    raw_desc = event.get("DESCRIPTION")
-    agenda = extract_calendar_agenda(
-        str(raw_desc) if raw_desc is not None and str(raw_desc).strip() else mail_text
+    recording = _upsert_single_event_recording(
+        db,
+        entry,
+        recording,
+        event=event,
+        mail_text=mail_text,
+        digest=digest,
+        organizer=organizer,
+        authenticated=authenticated,
+        instant=instant,
+        subject=subject,
     )
-    entry.status = "accepted"
-    db.flush()
-    if recording:
-        raw_sched = (
-            recording.protocol_meta.get("scheduled_ends_at")
-            if isinstance(recording.protocol_meta, dict)
-            else None
-        )
-        baseline_ends = (
-            datetime.fromisoformat(raw_sched).astimezone(UTC)
-            if isinstance(raw_sched, str) and raw_sched
-            else recording.ends_at
-        )
-        if recording.participation == "ended":
-            entry.reason = "historical_unchanged"
-        elif recording.active_attempt_id and (
-            recording.starts_at != starts
-            or recording.meeting_url != link
-            or recording.provider != provider
-            or baseline_ends != ends
-        ):
-            entry.status, entry.reason = "conflict", "active_change_conflict"
-            recording.calendar_conflict = True
-        else:
-            recording.starts_at, recording.meeting_url = starts, link
-            if not recording.active_attempt_id or ends > recording.ends_at:
-                recording.ends_at = ends
-            recording.provider = provider
-            recording.title = title
-            recording.owner_email = recording.owner_email or organizer
-            meta = dict(recording.protocol_meta or {})
-            all_attendees = set(attendee_emails)
-            if organizer and "@" in organizer:
-                all_attendees.add(organizer)
-            if all_attendees:
-                merged = set(meta.get("attendee_emails") or []) | all_attendees
-                meta["attendee_emails"] = sorted(merged)
-            if agenda:
-                meta["calendar_agenda"] = agenda
-            meta = add_inviter_email(meta, organizer)
-            if authenticated and authenticated != organizer:
-                meta = add_inviter_email(meta, authenticated)
-            recording.protocol_meta = meta
-            recording.calendar_conflict = False
-    else:
-        meta = {}
-        all_attendees = sorted(
-            set(attendee_emails) | ({organizer} if organizer and "@" in organizer else set())
-        )
-        if all_attendees:
-            meta["attendee_emails"] = all_attendees
-        if agenda:
-            meta["calendar_agenda"] = agenda
-        meta = add_inviter_email(meta, organizer)
-        if authenticated and authenticated != organizer:
-            meta = add_inviter_email(meta, authenticated)
-        recording = Recording(
-            calendar_entry_id=entry.id,
-            recurrence_key="",
-            idempotency_key="calendar-" + entry.id.hex,
-            request_digest=digest,
-            meeting_url=link,
-            provider=provider,
-            title=title,
-            owner_email=organizer,
-            starts_at=starts,
-            ends_at=ends,
-            protocol_meta=meta,
-        )
-        db.add(recording)
-        db.flush()
     return entry_json(entry, recording)
 
 

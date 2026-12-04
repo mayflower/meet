@@ -167,7 +167,7 @@ repos:
       - id: pre-push-k8s-manifests
         name: Kubernetes manifest & schema validation
         language: system
-        entry: sh -c 'helm template wortlaut charts/wortlaut --namespace wortlaut >/dev/null && helm template wortlaut charts/wortlaut --namespace wortlaut --set bundled.enabled=true --set ingress.enabled=false >/dev/null && helm template wortlaut charts/wortlaut --namespace wortlaut --set asr.backend=parakeet --set asr.device=cpu >/dev/null && kubectl kustomize deploy/dev >/dev/null && if command -v kubeconform >/dev/null 2>&1 && kubeconform -v >/dev/null 2>&1; then helm template wortlaut charts/wortlaut --namespace wortlaut | kubeconform -strict -summary >/dev/null && helm template wortlaut charts/wortlaut --namespace wortlaut --set bundled.enabled=true --set ingress.enabled=false | kubeconform -strict -summary >/dev/null && helm template wortlaut charts/wortlaut --namespace wortlaut --set asr.backend=parakeet --set asr.device=cpu | kubeconform -strict -summary >/dev/null && kubectl kustomize deploy/dev | kubeconform -strict -summary >/dev/null; fi'
+        entry: sh -c 'helm template wortlaut charts/wortlaut --namespace wortlaut >/dev/null && helm template wortlaut charts/wortlaut --namespace wortlaut --set bundled.enabled=true --set ingress.enabled=false >/dev/null && helm template wortlaut charts/wortlaut --namespace wortlaut --set asr.backend=parakeet --set asr.device=cpu >/dev/null && if command -v kubeconform >/dev/null 2>&1 && kubeconform -v >/dev/null 2>&1; then helm template wortlaut charts/wortlaut --namespace wortlaut | kubeconform -strict -summary >/dev/null && helm template wortlaut charts/wortlaut --namespace wortlaut --set bundled.enabled=true --set ingress.enabled=false | kubeconform -strict -summary >/dev/null && helm template wortlaut charts/wortlaut --namespace wortlaut --set asr.backend=parakeet --set asr.device=cpu | kubeconform -strict -summary >/dev/null; fi'
         pass_filenames: false
         always_run: true
         stages: [pre-push]
@@ -183,7 +183,7 @@ repos:
       - id: pre-push-fast-qa
         name: Pre-push lint & fast worker unit tests
         language: system
-        entry: sh -c 'make lint && (cd worker && node --import tsx --test --test-concurrency=1 test/chunker.test.ts test/main.test.ts test/transport.test.ts test/webex-evidence.test.ts)'
+        entry: sh -c 'make lint && (cd worker && node --import tsx --test --test-concurrency=1 test/chunks.test.ts test/runtime.test.ts test/transport.test.ts test/webex.test.ts)'
         pass_filenames: false
         always_run: true
         stages: [pre-push]

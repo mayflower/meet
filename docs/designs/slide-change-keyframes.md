@@ -1,7 +1,7 @@
 # Slide-Change Keyframes on Screen-Share Tracks Only
 
 *   **Author:** johann
-*   **Status:** Draft
+*   **Status:** Implemented
 *   **Date:** 2026-11-14
 
 --------------------------------------------------------------------------------

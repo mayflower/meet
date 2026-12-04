@@ -407,24 +407,12 @@ def fetch_provider_discovery(provider: OidcProviderConfig, *, force_refresh: boo
         return fallback
 
 
-def fetch_oidc_discovery(*, force_refresh: bool = False) -> dict:
-    return fetch_provider_discovery(get_auth_provider("oidc"), force_refresh=force_refresh)
-
-
 def get_provider_authorization_endpoint(provider: OidcProviderConfig) -> str:
     return fetch_provider_discovery(provider)["authorization_endpoint"]
 
 
 def get_provider_token_endpoint(provider: OidcProviderConfig) -> str:
     return fetch_provider_discovery(provider)["token_endpoint"]
-
-
-def get_oidc_authorization_endpoint() -> str:
-    return get_provider_authorization_endpoint(get_auth_provider("oidc"))
-
-
-def get_oidc_token_endpoint() -> str:
-    return get_provider_token_endpoint(get_auth_provider("oidc"))
 
 
 def fetch_provider_jwks(provider: OidcProviderConfig, *, force_refresh: bool = False) -> list[dict]:
@@ -441,13 +429,6 @@ def fetch_provider_jwks(provider: OidcProviderConfig, *, force_refresh: bool = F
         raise HTTPException(503, "OIDC JWKS unavailable") from exc
     _JWKS_CACHE[jwks_uri] = (now, keys)
     return keys
-
-
-def fetch_dex_jwks(*, force_refresh: bool = False) -> list[dict]:
-    return fetch_provider_jwks(get_auth_provider("oidc"), force_refresh=force_refresh)
-
-
-fetch_oidc_jwks = fetch_dex_jwks
 
 
 _ALLOWED_JWT_ALGS: dict[str, str] = {
@@ -628,15 +609,6 @@ def verify_provider_id_token(
     normalized["name"] = name
     normalized["_provider"] = provider.id
     return normalized
-
-
-def verify_dex_id_token(raw_jwt: str, *, expected_nonce: str | None = None) -> dict:
-    return verify_provider_id_token(
-        raw_jwt, provider=get_auth_provider("oidc"), expected_nonce=expected_nonce
-    )
-
-
-verify_oidc_id_token = verify_dex_id_token
 
 
 def verify_bearer_oidc_id_token(raw_jwt: str) -> dict:

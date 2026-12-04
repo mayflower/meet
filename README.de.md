@@ -157,9 +157,9 @@ claude mcp add --transport http wortlaut https://wortlaut.example.org/mcp
 
 Über `mcp:read` und optional `mcp:write` greifen KI-Clients ausschließlich auf die eigenen bzw. freigegebenen Besprechungen und synchronisierten Kalendertermine des angemeldeten Nutzers zu (`search_protocols` für hybride semantische + Volltext-Suche mittels lokaler CPU-ONNX-Embeddings `Snowflake/snowflake-arctic-embed-m-v2.0` `int8` (256d MRL), PostgreSQL-17-`tsvector`-RRF und begrenztem Nachbar-Turn-Kontext ohne `pgvector` oder externe `/v1/embeddings`-API, `list_recordings`, `get_recording`, `get_transcript`, `get_keyframe`, `list_calendar_events`, `get_previous_meeting_context`, `schedule_recording`, `cancel_recording`, `update_protocol`, `toggle_calendar_event_recording` sowie Bildschirmfreigabe-Folien über `wortlaut://recordings/{recording_id}/keyframes/{keyframe_id}.png`); aktive MCP-Clients lassen sich jederzeit unter `/ui#view=mcp` einsehen und widerrufen.
 
-### KI-Zusammenfassung & optionaler OpenAI-kompatibler Endpunkt (Ollama oder OpenAI)
+### KI-Zusammenfassung, Stateless Ask AI & ein OpenAI-kompatibler Endpunkt (Ollama oder OpenAI)
 
-`WORTLAUT_OPENAI_BASE_URL` aktiviert eine begrenzte reine Suchbegriffserweiterung für `search_protocols` (ohne Übertragung von Protokolltexten); Nachbereitungs-Zusammenfassungen und Folien-Textauszüge erfordern immer explizites `WORTLAUT_ENABLE_LLM_SUMMARY=true` und werden auf `/privacy` transparent ausgewiesen:
+Verbinden Sie `wortlaut` mit einer selbstbetriebenen **Ollama**-Instanz – oder konfigurieren Sie einen einzelnen externen **OpenAI-kompatiblen** `/v1/chat/completions`-Endpunkt – für Zusammenfassungen, Beschlüsse, Themen, Aufgaben, automatische Vorlagenwahl, Folien-Textauszüge und zustandsloses **Ask AI** Q&A (`POST /v1/search/ask`). `WORTLAUT_OPENAI_BASE_URL` allein aktiviert lediglich eine begrenzte Suchbegriffserweiterung in `search_protocols` (ohne Übertragung von Protokolltexten; abschaltbar über `WORTLAUT_ENABLE_RAG_QUERY_EXPANSION=false`); Zusammenfassungen, Folien-OCR, Vorlagenwahl und Ask AI erfordern stets explizites `WORTLAUT_ENABLE_LLM_SUMMARY=true` und werden auf `/privacy` transparent ausgewiesen:
 
 ```dotenv
 WORTLAUT_ENABLE_LLM_SUMMARY=true
@@ -223,11 +223,15 @@ flowchart LR
 | `GET /v1/recordings/{id}/exports/{format}` | Protokoll als `md`, `txt`, `vtt` oder `json` herunterladen |
 | `GET /v1/recordings/{id}/audio-snippet` | Isolierten WAV-Ausschnitt zur Zitatprüfung abrufen (24-h-Fenster) |
 | `GET /v1/recordings/{id}/keyframes/{kf_id}.png` (`DELETE …/{kf_id}`) | Statisches Bildschirmfreigabe-Standbild abrufen (`Authorization: Bearer`) oder dauerhaft löschen |
-| `POST /v1/recordings/{id}/summary` | Lokale KI-Zusammenfassung & Aufgabenliste über Ollama erzeugen |
+| `POST /v1/recordings/{id}/summary` | KI-Zusammenfassung & Aufgabenliste mit Standard-, gewählter oder automatisch passender Vorlage erzeugen |
+| `POST /v1/search/ask` | Zustandsloses Ask-AI-Q&A über ein einzelnes Protokoll oder das freigegebene Archiv mit serverseitig geprüften Zitaten |
+| `GET / POST / PATCH / DELETE /v1/summary-templates` | Integrierte und geteilte Zusammenfassungs-Vorlagen auflisten, anlegen, bearbeiten und löschen (`POST …/preview` für Trockenlauf) |
 | `POST /v1/recordings/{id}/calendar-link` | Protokoll-Link in den verknüpften Google-Calendar- oder M365-Termin schreiben |
 | `POST /v1/recordings/{id}/reader-token` | Schreibgeschützten `wortlaut-read-…`-Freigabelink ausstellen |
 | `POST /v1/calendar/messages` | `.ics`- oder RFC822-`.eml`-Kalendereinladungen importieren |
-| `GET /v1/calendar` | Verbundene OAuth2-Kalender, synchronisierte Termine und `.ics`-Einladungen abrufen |
+| `GET /v1/calendar` | Verbundene OAuth2-Kalender, synchronisierte Termine, Serienregeln und `.ics`-Einladungen abrufen |
+| `POST /v1/calendar/oauth/exchange` | Google Calendar (`calendar.events`) oder M365 (`Calendars.ReadWrite`) per PKCE verbinden |
+| `POST /v1/calendar/oauth/events/{id}/toggle` (`PATCH …/series/{id}`, `GET …/events/{id}/previous`) | Termin- oder Serien-Aufnahme umschalten und Vorkontext aus der Serie abrufen |
 | `POST /mcp` (`GET/DELETE /v1/mcp/grants`) | Authentifizierter MCP-Streamable-HTTP-Server (OAuth 2.1 `mcp:read` / `mcp:write`) & Client-Widerruf |
 | `GET /privacy` / `GET /metrics` | Öffentlicher Datenschutz- & Transparenzhinweis (`?lang=de` / `?lang=en`) und Prometheus-Metriken |
 

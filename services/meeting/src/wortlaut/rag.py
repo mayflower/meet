@@ -23,6 +23,7 @@ from tokenizers import Tokenizer
 
 from wortlaut.domain import apply_recordings_search_filters, parse_date_bound
 from wortlaut.exports import (
+    _single_line,
     export_data,
     group_transcript_turns,
     short_timestamp,
@@ -612,10 +613,6 @@ def unpack_float16_embeddings(blobs: list[bytes], *, dim: int = EMBEDDING_DIM) -
     return np.frombuffer(raw, dtype="<f2").reshape(len(blobs), dim).astype(np.float32)
 
 
-def _single_line(raw: object) -> str:
-    return " ".join(str(raw or "").split())
-
-
 def _split_long_text(raw_text: str, max_chars: int = _MAX_CHUNK_CHARS) -> list[str]:
     clean = " ".join((raw_text or "").split())
     if not clean:
@@ -878,6 +875,166 @@ def _pack_span_turns(turns: list[dict[str, Any]]) -> list[list[dict[str, Any]]]:
     return windows
 
 
+def _append_summary_chunks(
+    summary: dict[str, Any],
+    effective_title: str,
+    pauses: list[tuple[float, float]],
+    append_chunk: Callable[..., None],
+) -> list[tuple[float, str]]:
+    topic_markers: list[tuple[float, str]] = []
+    for dec in summary.get("decisions") or []:
+        if not isinstance(dec, dict):
+            continue
+        d_text = _single_line(dec.get("text"))
+        d_off = _parse_optional_offset(dec.get("offset_seconds"))
+        if not d_text or _offset_in_pause(d_off, pauses):
+            continue
+        d_wc = _single_line(dec.get("timestamp")) or None
+        append_chunk(
+            "decision",
+            _fmt_header(effective_title, "Decision", d_wc),
+            d_text,
+            start_seconds=d_off,
+            end_seconds=d_off,
+            wall_clock=d_wc,
+        )
+
+    for act in summary.get("action_items") or []:
+        if not isinstance(act, dict):
+            continue
+        task = _single_line(act.get("task"))
+        a_off = _parse_optional_offset(act.get("offset_seconds"))
+        if not task or _offset_in_pause(a_off, pauses):
+            continue
+        owner = _single_line(act.get("owner")) or "Team"
+        due = _single_line(act.get("due"))
+        a_wc = _single_line(act.get("timestamp")) or None
+        body = f"{owner}: {task}" + (f" (due: {due})" if due else "")
+        append_chunk(
+            "action_item",
+            _fmt_header(effective_title, f"Action ({owner})", a_wc),
+            body,
+            speaker_label=owner,
+            start_seconds=a_off,
+            end_seconds=a_off,
+            wall_clock=a_wc,
+        )
+
+    sum_text = _single_line(summary.get("summary"))
+    if sum_text:
+        append_chunk("summary", _fmt_header(effective_title, "Summary"), sum_text)
+
+    for topic in summary.get("topics") or []:
+        if not isinstance(topic, dict):
+            continue
+        t_title = _single_line(topic.get("title"))
+        t_details = _single_line(topic.get("details"))
+        t_off = _parse_optional_offset(topic.get("offset_seconds"))
+        if not (t_title or t_details) or _offset_in_pause(t_off, pauses):
+            continue
+        if t_off is not None and t_title:
+            topic_markers.append((t_off, t_title))
+        t_wc = _single_line(topic.get("timestamp")) or None
+        label = f"Topic: {t_title}" if t_title else "Topic"
+        body = f"{t_title}: {t_details}" if (t_title and t_details) else (t_title or t_details)
+        append_chunk(
+            "topic",
+            _fmt_header(effective_title, label, t_wc),
+            body,
+            start_seconds=t_off,
+            end_seconds=t_off,
+            wall_clock=t_wc,
+        )
+    topic_markers.sort(key=lambda pair: pair[0])
+    return topic_markers
+
+
+def _append_keyframe_chunks(
+    keyframes: list[Any],
+    effective_title: str,
+    origin_utc: str | None,
+    pauses: list[tuple[float, float]],
+    append_chunk: Callable[..., None],
+) -> None:
+    for kf in keyframes:
+        if not isinstance(kf, dict):
+            continue
+        vc = kf.get("visual_context")
+        if not isinstance(vc, dict):
+            continue
+        kf_off = _parse_optional_offset(kf.get("offset_seconds"))
+        if _offset_in_pause(kf_off, pauses):
+            continue
+        view = _single_line(vc.get("view"))
+        items = [_single_line(it) for it in (vc.get("items") or []) if _single_line(it)]
+        terms = [_single_line(t) for t in (vc.get("terms") or []) if _single_line(t)]
+        slide_parts: list[str] = []
+        if view:
+            slide_parts.append(view)
+        if items:
+            slide_parts.append("Visible: " + "; ".join(items))
+        if terms:
+            slide_parts.append("Terms: " + ", ".join(terms))
+        if not slide_parts:
+            continue
+        presenter = _single_line(kf.get("presenter")) or "Screen"
+        kf_wc = _single_line(kf.get("wall_clock")) or (
+            wall_clock_time_de(origin_utc, kf_off)
+            if (origin_utc and kf_off is not None)
+            else (short_timestamp(kf_off) if kf_off is not None else None)
+        )
+        try:
+            kf_uuid = uuid.UUID(str(kf.get("id") or ""))
+        except ValueError:
+            kf_uuid = None
+        append_chunk(
+            "slide",
+            _fmt_header(effective_title, f"Slide ({presenter})", kf_wc),
+            " | ".join(slide_parts),
+            speaker_label=presenter,
+            start_seconds=kf_off,
+            end_seconds=kf_off,
+            wall_clock=kf_wc,
+            keyframe_id=kf_uuid,
+        )
+
+
+def _split_transcript_spans(
+    raw_segments: list[Any],
+    pauses: list[tuple[float, float]],
+    opted_out: list[tuple[float, float]],
+) -> list[list[dict[str, Any]]]:
+    spans: list[list[dict[str, Any]]] = []
+    cur_span: list[dict[str, Any]] = []
+    prev_end: float | None = None
+    for seg in raw_segments:
+        if not isinstance(seg, dict):
+            continue
+        s_start = float(seg.get("start") or 0.0)
+        s_end = float(seg.get("end") or s_start)
+        if _segment_overlaps_pause(s_start, s_end, pauses):
+            if cur_span:
+                spans.append(cur_span)
+                cur_span = []
+            prev_end = None
+            continue
+        if (
+            prev_end is not None
+            and (
+                _interval_between(prev_end, s_start, pauses)
+                or _interval_between(prev_end, s_start, opted_out)
+            )
+            and cur_span
+        ):
+            spans.append(cur_span)
+            cur_span = []
+        cur_span.append(seg)
+        prev_end = max(prev_end, s_end) if prev_end is not None else s_end
+    if cur_span:
+        spans.append(cur_span)
+    return spans
+
+
 def build_protocol_chunks(
     export_payload: dict[str, Any],
     *,
@@ -922,162 +1079,24 @@ def build_protocol_chunks(
         )
         next_chunk_index += 1
 
-    topic_markers: list[tuple[float, str]] = []
     summary = export_payload.get("summary")
-    if isinstance(summary, dict):
-        for dec in summary.get("decisions") or []:
-            if not isinstance(dec, dict):
-                continue
-            d_text = _single_line(dec.get("text"))
-            if not d_text:
-                continue
-            d_off = _parse_optional_offset(dec.get("offset_seconds"))
-            if _offset_in_pause(d_off, pauses):
-                continue
-            d_wc = _single_line(dec.get("timestamp")) or None
-            _append(
-                "decision",
-                _fmt_header(effective_title, "Decision", d_wc),
-                d_text,
-                start_seconds=d_off,
-                end_seconds=d_off,
-                wall_clock=d_wc,
-            )
-
-        for act in summary.get("action_items") or []:
-            if not isinstance(act, dict):
-                continue
-            task = _single_line(act.get("task"))
-            if not task:
-                continue
-            a_off = _parse_optional_offset(act.get("offset_seconds"))
-            if _offset_in_pause(a_off, pauses):
-                continue
-            owner = _single_line(act.get("owner")) or "Team"
-            due = _single_line(act.get("due"))
-            a_wc = _single_line(act.get("timestamp")) or None
-            body = f"{owner}: {task}" + (f" (due: {due})" if due else "")
-            _append(
-                "action_item",
-                _fmt_header(effective_title, f"Action ({owner})", a_wc),
-                body,
-                speaker_label=owner,
-                start_seconds=a_off,
-                end_seconds=a_off,
-                wall_clock=a_wc,
-            )
-
-        sum_text = _single_line(summary.get("summary"))
-        if sum_text:
-            _append(
-                "summary",
-                _fmt_header(effective_title, "Summary"),
-                sum_text,
-            )
-
-        for topic in summary.get("topics") or []:
-            if not isinstance(topic, dict):
-                continue
-            t_title = _single_line(topic.get("title"))
-            t_details = _single_line(topic.get("details"))
-            if not (t_title or t_details):
-                continue
-            t_off = _parse_optional_offset(topic.get("offset_seconds"))
-            if _offset_in_pause(t_off, pauses):
-                continue
-            if t_off is not None and t_title:
-                topic_markers.append((t_off, t_title))
-            t_wc = _single_line(topic.get("timestamp")) or None
-            label = f"Topic: {t_title}" if t_title else "Topic"
-            body = f"{t_title}: {t_details}" if (t_title and t_details) else (t_title or t_details)
-            _append(
-                "topic",
-                _fmt_header(effective_title, label, t_wc),
-                body,
-                start_seconds=t_off,
-                end_seconds=t_off,
-                wall_clock=t_wc,
-            )
-
-    topic_markers.sort(key=lambda pair: pair[0])
+    topic_markers = (
+        _append_summary_chunks(summary, effective_title, pauses, _append)
+        if isinstance(summary, dict)
+        else []
+    )
 
     notes_raw = str(export_payload.get("notes") or "")
     for para in _split_notes_markdown(notes_raw):
         _append("notes", _fmt_header(effective_title, "Notes"), para)
 
-    for kf in export_payload.get("keyframes") or []:
-        if not isinstance(kf, dict):
-            continue
-        vc = kf.get("visual_context")
-        if not isinstance(vc, dict):
-            continue
-        kf_off = _parse_optional_offset(kf.get("offset_seconds"))
-        if _offset_in_pause(kf_off, pauses):
-            continue
-        view = _single_line(vc.get("view"))
-        items = [_single_line(it) for it in (vc.get("items") or []) if _single_line(it)]
-        terms = [_single_line(t) for t in (vc.get("terms") or []) if _single_line(t)]
-        slide_parts: list[str] = []
-        if view:
-            slide_parts.append(view)
-        if items:
-            slide_parts.append("Visible: " + "; ".join(items))
-        if terms:
-            slide_parts.append("Terms: " + ", ".join(terms))
-        if not slide_parts:
-            continue
-        presenter = _single_line(kf.get("presenter")) or "Screen"
-        kf_wc = _single_line(kf.get("wall_clock")) or (
-            wall_clock_time_de(origin_utc, kf_off)
-            if (origin_utc and kf_off is not None)
-            else (short_timestamp(kf_off) if kf_off is not None else None)
-        )
-        try:
-            kf_uuid = uuid.UUID(str(kf.get("id") or ""))
-        except ValueError:
-            kf_uuid = None
-        _append(
-            "slide",
-            _fmt_header(effective_title, f"Slide ({presenter})", kf_wc),
-            " | ".join(slide_parts),
-            speaker_label=presenter,
-            start_seconds=kf_off,
-            end_seconds=kf_off,
-            wall_clock=kf_wc,
-            keyframe_id=kf_uuid,
-        )
+    _append_keyframe_chunks(
+        list(export_payload.get("keyframes") or []), effective_title, origin_utc, pauses, _append
+    )
 
-    raw_segments = export_payload.get("segments") or []
-    spans: list[list[dict[str, Any]]] = []
-    cur_span: list[dict[str, Any]] = []
-    prev_end: float | None = None
-    for seg in raw_segments:
-        if not isinstance(seg, dict):
-            continue
-        s_start = float(seg.get("start") or 0.0)
-        s_end = float(seg.get("end") or s_start)
-        if _segment_overlaps_pause(s_start, s_end, pauses):
-            if cur_span:
-                spans.append(cur_span)
-                cur_span = []
-            prev_end = None
-            continue
-        if (
-            prev_end is not None
-            and (
-                _interval_between(prev_end, s_start, pauses)
-                or _interval_between(prev_end, s_start, opted_out)
-            )
-            and cur_span
-        ):
-            spans.append(cur_span)
-            cur_span = []
-        cur_span.append(seg)
-        prev_end = max(prev_end, s_end) if prev_end is not None else s_end
-    if cur_span:
-        spans.append(cur_span)
-
-    for span_segments in spans:
+    for span_segments in _split_transcript_spans(
+        list(export_payload.get("segments") or []), pauses, opted_out
+    ):
         # Leave a +1 chunk_index gap before each transcript span so Small-to-Big
         # `(recording_id, chunk_index +/- 1)` lookups cannot cross #pause, opt-out,
         # or non-transcript boundaries.
@@ -1430,6 +1449,136 @@ def _fetch_neighbor_context(
     return context_map
 
 
+def _run_lexical_search(
+    db: Session,
+    chunk_filters: list[Any],
+    q_clean: str,
+    local_expanded: list[str],
+    all_expanded: list[str],
+) -> dict[uuid.UUID, int]:
+    or_query_str = _build_or_disjunction_query(q_clean, all_expanded)
+    simple_or_str = _build_identifier_or_query(q_clean, local_expanded)
+    tsq_parts: list[Any] = [
+        func.websearch_to_tsquery("simple", q_clean),
+        func.websearch_to_tsquery("german", q_clean),
+        func.websearch_to_tsquery("english", q_clean),
+    ]
+    if simple_or_str:
+        tsq_parts.append(func.websearch_to_tsquery("simple", simple_or_str))
+    if or_query_str:
+        tsq_parts.append(func.websearch_to_tsquery("german", or_query_str))
+        tsq_parts.append(func.websearch_to_tsquery("english", or_query_str))
+    combined_tsq = tsq_parts[0]
+    for part in tsq_parts[1:]:
+        combined_tsq = combined_tsq.op("||")(part)
+
+    lex_ids = list(
+        db.scalars(
+            select(ProtocolChunk.id)
+            .where(*chunk_filters, ProtocolChunk.search_tsv.op("@@")(combined_tsq))
+            .order_by(
+                func.ts_rank_cd(ProtocolChunk.search_tsv, combined_tsq, 32).desc(),
+                ProtocolChunk.recording_id.asc(),
+                ProtocolChunk.chunk_index.asc(),
+            )
+            .limit(100)
+        ).all()
+    )
+    return {cid: idx for idx, cid in enumerate(lex_ids, start=1)}
+
+
+def _run_vector_search(
+    db: Session,
+    chunk_filters: list[Any],
+    *,
+    q_clean: str,
+    canonical_expanded: list[str],
+    active_model: str,
+    has_lex_ranks: bool,
+    settings: Settings,
+) -> tuple[dict[uuid.UUID, int], bool]:
+    vec_filters = [
+        *chunk_filters,
+        ProtocolChunk.embedding_model == active_model,
+        ProtocolChunk.embedding_dim == EMBEDDING_DIM,
+    ]
+    vec_rows = list(
+        db.execute(
+            select(ProtocolChunk.id, ProtocolChunk.embedding)
+            .join(Recording, Recording.id == ProtocolChunk.recording_id)
+            .where(*vec_filters)
+            .order_by(Recording.starts_at.desc(), ProtocolChunk.chunk_index.asc())
+            .limit(MAX_VECTOR_SCAN_CHUNKS + 1)
+        ).all()
+    )
+    scanned_capped = len(vec_rows) > MAX_VECTOR_SCAN_CHUNKS
+    if scanned_capped:
+        vec_rows = vec_rows[:MAX_VECTOR_SCAN_CHUNKS]
+    if not vec_rows:
+        return {}, scanned_capped
+
+    dense_query = (
+        f"{q_clean} ({', '.join(canonical_expanded[:4])})" if canonical_expanded else q_clean
+    )
+    q_mat = embed_texts([dense_query], role="query", settings=settings)
+    if q_mat.shape != (1, EMBEDDING_DIM):
+        return {}, scanned_capped
+
+    q_vec = q_mat[0]
+    valid_ids: list[uuid.UUID] = []
+    valid_blobs: list[bytes] = []
+    expected_bytes = EMBEDDING_DIM * 2
+    for cid, blob in vec_rows:
+        if blob and len(blob) == expected_bytes:
+            valid_ids.append(cid)
+            valid_blobs.append(bytes(blob))
+    if not valid_blobs:
+        return {}, scanned_capped
+
+    matrix = unpack_float16_embeddings(valid_blobs, dim=EMBEDDING_DIM)
+    scores = matrix @ q_vec
+    top_n = min(100, len(valid_ids))
+    if len(valid_ids) > top_n:
+        top_idx = np.argpartition(-scores, top_n - 1)[:top_n]
+        top_idx = top_idx[np.argsort(-scores[top_idx], kind="stable")]
+    else:
+        top_idx = np.argsort(-scores, kind="stable")
+    min_cos = VECTOR_ONLY_MIN_COSINE if not has_lex_ranks else HYBRID_MIN_COSINE
+    vec_ranks: dict[uuid.UUID, int] = {}
+    rank = 1
+    for idx in top_idx:
+        if float(scores[idx]) < min_cos:
+            continue
+        vec_ranks[valid_ids[int(idx)]] = rank
+        rank += 1
+    return vec_ranks, scanned_capped
+
+
+def _select_diverse_hits(
+    fetched: list[tuple[ProtocolChunk, Recording]],
+    *,
+    recording_id: uuid.UUID | None,
+    eff_limit: int,
+) -> list[tuple[ProtocolChunk, Recording]]:
+    if recording_id is not None:
+        return [(row[0], row[1]) for row in fetched[:eff_limit]]
+    selected: list[tuple[ProtocolChunk, Recording]] = []
+    overflow: list[tuple[ProtocolChunk, Recording]] = []
+    per_rec: dict[uuid.UUID, int] = {}
+    for pair in fetched:
+        rid = pair[0].recording_id
+        if per_rec.get(rid, 0) < 3:
+            per_rec[rid] = per_rec.get(rid, 0) + 1
+            selected.append(pair)
+            if len(selected) >= eff_limit:
+                break
+        else:
+            overflow.append(pair)
+    if len(selected) < eff_limit and overflow:
+        selected.extend(overflow[: eff_limit - len(selected)])
+    return selected
+
+
 def search_protocol_chunks(
     db: Session,
     principal: Principal,
@@ -1467,9 +1616,6 @@ def search_protocol_chunks(
     lexical_only = not embedder_is_available(settings)
     active_model = active_embedding_model_id(settings)
 
-    # 1. Materialize RBAC-accessible recording IDs ONCE (avoiding 3x correlated EXISTS subqueries
-    #    across calendar_entries/calendar_synced_events/deliveries), read glossary, then release
-    #    the DB read snapshot before any optional HTTP query expansion.
     base_stmt = select(Recording.id).where(
         Recording.metadata_deleted_at.is_(None),
         Recording.transcript_deleted_at.is_(None),
@@ -1504,7 +1650,6 @@ def search_protocol_chunks(
     llm_expanded = expand_search_query(q_clean, ordered_terms[:40], settings=settings)
     all_expanded = [*local_expanded, *llm_expanded]
 
-    # 2. Build chunk filters over the materialized allowed recording IDs.
     chunk_filters: list[Any] = [ProtocolChunk.recording_id.in_(allowed_rec_ids)]
     if eff_kind != "all":
         chunk_filters.append(ProtocolChunk.chunk_kind == eff_kind)
@@ -1521,97 +1666,20 @@ def search_protocol_chunks(
             )
         )
 
-    # 3. Lexical Arm (PostgreSQL GIN tsvector).
-    #    Keep 'simple' for exact full-query matches, explicit identifiers, and glossary terms;
-    #    run stopword-filtered natural-language OR-disjunction only under stemmed german/english.
-    or_query_str = _build_or_disjunction_query(q_clean, all_expanded)
-    simple_or_str = _build_identifier_or_query(q_clean, local_expanded)
-    tsq_parts: list[Any] = [
-        func.websearch_to_tsquery("simple", q_clean),
-        func.websearch_to_tsquery("german", q_clean),
-        func.websearch_to_tsquery("english", q_clean),
-    ]
-    if simple_or_str:
-        tsq_parts.append(func.websearch_to_tsquery("simple", simple_or_str))
-    if or_query_str:
-        tsq_parts.append(func.websearch_to_tsquery("german", or_query_str))
-        tsq_parts.append(func.websearch_to_tsquery("english", or_query_str))
-    combined_tsq = tsq_parts[0]
-    for part in tsq_parts[1:]:
-        combined_tsq = combined_tsq.op("||")(part)
-
-    lex_ids = list(
-        db.scalars(
-            select(ProtocolChunk.id)
-            .where(*chunk_filters, ProtocolChunk.search_tsv.op("@@")(combined_tsq))
-            .order_by(
-                func.ts_rank_cd(ProtocolChunk.search_tsv, combined_tsq, 32).desc(),
-                ProtocolChunk.recording_id.asc(),
-                ProtocolChunk.chunk_index.asc(),
-            )
-            .limit(100)
-        ).all()
-    )
-    lex_ranks: dict[uuid.UUID, int] = {cid: idx for idx, cid in enumerate(lex_ids, start=1)}
-
-    # 4. Dense Vector Arm (local ONNX query vector vs float16 BYTEA vectors in NumPy).
-    #    Fetch MAX_VECTOR_SCAN_CHUNKS + 1 in a single query to detect capping without a separate
-    #    COUNT(*) scan.
-    scanned_capped = False
+    lex_ranks = _run_lexical_search(db, chunk_filters, q_clean, local_expanded, all_expanded)
     vec_ranks: dict[uuid.UUID, int] = {}
-
+    scanned_capped = False
     if not lexical_only:
-        vec_filters = [
-            *chunk_filters,
-            ProtocolChunk.embedding_model == active_model,
-            ProtocolChunk.embedding_dim == EMBEDDING_DIM,
-        ]
-        vec_rows = list(
-            db.execute(
-                select(ProtocolChunk.id, ProtocolChunk.embedding)
-                .join(Recording, Recording.id == ProtocolChunk.recording_id)
-                .where(*vec_filters)
-                .order_by(Recording.starts_at.desc(), ProtocolChunk.chunk_index.asc())
-                .limit(MAX_VECTOR_SCAN_CHUNKS + 1)
-            ).all()
+        vec_ranks, scanned_capped = _run_vector_search(
+            db,
+            chunk_filters,
+            q_clean=q_clean,
+            canonical_expanded=canonical_expanded,
+            active_model=active_model,
+            has_lex_ranks=bool(lex_ranks),
+            settings=settings,
         )
-        if len(vec_rows) > MAX_VECTOR_SCAN_CHUNKS:
-            scanned_capped = True
-            vec_rows = vec_rows[:MAX_VECTOR_SCAN_CHUNKS]
-        if vec_rows:
-            dense_query = (
-                f"{q_clean} ({', '.join(canonical_expanded[:4])})"
-                if canonical_expanded
-                else q_clean
-            )
-            q_mat = embed_texts([dense_query], role="query", settings=settings)
-            if q_mat.shape == (1, EMBEDDING_DIM):
-                q_vec = q_mat[0]
-                valid_ids: list[uuid.UUID] = []
-                valid_blobs: list[bytes] = []
-                expected_bytes = EMBEDDING_DIM * 2
-                for cid, blob in vec_rows:
-                    if blob and len(blob) == expected_bytes:
-                        valid_ids.append(cid)
-                        valid_blobs.append(bytes(blob))
-                if valid_blobs:
-                    matrix = unpack_float16_embeddings(valid_blobs, dim=EMBEDDING_DIM)
-                    scores = matrix @ q_vec
-                    top_n = min(100, len(valid_ids))
-                    if len(valid_ids) > top_n:
-                        top_idx = np.argpartition(-scores, top_n - 1)[:top_n]
-                        top_idx = top_idx[np.argsort(-scores[top_idx], kind="stable")]
-                    else:
-                        top_idx = np.argsort(-scores, kind="stable")
-                    min_cos = VECTOR_ONLY_MIN_COSINE if not lex_ranks else HYBRID_MIN_COSINE
-                    rank = 1
-                    for idx in top_idx:
-                        if float(scores[idx]) < min_cos:
-                            continue
-                        vec_ranks[valid_ids[int(idx)]] = rank
-                        rank += 1
 
-    # 5. 1-Based RRF fusion + post-fetch kind weighting + per-recording diversity cap.
     candidate_ids = set(lex_ranks) | set(vec_ranks)
     if not candidate_ids:
         return SearchResult(hits=[], scanned_capped=scanned_capped, lexical_only=lexical_only)
@@ -1629,13 +1697,14 @@ def search_protocol_chunks(
             r_lex if r_lex is not None else 10_000,
         )
 
-    fetched = list(
-        db.execute(
+    fetched: list[tuple[ProtocolChunk, Recording]] = [
+        (row[0], row[1])
+        for row in db.execute(
             select(ProtocolChunk, Recording)
             .join(Recording, Recording.id == ProtocolChunk.recording_id)
             .where(ProtocolChunk.id.in_(candidate_ids))
         ).all()
-    )
+    ]
     if eff_kind == "all":
         for chunk, _ in fetched:
             rrf_scores[chunk.id] *= _KIND_WEIGHTS.get(chunk.chunk_kind, 1.0)
@@ -1648,25 +1717,7 @@ def search_protocol_chunks(
             row[0].chunk_index,
         )
     )
-
-    if recording_id is None:
-        selected: list[tuple[ProtocolChunk, Recording]] = []
-        overflow: list[tuple[ProtocolChunk, Recording]] = []
-        per_rec: dict[uuid.UUID, int] = {}
-        for pair in fetched:
-            rid = pair[0].recording_id
-            if per_rec.get(rid, 0) < 3:
-                per_rec[rid] = per_rec.get(rid, 0) + 1
-                selected.append(pair)
-                if len(selected) >= eff_limit:
-                    break
-            else:
-                overflow.append(pair)
-        if len(selected) < eff_limit and overflow:
-            selected.extend(overflow[: eff_limit - len(selected)])
-    else:
-        selected = [(row[0], row[1]) for row in fetched[:eff_limit]]
-
+    selected = _select_diverse_hits(fetched, recording_id=recording_id, eff_limit=eff_limit)
     neighbor_ctx = _fetch_neighbor_context(db, selected) if eff_context_window > 0 else {}
 
     hits = [

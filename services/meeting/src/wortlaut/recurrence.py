@@ -16,6 +16,89 @@ from wortlaut.settings import get_settings
 from wortlaut.validation import add_inviter_email, normalize_meeting_url
 
 
+def _mark_series_conflict(recordings) -> None:
+    for recording in recordings:
+        if recording.participation != "ended":
+            recording.calendar_conflict = True
+
+
+def _sync_series_occurrence(db, entry, key, event, existing, conflicted, now) -> None:
+    starts = utc(event.decoded("DTSTART"))
+    ends = event_end_utc(event, starts)
+    provider, link = normalize_meeting_url(meeting_link(event, ""))
+    title = " ".join(str(event.get("SUMMARY", "")).split())[:200] or None
+    attendee_emails = event_attendee_emails(event)
+    recording = existing.get(key)
+    if key in conflicted:
+        if recording:
+            recording.calendar_conflict = True
+        entry.reason = "occurrence_conflict"
+        return
+    if recording is None:
+        identifier = hashlib.sha256((entry.id.hex + "/" + key).encode()).hexdigest()
+        all_attendees = sorted(
+            set(attendee_emails)
+            | ({entry.organizer} if entry.organizer and "@" in entry.organizer else set())
+        )
+        meta = {"attendee_emails": all_attendees} if all_attendees else {}
+        meta = add_inviter_email(meta, entry.organizer)
+        db.add(
+            Recording(
+                calendar_entry_id=entry.id,
+                recurrence_key=key,
+                idempotency_key="occurrence-" + identifier,
+                request_digest=identifier,
+                meeting_url=link,
+                provider=provider,
+                title=title,
+                owner_email=entry.organizer,
+                starts_at=starts,
+                ends_at=ends,
+                protocol_meta=meta,
+            )
+        )
+        return
+    if recording.participation == "ended" and recording.cancelled_at is None:
+        return
+    if recording.active_attempt_id:
+        if recording.participation != "ended" and (
+            recording.starts_at != starts
+            or recording.ends_at != ends
+            or recording.meeting_url != link
+            or recording.provider != provider
+        ):
+            recording.calendar_conflict = True
+            entry.reason = "active_occurrence_conflict"
+        elif recording.participation != "ended":
+            recording.calendar_conflict = False
+        return
+    # No historical worker attempt exists: an explicitly restored
+    # future occurrence can reuse its original row safely.
+    recording.starts_at, recording.ends_at, recording.meeting_url = starts, ends, link
+    recording.provider = provider
+    recording.title = title
+    recording.calendar_conflict = False
+    meta = dict(recording.protocol_meta or {})
+    all_attendees = set(attendee_emails)
+    if entry.organizer and "@" in entry.organizer:
+        all_attendees.add(entry.organizer)
+    if all_attendees:
+        meta["attendee_emails"] = sorted(set(meta.get("attendee_emails") or []) | all_attendees)
+    meta = add_inviter_email(meta, entry.organizer)
+    recording.protocol_meta = meta
+    if recording.cancelled_at and ends > now:
+        recording.cancelled_at = recording.audio_closed_at = None
+        recording.processing_finished_at = None
+        recording.processing_error = recording.participation_reason = None
+        recording.participation, recording.processing = "scheduled", "pending"
+        db.execute(
+            delete(Delivery).where(
+                Delivery.recording_id == recording.id,
+                Delivery.status == "suppressed",
+            )
+        )
+
+
 def expand_series(db, entry, now):
     if not entry.original:
         return  # Retained calendar identity, with expired invitation contents.
@@ -52,9 +135,7 @@ def expand_series(db, entry, now):
         or any(len(rule.get(key, [])) > 1 for key in ("BYHOUR", "BYMINUTE", "BYSECOND"))
     ):
         entry.status, entry.reason = "unsupported", "high_frequency_unsupported"
-        for recording in recordings:
-            if recording.participation != "ended":
-                recording.calendar_conflict = True
+        _mark_series_conflict(recordings)
         return
     if entry.status == "cancelled":
         for recording in recordings:
@@ -68,9 +149,7 @@ def expand_series(db, entry, now):
         recurrence = event.get("RECURRENCE-ID")
         if recurrence and recurrence.params.get("RANGE"):
             entry.status, entry.reason = "unsupported", "thisandfuture_unsupported"
-            for recording in recordings:
-                if recording.participation != "ended":
-                    recording.calendar_conflict = True
+            _mark_series_conflict(recordings)
             return
         if override.status == "cancelled":
             cancelled.add(override.recurrence_key)
@@ -91,9 +170,7 @@ def expand_series(db, entry, now):
     )
     if len(events) > limit:
         entry.status, entry.reason = "unsupported", "occurrence_limit"
-        for recording in recordings:
-            if recording.participation != "ended":
-                recording.calendar_conflict = True
+        _mark_series_conflict(recordings)
         return
     desired = {}
     for event in events:
@@ -111,81 +188,7 @@ def expand_series(db, entry, now):
             ]
     entry.status, entry.reason = "expanded", None
     for key, event in desired.items():
-        starts = utc(event.decoded("DTSTART"))
-        ends = event_end_utc(event, starts)
-        provider, link = normalize_meeting_url(meeting_link(event, ""))
-        title = " ".join(str(event.get("SUMMARY", "")).split())[:200] or None
-        attendee_emails = event_attendee_emails(event)
-        recording = existing.get(key)
-        if key in conflicted:
-            if recording:
-                recording.calendar_conflict = True
-            entry.reason = "occurrence_conflict"
-            continue
-        if recording is None:
-            identifier = hashlib.sha256((entry.id.hex + "/" + key).encode()).hexdigest()
-            all_attendees = sorted(
-                set(attendee_emails)
-                | ({entry.organizer} if entry.organizer and "@" in entry.organizer else set())
-            )
-            meta = {"attendee_emails": all_attendees} if all_attendees else {}
-            meta = add_inviter_email(meta, entry.organizer)
-            db.add(
-                Recording(
-                    calendar_entry_id=entry.id,
-                    recurrence_key=key,
-                    idempotency_key="occurrence-" + identifier,
-                    request_digest=identifier,
-                    meeting_url=link,
-                    provider=provider,
-                    title=title,
-                    owner_email=entry.organizer,
-                    starts_at=starts,
-                    ends_at=ends,
-                    protocol_meta=meta,
-                )
-            )
-        elif recording.participation == "ended" and recording.cancelled_at is None:
-            continue
-        elif recording.active_attempt_id:
-            if recording.participation != "ended" and (
-                recording.starts_at != starts
-                or recording.ends_at != ends
-                or recording.meeting_url != link
-                or recording.provider != provider
-            ):
-                recording.calendar_conflict = True
-                entry.reason = "active_occurrence_conflict"
-            elif recording.participation != "ended":
-                recording.calendar_conflict = False
-        else:
-            # No historical worker attempt exists: an explicitly restored
-            # future occurrence can reuse its original row safely.
-            recording.starts_at, recording.ends_at, recording.meeting_url = starts, ends, link
-            recording.provider = provider
-            recording.title = title
-            recording.calendar_conflict = False
-            meta = dict(recording.protocol_meta or {})
-            all_attendees = set(attendee_emails)
-            if entry.organizer and "@" in entry.organizer:
-                all_attendees.add(entry.organizer)
-            if all_attendees:
-                meta["attendee_emails"] = sorted(
-                    set(meta.get("attendee_emails") or []) | all_attendees
-                )
-            meta = add_inviter_email(meta, entry.organizer)
-            recording.protocol_meta = meta
-            if recording.cancelled_at and ends > now:
-                recording.cancelled_at = recording.audio_closed_at = None
-                recording.processing_finished_at = None
-                recording.processing_error = recording.participation_reason = None
-                recording.participation, recording.processing = "scheduled", "pending"
-                db.execute(
-                    delete(Delivery).where(
-                        Delivery.recording_id == recording.id,
-                        Delivery.status == "suppressed",
-                    )
-                )
+        _sync_series_occurrence(db, entry, key, event, existing, conflicted, now)
     for key, recording in existing.items():
         if key not in desired and now <= recording.starts_at < cutoff:
             request_cancellation(recording, now)

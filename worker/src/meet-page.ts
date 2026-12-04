@@ -3,6 +3,21 @@ import {isZoomOrigin} from './zoom-url.js';
 import {AudioCapture, type AudioClock, type CaptureSink} from './capture.js';
 import type {Binding, Chunk} from './chunks.js';
 import {ScreenShareKeyframeSampler, type KeyframeDiagnostics} from './keyframes.js';
+import {
+  decodeZoomDisplayName,
+  extractZoomAudioSsrcFromStreamId,
+  HOST_SUFFIX_RE,
+  isChatOptOutMessage,
+  isIgnoredParticipantNameForBot,
+  parseChatPauseCommand,
+  UI_CHROME_TEXT_RE,
+  validCsi,
+} from './meet/chat-commands.js';
+import {
+  classifyRecentRtpSources,
+  isProtobufSubmessage,
+  recentRtpSources,
+} from './meet/rtp-sources.js';
 import resamplerSource from '@alexanderolsen/libsamplerate-js/dist/libsamplerate.worklet.js?raw';
 import pcmSource from '../public/pcm-worklet.js?raw';
 import encodedObserverSource from '../public/encoded-audio-observer.js?raw';
@@ -247,75 +262,6 @@ function install(config: MeetCaptureConfig) {
   const seenDomChatElements = new WeakMap<Element, string>();
   let liveDomCount = 0;
   let everSawDomParticipants = false;
-  const NOTETAKER_BOT_RE =
-    /\b(fireflies(\.ai)?|otter(\.ai)?|read\.ai|fathom|tl;dv|tldv|meetgeek|fellow(\.app)?|avoma|sembly|supernormal|grain|krisp|tactiq|airgram|notta|nyota|circleback|sonnet|bluedot|granola|notetaker|note[\s-]*taker|meeting[\s-]*bot|ai[\s-]*notetaker|ai[\s-]*assistant)\b/i;
-  const SELF_OR_UI_TEXT_RE =
-    /^(?:wortlaut(?:\b.*)?|you|sie|ich)$/i;
-  const UI_CHROME_TEXT_RE =
-    /(vollständigen videofeed|full video|bildausschnitt|reframing)/i;
-  const BOT_INTRO_OR_URL_RE =
-    /https?:\/\/|Protokoll:|Transcript:|Datenschutz-Info:|Privacy Notice:|Schreib(?:e|en Sie) einfach|simply type "no"/i;
-  const CHAT_OPT_OUT_EXACT_RE =
-    /^[/!]?(?:opt[\s_-]*out|no|nein|stop|stopp|widerspruch|keine\s+(?:aufnahme|aufzeichnung|protokollierung|transkription)|nicht\s+(?:aufnehmen|aufzeichnen|protokollieren|transkribieren)|do\s+not\s+(?:record|transcribe)|don['’]?t\s+(?:record|transcribe))(?:[\s.!?,;:]+(?:bitte|please|danke|thanks|thank\s+you))?$/i;
-  const CHAT_OPT_OUT_PHRASE_RE =
-    /\b(?:[/!]?opt[\s_-]*out|ich\s+widerspreche|keine\s+(?:aufnahme|aufzeichnung|protokollierung|transkription)|nicht\s+(?:aufnehmen|aufzeichnen|protokollieren|transkribieren)|do\s+not\s+(?:record|transcribe)|don['’]?t\s+(?:record|transcribe))\b/i;
-
-  const HOST_SUFFIX_RE = /\s*\((?:Host|Co-host|Gastgeber|Co-Gastgeber|Organizer|Organisator)\)\s*$/i;
-
-  function normalizeChatCommandInput(
-    rawText: unknown,
-    maxLen: number,
-  ): {hasMention: boolean; stripped: string} | null {
-    if (typeof rawText !== 'string') return null;
-    const cleaned = rawText.trim().replace(/\s+/g, ' ');
-    if (!cleaned || cleaned.length > maxLen || BOT_INTRO_OR_URL_RE.test(cleaned)) return null;
-    const hasMention = /^[@#]?wortlaut(?:\.cloud|\s+demo)?\b/i.test(cleaned);
-    const stripped = cleaned
-      .replace(/^[@#]?wortlaut(?:\.cloud|\s+demo)?(?:\s*\([^)]*\))?[\s,:;-]*/i, '')
-      .trim();
-    return stripped ? {hasMention, stripped} : null;
-  }
-
-  function isChatOptOutMessage(rawText: unknown, allowBareShortTokens = true): boolean {
-    const norm = normalizeChatCommandInput(rawText, 240);
-    if (!norm) return false;
-    const core = norm.stripped
-      .replace(/^[.!?,;:"'„“”‚‘’()[\]\s-]+|[.!?,;:"'„“”‚‘’()[\]\s-]+$/g, '')
-      .trim();
-    if (!core) return false;
-    if (!allowBareShortTokens && !norm.hasMention && /^(?:no|stop)$/i.test(core)) {
-      return false;
-    }
-    if (CHAT_OPT_OUT_EXACT_RE.test(core)) return true;
-    return core.length <= 140 && CHAT_OPT_OUT_PHRASE_RE.test(core);
-  }
-
-  function parseChatPauseCommand(rawText: unknown): 'pause' | 'resume' | null {
-    const norm = normalizeChatCommandInput(rawText, 160);
-    if (!norm) return null;
-    const core = norm.stripped
-      .replace(/^[.,;:"'„“”‚‘’()[\]\s]+|[.!?,;:"'„“”‚‘’()[\]\s]+$/g, '')
-      .trim();
-    if (!core) return null;
-    if (
-      /^(?:[#\/!](?:pause|pausieren|off[-_\s]*the[-_\s]*record|otr)|off\s+the\s+record)(?:[\s.!?,;:]+(?:bitte|please|jetzt|now))?$/i.test(
-        core,
-      ) ||
-      (norm.hasMention && /^(?:pause|pausieren)(?:[\s.!?,;:]+(?:bitte|please|jetzt|now))?$/i.test(core))
-    ) {
-      return 'pause';
-    }
-    if (
-      /^(?:[#\/!](?:resume|weiter|continue|fortsetzen|on[-_\s]*the[-_\s]*record)|back\s+on\s+(?:the\s+)?record)(?:[\s.!?,;:]+(?:bitte|please|jetzt|now))?$/i.test(
-        core,
-      ) ||
-      (norm.hasMention &&
-        /^(?:resume|weiter|continue|fortsetzen)(?:[\s.!?,;:]+(?:bitte|please|jetzt|now))?$/i.test(core))
-    ) {
-      return 'resume';
-    }
-    return null;
-  }
 
   function resolveChatSender(
     senderId?: string | null,
@@ -489,16 +435,7 @@ function install(config: MeetCaptureConfig) {
   }
 
   function isIgnoredParticipantName(name: string | null | undefined): boolean {
-    if (!name) return false;
-    const trimmed = name.trim();
-    if (!trimmed) return false;
-    const customBotName = config.bot_display_name?.trim().toLowerCase();
-    if (customBotName && trimmed.toLowerCase() === customBotName) return true;
-    return (
-      NOTETAKER_BOT_RE.test(trimmed) ||
-      SELF_OR_UI_TEXT_RE.test(trimmed) ||
-      UI_CHROME_TEXT_RE.test(trimmed)
-    );
+    return isIgnoredParticipantNameForBot(name, config.bot_display_name);
   }
   const sdpCnames = new Map<string, {
     audio_ssrcs: Set<number>; video_ssrcs: Set<number>;
@@ -509,10 +446,6 @@ function install(config: MeetCaptureConfig) {
     ssrcs: new Set<number>(), cnames: new Set<string>(), msids: new Set<string>(),
   };
   let totalParticipants = 0;
-
-  function validCsi(value: unknown): value is number {
-    return typeof value === 'number' && Number.isInteger(value) && value >= 0 && value <= 0xffffffff;
-  }
 
   let webexSelfParticipantId: string | null = null;
   const webexSelfCsis = new Set<number>();
@@ -529,34 +462,6 @@ function install(config: MeetCaptureConfig) {
   let zoomActiveSharePresenterId: string | null = null;
   const sources = new Map<RTCRtpReceiver, {id: string; track?: MediaStreamTrack; recovered?: boolean; silentSamples?: number}>();
   const sourceLastVoicedAt = new Map<string, number>();
-
-  function decodeZoomDisplayName(raw: unknown): string | null {
-    if (typeof raw !== 'string') return null;
-    const trimmed = raw.trim();
-    if (!trimmed || trimmed.length > 400) return null;
-    try {
-      const b64 = trimmed.replace(/-/g, '+').replace(/_/g, '/');
-      const padded = b64.padEnd(Math.ceil(b64.length / 4) * 4, '=');
-      const bin = atob(padded);
-      const bytes = new Uint8Array(bin.length);
-      for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
-      const decoded = new TextDecoder('utf-8', {fatal: false}).decode(bytes).trim();
-      if (!decoded || decoded.length > 200) return null;
-      for (let i = 0; i < decoded.length; i++) {
-        if (decoded.charCodeAt(i) < 0x20) return null;
-      }
-      return decoded;
-    } catch {
-      return null;
-    }
-  }
-
-  function extractZoomAudioSsrcFromStreamId(value: string): number | null {
-    const m = /^(\d+)\+CS\+/.exec(value);
-    if (!m) return null;
-    const parsed = Number(m[1]);
-    return validCsi(parsed) ? parsed : null;
-  }
 
   function syncZoomSdpBindings(): boolean {
     if (config.provider !== 'zoom' || !zoomAudioSsrcToParticipant.size) return false;
@@ -1993,59 +1898,6 @@ function install(config: MeetCaptureConfig) {
     return updated;
   }
 
-  function isProtobufSubmessage(bytes: Uint8Array): boolean {
-    if (bytes.byteLength < 2) return false;
-    let offset = 0, tags = 0, hasControlByte = false;
-    for (let i = 0; i < bytes.byteLength; i++) {
-      const b = bytes[i];
-      if (b < 0x20 && b !== 0x09 && b !== 0x0a && b !== 0x0d) {
-        hasControlByte = true;
-        break;
-      }
-    }
-    const readVarint = (): number | null => {
-      let result = 0, shift = 0;
-      while (offset < bytes.byteLength && shift < 64) {
-        const b = bytes[offset++];
-        result += (b & 0x7f) * (2 ** shift);
-        if ((b & 0x80) === 0) return result;
-        shift += 7;
-      }
-      return null;
-    };
-    while (offset < bytes.byteLength && tags < 512) {
-      const tag = readVarint();
-      if (tag === null || tag <= 0) return false;
-      const fieldNo = Math.floor(tag / 8);
-      const wireType = tag & 7;
-      if (fieldNo < 1 || fieldNo > 16384) return false;
-      tags++;
-      if (wireType === 0) {
-        if (readVarint() === null) return false;
-      } else if (wireType === 1) {
-        if (offset + 8 > bytes.byteLength) return false;
-        offset += 8;
-      } else if (wireType === 5) {
-        if (offset + 4 > bytes.byteLength) return false;
-        offset += 4;
-      } else if (wireType === 2) {
-        const len = readVarint();
-        if (len === null || len < 0 || offset + len > bytes.byteLength) return false;
-        offset += len;
-      } else {
-        return false;
-      }
-    }
-    if (offset !== bytes.byteLength || tags === 0) return false;
-    if (hasControlByte) return true;
-    if (tags >= 2) {
-      if (bytes[0] < 0x20) return true;
-      const text = new TextDecoder('utf-8', {fatal: false}).decode(bytes);
-      if (/(?:spaces\/[^/\s]+\/)?devices\/[^/\s]+/.test(text)) return true;
-    }
-    return false;
-  }
-
   function isKnownAudioParticipant(devId: string): boolean {
     for (const [rcv] of sources) {
       if (lastResolvedBindings.get(rcv)?.signaled_participant_id === devId) return true;
@@ -2666,93 +2518,7 @@ function install(config: MeetCaptureConfig) {
     },
     error: (reason) => { state.reason = reason; }};
 
-  const MIN_RTP_VOICE_LEVEL = 0.004;
   let lastUnboundInspectAt = -Infinity;
-
-  function rtpTimestampNewer(a: number, b: number): boolean {
-    const diff = (a - b) >>> 0;
-    return diff > 0 && diff < 0x80000000;
-  }
-
-  function classifyRecentRtpSources(items: RTCRtpContributingSource[]): {
-    sources: number[];
-    onlySilent: boolean;
-  } {
-    if (!items.length) return {sources: [], onlySilent: false};
-    let maxTs = -Infinity;
-    let maxVoicedTs = -Infinity;
-    for (const item of items) {
-      const ts = typeof item.timestamp === 'number' && Number.isFinite(item.timestamp) ? item.timestamp : null;
-      if (ts !== null && ts > maxTs) maxTs = ts;
-      if (
-        typeof item.audioLevel === 'number' &&
-        Number.isFinite(item.audioLevel) &&
-        item.audioLevel >= MIN_RTP_VOICE_LEVEL
-      ) {
-        if (ts !== null && ts > maxVoicedTs) maxVoicedTs = ts;
-      }
-    }
-    const withinMs = (item: RTCRtpContributingSource, refTs: number, windowMs: number) =>
-      !Number.isFinite(refTs) ||
-      typeof item.timestamp !== 'number' ||
-      !Number.isFinite(item.timestamp) ||
-      refTs - item.timestamp <= windowMs;
-
-    if (Number.isFinite(maxVoicedTs) && (!Number.isFinite(maxTs) || maxTs - maxVoicedTs <= 120)) {
-      const freshVoiced = items.filter(
-        (item) =>
-          typeof item.audioLevel === 'number' &&
-          Number.isFinite(item.audioLevel) &&
-          item.audioLevel >= MIN_RTP_VOICE_LEVEL &&
-          withinMs(item, maxVoicedTs, 60),
-      );
-      if (freshVoiced.length > 0) {
-        // On pooled SFU receivers (Teams/Meet), getContributingSources() keeps CSRCs
-        // from prior RTP packets for up to 10 s. Two CSRCs are only genuinely mixed
-        // when they share the latest RTP packet timestamp (or fall within <1 Opus frame
-        // when rtpTimestamp is omitted); sequential 20 ms handoff packets belong strictly
-        // to the newest speaker.
-        const withRtpTs = freshVoiced.filter(
-          (item) => typeof item.rtpTimestamp === 'number' && Number.isFinite(item.rtpTimestamp) && item.rtpTimestamp > 0,
-        );
-        if (withRtpTs.length === freshVoiced.length) {
-          let latestRtpTs = withRtpTs[0].rtpTimestamp;
-          for (let i = 1; i < withRtpTs.length; i += 1) {
-            if (rtpTimestampNewer(withRtpTs[i].rtpTimestamp, latestRtpTs)) {
-              latestRtpTs = withRtpTs[i].rtpTimestamp;
-            }
-          }
-          return {
-            sources: withRtpTs.filter((item) => item.rtpTimestamp === latestRtpTs).map((item) => item.source),
-            onlySilent: false,
-          };
-        }
-        const simultaneous = freshVoiced.filter((item) => withinMs(item, maxVoicedTs, 15));
-        if (simultaneous.length > 0) {
-          return {sources: simultaneous.map((item) => item.source), onlySilent: false};
-        }
-        return {sources: freshVoiced.map((item) => item.source), onlySilent: false};
-      }
-    }
-
-    const recent = items.filter((item) => withinMs(item, maxTs, 25));
-    if (!recent.length) return {sources: [], onlySilent: false};
-
-    const unmeasuredOrVoiced = recent.filter(
-      (item) =>
-        typeof item.audioLevel !== 'number' ||
-        !Number.isFinite(item.audioLevel) ||
-        item.audioLevel >= MIN_RTP_VOICE_LEVEL,
-    );
-    if (unmeasuredOrVoiced.length > 0) {
-      return {sources: unmeasuredOrVoiced.map((item) => item.source), onlySilent: false};
-    }
-    return {sources: recent.map((item) => item.source), onlySilent: true};
-  }
-
-  function recentRtpSources(items: RTCRtpContributingSource[]): number[] {
-    return classifyRecentRtpSources(items).sources;
-  }
 
   const lastResolvedBindings = new WeakMap<RTCRtpReceiver, {
     csi: number | null; signaled_participant_id: string | null;

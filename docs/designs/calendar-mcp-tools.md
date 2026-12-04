@@ -1,7 +1,7 @@
 # Calendar and Previous-Meeting Context MCP Tools
 
 *   **Author:** Johann-Peter Hartmann (`johannhartmann`)
-*   **Status:** Proposed
+*   **Status:** Implemented
 *   **Date:** 2026-12-01
 
 --------------------------------------------------------------------------------

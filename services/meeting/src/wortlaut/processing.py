@@ -716,43 +716,17 @@ def collect_stream_participant_names(
     return participant_names, bind_controls
 
 
-def purge_opted_out_transcript_segments(
-    db: Session,
-    recording: Recording,
-    attempts: list[Attempt] | None = None,
-) -> int:
-    if attempts is None:
-        attempts = list(
-            db.scalars(select(Attempt).where(Attempt.recording_id == recording.id)).all()
-        )
-    if not attempts:
-        return 0
-    streams = list(
-        db.scalars(
-            select(AudioStream).where(AudioStream.attempt_id.in_([a.id for a in attempts]))
-        ).all()
-    )
-    participant_names, bind_controls = collect_stream_participant_names(
-        db, streams, order_binds=True
-    )
-    _, opted_out_norm = collect_opted_out_speakers(recording, attempts, participant_names)
-    if not opted_out_norm:
-        return 0
-    if isinstance(recording.protocol_meta, dict) and recording.protocol_meta.get("attendee_names"):
-        kept_att_names = [
-            n
-            for n in (recording.protocol_meta.get("attendee_names") or [])
-            if not is_speaker_opted_out(opted_out_norm, participant_name=str(n))
-        ]
-        if kept_att_names != recording.protocol_meta.get("attendee_names"):
-            next_meta = dict(recording.protocol_meta)
-            next_meta["attendee_names"] = kept_att_names
-            recording.protocol_meta = next_meta
-    if not streams:
-        return 0
-
-    stream_ids = [s.id for s in streams]
-    unambiguous_by_stream: dict[tuple[str, str], tuple[str, str | None]] = {}
+def _collect_stream_opt_out_hints(
+    streams: list[AudioStream],
+    bind_controls: list[AudioControl],
+    participant_names: dict[str, str],
+) -> tuple[
+    dict[tuple[str, str], tuple[str, str | None]],
+    dict[object, tuple[str, str | None]],
+    dict[uuid.UUID, list[tuple[int, int, str, str | None]]],
+]:
+    unambiguous_by_key: dict[tuple[str, str], tuple[str, str | None]] = {}
+    unambiguous_by_id: dict[object, tuple[str, str | None]] = {}
     onset_windows_by_stream: dict[uuid.UUID, list[tuple[int, int, str, str | None]]] = {}
     for s in streams:
         key = (str(s.stream_id), str(s.epoch))
@@ -803,21 +777,71 @@ def purge_opted_out_transcript_segments(
                     onsets.append((iv_start, iv_end, str(npid), npname))
         if onsets and s.id is not None:
             onset_windows_by_stream[s.id] = onsets
-        if not s.contract.get("attribution_unknown"):
-            pid = s.contract.get("participant_id") or s.contract.get("speaker_id")
-            if pid:
-                pname_s = s.contract.get("participant_name") or participant_names.get(str(pid))
-                observed.add((str(pid), pname_s))
-        for ctrl in bind_controls:
-            if ctrl.stream_id == s.id and not ctrl.contract.get("attribution_unknown"):
-                pid = ctrl.contract.get("participant_id") or ctrl.contract.get("speaker_id")
+        for contract in (s.contract, *(ctrl.contract for ctrl in s_binds)):
+            if not contract.get("attribution_unknown"):
+                pid = contract.get("participant_id") or contract.get("speaker_id")
                 if pid:
-                    pname_c = ctrl.contract.get("participant_name") or participant_names.get(
-                        str(pid)
-                    )
-                    observed.add((str(pid), pname_c))
+                    pname = contract.get("participant_name") or participant_names.get(str(pid))
+                    observed.add((str(pid), pname))
         if len(observed) == 1:
-            unambiguous_by_stream[key] = next(iter(observed))
+            sole = next(iter(observed))
+            unambiguous_by_key[key] = sole
+            unambiguous_by_id[s.id] = sole
+    return unambiguous_by_key, unambiguous_by_id, onset_windows_by_stream
+
+
+def _match_onset_window(
+    windows: list[tuple[int, int, str, str | None]] | None,
+    start_sample: int,
+    end_sample: int,
+) -> tuple[str, str | None] | None:
+    if not windows:
+        return None
+    for w in windows:
+        if start_sample >= w[0] - 800 and end_sample <= w[1] + 800:
+            return w[2], w[3]
+    return None
+
+
+def purge_opted_out_transcript_segments(
+    db: Session,
+    recording: Recording,
+    attempts: list[Attempt] | None = None,
+) -> int:
+    if attempts is None:
+        attempts = list(
+            db.scalars(select(Attempt).where(Attempt.recording_id == recording.id)).all()
+        )
+    if not attempts:
+        return 0
+    streams = list(
+        db.scalars(
+            select(AudioStream).where(AudioStream.attempt_id.in_([a.id for a in attempts]))
+        ).all()
+    )
+    participant_names, bind_controls = collect_stream_participant_names(
+        db, streams, order_binds=True
+    )
+    _, opted_out_norm = collect_opted_out_speakers(recording, attempts, participant_names)
+    if not opted_out_norm:
+        return 0
+    if isinstance(recording.protocol_meta, dict) and recording.protocol_meta.get("attendee_names"):
+        kept_att_names = [
+            n
+            for n in (recording.protocol_meta.get("attendee_names") or [])
+            if not is_speaker_opted_out(opted_out_norm, participant_name=str(n))
+        ]
+        if kept_att_names != recording.protocol_meta.get("attendee_names"):
+            next_meta = dict(recording.protocol_meta)
+            next_meta["attendee_names"] = kept_att_names
+            recording.protocol_meta = next_meta
+    if not streams:
+        return 0
+
+    stream_ids = [s.id for s in streams]
+    unambiguous_by_stream, _, onset_windows_by_stream = _collect_stream_opt_out_hints(
+        streams, bind_controls, participant_names
+    )
 
     deleted = 0
     seg_pairs = list(
@@ -834,17 +858,14 @@ def purge_opted_out_transcript_segments(
         skey = (str(res.get("stream_id") or ""), str(res.get("epoch") or ""))
         if not pid and skey in unambiguous_by_stream:
             pid, pname = unambiguous_by_stream[skey]
-        if not pid and job_row.stream_id in onset_windows_by_stream:
-            matched_onset = next(
-                (
-                    w
-                    for w in onset_windows_by_stream[job_row.stream_id]
-                    if job_row.core_start >= w[0] - 800 and job_row.core_end <= w[1] + 800
-                ),
-                None,
+        if not pid:
+            matched_onset = _match_onset_window(
+                onset_windows_by_stream.get(job_row.stream_id),
+                job_row.core_start,
+                job_row.core_end,
             )
             if matched_onset is not None:
-                pid, pname = matched_onset[2], matched_onset[3]
+                pid, pname = matched_onset
         spk = res.get("speaker_id")
         psid = res.get("provider_source_id")
         if is_speaker_opted_out(
@@ -917,71 +938,9 @@ def purge_opted_out_audio_chunks(
         return 0
 
     stream_ids = [s.id for s in streams]
-    onset_windows_by_stream: dict[uuid.UUID, list[tuple[int, int, str, str | None]]] = {}
-    unambiguous_by_stream_id: dict[object, tuple[str, str | None]] = {}
-    for s in streams:
-        observed: set[tuple[str, str | None]] = set()
-        s_binds = [c for c in bind_controls if c.stream_id == s.id]
-        intervals: list[tuple[int, int | None, dict]] = []
-        first_s = (
-            (
-                int(s_binds[0].start_sample)
-                if s_binds[0].start_sample is not None
-                else int((s_binds[0].contract or {}).get("start_sample") or 0)
-            )
-            if s_binds
-            else None
-        )
-        if first_s is None or first_s > 0:
-            intervals.append((0, first_s, s.contract))
-        for idx, ctrl in enumerate(s_binds):
-            cur_s = (
-                int(ctrl.start_sample)
-                if ctrl.start_sample is not None
-                else int((ctrl.contract or {}).get("start_sample") or 0)
-            )
-            nxt_ctrl = s_binds[idx + 1] if idx + 1 < len(s_binds) else None
-            nxt_s = (
-                (
-                    int(nxt_ctrl.start_sample)
-                    if nxt_ctrl.start_sample is not None
-                    else int((nxt_ctrl.contract or {}).get("start_sample") or 0)
-                )
-                if nxt_ctrl is not None
-                else None
-            )
-            intervals.append((cur_s, nxt_s, ctrl.contract))
-        onsets: list[tuple[int, int, str, str | None]] = []
-        for idx in range(len(intervals) - 1):
-            iv_start, iv_end, cdict = intervals[idx]
-            _, _, nxt_cdict = intervals[idx + 1]
-            if (
-                iv_end is not None
-                and cdict.get("attribution_unknown")
-                and not nxt_cdict.get("attribution_unknown")
-                and 0 < (iv_end - iv_start) <= ONSET_BIND_MAX_SAMPLES
-            ):
-                npid = nxt_cdict.get("participant_id") or nxt_cdict.get("speaker_id")
-                if npid:
-                    npname = nxt_cdict.get("participant_name") or participant_names.get(str(npid))
-                    onsets.append((iv_start, iv_end, str(npid), npname))
-        if onsets and s.id is not None:
-            onset_windows_by_stream[s.id] = onsets
-        if not s.contract.get("attribution_unknown"):
-            pid = s.contract.get("participant_id") or s.contract.get("speaker_id")
-            if pid:
-                pname_s = s.contract.get("participant_name") or participant_names.get(str(pid))
-                observed.add((str(pid), pname_s))
-        for ctrl in s_binds:
-            if not ctrl.contract.get("attribution_unknown"):
-                pid = ctrl.contract.get("participant_id") or ctrl.contract.get("speaker_id")
-                if pid:
-                    pname_c = ctrl.contract.get("participant_name") or participant_names.get(
-                        str(pid)
-                    )
-                    observed.add((str(pid), pname_c))
-        if len(observed) == 1:
-            unambiguous_by_stream_id[s.id] = next(iter(observed))
+    _, unambiguous_by_stream_id, onset_windows_by_stream = _collect_stream_opt_out_hints(
+        streams, bind_controls, participant_names
+    )
 
     chunks = list(
         db.scalars(
@@ -1003,18 +962,14 @@ def purge_opted_out_audio_chunks(
         pname = cdict.get("participant_name") or (participant_names.get(str(pid)) if pid else None)
         if not pid and chunk.stream_id in unambiguous_by_stream_id:
             pid, pname = unambiguous_by_stream_id[chunk.stream_id]
-        if not pid and chunk.stream_id in onset_windows_by_stream:
-            ch_end = chunk.start_sample + chunk.sample_count
-            matched_onset = next(
-                (
-                    w
-                    for w in onset_windows_by_stream[chunk.stream_id]
-                    if chunk.start_sample >= w[0] - 800 and ch_end <= w[1] + 800
-                ),
-                None,
+        if not pid:
+            matched_onset = _match_onset_window(
+                onset_windows_by_stream.get(chunk.stream_id),
+                chunk.start_sample,
+                chunk.start_sample + chunk.sample_count,
             )
             if matched_onset is not None:
-                pid, pname = matched_onset[2], matched_onset[3]
+                pid, pname = matched_onset
         if not is_speaker_opted_out(
             opted_out_norm,
             participant_id=str(pid) if pid else None,

@@ -7,7 +7,7 @@ import { Text } from '@astryxdesign/core/Text';
 import { TextInput } from '@astryxdesign/core/TextInput';
 import { VStack } from '@astryxdesign/core/VStack';
 import { askProtocolArchive } from '../api';
-import { useI18n, type UiLang } from '../i18n';
+import { localeTagForLang, useI18n, type UiLang } from '../i18n';
 import type {
   ProtocolAskChunkKind,
   ProtocolAskCitation,
@@ -47,7 +47,7 @@ function formatShortDate(iso: string | null, lang: UiLang): string | null {
   if (!iso) return null;
   const parsed = new Date(iso);
   if (Number.isNaN(parsed.getTime())) return null;
-  return parsed.toLocaleDateString(lang === 'en' ? 'en-US' : 'de-DE', {
+  return parsed.toLocaleDateString(localeTagForLang(lang), {
     day: '2-digit',
     month: '2-digit',
     year: 'numeric',
