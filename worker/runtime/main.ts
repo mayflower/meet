@@ -276,7 +276,17 @@ async function run(api: string, credential: string) {
   try {
     if (meet) await meet.prepare();
     else scheduleGuest(bootstrap);
-    await Promise.race([page.goto(pageUrl.href, {waitUntil: 'domcontentloaded', timeout: 60000}), stopped]);
+    for (let gotoAttempt = 0; ; gotoAttempt += 1) {
+      try {
+        await Promise.race([page.goto(pageUrl.href, {waitUntil: 'domcontentloaded', timeout: 60000}), stopped]);
+        break;
+      } catch (gotoError) {
+        const msg = gotoError instanceof Error ? gotoError.message : '';
+        if (stopping || gotoAttempt >= 2 || !/ERR_NETWORK_CHANGED/.test(msg)) throw gotoError;
+        await Promise.race([new Promise<void>((resolve) => { setTimeout(resolve, 1000); }), stopped]);
+        if (stopping) break;
+      }
+    }
     if (!stopping) {
       if (!meet) await Promise.race([page.waitForFunction(() => Boolean((window as WortlautSdkWindow).wortlaut),
         undefined, {timeout: 30000}), stopped]);
