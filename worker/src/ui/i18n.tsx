@@ -385,6 +385,20 @@ export function formatPercent(value: number, lang: UiLang): string {
   return lang === 'en' ? `${value}%` : `${value} %`;
 }
 
+export function formatShortDate(
+  iso: string | null,
+  lang: UiLang
+): string | null {
+  if (!iso) return null;
+  const parsed = new Date(iso);
+  if (Number.isNaN(parsed.getTime())) return null;
+  return parsed.toLocaleDateString(localeTagForLang(lang), {
+    day: '2-digit',
+    month: '2-digit',
+    year: 'numeric',
+  });
+}
+
 export function formatMeetingSlot(
   startsAt: string | null,
   endsAt: string | null | undefined,

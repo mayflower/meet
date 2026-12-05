@@ -97,34 +97,20 @@ _PRIVACY_STYLE_BLOCK = (
     "  <style>\n"
     + STONE_THEME_VARS_CSS
     + """
-    :root {
-      --priv-bg: var(--bg);
-      --priv-surface: var(--surface);
-      --priv-muted-bg: var(--muted-bg);
-      --priv-border: var(--border);
-      --priv-text: var(--text);
-      --priv-muted: var(--muted);
-      --priv-emerald: var(--emerald-ink);
-      --priv-emerald-bg: var(--emerald-bg);
-      --priv-emerald-border: var(--emerald-border);
-      --priv-amber: var(--amber);
-      --priv-amber-bg: var(--amber-bg);
-      --priv-amber-border: var(--amber-border);
-    }
     *, *::before, *::after { box-sizing: border-box; }
     html, body {
       margin: 0;
       padding: 0;
       min-height: 100vh;
-      background-color: var(--priv-bg);
-      color: var(--priv-text);
+      background-color: var(--bg);
+      color: var(--text);
       font-family: var(--font-family-body, system-ui, -apple-system, sans-serif);
       line-height: 1.62;
       -webkit-font-smoothing: antialiased;
     }
     .priv-topbar {
-      border-bottom: 1px solid var(--priv-border);
-      background: var(--priv-bg);
+      border-bottom: 1px solid var(--border);
+      background: var(--bg);
     }
     .priv-topbar-inner {
       max-width: 820px;
@@ -141,7 +127,7 @@ _PRIVACY_STYLE_BLOCK = (
       align-items: center;
       gap: 10px;
       text-decoration: none;
-      color: var(--priv-text);
+      color: var(--text);
       font-size: 14px;
       font-weight: 700;
       letter-spacing: -0.01em;
@@ -153,9 +139,9 @@ _PRIVACY_STYLE_BLOCK = (
       display: inline-flex;
       align-items: center;
       justify-content: center;
-      background: var(--priv-emerald-bg);
-      border: 1px solid var(--priv-emerald-border);
-      color: var(--priv-emerald);
+      background: var(--emerald-bg);
+      border: 1px solid var(--emerald-border);
+      color: var(--emerald-ink);
       flex-shrink: 0;
     }
     .priv-pill {
@@ -165,9 +151,9 @@ _PRIVACY_STYLE_BLOCK = (
       border-radius: 999px;
       font-size: 11.5px;
       font-weight: 600;
-      color: var(--priv-emerald);
-      background: var(--priv-emerald-bg);
-      border: 1px solid var(--priv-emerald-border);
+      color: var(--emerald-ink);
+      background: var(--emerald-bg);
+      border: 1px solid var(--emerald-border);
     }
     .priv-btn {
       display: inline-flex;
@@ -177,15 +163,15 @@ _PRIVACY_STYLE_BLOCK = (
       border-radius: 999px;
       font-size: 13px;
       font-weight: 600;
-      color: var(--priv-text);
-      background: var(--priv-surface);
-      border: 1px solid var(--priv-border);
+      color: var(--text);
+      background: var(--surface);
+      border: 1px solid var(--border);
       text-decoration: none;
       white-space: nowrap;
       transition: background 0.15s ease, border-color 0.15s ease;
     }
     .priv-btn:hover {
-      background: var(--priv-muted-bg);
+      background: var(--muted-bg);
     }
     .priv-container {
       max-width: 820px;
@@ -197,7 +183,7 @@ _PRIVACY_STYLE_BLOCK = (
     }
     .priv-hero {
       padding-bottom: 24px;
-      border-bottom: 1px solid var(--priv-border);
+      border-bottom: 1px solid var(--border);
     }
     .priv-title {
       margin: 0;
@@ -205,30 +191,30 @@ _PRIVACY_STYLE_BLOCK = (
       font-weight: 700;
       letter-spacing: -0.02em;
       line-height: 1.22;
-      color: var(--priv-text);
+      color: var(--text);
       text-wrap: balance;
     }
     .priv-subtitle {
       margin: 10px 0 0;
       font-size: 14.5px;
-      color: var(--priv-muted);
+      color: var(--muted);
       max-width: 68ch;
     }
     .priv-section {
       padding-bottom: 26px;
-      border-bottom: 1px solid var(--priv-border);
+      border-bottom: 1px solid var(--border);
     }
     .priv-section h2 {
       margin: 0 0 10px;
       font-size: 16px;
       font-weight: 650;
       letter-spacing: -0.01em;
-      color: var(--priv-text);
+      color: var(--text);
     }
     .priv-section p {
       margin: 0;
       font-size: 14px;
-      color: var(--priv-muted);
+      color: var(--muted);
       max-width: 72ch;
     }
     .priv-grid {
@@ -236,40 +222,40 @@ _PRIVACY_STYLE_BLOCK = (
       grid-template-columns: repeat(2, minmax(0, 1fr));
       gap: 16px;
       padding-bottom: 26px;
-      border-bottom: 1px solid var(--priv-border);
+      border-bottom: 1px solid var(--border);
     }
     @media (max-width: 640px) {
       .priv-grid { grid-template-columns: 1fr; }
     }
     .priv-card-sm {
       border-radius: 12px;
-      border: 1px solid var(--priv-border);
-      background: var(--priv-surface);
+      border: 1px solid var(--border);
+      background: var(--surface);
       padding: 20px;
     }
     .priv-card-sm h3 {
       margin: 0 0 8px;
       font-size: 14px;
       font-weight: 650;
-      color: var(--priv-text);
+      color: var(--text);
     }
     .priv-card-sm p {
       margin: 0;
       font-size: 13.5px;
-      color: var(--priv-muted);
+      color: var(--muted);
     }
     .priv-list {
       margin: 0;
       padding-left: 20px;
       font-size: 14px;
-      color: var(--priv-muted);
+      color: var(--muted);
       display: flex;
       flex-direction: column;
       gap: 10px;
       max-width: 72ch;
     }
     .priv-list strong, .priv-section p strong, .priv-callout p strong {
-      color: var(--priv-text);
+      color: var(--text);
       font-weight: 600;
     }
     .priv-kbd {
@@ -279,30 +265,30 @@ _PRIVACY_STYLE_BLOCK = (
       font-family: 'Liberation Mono', 'DejaVu Sans Mono', ui-monospace, monospace;
       font-size: 12.5px;
       font-weight: 600;
-      color: var(--priv-text);
-      background: var(--priv-muted-bg);
-      border: 1px solid var(--priv-border);
+      color: var(--text);
+      background: var(--muted-bg);
+      border: 1px solid var(--border);
     }
     .priv-callout {
       border-radius: 12px;
-      border: 1px solid var(--priv-amber-border);
-      background: var(--priv-amber-bg);
+      border: 1px solid var(--amber-border);
+      background: var(--amber-bg);
       padding: 22px 24px;
     }
     .priv-callout h2 {
       margin: 0 0 10px;
       font-size: 16px;
       font-weight: 650;
-      color: var(--priv-amber);
+      color: var(--amber);
     }
     .priv-callout p {
       margin: 0;
       font-size: 14px;
-      color: var(--priv-muted);
+      color: var(--muted);
       max-width: 72ch;
     }
     .priv-callout a {
-      color: var(--priv-amber);
+      color: var(--amber);
       font-weight: 600;
       text-decoration: underline;
       text-underline-offset: 0.2em;

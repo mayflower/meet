@@ -7,7 +7,6 @@ import {
   FolderOpen,
   Globe,
   Link2,
-  Pause,
   RotateCcw,
   Share2,
   Square,
@@ -32,7 +31,6 @@ import { MoreMenu } from '@astryxdesign/core/MoreMenu';
 import { AlertDialog } from '@astryxdesign/core/AlertDialog';
 import { TabList, Tab } from '@astryxdesign/core/TabList';
 import { Token } from '@astryxdesign/core/Token';
-import { Banner } from '@astryxdesign/core/Banner';
 import { EmptyState } from '@astryxdesign/core/EmptyState';
 import {
   ApiError,
@@ -66,6 +64,7 @@ import {
   type TranscriptExport,
 } from '../types';
 import { DiagnosticsTab } from './DiagnosticsTab';
+import { MeetingStatusBanners } from './MeetingStatusBanners';
 import { SourcesTab } from './SourcesTab';
 import { TranscriptTab } from './TranscriptTab';
 import { LiveWaveform, ProviderBadge, StatusBadge } from './ui/primitives';
@@ -530,7 +529,6 @@ export function MeetingDetailView({
       !isNormalEnd);
   const explanation = reason ? failureReasons[reason] || '' : '';
   const botName = formatBotDisplayName(recording, instance.assistantName);
-  const live = recording.live_status;
 
   const startFormatted = new Date(recording.starts_at).toLocaleString(
     localeTag,
@@ -905,230 +903,32 @@ export function MeetingDetailView({
           <LayoutContent>
             <div className="wl-page-container">
               <VStack gap={4}>
-                {actionError && (
-                  <Banner
-                    status="error"
-                    container="card"
-                    title={actionError}
-                    isDismissable
-                    onDismiss={() => setActionError(null)}
-                  />
-                )}
-
-                {(recording.participation === 'starting' ||
-                  recording.participation === 'preparing' ||
-                  recording.participation === 'joining') && (
-                  <Banner
-                    status="info"
-                    container="card"
-                    title={tr(
-                      `„${botName}“ tritt dem Meeting bei…`,
-                      `“${botName}” is joining the meeting…`
-                    )}
-                    description={tr(
-                      'Falls ein Warteraum aktiv ist, lassen Sie den Zuhörer bitte im Meeting-Fenster zu.',
-                      'If a waiting room is active, please admit the assistant in the meeting window.'
-                    )}
-                  />
-                )}
-
-                {recording.participation === 'waiting_admission' && (
-                  <Banner
-                    status="warning"
-                    container="card"
-                    title={tr(
-                      `Warteraum aktiv: Bitte „${botName}“ jetzt im Meeting zulassen`,
-                      `Waiting room active: Please admit “${botName}” in the meeting`
-                    )}
-                    description={tr(
-                      `Timeout nach ${Math.round(instance.limits.lobbyTimeoutSeconds / 60)} Min.`,
-                      `Timeout after ${Math.round(instance.limits.lobbyTimeoutSeconds / 60)} min.`
-                    )}
-                  />
-                )}
-
-                {live?.is_active && recording.participation === 'capturing' && (
-                  <div
-                    id="live-status-banner"
-                    className={`${live.paused ? 'wl-lobby-card' : 'wl-live-card'} p-3.5`}
-                  >
-                    <HStack justify="between" vAlign="center" wrap="wrap" gap={3}>
-                      <HStack
-                        gap={3}
-                        vAlign="start"
-                        wrap="nowrap"
-                      >
-                        {live.paused ? (
-                          <span className="mt-0.5 shrink-0 inline-flex h-7 w-7 items-center justify-center rounded-full wl-warn-badge">
-                            <Pause className="h-3.5 w-3.5" />
-                          </span>
-                        ) : (
-                          <span className="mt-1 shrink-0 inline-flex">
-                            <LiveWaveform active={Boolean(live.speech_active)} />
-                          </span>
-                        )}
-                        <VStack gap={0.5} className="min-w-0 flex-1">
-                          <HStack gap={2} vAlign="center" wrap="wrap">
-                            <Text type="body" weight="bold">
-                              {live.paused
-                                ? tr(
-                                    'Off the Record — Aufnahme im Konferenz-Chat pausiert',
-                                    'Off the Record — Recording paused via meeting chat'
-                                  )
-                                : live.speech_active
-                                  ? tr(
-                                      'Ton wird aufgezeichnet — Sprachaktivität erkannt',
-                                      'Recording audio — voice activity detected'
-                                    )
-                                  : tr(
-                                      'Live-Aufnahme bereit — warte auf Sprache',
-                                      'Live capture ready — waiting for speech'
-                                    )}
-                            </Text>
-                            {!live.paused &&
-                              live.speech_active &&
-                              (live.active_speakers?.length ?? 0) > 0 && (
-                                <Token
-                                  size="sm"
-                                  color="green"
-                                  label={live.active_speakers!.join(', ')}
-                                />
-                              )}
-                          </HStack>
-                          <Text type="supporting" color="secondary">
-                            {live.paused
-                              ? tr(
-                                  'Im Konferenz-Chat „#resume“ oder „#weiter“ senden, um fortzufahren.',
-                                  'Type "#resume" in the meeting chat to continue recording.'
-                                )
-                              : tr(
-                                  `Audiospuren zugeordnet: ${live.bound_named_receivers ?? 0}/${live.total_receivers ?? 0} · Sprache: ${formatDurationHuman(live.active_audio_seconds || 0)} · Chat: „no“ (Opt-out), „#pause“ (Pause)`,
-                                  `Bound audio tracks: ${live.bound_named_receivers ?? 0}/${live.total_receivers ?? 0} · Speech: ${formatDurationHuman(live.active_audio_seconds || 0)} · Chat: “no” (opt-out), “#pause” (pause)`
-                                )}
-                          </Text>
-                        </VStack>
-                      </HStack>
-                    </HStack>
-                  </div>
-                )}
-
-                {(recording.participation === 'ended' ||
-                  recording.participation === 'unknown') &&
-                  !isNormalEnd &&
-                  (explanation || reason) && (
-                    <Banner
-                      status="error"
-                      container="card"
-                      title={tr(
-                        `Sitzungshinweis (${reason})`,
-                        `Session notice (${reason})`
-                      )}
-                      description={
-                        explanation ||
-                        tr(
-                          'Die Sitzung wurde vorzeitig beendet.',
-                          'The session ended early.'
-                        )
-                      }
-                      endContent={
-                        canRejoin ? (
-                          <span id="rejoin-rec-btn">
-                            <Button
-                              variant="primary"
-                              size="sm"
-                              isLoading={busyAction === 'rejoin'}
-                              icon={<RotateCcw className="h-3.5 w-3.5" />}
-                              label={tr('Erneut beitreten', 'Rejoin meeting')}
-                              onClick={handleRejoin}
-                            />
-                          </span>
-                        ) : undefined
-                      }
-                    />
-                  )}
-
-                {isOperator &&
-                  !dismissedCalendarScopeNotice &&
-                  !transcript.calendar_link_synced_at &&
-                  transcript.calendar_link_error ===
-                    'insufficient_calendar_write_scope' && (() => {
-                    const reconnectProvider: 'google' | 'microsoft' | null =
-                      transcript.calendar_link_provider === 'google' ||
-                      transcript.calendar_link_provider === 'microsoft'
-                        ? transcript.calendar_link_provider
-                        : calendarConnections.length === 1
-                          ? calendarConnections[0].provider
-                          : recording.provider === 'google_meet' &&
-                              calendarConnections.some(
-                                (c) => c.provider === 'google'
-                              )
-                            ? 'google'
-                            : recording.provider === 'teams' &&
-                                calendarConnections.some(
-                                  (c) => c.provider === 'microsoft'
-                                )
-                              ? 'microsoft'
-                              : null;
-                    const reconnectLabel =
-                      reconnectProvider === 'google'
-                        ? tr(
-                            'Google Kalender neu verbinden',
-                            'Reconnect Google Calendar'
-                          )
-                        : reconnectProvider === 'microsoft'
-                          ? tr(
-                              'Microsoft 365 neu verbinden',
-                              'Reconnect Microsoft 365'
-                            )
-                          : null;
-                    return (
-                      <Banner
-                        status="warning"
-                        container="card"
-                        isDismissable
-                        onDismiss={() => setDismissedCalendarScopeNotice(true)}
-                        title={tr(
-                          'Protokoll-Link konnte nicht automatisch im Kalender eingetragen werden',
-                          'Protocol link could not be written back to your calendar automatically'
-                        )}
-                        description={tr(
-                          'Ihre Kalender-Verbindung nutzt noch eine ältere Nur-Lesen-Berechtigung. Nach einmaligem Neuverbinden trägt Wortlaut den Protokoll-Link automatisch nach.',
-                          'Your calendar connection still uses read-only permissions. Reconnecting once automatically writes the protocol link back into the event.'
-                        )}
-                        endContent={
-                          reconnectProvider && reconnectLabel ? (
-                            <Button
-                              variant="secondary"
-                              size="sm"
-                              isLoading={busyAction === 'reconnect-calendar'}
-                              isDisabled={busyAction !== null}
-                              icon={<Link2 className="h-3.5 w-3.5" />}
-                              label={reconnectLabel}
-                              onClick={() => {
-                                void runExclusiveAction(
-                                  'reconnect-calendar',
-                                  async () => {
-                                    await startCalendarOAuthConnect(
-                                      reconnectProvider,
-                                      recording.id
-                                    );
-                                  }
-                                );
-                              }}
-                            />
-                          ) : onOpenCalendar ? (
-                            <Button
-                              variant="secondary"
-                              size="sm"
-                              icon={<Link2 className="h-3.5 w-3.5" />}
-                              label={tr('Zum Kalender', 'Open Calendar')}
-                              onClick={onOpenCalendar}
-                            />
-                          ) : undefined
-                        }
-                      />
-                    );
-                  })()}
+                <MeetingStatusBanners
+                  recording={recording}
+                  transcript={transcript}
+                  botName={botName}
+                  lobbyTimeoutSeconds={instance.limits.lobbyTimeoutSeconds}
+                  isOperator={isOperator}
+                  isNormalEnd={isNormalEnd}
+                  canRejoin={canRejoin}
+                  reason={reason}
+                  explanation={explanation}
+                  actionError={actionError}
+                  busyAction={busyAction}
+                  dismissedCalendarScopeNotice={dismissedCalendarScopeNotice}
+                  calendarConnections={calendarConnections}
+                  onDismissActionError={() => setActionError(null)}
+                  onDismissCalendarScopeNotice={() =>
+                    setDismissedCalendarScopeNotice(true)
+                  }
+                  onRejoin={handleRejoin}
+                  onReconnectCalendar={(provider) => {
+                    void runExclusiveAction('reconnect-calendar', async () => {
+                      await startCalendarOAuthConnect(provider, recording.id);
+                    });
+                  }}
+                  onOpenCalendar={onOpenCalendar}
+                />
 
                 {activeTab === 'transcript' && (
                   <TranscriptTab

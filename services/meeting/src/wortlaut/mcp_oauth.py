@@ -7,8 +7,6 @@ import html
 import ipaddress
 import re
 import secrets
-import threading
-import time
 import uuid
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
@@ -36,6 +34,7 @@ from wortlaut.oidc import (
     verify_bearer_oidc_id_token,
     verify_user_session_token,
 )
+from wortlaut.rate_limit import SlidingWindowRateLimiter
 from wortlaut.settings import derive_subkey, get_settings
 from wortlaut.ui import (
     BRAND_WAVEFORM_SVG,
@@ -94,10 +93,11 @@ def _pkce_s256(verifier: str) -> str:
     return _b64url_encode(digest)
 
 
-_REGISTER_RATE_LOCK = threading.Lock()
-_REGISTER_RATE_BUCKETS: dict[str, list[float]] = {}
 _REGISTER_RATE_WINDOW_SEC = 60.0
 _REGISTER_RATE_MAX_PER_IP = 40
+_REGISTER_RATE_LIMITER = SlidingWindowRateLimiter(
+    window_seconds=_REGISTER_RATE_WINDOW_SEC, max_keys=1024
+)
 _MAX_OAUTH_CLIENTS = 512
 _SAFE_HOST_RE = re.compile(r"^[a-z0-9.-]+(?::\d{1,5})?$")
 
@@ -346,37 +346,14 @@ def register_oauth_client(
     db: Session, payload: dict, *, client_ip: str | None = None
 ) -> tuple[int, dict]:
     if client_ip:
-        now_mono = time.monotonic()
-        with _REGISTER_RATE_LOCK:
-            bucket = [
-                ts
-                for ts in _REGISTER_RATE_BUCKETS.get(client_ip, [])
-                if now_mono - ts < _REGISTER_RATE_WINDOW_SEC
-            ]
-            if len(bucket) >= _REGISTER_RATE_MAX_PER_IP:
-                _REGISTER_RATE_BUCKETS[client_ip] = bucket
-                return 429, {
-                    "error": "slow_down",
-                    "error_description": "Too many dynamic client registrations from this IP",
-                }
-            bucket.append(now_mono)
-            _REGISTER_RATE_BUCKETS[client_ip] = bucket
-            if len(_REGISTER_RATE_BUCKETS) > 1024:
-                stale_keys = [
-                    key
-                    for key, stamps in _REGISTER_RATE_BUCKETS.items()
-                    if not stamps or (now_mono - stamps[-1]) >= _REGISTER_RATE_WINDOW_SEC
-                ]
-                for key in stale_keys:
-                    _REGISTER_RATE_BUCKETS.pop(key, None)
-                if len(_REGISTER_RATE_BUCKETS) > 1024:
-                    excess = len(_REGISTER_RATE_BUCKETS) - 1024
-                    oldest_keys = sorted(
-                        _REGISTER_RATE_BUCKETS,
-                        key=lambda key: _REGISTER_RATE_BUCKETS[key][-1],
-                    )[:excess]
-                    for key in oldest_keys:
-                        _REGISTER_RATE_BUCKETS.pop(key, None)
+        allowed, _retry_after = _REGISTER_RATE_LIMITER.check(
+            client_ip, limit=_REGISTER_RATE_MAX_PER_IP
+        )
+        if not allowed:
+            return 429, {
+                "error": "slow_down",
+                "error_description": "Too many dynamic client registrations from this IP",
+            }
 
     raw_uris = payload.get("redirect_uris")
     if not isinstance(raw_uris, list) or not raw_uris or len(raw_uris) > 16:

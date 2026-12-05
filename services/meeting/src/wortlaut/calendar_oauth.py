@@ -2,16 +2,12 @@
 
 import base64
 import hashlib
-import html
 import logging
-import re
 import uuid
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
-from html import escape
 from typing import Literal
-from urllib.parse import quote, urlsplit
-from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
+from urllib.parse import urlsplit
 
 import httpx
 import jwt
@@ -21,29 +17,63 @@ from sqlalchemy import delete, or_, select
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.orm import Session
 
+from wortlaut.calendar_parsers import (
+    _EventPageList,
+    _parse_google_items,
+    _parse_microsoft_items,
+)
+from wortlaut.calendar_parsers import (
+    extract_conference_target as extract_conference_target,
+)
+from wortlaut.calendar_parsers import (
+    is_notetaker_bot as is_notetaker_bot,
+)
+from wortlaut.calendar_writeback import (
+    HTML_MARKER_END as HTML_MARKER_END,
+)
+from wortlaut.calendar_writeback import (
+    HTML_MARKER_START as HTML_MARKER_START,
+)
+from wortlaut.calendar_writeback import (
+    PROTOCOL_MARKER_END as PROTOCOL_MARKER_END,
+)
+from wortlaut.calendar_writeback import (
+    PROTOCOL_MARKER_START as PROTOCOL_MARKER_START,
+)
+from wortlaut.calendar_writeback import (
+    _format_google_event_description as _format_google_event_description,
+)
+from wortlaut.calendar_writeback import (
+    _inject_protocol_block_html as _inject_protocol_block_html,
+)
+from wortlaut.calendar_writeback import (
+    _inject_protocol_block_plain as _inject_protocol_block_plain,
+)
+from wortlaut.calendar_writeback import (
+    _retry_pending_protocol_writebacks as _retry_pending_protocol_writebacks_impl,
+)
+from wortlaut.calendar_writeback import (
+    _sanitize_calendar_summary_text as _sanitize_calendar_summary_text,
+)
+from wortlaut.calendar_writeback import (
+    publish_protocol_link_to_calendar_events as _publish_protocol_link_impl,
+)
 from wortlaut.controller import request_cancellation
 from wortlaut.exports import chat_reader_token, sanitize_summary_payload
 from wortlaut.ingest import capacity_reached
 from wortlaut.models import (
-    AsrJob,
-    Attempt,
-    AudioStream,
     CalendarConnection,
     CalendarSeriesRule,
     CalendarSyncedEvent,
     Delivery,
     Recording,
-    TranscriptSegment,
 )
 from wortlaut.oidc import Principal, can_access_recording
 from wortlaut.settings import derive_subkey, get_settings
 from wortlaut.validation import (
     add_inviter_email,
-    extract_calendar_agenda,
-    normalize_meeting_url,
     normalize_routable_email,
     remove_inviter_email,
-    unwrap_conference_redirect,
 )
 
 CalendarOAuthProvider = Literal["google", "microsoft"]
@@ -96,50 +126,6 @@ def decrypt_secret(token: str) -> str:
         return _fernet().decrypt(token.encode("ascii")).decode("utf-8")
     except InvalidToken as exc:
         raise ValueError("stored_oauth_token_invalid") from exc
-
-
-def extract_conference_target(texts: list[str]) -> tuple[str, str] | None:
-    """Find the first valid Google Meet, Microsoft Teams, Cisco Webex, or Zoom join link."""
-    for content in texts:
-        if not content:
-            continue
-        decoded_content = html.unescape(content)
-        for candidate in re.findall(r'https://[^\s<>"\']+', decoded_content):
-            candidate = unwrap_conference_redirect(candidate.rstrip(".,;)>]"))
-            try:
-                provider, target = normalize_meeting_url(candidate)
-            except ValueError:
-                continue
-            path = urlsplit(target).path.lower()
-            if (
-                provider in ("google_meet", "teams", "zoom")
-                or path.startswith(("/meet/", "/m/", "/join/", "/wbxmjs/"))
-                or re.match(r"^/webappng/sites/[^/]+/meeting/", path)
-                or path.endswith("/j.php")
-            ):
-                return provider, target
-    return None
-
-
-def _parse_iso_datetime(value: str | None, default_tz: str | None = None) -> datetime | None:
-    if not value or "T" not in value:
-        return None
-    raw = value.strip()
-    if raw.endswith("Z"):
-        raw = raw[:-1] + "+00:00"
-    try:
-        dt = datetime.fromisoformat(raw)
-    except ValueError:
-        return None
-    if dt.tzinfo is None:
-        tz = UTC
-        if default_tz and default_tz.upper() != "UTC":
-            try:
-                tz = ZoneInfo(default_tz)
-            except ZoneInfoNotFoundError, ValueError:
-                tz = UTC
-        dt = dt.replace(tzinfo=tz)
-    return dt.astimezone(UTC)
 
 
 def _decode_jwt_email(id_token: str | None) -> str | None:
@@ -591,14 +577,6 @@ def _ensure_access_token(conn: CalendarConnection | ConnectionSnapshot, now: dat
 _MAX_CALENDAR_SYNC_PAGES = 20
 
 
-class _EventPageList(list):
-    """List of parsed calendar events carrying whether upstream pagination hit the page cap."""
-
-    def __init__(self, iterable=(), *, truncated: bool = False):
-        super().__init__(iterable)
-        self.truncated = truncated
-
-
 def _fetch_provider_events(
     conn: CalendarConnection | ConnectionSnapshot,
     access_token: str,
@@ -672,290 +650,6 @@ def _fetch_provider_events(
     out = _EventPageList(_parse_microsoft_items(conn, all_ms_items))
     out.truncated = truncated
     return out
-
-
-_NOTETAKER_BOT_RE = re.compile(
-    r"\b("
-    r"fireflies(\.ai)?|otter(\.ai)?|read\.ai|fathom(\.video)?|tl;dv|tldv(\.io)?|"
-    r"meetgeek(\.ai)?|fellow(\.app)?|avoma(\.com)?|sembly(\.ai)?|supernormal(\.com)?|"
-    r"grain(\.com)?|krisp(\.ai)?|tactiq(\.io)?|airgram(\.io)?|notta(\.ai)?|nyota(\.ai)?|"
-    r"circleback(\.ai)?|sonnet(\.ai)?|bluedot(\.hq)?|granola(\.ai)?|wortlaut(\.cloud)?|"
-    r"notetaker|note[\s_-]*taker|meeting[\s_-]*bot|ai[\s_-]*notetaker"
-    r")\b",
-    re.IGNORECASE,
-)
-
-
-def is_notetaker_bot(email: str | None = None, display_name: str | None = None) -> bool:
-    return any(val and _NOTETAKER_BOT_RE.search(val) for val in (email, display_name))
-
-
-def _parse_google_items(
-    conn: CalendarConnection | ConnectionSnapshot, items: list[dict]
-) -> list[dict]:
-    parsed = []
-    self_emails = {conn.owner_email.lower(), conn.account_email.lower()}
-    for item in items:
-        ext_id = str(item.get("id") or "").strip()
-        if not ext_id:
-            continue
-        status = "cancelled" if item.get("status") == "cancelled" else "confirmed"
-        start_obj = item.get("start") or {}
-        end_obj = item.get("end") or {}
-        starts_at = _parse_iso_datetime(start_obj.get("dateTime"), start_obj.get("timeZone"))
-        ends_at = _parse_iso_datetime(end_obj.get("dateTime"), end_obj.get("timeZone"))
-        if (
-            not starts_at
-            or not ends_at
-            or ends_at <= starts_at
-            or (ends_at - starts_at) > timedelta(hours=8)
-        ):
-            continue
-        candidates: list[str] = []
-        if isinstance(item.get("hangoutLink"), str):
-            candidates.append(item["hangoutLink"])
-        conf_data = item.get("conferenceData") or {}
-        candidates.extend(
-            ep["uri"]
-            for ep in (conf_data.get("entryPoints") or [])
-            if isinstance(ep, dict) and isinstance(ep.get("uri"), str)
-        )
-        candidates.extend(
-            item[field] for field in ("location", "description") if isinstance(item.get(field), str)
-        )
-        target = extract_conference_target(candidates)
-        if not target:
-            continue
-        meeting_provider, meeting_url = target
-        org = item.get("organizer") or {}
-        org_email = str(org.get("email") or "").strip().lower() or None
-        is_self = (org_email in self_emails) if org_email else bool(org.get("self"))
-        raw_attendees = item.get("attendees") or []
-        other_attendees = [
-            a
-            for a in raw_attendees
-            if isinstance(a, dict)
-            and not a.get("resource")
-            and (
-                str(a.get("email") or "").strip().lower() not in self_emails
-                if a.get("email")
-                else not a.get("self")
-            )
-            and not is_notetaker_bot(str(a.get("email") or ""), str(a.get("displayName") or ""))
-        ]
-        if is_self and not other_attendees:
-            continue
-        has_confirmed_attendee = any(
-            str(a.get("responseStatus") or "") in ("accepted", "tentative") for a in other_attendees
-        )
-        attendee_emails = sorted(
-            {
-                *(e for e in self_emails if "@" in e),
-                *([org_email] if org_email and "@" in org_email else []),
-                *(
-                    str(a.get("email") or "").strip().lower()
-                    for a in other_attendees
-                    if "@" in str(a.get("email") or "")
-                ),
-            }
-        )
-        attendee_names = sorted(
-            {
-                clean_n
-                for raw_n in (
-                    org.get("displayName"),
-                    *(a.get("displayName") for a in raw_attendees if isinstance(a, dict)),
-                )
-                if isinstance(raw_n, str)
-                and (clean_n := " ".join(raw_n.split())[:80])
-                and "@" not in clean_n
-                and not is_notetaker_bot("", clean_n)
-            }
-        )
-        title = " ".join(str(item.get("summary") or "").split())[:200] or None
-        agenda = extract_calendar_agenda(
-            item.get("description") if isinstance(item.get("description"), str) else None
-        )
-        series_id = str(item.get("recurringEventId") or "").strip()[:512] or None
-        visibility = str(item.get("visibility") or "").strip().lower()
-        is_private = visibility in ("private", "confidential")
-        other_emails = {
-            str(a.get("email") or "").strip().lower()
-            for a in other_attendees
-            if str(a.get("email") or "").strip()
-        }
-        organizer_extra = (
-            1
-            if not is_self
-            and org_email
-            and org_email not in self_emails
-            and org_email not in other_emails
-            and not is_notetaker_bot(org_email, str(org.get("displayName") or ""))
-            else 0
-        )
-        attendee_count = 1 + len(other_attendees) + organizer_extra
-        parsed.append(
-            {
-                "external_event_id": ext_id[:512],
-                "ical_uid": str(item.get("iCalUID") or "")[:512] or None,
-                "series_id": series_id,
-                "is_private": is_private,
-                "attendee_count": attendee_count,
-                "title": title,
-                "agenda": agenda,
-                "starts_at": starts_at,
-                "ends_at": ends_at,
-                "organizer_email": org_email,
-                "attendee_emails": attendee_emails,
-                "attendee_names": attendee_names,
-                "is_self_organized": is_self,
-                "default_auto_record": is_self and has_confirmed_attendee,
-                "meeting_provider": meeting_provider,
-                "meeting_url": meeting_url,
-                "status": status,
-            }
-        )
-    return parsed
-
-
-def _parse_microsoft_items(
-    conn: CalendarConnection | ConnectionSnapshot, items: list[dict]
-) -> list[dict]:
-    parsed = []
-    self_emails = {conn.owner_email.lower(), conn.account_email.lower()}
-    for item in items:
-        ext_id = str(item.get("id") or "").strip()
-        if not ext_id:
-            continue
-        status = "cancelled" if item.get("isCancelled") else "confirmed"
-        start_obj = item.get("start") or {}
-        end_obj = item.get("end") or {}
-        starts_at = _parse_iso_datetime(start_obj.get("dateTime"), start_obj.get("timeZone"))
-        ends_at = _parse_iso_datetime(end_obj.get("dateTime"), end_obj.get("timeZone"))
-        if (
-            not starts_at
-            or not ends_at
-            or ends_at <= starts_at
-            or (ends_at - starts_at) > timedelta(hours=8)
-        ):
-            continue
-        candidates: list[str] = []
-        online = item.get("onlineMeeting") or {}
-        if isinstance(online.get("joinUrl"), str):
-            candidates.append(online["joinUrl"])
-        if isinstance(item.get("onlineMeetingUrl"), str):
-            candidates.append(item["onlineMeetingUrl"])
-        loc = item.get("location") or {}
-        if isinstance(loc.get("displayName"), str):
-            candidates.append(loc["displayName"])
-        body = item.get("body") or {}
-        if isinstance(body.get("content"), str):
-            candidates.append(body["content"])
-        if isinstance(item.get("bodyPreview"), str):
-            candidates.append(item["bodyPreview"])
-        target = extract_conference_target(candidates)
-        if not target:
-            continue
-        meeting_provider, meeting_url = target
-        org = (item.get("organizer") or {}).get("emailAddress") or {}
-        org_email = str(org.get("address") or "").strip().lower() or None
-        is_self = (org_email in self_emails) if org_email else bool(item.get("isOrganizer"))
-        raw_attendees = item.get("attendees") or []
-        other_attendees = [
-            a
-            for a in raw_attendees
-            if isinstance(a, dict)
-            and str(a.get("type") or "").lower() != "resource"
-            and str(((a.get("emailAddress") or {}).get("address")) or "").strip().lower()
-            not in self_emails
-            and not is_notetaker_bot(
-                str(((a.get("emailAddress") or {}).get("address")) or ""),
-                str(((a.get("emailAddress") or {}).get("name")) or ""),
-            )
-        ]
-        if is_self and not other_attendees:
-            continue
-        has_confirmed_attendee = any(
-            str(((a.get("status") or {}).get("response")) or "")
-            in ("accepted", "tentativelyAccepted")
-            for a in other_attendees
-        )
-        attendee_emails = sorted(
-            {
-                *(e for e in self_emails if "@" in e),
-                *([org_email] if org_email and "@" in org_email else []),
-                *(
-                    str(((a.get("emailAddress") or {}).get("address")) or "").strip().lower()
-                    for a in other_attendees
-                    if "@" in str(((a.get("emailAddress") or {}).get("address")) or "")
-                ),
-            }
-        )
-        attendee_names = sorted(
-            {
-                clean_n
-                for raw_n in (
-                    org.get("name"),
-                    *(
-                        ((a.get("emailAddress") or {}).get("name"))
-                        for a in raw_attendees
-                        if isinstance(a, dict)
-                    ),
-                )
-                if isinstance(raw_n, str)
-                and (clean_n := " ".join(raw_n.split())[:80])
-                and "@" not in clean_n
-                and not is_notetaker_bot("", clean_n)
-            }
-        )
-        title = " ".join(str(item.get("subject") or "").split())[:200] or None
-        body_content = body.get("content")
-        raw_ms_desc = (
-            body_content
-            if isinstance(body_content, str) and body_content.strip()
-            else (item.get("bodyPreview") if isinstance(item.get("bodyPreview"), str) else None)
-        )
-        agenda = extract_calendar_agenda(raw_ms_desc)
-        series_id = str(item.get("seriesMasterId") or "").strip()[:512] or None
-        sensitivity = str(item.get("sensitivity") or "").strip().lower()
-        is_private = sensitivity in ("private", "confidential")
-        other_emails = {
-            str(((a.get("emailAddress") or {}).get("address")) or "").strip().lower()
-            for a in other_attendees
-            if str(((a.get("emailAddress") or {}).get("address")) or "").strip()
-        }
-        organizer_extra = (
-            1
-            if not is_self
-            and org_email
-            and org_email not in self_emails
-            and org_email not in other_emails
-            and not is_notetaker_bot(org_email, str(org.get("name") or ""))
-            else 0
-        )
-        attendee_count = 1 + len(other_attendees) + organizer_extra
-        parsed.append(
-            {
-                "external_event_id": ext_id[:512],
-                "ical_uid": str(item.get("iCalUId") or "")[:512] or None,
-                "series_id": series_id,
-                "is_private": is_private,
-                "attendee_count": attendee_count,
-                "title": title,
-                "agenda": agenda,
-                "starts_at": starts_at,
-                "ends_at": ends_at,
-                "organizer_email": org_email,
-                "attendee_emails": attendee_emails,
-                "attendee_names": attendee_names,
-                "is_self_organized": is_self,
-                "default_auto_record": is_self and has_confirmed_attendee,
-                "meeting_provider": meeting_provider,
-                "meeting_url": meeting_url,
-                "status": status,
-            }
-        )
-    return parsed
 
 
 def _merge_recording_attendees(
@@ -2220,280 +1914,12 @@ def calendar_oauth_pass(engine) -> bool:
     return False
 
 
-PROTOCOL_MARKER_START = "--- wortlaut Wortprotokoll ---"
-PROTOCOL_MARKER_END = "--- Ende wortlaut Wortprotokoll ---"
-HTML_MARKER_START = "<!-- wortlaut-protocol-start -->"
-HTML_MARKER_END = "<!-- wortlaut-protocol-end -->"
-
-_CALENDAR_SUMMARY_MAX_CHARS = 500
-
-
-def _sanitize_calendar_summary_text(summary_text: str | None) -> str | None:
-    """Sanitize LLM-generated summary text before writing to external calendar invites."""
-    from wortlaut.llm import sanitize_llm_plain_text
-
-    # Strip control characters and external URLs/links so spoken/slide prompt injections
-    # cannot plant phishing links into calendar descriptions shared with external attendees.
-    cleaned = sanitize_llm_plain_text(
-        summary_text,
-        max_chars=_CALENDAR_SUMMARY_MAX_CHARS,
-        preserve_newlines=False,
-    )
-    return cleaned or None
-
-
-def _inject_protocol_block_plain(
-    existing: str, protocol_url: str, summary_text: str | None = None
-) -> str:
-    lines = [
-        PROTOCOL_MARKER_START,
-        "📝 wortlaut Wortprotokoll",
-        f"Protokoll & Audio-Prüfung: {protocol_url}",
-    ]
-    safe_summary = _sanitize_calendar_summary_text(summary_text)
-    if safe_summary:
-        lines.append(f"Zusammenfassung: {safe_summary}")
-    lines.append(PROTOCOL_MARKER_END)
-    block = "\n".join(lines)
-
-    raw = existing or ""
-    if HTML_MARKER_START in raw and HTML_MARKER_END in raw:
-        pattern = re.compile(
-            re.escape(HTML_MARKER_START) + r".*?" + re.escape(HTML_MARKER_END),
-            re.DOTALL,
-        )
-        raw = pattern.sub("", raw).rstrip()
-    if PROTOCOL_MARKER_START in raw and PROTOCOL_MARKER_END in raw:
-        pattern = re.compile(
-            re.escape(PROTOCOL_MARKER_START) + r".*?" + re.escape(PROTOCOL_MARKER_END),
-            re.DOTALL,
-        )
-        return pattern.sub(lambda _: block, raw)
-    base = raw.rstrip()
-    if not base:
-        return block
-    return f"{base}\n\n{block}"
-
-
-def _inject_protocol_block_html(
-    existing: str, protocol_url: str, summary_text: str | None = None
-) -> str:
-    safe_url = escape(protocol_url, quote=True)
-    summary_html = ""
-    safe_summary = _sanitize_calendar_summary_text(summary_text)
-    if safe_summary:
-        safe_sum = escape(safe_summary)
-        summary_html = f"<br><span><strong>Zusammenfassung:</strong> {safe_sum}</span>"
-    block = (
-        f"{HTML_MARKER_START}"
-        f"<hr>"
-        f"<p><strong>📝 wortlaut Wortprotokoll</strong><br>"
-        f'Protokoll &amp; Audio-Prüfung: <a href="{safe_url}">{safe_url}</a>'
-        f"{summary_html}<br>"
-        f"<small>{PROTOCOL_MARKER_END}</small></p>"
-        f"{HTML_MARKER_END}"
-    )
-
-    raw = existing or ""
-    if PROTOCOL_MARKER_START in raw and PROTOCOL_MARKER_END in raw:
-        pattern = re.compile(
-            re.escape(PROTOCOL_MARKER_START) + r".*?" + re.escape(PROTOCOL_MARKER_END),
-            re.DOTALL,
-        )
-        raw = pattern.sub("", raw).rstrip()
-    if HTML_MARKER_START in raw and HTML_MARKER_END in raw:
-        pattern = re.compile(
-            re.escape(HTML_MARKER_START) + r".*?" + re.escape(HTML_MARKER_END),
-            re.DOTALL,
-        )
-        return pattern.sub(lambda _: block, raw)
-    sanitized_html_pattern = re.compile(
-        r"(?:<hr\s*/?>\s*)?<p[^>]*>\s*<strong>📝 wortlaut Wortprotokoll</strong>.*?"
-        + re.escape(PROTOCOL_MARKER_END)
-        + r"\s*</small>\s*</p>",
-        re.DOTALL | re.IGNORECASE,
-    )
-    if sanitized_html_pattern.search(raw):
-        return sanitized_html_pattern.sub(lambda _: block, raw)
-    body_close = re.search(r"</body\s*>", raw, re.IGNORECASE)
-    if body_close:
-        idx = body_close.start()
-        return f"{raw[:idx]}{block}{raw[idx:]}"
-    base = raw.rstrip()
-    if not base:
-        return block
-    return f"{base}\n{block}"
-
-
-def _is_insufficient_scope_response(resp: httpx.Response) -> bool:
-    if resp.status_code != 403:
-        return False
-    body_lower = (resp.text or "").lower()
-    return "forbiddenfornonorganizer" not in body_lower and "cannotchange" not in body_lower
-
-
-def _format_google_event_description(
-    current_desc: str, protocol_url: str, summary_text: str | None
-) -> str:
-    looks_html = bool(
-        re.search(r"<(a|br|p|div|hr|ul|li)\b", current_desc, re.IGNORECASE)
-        or HTML_MARKER_START in current_desc
-    )
-    return (
-        _inject_protocol_block_html(current_desc, protocol_url, summary_text)
-        if looks_html
-        else _inject_protocol_block_plain(current_desc, protocol_url, summary_text)
-    )
-
-
-def _patch_provider_event_protocol_link(
-    conn: CalendarConnection | ConnectionSnapshot,
-    ev: CalendarSyncedEvent,
-    protocol_url: str,
-    summary_text: str | None,
-    now: datetime,
-) -> bool:
-    access_token = _ensure_access_token(conn, now)
-    headers = {"Authorization": f"Bearer {access_token}", "Accept": "application/json"}
-    encoded_id = quote(ev.external_event_id, safe="")
-
-    try:
-        if conn.provider == "google":
-            org_email = (ev.organizer_email or "").strip().lower()
-            if org_email.endswith("@group.calendar.google.com") and not ev.is_self_organized:
-                group_event_url = (
-                    f"{GOOGLE_CALENDARS_BASE_URL}/{quote(org_email, safe='')}/events/{encoded_id}"
-                )
-                group_get = httpx.get(group_event_url, headers=headers, timeout=10.0)
-                if group_get.status_code == 200:
-                    group_desc = str(group_get.json().get("description") or "")
-                    updated_group_desc = _format_google_event_description(
-                        group_desc, protocol_url, summary_text
-                    )
-                    group_patch = httpx.patch(
-                        group_event_url,
-                        params={"sendUpdates": "none"},
-                        json={"description": updated_group_desc},
-                        headers=headers,
-                        timeout=10.0,
-                    )
-                    if group_patch.status_code in (200, 201):
-                        return True
-
-            event_url = f"{GOOGLE_CALENDAR_EVENTS_URL}/{encoded_id}"
-            get_resp = httpx.get(event_url, headers=headers, timeout=10.0)
-            if get_resp.status_code == 403:
-                raise ValueError(
-                    "insufficient_calendar_write_scope"
-                    if _is_insufficient_scope_response(get_resp)
-                    else "calendar_event_not_editable_by_guest"
-                )
-            if get_resp.status_code != 200:
-                raise ValueError(f"google_event_get_http_{get_resp.status_code}")
-            current_desc = str(get_resp.json().get("description") or "")
-            updated_desc = _format_google_event_description(
-                current_desc, protocol_url, summary_text
-            )
-            send_updates = "all" if ev.is_self_organized else "none"
-            patch_resp = httpx.patch(
-                event_url,
-                params={"sendUpdates": send_updates},
-                json={"description": updated_desc},
-                headers=headers,
-                timeout=10.0,
-            )
-            if patch_resp.status_code == 403:
-                raise ValueError(
-                    "insufficient_calendar_write_scope"
-                    if _is_insufficient_scope_response(patch_resp)
-                    else "calendar_event_not_editable_by_guest"
-                )
-            if patch_resp.status_code not in (200, 201):
-                raise ValueError(f"google_event_patch_http_{patch_resp.status_code}")
-            return bool(ev.is_self_organized)
-
-        event_url = f"{MICROSOFT_EVENTS_URL}/{encoded_id}"
-        get_resp = httpx.get(
-            event_url,
-            params={"$select": "id,body,isOrganizer"},
-            headers=headers,
-            timeout=10.0,
-        )
-        if get_resp.status_code == 403:
-            raise ValueError("insufficient_calendar_write_scope")
-        if get_resp.status_code != 200:
-            raise ValueError(f"microsoft_event_get_http_{get_resp.status_code}")
-        body_obj = get_resp.json().get("body") or {}
-        ctype = str(body_obj.get("contentType") or "HTML")
-        current_content = str(body_obj.get("content") or "")
-        if ctype.lower() == "html":
-            updated_content = _inject_protocol_block_html(
-                current_content, protocol_url, summary_text
-            )
-            patch_ctype = "HTML"
-        else:
-            updated_content = _inject_protocol_block_plain(
-                current_content, protocol_url, summary_text
-            )
-            patch_ctype = "Text"
-        patch_resp = httpx.patch(
-            event_url,
-            json={"body": {"contentType": patch_ctype, "content": updated_content}},
-            headers=headers,
-            timeout=10.0,
-        )
-        if patch_resp.status_code == 403:
-            raise ValueError("insufficient_calendar_write_scope")
-        if patch_resp.status_code not in (200, 201, 204):
-            raise ValueError(f"microsoft_event_patch_http_{patch_resp.status_code}")
-        return bool(ev.is_self_organized)
-    except httpx.HTTPError as exc:
-        raise ValueError(f"calendar_network_{type(exc).__name__}") from None
-
-
 def _retry_pending_protocol_writebacks(db: Session, connection_id: uuid.UUID) -> int:
-    candidate_rows = db.scalars(
-        select(Recording)
-        .join(CalendarSyncedEvent, CalendarSyncedEvent.recording_id == Recording.id)
-        .where(
-            CalendarSyncedEvent.connection_id == connection_id,
-            CalendarSyncedEvent.status == "confirmed",
-            Recording.processing == "completed",
-            Recording.cancelled_at.is_(None),
-            Recording.metadata_deleted_at.is_(None),
-            Recording.transcript_deleted_at.is_(None),
-        )
-        .order_by(Recording.starts_at.desc())
-        .limit(25)
-    ).all()
-    retry_ids: list[uuid.UUID] = []
-    seen: set[uuid.UUID] = set()
-    for rec in candidate_rows:
-        if rec.id in seen:
-            continue
-        seen.add(rec.id)
-        meta = rec.protocol_meta if isinstance(rec.protocol_meta, dict) else {}
-        if (
-            not meta.get("calendar_link_synced_at")
-            and meta.get("calendar_link_error") == "insufficient_calendar_write_scope"
-        ):
-            retry_ids.append(rec.id)
-    # Release read transaction before issuing outbound HTTP PATCH calls.
-    db.rollback()
-    linked_count = 0
-    for rec_id in retry_ids:
-        try:
-            rec = db.get(Recording, rec_id)
-            if rec is None:
-                db.rollback()
-                continue
-            res = publish_protocol_link_to_calendar_events(db, rec)
-            db.commit()
-            if res.get("status") == "linked":
-                linked_count += 1
-        except Exception:
-            db.rollback()
-    return linked_count
+    return _retry_pending_protocol_writebacks_impl(
+        db,
+        connection_id,
+        publish_fn=publish_protocol_link_to_calendar_events,
+    )
 
 
 def publish_protocol_link_to_calendar_events(
@@ -2502,147 +1928,15 @@ def publish_protocol_link_to_calendar_events(
     *,
     force_empty_audio: bool = False,
 ) -> dict:
-    protocol_url = build_protocol_reader_url(recording)
-    if not protocol_url:
-        return {"updated_events": 0, "status": "not_ready", "protocol_url": None}
-
-    meta = dict(recording.protocol_meta or {})
-    summary_obj = meta.get("summary")
-    summary_text = (
-        str(summary_obj.get("summary") or "").strip() if isinstance(summary_obj, dict) else None
+    return _publish_protocol_link_impl(
+        db,
+        recording,
+        force_empty_audio=force_empty_audio,
+        build_reader_url=build_protocol_reader_url,
+        snapshot_fn=snapshot_connection,
+        ensure_access_token=_ensure_access_token,
+        classify_error=_classify_calendar_error,
+        google_calendars_base_url=GOOGLE_CALENDARS_BASE_URL,
+        google_events_url=GOOGLE_CALENDAR_EVENTS_URL,
+        microsoft_events_url=MICROSOFT_EVENTS_URL,
     )
-
-    if not force_empty_audio:
-        has_content = bool(summary_text) or bool(
-            db.scalar(
-                select(TranscriptSegment.id)
-                .join(AsrJob, AsrJob.id == TranscriptSegment.id)
-                .join(AudioStream, AudioStream.id == AsrJob.stream_id)
-                .join(Attempt, Attempt.id == AudioStream.attempt_id)
-                .where(Attempt.recording_id == recording.id)
-                .limit(1)
-            )
-        )
-        if not has_content:
-            return {"updated_events": 0, "status": "no_audio_content", "protocol_url": protocol_url}
-
-    now = datetime.now(UTC)
-    events = db.scalars(
-        select(CalendarSyncedEvent)
-        .where(
-            CalendarSyncedEvent.status == "confirmed",
-            or_(
-                CalendarSyncedEvent.recording_id == recording.id,
-                (
-                    (CalendarSyncedEvent.meeting_url == recording.meeting_url)
-                    & (CalendarSyncedEvent.starts_at <= recording.ends_at + timedelta(hours=1))
-                    & (CalendarSyncedEvent.ends_at >= recording.starts_at - timedelta(hours=1))
-                ),
-            ),
-        )
-        .order_by(
-            CalendarSyncedEvent.is_self_organized.desc(),
-            CalendarSyncedEvent.id.asc(),
-        )
-    ).all()
-
-    if not events:
-        return {
-            "updated_events": 0,
-            "status": "no_matching_calendar_event",
-            "protocol_url": protocol_url,
-        }
-
-    # Prepare connection snapshots before releasing DB locks during external HTTP PATCH calls.
-    conn_snaps: dict[uuid.UUID, ConnectionSnapshot] = {}
-    for ev in events:
-        if ev.connection_id not in conn_snaps:
-            conn_row = db.get(CalendarConnection, ev.connection_id)
-            if conn_row is not None:
-                conn_snaps[ev.connection_id] = snapshot_connection(conn_row)
-
-    rec_id = recording.id
-    updated_count = 0
-    organizer_patched = False
-    last_error: str | None = None
-    last_error_provider: str | None = None
-    event_ids_to_link = [ev.id for ev in events if ev.recording_id is None]
-
-    for ev in events:
-        if organizer_patched and not ev.is_self_organized:
-            continue
-        snap = conn_snaps.get(ev.connection_id)
-        if snap is None:
-            continue
-        try:
-            shared_updated = _patch_provider_event_protocol_link(
-                snap, ev, protocol_url, summary_text, now
-            )
-            updated_count += 1
-            if shared_updated or ev.is_self_organized:
-                organizer_patched = True
-        except Exception as exc:
-            err_code = _classify_calendar_error(exc, "calendar_update_failed")
-            last_error = err_code
-            last_error_provider = snap.provider
-            logging.getLogger("wortlaut").warning(
-                "calendar_protocol_link_failed recording=%s event=%s error=%s type=%s",
-                rec_id,
-                ev.id,
-                err_code,
-                type(exc).__name__,
-            )
-
-    # Lock in canonical order: CalendarConnection -> CalendarSyncedEvent -> Recording
-    for cid in sorted(conn_snaps):
-        snap = conn_snaps[cid]
-        conn_locked = db.scalar(
-            select(CalendarConnection)
-            .where(CalendarConnection.id == cid)
-            .with_for_update(key_share=True)
-        )
-        if conn_locked is not None:
-            if snap.encrypted_access_token != conn_locked.encrypted_access_token:
-                conn_locked.encrypted_access_token = snap.encrypted_access_token
-            if snap.encrypted_refresh_token != conn_locked.encrypted_refresh_token:
-                conn_locked.encrypted_refresh_token = snap.encrypted_refresh_token
-            if snap.token_expires_at != conn_locked.token_expires_at:
-                conn_locked.token_expires_at = snap.token_expires_at
-
-    if event_ids_to_link:
-        locked_events = db.scalars(
-            select(CalendarSyncedEvent)
-            .where(CalendarSyncedEvent.id.in_(event_ids_to_link))
-            .order_by(CalendarSyncedEvent.id.asc())
-            .with_for_update()
-        ).all()
-        for lev in locked_events:
-            if lev.recording_id is None:
-                lev.recording_id = rec_id
-
-    locked_rec = db.scalar(select(Recording).where(Recording.id == rec_id).with_for_update())
-    target_rec = locked_rec or recording
-    fresh_meta = dict(target_rec.protocol_meta or {})
-    if updated_count > 0:
-        fresh_meta["calendar_link_synced_at"] = now.isoformat()
-        fresh_meta.pop("calendar_link_error", None)
-        fresh_meta.pop("calendar_link_provider", None)
-        target_rec.protocol_meta = fresh_meta
-        return {
-            "updated_events": updated_count,
-            "status": "linked",
-            "protocol_url": protocol_url,
-            "calendar_link_synced_at": fresh_meta["calendar_link_synced_at"],
-        }
-
-    if last_error:
-        fresh_meta["calendar_link_error"] = last_error
-        if last_error_provider in ("google", "microsoft"):
-            fresh_meta["calendar_link_provider"] = last_error_provider
-        target_rec.protocol_meta = fresh_meta
-    return {
-        "updated_events": 0,
-        "status": "error",
-        "error": last_error or "calendar_update_failed",
-        "protocol_url": protocol_url,
-    }

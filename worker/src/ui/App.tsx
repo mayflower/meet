@@ -31,10 +31,8 @@ import {
   writeNavStateToHash,
 } from './api';
 import { AuthGateDialog } from './components/AuthGateDialog';
-import {
-  CalendarWorkspace,
-  isPastCalendarSlot,
-} from './components/CalendarWorkspace';
+import { CalendarWorkspace } from './components/CalendarWorkspace';
+import { isPastCalendarSlot } from './components/CalendarSeriesContext';
 import {
   HeaderBar,
   ReaderTopBar,

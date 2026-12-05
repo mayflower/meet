@@ -10,9 +10,17 @@ from typing import Any
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-import wortlaut.exports as _exports
 from wortlaut.languages import effective_recording_language
 from wortlaut.models import Recording, RecordingKeyframe
+from wortlaut.protocol_text import (
+    apply_text_replacements,
+    normalize_action_items_list,
+    normalize_decisions_list,
+    normalize_topics_list,
+    provider_label,
+    single_line,
+    wall_clock_time_de,
+)
 from wortlaut.settings import get_settings
 from wortlaut.storage import get_storage
 
@@ -81,20 +89,18 @@ def extract_org_glossary_hints(attendee_emails: object) -> list[str]:
 def _normalize_keyframe_context_entry(raw: object) -> dict | None:
     if not isinstance(raw, dict):
         return None
-    view = _exports._single_line(raw.get("view") or raw.get("summary") or "")[:220]
+    view = single_line(raw.get("view") or raw.get("summary") or "")[:220]
     items: list[str] = []
     seen_items: set[str] = set()
     for it in raw.get("items") or []:
         if isinstance(it, dict):
-            item_id = _exports._single_line(it.get("id") or it.get("key") or "")
-            item_title = _exports._single_line(
-                it.get("title") or it.get("name") or it.get("summary") or ""
-            )
+            item_id = single_line(it.get("id") or it.get("key") or "")
+            item_title = single_line(it.get("title") or it.get("name") or it.get("summary") or "")
             label = (
                 f"{item_id}: {item_title}" if item_id and item_title else (item_id or item_title)
             )
         else:
-            label = _exports._single_line(it)
+            label = single_line(it)
         label = label[:160]
         if label and label.lower() not in seen_items and len(items) < 16:
             seen_items.add(label.lower())
@@ -103,7 +109,7 @@ def _normalize_keyframe_context_entry(raw: object) -> dict | None:
     seen_terms: set[str] = set()
 
     def _add_visual_term(candidate: str) -> None:
-        clean_t = _exports._single_line(candidate)[:60]
+        clean_t = single_line(candidate)[:60]
         if (
             len(clean_t) >= 2
             and any(ch.isalnum() for ch in clean_t)
@@ -114,7 +120,7 @@ def _normalize_keyframe_context_entry(raw: object) -> dict | None:
             terms.append(clean_t)
 
     for raw_t in raw.get("terms") or []:
-        clean_full = _exports._single_line(raw_t)[:60]
+        clean_full = single_line(raw_t)[:60]
         if not clean_full:
             continue
         # If a VLM returned "BRAND X1 – long subtitle description", also extract the
@@ -246,12 +252,12 @@ def _format_keyframe_context_line(
     origin_utc: str | None,
     term_replacements: dict[str, str] | None = None,
 ) -> str | None:
-    view = _exports._single_line(ctx.get("view") or "")
-    items = [_exports._single_line(x) for x in (ctx.get("items") or []) if _exports._single_line(x)]
+    view = single_line(ctx.get("view") or "")
+    items = [single_line(x) for x in (ctx.get("items") or []) if single_line(x)]
     if not view and not items:
         return None
-    t_label = _exports.wall_clock_time_de(origin_utc, float(kf.get("offset_seconds") or 0.0))
-    presenter = _exports._single_line(kf.get("presenter") or "Präsentation")
+    t_label = wall_clock_time_de(origin_utc, float(kf.get("offset_seconds") or 0.0))
+    presenter = single_line(kf.get("presenter") or "Präsentation")
     parts: list[str] = []
     if view:
         parts.append(view)
@@ -259,7 +265,7 @@ def _format_keyframe_context_line(
         parts.append("Sichtbar: " + "; ".join(items[:10]))
     body = " | ".join(parts)
     if term_replacements:
-        body = _exports._apply_text_replacements(body, term_replacements)
+        body = apply_text_replacements(body, term_replacements)
     return f"- [{t_label}] {presenter}: {body}"
 
 
@@ -273,14 +279,14 @@ def _prepare_summary_transcript_and_speakers(
     seen_speakers: set[str] = set()
     total_speech_seconds = 0.0
     for idx, seg in enumerate(segments):
-        txt = _exports._single_line(seg.get("text"))
+        txt = single_line(seg.get("text"))
         if not txt:
             continue
         seg_start = float(seg.get("start") or 0.0)
         seg_end = float(seg.get("end") or seg_start)
         total_speech_seconds += max(0.0, seg_end - seg_start)
-        t0 = _exports.wall_clock_time_de(origin_utc, seg_start)
-        spk = _exports._single_line(seg.get("speaker_label")) or "Sprecher"
+        t0 = wall_clock_time_de(origin_utc, seg_start)
+        spk = single_line(seg.get("speaker_label")) or "Sprecher"
         if (
             spk
             and spk.lower() not in seen_speakers
@@ -294,14 +300,14 @@ def _prepare_summary_transcript_and_speakers(
     if timed_lines:
         for idx, ow in enumerate(data.get("opted_out_windows") or []):
             ow_start = float(ow.get("offset_seconds") or 0.0)
-            t0 = _exports.wall_clock_time_de(origin_utc, ow_start)
+            t0 = wall_clock_time_de(origin_utc, ow_start)
             timed_lines.append((ow_start, 100000 + idx, f"[{t0}] (OPTED OUT COMMENT)"))
         timed_lines.sort(key=lambda item: (item[0], item[1]))
     transcript_lines = [line for _, _, line in timed_lines]
     for src in data.get("sources_summary") or []:
         if src.get("opted_out"):
             continue
-        s_name = _exports._single_line(src.get("participant_name") or src.get("speaker_label"))
+        s_name = single_line(src.get("participant_name") or src.get("speaker_label"))
         if (
             s_name
             and s_name.lower() not in seen_speakers
@@ -313,7 +319,7 @@ def _prepare_summary_transcript_and_speakers(
             seen_speakers.add(s_name.lower())
             known_speakers.append(s_name)
     for att_name in prior_meta.get("attendee_names") or []:
-        clean_att = _exports._single_line(att_name)[:60]
+        clean_att = single_line(att_name)[:60]
         if (
             clean_att
             and clean_att.lower() not in seen_speakers
@@ -385,11 +391,9 @@ def _collect_summary_keyframe_context(
         if not kf_ctx:
             continue
         kf_sig = (
-            _exports._single_line(kf_ctx.get("view") or "").lower(),
+            single_line(kf_ctx.get("view") or "").lower(),
             tuple(
-                _exports._single_line(x).lower()
-                for x in (kf_ctx.get("items") or [])[:10]
-                if _exports._single_line(x)
+                single_line(x).lower() for x in (kf_ctx.get("items") or [])[:10] if single_line(x)
             ),
         )
         visual_terms.extend(kf_ctx.get("terms") or [])
@@ -612,75 +616,31 @@ def _parse_summary_llm_response(
     segments: list[dict],
     active_keyframes: list[dict],
 ) -> tuple[str, list[dict], list[dict], list[dict]]:
-    decisions_list: list[dict] = []
-    for raw_dec in parsed.get("decisions") or []:
-        if isinstance(raw_dec, str):
-            dec_txt = _exports._single_line(raw_dec)
-            if dec_txt:
-                decisions_list.append({"text": dec_txt})
-            continue
-        if not isinstance(raw_dec, dict):
-            continue
-        dec_txt = _exports._single_line(raw_dec.get("text") or raw_dec.get("decision"))
-        if not dec_txt:
-            continue
-        dec_item: dict = {"text": dec_txt}
-        dec_ts, dec_off = _exports.resolve_citation_timestamp(
-            raw_dec.get("timestamp"),
-            raw_dec.get("offset_seconds"),
-            origin_utc=origin_utc,
-            segments=segments,
-            keyframes=active_keyframes,
-        )
-        if dec_ts and dec_off is not None:
-            dec_item["timestamp"] = dec_ts
-            dec_item["offset_seconds"] = dec_off
-        decisions_list.append(dec_item)
-
-    action_items: list[dict] = []
-    for a in parsed.get("action_items") or []:
-        if not isinstance(a, dict) or not _exports._single_line(a.get("task")):
-            continue
-        item: dict = {
-            "owner": _exports._single_line(a.get("owner")) or "Team",
-            "task": _exports._single_line(a.get("task")),
-        }
-        due = _exports._single_line(a.get("due"))
-        if due:
-            item["due"] = due
-        act_ts, act_off = _exports.resolve_citation_timestamp(
-            a.get("timestamp"),
-            a.get("offset_seconds"),
-            origin_utc=origin_utc,
-            segments=segments,
-            keyframes=active_keyframes,
-        )
-        if act_ts and act_off is not None:
-            item["timestamp"] = act_ts
-            item["offset_seconds"] = act_off
-        action_items.append(item)
-
-    topics_list: list[dict] = []
-    for t in parsed.get("topics") or []:
-        if not isinstance(t, dict):
-            continue
-        t_title = _exports._single_line(t.get("title"))
-        t_details = _exports._single_line(t.get("details"))
-        if not (t_title or t_details):
-            continue
-        t_item: dict = {"title": t_title, "details": t_details}
-        top_ts, top_off = _exports.resolve_citation_timestamp(
-            t.get("timestamp"),
-            t.get("offset_seconds"),
-            origin_utc=origin_utc,
-            segments=segments,
-            keyframes=active_keyframes,
-        )
-        if top_ts and top_off is not None:
-            t_item["timestamp"] = top_ts
-            t_item["offset_seconds"] = top_off
-        topics_list.append(t_item)
-
+    decisions_list = normalize_decisions_list(
+        parsed.get("decisions") or [],
+        origin_utc=origin_utc,
+        segments=segments,
+        keyframes=active_keyframes,
+        strict=False,
+        allow_strings=True,
+        prefer_timestamp=False,
+    )
+    action_items = normalize_action_items_list(
+        parsed.get("action_items") or [],
+        origin_utc=origin_utc,
+        segments=segments,
+        keyframes=active_keyframes,
+        strict=False,
+        prefer_timestamp=False,
+    )
+    topics_list = normalize_topics_list(
+        parsed.get("topics") or [],
+        origin_utc=origin_utc,
+        segments=segments,
+        keyframes=active_keyframes,
+        strict=False,
+        prefer_timestamp=False,
+    )
     return str(parsed.get("summary") or "").strip(), decisions_list, topics_list, action_items
 
 
@@ -691,7 +651,7 @@ def _resolve_summary_language(segments: list[dict], prior_meta: dict, settings) 
     lang_weights: dict[str, int] = {}
     for seg in segments:
         s_lang = seg.get("language")
-        s_txt = _exports._single_line(seg.get("text"))
+        s_txt = single_line(seg.get("text"))
         if isinstance(s_lang, str) and s_lang and s_txt:
             lang_weights[s_lang] = lang_weights.get(s_lang, 0) + len(s_txt)
     if lang_weights:
@@ -720,7 +680,7 @@ def _build_summary_user_prompt(
     if known_speakers:
         meta_lines.append(f"Bekannte Teilnehmende: {', '.join(known_speakers)}")
     repl_values = list(term_repls.values()) if isinstance(term_repls, dict) else []
-    assistant_hint = _exports._single_line(settings.assistant_name)
+    assistant_hint = single_line(settings.assistant_name)
     builtin_hints = (
         [assistant_hint] if assistant_hint and assistant_hint.lower() != "wortlaut" else []
     )
@@ -734,7 +694,7 @@ def _build_summary_user_prompt(
         *builtin_hints,
         *org_hints,
     ]:
-        term = _exports._single_line(raw_term)[:60]
+        term = single_line(raw_term)[:60]
         if term and term.lower() not in seen_glossary and len(merged_glossary) < 80:
             seen_glossary.add(term.lower())
             merged_glossary.append(term)
@@ -811,7 +771,9 @@ def generate_protocol_summary(
         resolved_template, auto_select_candidates = load_recording_template_context(
             db, recording, explicit_template_id=template_id, lang="de"
         )
-    data = _exports.export_data(db, recording)
+    from wortlaut.exports import export_data
+
+    data = export_data(db, recording)
     kf_object_keys: dict[str, str] = {
         str(r.id): r.object_key
         for r in db.scalars(
@@ -822,10 +784,7 @@ def generate_protocol_summary(
         ).all()
         if r.object_key
     }
-    title = (
-        _exports._single_line(recording.title)
-        or f"Besprechung ({_exports.provider_label(recording.provider)})"
-    )
+    title = single_line(recording.title) or f"Besprechung ({provider_label(recording.provider)})"
     # End the read transaction before calling Ollama so no DB snapshot or row lock is held.
     db.rollback()
 

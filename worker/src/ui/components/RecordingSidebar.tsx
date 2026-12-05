@@ -49,13 +49,13 @@ import {
   formatCalendarSkipReasonLabel,
   isPastCalendarSlot,
   PreviousSeriesContextCard,
+  SeriesToggleScopePrompt,
   usePreviousSeriesContext,
-} from './CalendarWorkspace';
+} from './CalendarSeriesContext';
 import {
   buildAsrLanguageOptions,
   formatMeetingSlot,
   useI18n,
-  type UiLang,
 } from '../i18n';
 import {
   formatBotDisplayName,
@@ -112,14 +112,6 @@ export interface RecordingSidebarProps {
 
 type RecordingRow = RecordingSummary & Record<string, unknown>;
 type UpcomingSyncedRow = CalendarSyncedEventInfo & Record<string, unknown>;
-
-function formatUpcomingSlot(
-  startsAt: string | null,
-  endsAt: string | null | undefined,
-  lang: UiLang
-): string {
-  return formatMeetingSlot(startsAt, endsAt, lang);
-}
 
 export function RecordingSidebar({
   token = '',
@@ -540,7 +532,7 @@ export function RecordingSidebar({
       width: pixel(185),
       renderCell: (ev) => (
         <Text type="supporting" color="secondary" hasTabularNumbers>
-          {formatUpcomingSlot(ev.starts_at, ev.ends_at, lang)}
+          {formatMeetingSlot(ev.starts_at, ev.ends_at, lang)}
         </Text>
       ),
     },
@@ -758,78 +750,20 @@ export function RecordingSidebar({
                   </HStack>
 
                   {pendingSeriesToggle && (
-                    <section
-                      data-testid="home-series-scope-prompt"
-                      aria-label={tr(
-                        'Geltungsbereich für Terminserie wählen',
-                        'Choose scope for recurring series'
-                      )}
-                      className="rounded-lg border border-[var(--color-border)] bg-[var(--color-background-surface)] p-3"
-                    >
-                      <HStack
-                        justify="between"
-                        vAlign="center"
-                        wrap="wrap"
-                        gap={2}
-                      >
-                        <HStack gap={2} vAlign="center">
-                          <Repeat className="h-4 w-4 shrink-0 text-[var(--color-text-secondary)]" />
-                          <Text type="supporting" color="primary">
-                            <strong>
-                              {pendingSeriesToggle.ev.title ||
-                                tr('Terminserie', 'Recurring event')}
-                            </strong>
-                            :{' '}
-                            {pendingSeriesToggle.enabled
-                              ? tr(
-                                  'Aufnahme aktivieren für…',
-                                  'Enable recording for…'
-                                )
-                              : tr(
-                                  'Aufnahme deaktivieren für…',
-                                  'Disable recording for…'
-                                )}
-                          </Text>
-                        </HStack>
-                        <HStack gap={1.5} wrap="wrap">
-                          <Button
-                            variant="secondary"
-                            size="sm"
-                            isDisabled={calendarBusyId !== null}
-                            label={tr('Nur diesen Termin', 'This event only')}
-                            onClick={() =>
-                              handleToggleUpcomingEvent(
-                                pendingSeriesToggle.ev,
-                                pendingSeriesToggle.enabled,
-                                'event'
-                              )
-                            }
-                          />
-                          <Button
-                            variant="primary"
-                            size="sm"
-                            isDisabled={calendarBusyId !== null}
-                            label={tr(
-                              'Diese & künftige (Serie)',
-                              'This & future in series'
-                            )}
-                            onClick={() =>
-                              handleToggleUpcomingEvent(
-                                pendingSeriesToggle.ev,
-                                pendingSeriesToggle.enabled,
-                                'series'
-                              )
-                            }
-                          />
-                          <Button
-                            variant="ghost"
-                            size="sm"
-                            label={tr('Abbrechen', 'Cancel')}
-                            onClick={() => setPendingSeriesToggle(null)}
-                          />
-                        </HStack>
-                      </HStack>
-                    </section>
+                    <SeriesToggleScopePrompt
+                      testId="home-series-scope-prompt"
+                      event={pendingSeriesToggle.ev}
+                      enabled={pendingSeriesToggle.enabled}
+                      isBusy={calendarBusyId !== null}
+                      onChooseScope={(scope) =>
+                        handleToggleUpcomingEvent(
+                          pendingSeriesToggle.ev,
+                          pendingSeriesToggle.enabled,
+                          scope
+                        )
+                      }
+                      onCancel={() => setPendingSeriesToggle(null)}
+                    />
                   )}
 
                   {prevSeries.openEvent && (
@@ -886,7 +820,7 @@ export function RecordingSidebar({
                                   color="secondary"
                                   hasTabularNumbers
                                 >
-                                  {formatUpcomingSlot(
+                                  {formatMeetingSlot(
                                     ev.starts_at,
                                     ev.ends_at,
                                     lang

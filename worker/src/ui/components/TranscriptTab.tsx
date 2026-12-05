@@ -25,9 +25,6 @@ import { Button } from '@astryxdesign/core/Button';
 import { Banner } from '@astryxdesign/core/Banner';
 import {
   ATTRIBUTION_STATUS_LABELS,
-  deleteRecordingKeyframe,
-  fetchAudioSnippetBlobUrl,
-  fetchKeyframeBlobUrl,
   formatWallClockTime,
   generateRecordingSummary,
   getInstanceInfo,
@@ -43,6 +40,9 @@ import {
   localizeAttributionStatus,
   useI18n,
 } from '../i18n';
+import { useAudioSnippetPlayer } from '../hooks/useAudioSnippetPlayer';
+import { useKeyframeBlobs } from '../hooks/useKeyframeBlobs';
+import { useProtocolNotes } from '../hooks/useProtocolNotes';
 import { extractGlossarySuggestions } from '../glossaryLearning';
 import type {
   OptedOutWindow,
@@ -210,51 +210,40 @@ export function TranscriptTab({
   >([]);
   const [savingSummary, setSavingSummary] = useState(false);
 
-  // Hybrid notes scratchpad & summary-guidance toggle state
-  const [notesDraft, setNotesDraft] = useState(notes);
-  const [notesExpanded, setNotesExpanded] = useState(
-    () => notes.trim().length > 0
-  );
-  const [blendNotes, setBlendNotes] = useState(blendNotesInSummary);
-  const [savingBlendToggle, setSavingBlendToggle] = useState(false);
-  const [notesSaveState, setNotesSaveState] = useState<
-    'idle' | 'saving' | 'saved' | 'error'
-  >('idle');
-  const [notesDirtySinceSummary, setNotesDirtySinceSummary] = useState(false);
-  const notesTimerRef = useRef<number | null>(null);
-  const notesFocusedRef = useRef(false);
-  const lastSavedNotesRef = useRef(notes);
-  const pendingLocalNotesRef = useRef<string | null>(null);
-  const pendingLocalNotesAtRef = useRef(0);
-  const prevServerNotesRef = useRef(notes);
-  const latestServerNotesRef = useRef(notes);
-  latestServerNotesRef.current = notes;
-  const notesDraftRef = useRef(notes);
-  notesDraftRef.current = notesDraft;
-  const activeRecordingIdRef = useRef(recordingId);
-  activeRecordingIdRef.current = recordingId;
-  const notesSaveSeqRef = useRef(0);
-  const inFlightNotesSaveRef = useRef<{
-    seq: number;
-    recId: string;
-    value: string;
-    promise: Promise<boolean>;
-  } | null>(null);
-  const latestTokenRef = useRef(token);
-  latestTokenRef.current = token;
-  const latestIsOperatorRef = useRef(isOperator);
-  latestIsOperatorRef.current = isOperator;
-  const latestOnProtocolUpdatedRef = useRef(onProtocolUpdated);
-  latestOnProtocolUpdatedRef.current = onProtocolUpdated;
-  const notesSectionRef = useRef<HTMLElement | null>(null);
+  const {
+    notesSectionRef,
+    notesFocusedRef,
+    notesDraftRef,
+    lastSavedNotesRef,
+    notesDraft,
+    notesExpanded,
+    setNotesExpanded,
+    blendNotes,
+    savingBlendToggle,
+    notesSaveState,
+    notesDirtySinceSummary,
+    saveNotesNow,
+    flushPendingNotes,
+    handleNotesChange,
+    handleToggleBlendNotes,
+    markCleanAfterSummary,
+    focusNotesSection,
+  } = useProtocolNotes({
+    recordingId,
+    token,
+    isOperator,
+    notes,
+    blendNotesInSummary,
+    onProtocolUpdated,
+    onError: setSummaryError,
+  });
 
-  // Audio snippet playback state
-  const [playingTurnId, setPlayingTurnId] = useState<string | null>(null);
-  const [loadingAudioTurnId, setLoadingAudioTurnId] = useState<string | null>(
-    null
-  );
-  const audioRef = useRef<HTMLAudioElement | null>(null);
-  const audioBlobUrlRef = useRef<string | null>(null);
+  const { playingTurnId, loadingAudioTurnId, handlePlaySnippet } =
+    useAudioSnippetPlayer({
+      recordingId,
+      token,
+      onError: setSummaryError,
+    });
 
   // Inline turn & speaker edit state
   const [editingTurnId, setEditingTurnId] = useState<string | null>(null);
@@ -277,38 +266,34 @@ export function TranscriptTab({
     null
   );
 
-  // Screen-share keyframe blob URLs, preview modal & operator deletion state
-  const [keyframeBlobUrls, setKeyframeBlobUrls] = useState<
-    Record<string, string>
-  >({});
-  const [keyframeErrors, setKeyframeErrors] = useState<Record<string, boolean>>(
-    {}
-  );
-  const createdKeyframeUrlsRef = useRef<Map<string, string>>(new Map());
-  const inflightKeyframeIdsRef = useRef<Set<string>>(new Set());
-  const keyframeErrorsRef = useRef<Set<string>>(new Set());
-  const [previewKeyframe, setPreviewKeyframe] =
-    useState<RecordingKeyframe | null>(null);
-  const [confirmDeleteKeyframe, setConfirmDeleteKeyframe] =
-    useState<RecordingKeyframe | null>(null);
-  const [deletingKeyframeId, setDeletingKeyframeId] = useState<string | null>(
-    null
-  );
+  const {
+    keyframeBlobUrls,
+    keyframeErrors,
+    previewKeyframe,
+    setPreviewKeyframe,
+    confirmDeleteKeyframe,
+    setConfirmDeleteKeyframe,
+    deletingKeyframeId,
+    requestKeyframeImage,
+    handleConfirmDeleteKeyframe,
+  } = useKeyframeBlobs({
+    recordingId,
+    token,
+    onProtocolUpdated,
+    onError: setSummaryError,
+  });
 
   const latestResetPropsRef = useRef({
-    notes,
-    blendNotesInSummary,
     summaryTemplateId: summary?.template_id,
     pinnedTemplateId,
   });
   latestResetPropsRef.current = {
-    notes,
-    blendNotesInSummary,
     summaryTemplateId: summary?.template_id,
     pinnedTemplateId,
   };
 
   useEffect(() => {
+    if (!recordingId) return;
     const initial = latestResetPropsRef.current;
     setEditingSummary(false);
     setSummaryError(null);
@@ -316,99 +301,12 @@ export function TranscriptTab({
     setLearnedSuggestions([]);
     setLearnedAnchorTurnId(null);
     setEditingTurnId(null);
-    setPreviewKeyframe(null);
-    setConfirmDeleteKeyframe(null);
     setCitedElementId(null);
-    if (notesTimerRef.current !== null) {
-      window.clearTimeout(notesTimerRef.current);
-      notesTimerRef.current = null;
-    }
-    notesSaveSeqRef.current += 1;
-    notesFocusedRef.current = false;
-    setNotesDraft(initial.notes);
-    lastSavedNotesRef.current = initial.notes;
-    pendingLocalNotesRef.current = null;
-    pendingLocalNotesAtRef.current = 0;
-    prevServerNotesRef.current = initial.notes;
-    setNotesExpanded(initial.notes.trim().length > 0);
-    setBlendNotes(initial.blendNotesInSummary);
     templateUserPickedRef.current = false;
     setSelectedTemplateId(
       initial.summaryTemplateId || initial.pinnedTemplateId || '__auto__'
     );
-    setNotesSaveState('idle');
-    setNotesDirtySinceSummary(false);
-    for (const url of createdKeyframeUrlsRef.current.values()) {
-      URL.revokeObjectURL(url);
-    }
-    createdKeyframeUrlsRef.current.clear();
-    inflightKeyframeIdsRef.current.clear();
-    keyframeErrorsRef.current.clear();
-    setKeyframeBlobUrls({});
-    setKeyframeErrors({});
-    return () => {
-      if (notesTimerRef.current !== null) {
-        window.clearTimeout(notesTimerRef.current);
-        notesTimerRef.current = null;
-      }
-      const pendingNotes = notesDraftRef.current;
-      const inflight = inFlightNotesSaveRef.current;
-      const alreadySavingSame =
-        inflight !== null &&
-        inflight.recId === recordingId &&
-        inflight.value === pendingNotes;
-      if (
-        latestTokenRef.current &&
-        latestIsOperatorRef.current &&
-        pendingNotes !== lastSavedNotesRef.current &&
-        !alreadySavingSame
-      ) {
-        void updateRecordingProtocol(latestTokenRef.current, recordingId, {
-          notes: pendingNotes,
-        })
-          .then(() => {
-            latestOnProtocolUpdatedRef.current?.();
-          })
-          .catch(() => {});
-      }
-    };
   }, [recordingId]);
-
-  useEffect(() => {
-    if (pendingLocalNotesRef.current !== null) {
-      if (notes === pendingLocalNotesRef.current) {
-        pendingLocalNotesRef.current = null;
-        pendingLocalNotesAtRef.current = 0;
-        prevServerNotesRef.current = notes;
-        return;
-      }
-      if (Date.now() - pendingLocalNotesAtRef.current < 15_000) {
-        return;
-      }
-      pendingLocalNotesRef.current = null;
-      pendingLocalNotesAtRef.current = 0;
-    }
-    const serverChanged = notes !== prevServerNotesRef.current;
-    prevServerNotesRef.current = notes;
-    const hasUnsavedLocalDraft =
-      notesDraftRef.current !== lastSavedNotesRef.current;
-    if (
-      serverChanged &&
-      !notesFocusedRef.current &&
-      !hasUnsavedLocalDraft &&
-      notes !== lastSavedNotesRef.current
-    ) {
-      setNotesDraft(notes);
-      lastSavedNotesRef.current = notes;
-      if (notes.trim().length > 0) {
-        setNotesExpanded(true);
-      }
-    }
-  }, [notes]);
-
-  useEffect(() => {
-    setBlendNotes(blendNotesInSummary);
-  }, [blendNotesInSummary]);
 
   useEffect(() => {
     if (!templateUserPickedRef.current) {
@@ -420,65 +318,12 @@ export function TranscriptTab({
 
   useEffect(() => {
     return () => {
-      if (audioRef.current) {
-        audioRef.current.pause();
-        audioRef.current = null;
-      }
-      if (audioBlobUrlRef.current) {
-        URL.revokeObjectURL(audioBlobUrlRef.current);
-        audioBlobUrlRef.current = null;
-      }
-      for (const url of createdKeyframeUrlsRef.current.values()) {
-        URL.revokeObjectURL(url);
-      }
-      createdKeyframeUrlsRef.current.clear();
       if (citeTimerRef.current !== null) {
         window.clearTimeout(citeTimerRef.current);
         citeTimerRef.current = null;
       }
-      if (notesTimerRef.current !== null) {
-        window.clearTimeout(notesTimerRef.current);
-        notesTimerRef.current = null;
-      }
     };
   }, []);
-
-  useEffect(() => {
-    if (!previewKeyframe) return;
-    const onKeyDown = (ev: KeyboardEvent) => {
-      if (ev.key === 'Escape') {
-        setPreviewKeyframe(null);
-      }
-    };
-    window.addEventListener('keydown', onKeyDown);
-    return () => window.removeEventListener('keydown', onKeyDown);
-  }, [previewKeyframe]);
-
-  const requestKeyframeImage = useCallback(
-    (kf: RecordingKeyframe) => {
-      if (
-        createdKeyframeUrlsRef.current.has(kf.id) ||
-        inflightKeyframeIdsRef.current.has(kf.id) ||
-        keyframeErrorsRef.current.has(kf.id)
-      ) {
-        return;
-      }
-      inflightKeyframeIdsRef.current.add(kf.id);
-      void fetchKeyframeBlobUrl(kf.image_path, token)
-        .then((blobUrl) => {
-          createdKeyframeUrlsRef.current.set(kf.id, blobUrl);
-          setKeyframeBlobUrls((prev) => ({ ...prev, [kf.id]: blobUrl }));
-        })
-        .catch(() => {
-          keyframeErrorsRef.current.add(kf.id);
-          setKeyframeErrors((prev) => ({ ...prev, [kf.id]: true }));
-        })
-        .finally(() => {
-          inflightKeyframeIdsRef.current.delete(kf.id);
-        });
-    },
-    [token]
-  );
 
   useEffect(() => {
     if (!focusKeyframeId || keyframes.length === 0) return;
@@ -655,12 +500,7 @@ export function TranscriptTab({
   useEffect(() => {
     if (!focusSection || !recordingId) return;
     if (focusSection === 'notes') {
-      setNotesExpanded(true);
-      window.requestAnimationFrame(() => {
-        const el =
-          notesSectionRef.current ?? document.getElementById('protocol-notes');
-        el?.scrollIntoView({ behavior: 'smooth', block: 'center' });
-      });
+      focusNotesSection();
     } else if (focusSection === 'summary') {
       window.requestAnimationFrame(() => {
         document
@@ -668,7 +508,7 @@ export function TranscriptTab({
           ?.scrollIntoView({ behavior: 'smooth', block: 'start' });
       });
     }
-  }, [recordingId, focusSection]);
+  }, [recordingId, focusSection, focusNotesSection]);
 
   const handleSelectAskCitation = useCallback(
     (citation: ProtocolAskCitation) => {
@@ -711,13 +551,7 @@ export function TranscriptTab({
         return;
       }
       if (citation.chunk_kind === 'notes') {
-        setNotesExpanded(true);
-        window.requestAnimationFrame(() => {
-          const el =
-            notesSectionRef.current ??
-            document.getElementById('protocol-notes');
-          el?.scrollIntoView({ behavior: 'smooth', block: 'center' });
-        });
+        focusNotesSection();
         return;
       }
       document
@@ -731,36 +565,9 @@ export function TranscriptTab({
       onSelectedSourceFilterChange,
       requestKeyframeImage,
       jumpToProtocolOffset,
+      focusNotesSection,
     ]
   );
-
-  const handleConfirmDeleteKeyframe = async () => {
-    if (!confirmDeleteKeyframe || !token) return;
-    const target = confirmDeleteKeyframe;
-    setDeletingKeyframeId(target.id);
-    try {
-      await deleteRecordingKeyframe(token, recordingId, target.id);
-      const existingUrl = createdKeyframeUrlsRef.current.get(target.id);
-      if (existingUrl) {
-        URL.revokeObjectURL(existingUrl);
-        createdKeyframeUrlsRef.current.delete(target.id);
-      }
-      setKeyframeBlobUrls((prev) => {
-        const next = { ...prev };
-        delete next[target.id];
-        return next;
-      });
-      if (previewKeyframe?.id === target.id) {
-        setPreviewKeyframe(null);
-      }
-      setConfirmDeleteKeyframe(null);
-      onProtocolUpdated?.();
-    } catch (err) {
-      setSummaryError(err instanceof Error ? err.message : String(err));
-    } finally {
-      setDeletingKeyframeId(null);
-    }
-  };
 
   const allSpeakersLabel = tr(
     `Alle (${sources.length})`,
@@ -932,164 +739,13 @@ export function TranscriptTab({
     }
   };
 
-  const handlePlaySnippet = async (turn: GroupedTurn) => {
-    if (!token || loadingAudioTurnId) return;
-    if (playingTurnId === turn.id && audioRef.current) {
-      audioRef.current.pause();
-      setPlayingTurnId(null);
-      return;
-    }
-    if (audioRef.current) {
-      audioRef.current.pause();
-      audioRef.current = null;
-    }
-    if (audioBlobUrlRef.current) {
-      URL.revokeObjectURL(audioBlobUrlRef.current);
-      audioBlobUrlRef.current = null;
-    }
-    const targetRecId = recordingId;
-    setSummaryError(null);
-    setLoadingAudioTurnId(turn.id);
-    try {
-      const url = await fetchAudioSnippetBlobUrl(
-        token,
-        targetRecId,
-        turn.streamId,
-        turn.start,
-        turn.end
-      );
-      audioBlobUrlRef.current = url;
-      const audio = new Audio(url);
-      audioRef.current = audio;
-      audio.onended = () => setPlayingTurnId(null);
-      audio.onerror = () => setPlayingTurnId(null);
-      setPlayingTurnId(turn.id);
-      await audio.play();
-    } catch (err) {
-      setPlayingTurnId(null);
-      if (err && typeof err === 'object' && 'name' in err && err.name === 'AbortError') {
-        return;
-      }
-      setSummaryError(err instanceof Error ? err.message : String(err));
-    } finally {
-      setLoadingAudioTurnId(null);
-    }
-  };
-
-  const saveNotesNow = useCallback(
-    async (value: string): Promise<boolean> => {
-      if (!token || !isOperator) return true;
-      if (notesTimerRef.current !== null) {
-        window.clearTimeout(notesTimerRef.current);
-        notesTimerRef.current = null;
-      }
-      if (value === lastSavedNotesRef.current) {
-        if (value === latestServerNotesRef.current) {
-          pendingLocalNotesRef.current = null;
-          pendingLocalNotesAtRef.current = 0;
-        }
-        return true;
-      }
-      const targetRecId = recordingId;
-      const inflight = inFlightNotesSaveRef.current;
-      if (
-        inflight &&
-        inflight.recId === targetRecId &&
-        inflight.value === value
-      ) {
-        return inflight.promise;
-      }
-      const seq = ++notesSaveSeqRef.current;
-      pendingLocalNotesRef.current = value;
-      pendingLocalNotesAtRef.current = Date.now();
-      setNotesSaveState('saving');
-      const savePromise = (async (): Promise<boolean> => {
-        try {
-          await updateRecordingProtocol(token, targetRecId, { notes: value });
-          if (
-            activeRecordingIdRef.current !== targetRecId ||
-            seq !== notesSaveSeqRef.current
-          ) {
-            return true;
-          }
-          lastSavedNotesRef.current = value;
-          pendingLocalNotesAtRef.current = Date.now();
-          setNotesSaveState('saved');
-          setNotesDirtySinceSummary(true);
-          onProtocolUpdated?.();
-          return true;
-        } catch (err) {
-          if (
-            activeRecordingIdRef.current === targetRecId &&
-            seq === notesSaveSeqRef.current
-          ) {
-            setNotesSaveState('error');
-            setSummaryError(err instanceof Error ? err.message : String(err));
-          }
-          return false;
-        } finally {
-          if (inFlightNotesSaveRef.current?.seq === seq) {
-            inFlightNotesSaveRef.current = null;
-          }
-        }
-      })();
-      inFlightNotesSaveRef.current = {
-        seq,
-        recId: targetRecId,
-        value,
-        promise: savePromise,
-      };
-      return savePromise;
-    },
-    [token, isOperator, recordingId, onProtocolUpdated]
-  );
-
-  const handleNotesChange = (value: string) => {
-    if (value === latestServerNotesRef.current) {
-      pendingLocalNotesRef.current = null;
-      pendingLocalNotesAtRef.current = 0;
-    } else {
-      pendingLocalNotesRef.current = value;
-      pendingLocalNotesAtRef.current = Date.now();
-    }
-    setNotesDraft(value);
-    setNotesSaveState('idle');
-    if (notesTimerRef.current !== null) {
-      window.clearTimeout(notesTimerRef.current);
-    }
-    notesTimerRef.current = window.setTimeout(() => {
-      notesTimerRef.current = null;
-      void saveNotesNow(value);
-    }, 800);
-  };
-
-  const handleToggleBlendNotes = async (checked: boolean) => {
-    if (!token || !isOperator || savingBlendToggle) return;
-    setBlendNotes(checked);
-    setSavingBlendToggle(true);
-    try {
-      await updateRecordingProtocol(token, recordingId, {
-        blend_notes_in_summary: checked,
-      });
-      setNotesDirtySinceSummary(true);
-      onProtocolUpdated?.();
-    } catch (err) {
-      setBlendNotes(!checked);
-      setSummaryError(err instanceof Error ? err.message : String(err));
-    } finally {
-      setSavingBlendToggle(false);
-    }
-  };
-
   const handleGenerateSummary = async () => {
     if (!token || generatingSummary) return;
     setSummaryError(null);
     setGeneratingSummary(true);
     try {
-      if (notesDraftRef.current !== lastSavedNotesRef.current) {
-        const saved = await saveNotesNow(notesDraftRef.current);
-        if (!saved) return;
-      }
+      const saved = await flushPendingNotes();
+      if (!saved) return;
       await generateRecordingSummary(
         token,
         recordingId,
@@ -1098,7 +754,7 @@ export function TranscriptTab({
           : effectiveSelectedTemplateId
       );
       setEditingSummary(false);
-      setNotesDirtySinceSummary(false);
+      markCleanAfterSummary();
       onProtocolUpdated?.();
     } catch (err) {
       setSummaryError(err instanceof Error ? err.message : String(err));

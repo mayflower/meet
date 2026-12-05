@@ -54,7 +54,6 @@ from wortlaut.exports import (
     extract_audio_snippet_wav,
     generate_protocol_summary,
     render_export,
-    resolve_citation_timestamp,
     sanitize_summary_payload,
     verify_recording_reader_token,
 )
@@ -101,6 +100,11 @@ from wortlaut.processing import (
     purge_opted_out_transcript_segments,
     segmentation_pass,
     stream_quality,
+)
+from wortlaut.protocol_text import (
+    normalize_action_items_list,
+    normalize_decisions_list,
+    normalize_topics_list,
 )
 from wortlaut.qa import synthesize_protocol_answer
 from wortlaut.rag import (
@@ -1249,63 +1253,30 @@ def _apply_summary_update(
     cur_keyframes = current_export.get("keyframes") or []
     cleaned_summary_text = summary_req.summary.strip()
 
-    cleaned_decisions: list[dict] = []
-    for d in summary_req.decisions:
-        d_txt = " ".join(d.text.split())
-        if not d_txt:
-            continue
-        d_item: dict = {"text": d_txt}
-        d_ts, d_off = resolve_citation_timestamp(
-            d.timestamp,
-            d.offset_seconds if not (d.timestamp or "").strip() else None,
-            origin_utc=origin_utc,
-            segments=cur_segments,
-            keyframes=cur_keyframes,
-        )
-        if d_ts and d_off is not None:
-            d_item["timestamp"] = d_ts
-            d_item["offset_seconds"] = d_off
-        cleaned_decisions.append(d_item)
-
-    cleaned_topics: list[dict] = []
-    for t in summary_req.topics:
-        t_title = " ".join(t.title.split())
-        t_details = " ".join(t.details.split())
-        if not (t_title or t_details):
-            continue
-        t_item: dict = {"title": t_title, "details": t_details}
-        t_ts, t_off = resolve_citation_timestamp(
-            t.timestamp,
-            t.offset_seconds if not (t.timestamp or "").strip() else None,
-            origin_utc=origin_utc,
-            segments=cur_segments,
-            keyframes=cur_keyframes,
-        )
-        if t_ts and t_off is not None:
-            t_item["timestamp"] = t_ts
-            t_item["offset_seconds"] = t_off
-        cleaned_topics.append(t_item)
-
-    cleaned_actions: list[dict] = []
-    for a in summary_req.action_items:
-        task = " ".join(a.task.split())
-        if not task:
-            continue
-        item: dict = {"owner": " ".join(a.owner.split()) or "Team", "task": task}
-        due = " ".join((a.due or "").split())
-        if due:
-            item["due"] = due
-        a_ts, a_off = resolve_citation_timestamp(
-            a.timestamp,
-            a.offset_seconds if not (a.timestamp or "").strip() else None,
-            origin_utc=origin_utc,
-            segments=cur_segments,
-            keyframes=cur_keyframes,
-        )
-        if a_ts and a_off is not None:
-            item["timestamp"] = a_ts
-            item["offset_seconds"] = a_off
-        cleaned_actions.append(item)
+    cleaned_decisions = normalize_decisions_list(
+        [d.model_dump() for d in summary_req.decisions],
+        origin_utc=origin_utc,
+        segments=cur_segments,
+        keyframes=cur_keyframes,
+        strict=False,
+        prefer_timestamp=True,
+    )
+    cleaned_topics = normalize_topics_list(
+        [t.model_dump() for t in summary_req.topics],
+        origin_utc=origin_utc,
+        segments=cur_segments,
+        keyframes=cur_keyframes,
+        strict=False,
+        prefer_timestamp=True,
+    )
+    cleaned_actions = normalize_action_items_list(
+        [a.model_dump() for a in summary_req.action_items],
+        origin_utc=origin_utc,
+        segments=cur_segments,
+        keyframes=cur_keyframes,
+        strict=False,
+        prefer_timestamp=True,
+    )
 
     if cleaned_summary_text or cleaned_decisions or cleaned_topics or cleaned_actions:
         raw_prev_summary = meta.get("summary")
