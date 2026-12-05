@@ -100,8 +100,8 @@ export function NewRecordingDialog({
       setTemplateId('__auto__');
       const defaults = buildDefaultScheduleRange();
       setMinDateTime(defaults.min);
-      if (!startsAt) setStartsAt(defaults.start);
-      if (!endsAt) setEndsAt(defaults.end);
+      setStartsAt((prev) => prev || defaults.start);
+      setEndsAt((prev) => prev || defaults.end);
     }
   }, [open, initialTab]);
 

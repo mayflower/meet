@@ -2,7 +2,6 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
   BookOpen,
   Check,
-  CheckSquare,
   Copy,
   Edit3,
   FileText,
@@ -12,15 +11,11 @@ import {
   Plus,
   Replace,
   Search,
-  Sparkles,
-  Trash2,
   X,
 } from 'lucide-react';
-import { AlertDialog } from '@astryxdesign/core/AlertDialog';
 import { HStack } from '@astryxdesign/core/HStack';
 import { VStack } from '@astryxdesign/core/VStack';
 import { Text } from '@astryxdesign/core/Text';
-import { Heading } from '@astryxdesign/core/Heading';
 import { Avatar } from '@astryxdesign/core/Avatar';
 import { Token } from '@astryxdesign/core/Token';
 import { TextInput } from '@astryxdesign/core/TextInput';
@@ -28,8 +23,6 @@ import { IconButton } from '@astryxdesign/core/IconButton';
 import { EmptyState } from '@astryxdesign/core/EmptyState';
 import { Button } from '@astryxdesign/core/Button';
 import { Banner } from '@astryxdesign/core/Banner';
-import { Selector } from '@astryxdesign/core/Selector';
-import { Switch } from '@astryxdesign/core/Switch';
 import {
   ATTRIBUTION_STATUS_LABELS,
   deleteRecordingKeyframe,
@@ -64,7 +57,15 @@ import type {
   TranscriptSegment,
 } from '../types';
 import { AskProtocolBox } from './AskProtocolBox';
+import { KeyframePreviewModal } from './KeyframePreviewModal';
 import { KeyframeTimelineCard } from './KeyframeTimelineCard';
+import { ProtocolNotesSection } from './ProtocolNotesSection';
+import {
+  type ActionItemDraftRow,
+  type DecisionDraftRow,
+  ProtocolSummarySection,
+  type TopicDraftRow,
+} from './ProtocolSummarySection';
 import { LiveWaveform } from './ui/primitives';
 
 function foldSearchText(raw: string): string {
@@ -202,25 +203,10 @@ export function TranscriptTab({
   const [summaryError, setSummaryError] = useState<string | null>(null);
   const [editingSummary, setEditingSummary] = useState(false);
   const [summaryDraft, setSummaryDraft] = useState('');
-  const [decisionsDraft, setDecisionsDraft] = useState<
-    Array<{ text: string; timestamp: string; offset_seconds?: number }>
-  >([]);
-  const [topicsDraft, setTopicsDraft] = useState<
-    Array<{
-      title: string;
-      details: string;
-      timestamp: string;
-      offset_seconds?: number;
-    }>
-  >([]);
+  const [decisionsDraft, setDecisionsDraft] = useState<DecisionDraftRow[]>([]);
+  const [topicsDraft, setTopicsDraft] = useState<TopicDraftRow[]>([]);
   const [actionItemsDraft, setActionItemsDraft] = useState<
-    Array<{
-      owner: string;
-      task: string;
-      due: string;
-      timestamp: string;
-      offset_seconds?: number;
-    }>
+    ActionItemDraftRow[]
   >([]);
   const [savingSummary, setSavingSummary] = useState(false);
 
@@ -309,7 +295,21 @@ export function TranscriptTab({
     null
   );
 
+  const latestResetPropsRef = useRef({
+    notes,
+    blendNotesInSummary,
+    summaryTemplateId: summary?.template_id,
+    pinnedTemplateId,
+  });
+  latestResetPropsRef.current = {
+    notes,
+    blendNotesInSummary,
+    summaryTemplateId: summary?.template_id,
+    pinnedTemplateId,
+  };
+
   useEffect(() => {
+    const initial = latestResetPropsRef.current;
     setEditingSummary(false);
     setSummaryError(null);
     setTermSavedNotice(null);
@@ -325,16 +325,16 @@ export function TranscriptTab({
     }
     notesSaveSeqRef.current += 1;
     notesFocusedRef.current = false;
-    setNotesDraft(notes);
-    lastSavedNotesRef.current = notes;
+    setNotesDraft(initial.notes);
+    lastSavedNotesRef.current = initial.notes;
     pendingLocalNotesRef.current = null;
     pendingLocalNotesAtRef.current = 0;
-    prevServerNotesRef.current = notes;
-    setNotesExpanded(notes.trim().length > 0);
-    setBlendNotes(blendNotesInSummary);
+    prevServerNotesRef.current = initial.notes;
+    setNotesExpanded(initial.notes.trim().length > 0);
+    setBlendNotes(initial.blendNotesInSummary);
     templateUserPickedRef.current = false;
     setSelectedTemplateId(
-      summary?.template_id || pinnedTemplateId || '__auto__'
+      initial.summaryTemplateId || initial.pinnedTemplateId || '__auto__'
     );
     setNotesSaveState('idle');
     setNotesDirtySinceSummary(false);
@@ -653,7 +653,7 @@ export function TranscriptTab({
   ]);
 
   useEffect(() => {
-    if (!focusSection) return;
+    if (!focusSection || !recordingId) return;
     if (focusSection === 'notes') {
       setNotesExpanded(true);
       window.requestAnimationFrame(() => {
@@ -1497,760 +1497,64 @@ export function TranscriptTab({
         )}
 
       {/* 1. Flat Editorial Summary & Action Items (no nested cards) */}
-      {(summary || (isOperator && segments.length > 0)) && (
-        <section
-          id="protocol-summary"
-          className="pb-4 border-b border-[var(--color-border)]"
-        >
-          <VStack gap={3}>
-            <HStack justify="between" vAlign="center" wrap="wrap" gap={2}>
-              <HStack gap={2} vAlign="center" wrap="wrap">
-                <Heading level={2}>
-                  {tr('Zusammenfassung', 'Summary')}
-                </Heading>
-                {summary?.template_name &&
-                  summary.template_id &&
-                  summary.template_id !== 'default' &&
-                  !(
-                    isOperator &&
-                    !editingSummary &&
-                    llmSummaryEnabled &&
-                    segments.length > 0 &&
-                    summaryTemplates.length > 0
-                  ) && (
-                    <Token
-                      size="sm"
-                      color="blue"
-                      label={summary.template_name}
-                    />
-                  )}
-              </HStack>
-
-              {isOperator && !editingSummary && (
-                <HStack gap={1.5} vAlign="center" wrap="wrap">
-                  {llmSummaryEnabled &&
-                    segments.length > 0 &&
-                    summaryTemplates.length > 0 && (
-                      <div
-                        className="w-56 max-w-full"
-                        data-testid="summary-template-selector"
-                      >
-                        <Selector
-                          size="sm"
-                          label={tr('Vorlage', 'Template')}
-                          isLabelHidden
-                          isDisabled={generatingSummary}
-                          value={effectiveSelectedTemplateId}
-                          onChange={(val) => {
-                            templateUserPickedRef.current = true;
-                            setSelectedTemplateId(val);
-                          }}
-                          options={[
-                            {
-                              value: '__auto__',
-                              label: tr('Automatisch / Serie', 'Auto / Series'),
-                            },
-                            ...summaryTemplates.map((tpl) => ({
-                              value: tpl.id,
-                              label: tpl.name,
-                            })),
-                          ]}
-                        />
-                      </div>
-                    )}
-                  {llmSummaryEnabled && segments.length > 0 && (
-                    <div data-testid="regenerate-summary-btn">
-                      <Button
-                        variant={summary ? 'ghost' : 'secondary'}
-                        size="sm"
-                        isLoading={generatingSummary}
-                        icon={<Sparkles className="h-3.5 w-3.5" />}
-                        label={
-                          summary
-                            ? tr('Neu erstellen', 'Regenerate')
-                            : tr('KI-Zusammenfassung', 'AI summary')
-                        }
-                        onClick={handleGenerateSummary}
-                      />
-                    </div>
-                  )}
-                  <Button
-                    variant="ghost"
-                    size="sm"
-                    icon={<Edit3 className="h-3.5 w-3.5" />}
-                    label={
-                      summary
-                        ? tr('Bearbeiten', 'Edit')
-                        : tr('Manuell anlegen', 'Add manually')
-                    }
-                    onClick={handleStartEditSummary}
-                  />
-                </HStack>
-              )}
-            </HStack>
-
-            {editingSummary ? (
-              <VStack gap={3}>
-                <VStack gap={1}>
-                  <Text type="supporting" weight="semibold" color="secondary">
-                    {tr('Überblick', 'Overview')}
-                  </Text>
-                  <textarea
-                    rows={3}
-                    dir="auto"
-                    value={summaryDraft}
-                    onChange={(e) => setSummaryDraft(e.target.value)}
-                    onKeyDown={(e) => {
-                      if ((e.metaKey || e.ctrlKey) && e.key === 'Enter') {
-                        e.preventDefault();
-                        void handleSaveSummaryDraft();
-                      }
-                    }}
-                    placeholder={tr(
-                      'Prägnante Zusammenfassung des Gesprächs…',
-                      'Concise executive summary…'
-                    )}
-                    className="w-full rounded-md border border-[var(--color-border)] bg-[var(--color-background-surface)] px-3 py-2 text-[16px] md:text-[14px] leading-relaxed text-[var(--color-text-primary)] wl-focus-accent"
-                  />
-                </VStack>
-
-                <VStack gap={2}>
-                  <HStack justify="between" vAlign="center">
-                    <Text type="supporting" weight="semibold" color="secondary">
-                      {tr('Entscheidungen', 'Decisions')}
-                    </Text>
-                    <Button
-                      variant="ghost"
-                      size="sm"
-                      icon={<Plus className="h-3.5 w-3.5" />}
-                      label={tr('Entscheidung hinzufügen', 'Add decision')}
-                      onClick={() =>
-                        setDecisionsDraft((prev) => [
-                          ...prev,
-                          { text: '', timestamp: '' },
-                        ])
-                      }
-                    />
-                  </HStack>
-
-                  {decisionsDraft.map((dec, idx) => (
-                    <div
-                      key={idx}
-                      className="grid grid-cols-1 gap-2 sm:grid-cols-12 items-center"
-                    >
-                      <div className="sm:col-span-9">
-                        <TextInput
-                          label={tr('Entscheidung', 'Decision')}
-                          isLabelHidden
-                          size="sm"
-                          value={dec.text}
-                          onChange={(val) =>
-                            setDecisionsDraft((prev) =>
-                              prev.map((row, i) =>
-                                i === idx ? { ...row, text: val } : row
-                              )
-                            )
-                          }
-                          placeholder={tr(
-                            'Getroffener Beschluss…',
-                            'Agreed decision…'
-                          )}
-                        />
-                      </div>
-                      <div className="sm:col-span-2">
-                        <TextInput
-                          label={tr('Zeitstempel', 'Timestamp')}
-                          isLabelHidden
-                          size="sm"
-                          value={dec.timestamp}
-                          onChange={(val) =>
-                            setDecisionsDraft((prev) =>
-                              prev.map((row, i) =>
-                                i === idx
-                                  ? {
-                                      ...row,
-                                      timestamp: val,
-                                      offset_seconds: undefined,
-                                    }
-                                  : row
-                              )
-                            )
-                          }
-                          placeholder="HH:MM:SS"
-                        />
-                      </div>
-                      <div className="sm:col-span-1 flex justify-end">
-                        <IconButton
-                          variant="ghost"
-                          size="sm"
-                          label={tr('Entfernen', 'Remove')}
-                          icon={<Trash2 className="h-3.5 w-3.5" />}
-                          onClick={() =>
-                            setDecisionsDraft((prev) =>
-                              prev.filter((_, i) => i !== idx)
-                            )
-                          }
-                        />
-                      </div>
-                    </div>
-                  ))}
-                </VStack>
-
-                <VStack gap={2}>
-                  <HStack justify="between" vAlign="center">
-                    <Text type="supporting" weight="semibold" color="secondary">
-                      {tr('Besprochene Themen', 'Topics')}
-                    </Text>
-                    <Button
-                      variant="ghost"
-                      size="sm"
-                      icon={<Plus className="h-3.5 w-3.5" />}
-                      label={tr('Thema hinzufügen', 'Add topic')}
-                      onClick={() =>
-                        setTopicsDraft((prev) => [
-                          ...prev,
-                          { title: '', details: '', timestamp: '' },
-                        ])
-                      }
-                    />
-                  </HStack>
-
-                  {topicsDraft.map((topic, idx) => (
-                    <div
-                      key={idx}
-                      className="grid grid-cols-1 gap-2 sm:grid-cols-12 items-center"
-                    >
-                      <div className="sm:col-span-3">
-                        <TextInput
-                          label={tr('Thema', 'Topic')}
-                          isLabelHidden
-                          size="sm"
-                          value={topic.title}
-                          onChange={(val) =>
-                            setTopicsDraft((prev) =>
-                              prev.map((row, i) =>
-                                i === idx ? { ...row, title: val } : row
-                              )
-                            )
-                          }
-                          placeholder={tr('Thema', 'Topic')}
-                        />
-                      </div>
-                      <div className="sm:col-span-6">
-                        <TextInput
-                          label={tr('Ergebnis', 'Details')}
-                          isLabelHidden
-                          size="sm"
-                          value={topic.details}
-                          onChange={(val) =>
-                            setTopicsDraft((prev) =>
-                              prev.map((row, i) =>
-                                i === idx ? { ...row, details: val } : row
-                              )
-                            )
-                          }
-                          placeholder={tr(
-                            'Inhalte / Ergebnis',
-                            'Discussion / outcome'
-                          )}
-                        />
-                      </div>
-                      <div className="sm:col-span-2">
-                        <TextInput
-                          label={tr('Zeitstempel', 'Timestamp')}
-                          isLabelHidden
-                          size="sm"
-                          value={topic.timestamp}
-                          onChange={(val) =>
-                            setTopicsDraft((prev) =>
-                              prev.map((row, i) =>
-                                i === idx
-                                  ? {
-                                      ...row,
-                                      timestamp: val,
-                                      offset_seconds: undefined,
-                                    }
-                                  : row
-                              )
-                            )
-                          }
-                          placeholder="HH:MM:SS"
-                        />
-                      </div>
-                      <div className="sm:col-span-1 flex justify-end">
-                        <IconButton
-                          variant="ghost"
-                          size="sm"
-                          label={tr('Entfernen', 'Remove')}
-                          icon={<Trash2 className="h-3.5 w-3.5" />}
-                          onClick={() =>
-                            setTopicsDraft((prev) =>
-                              prev.filter((_, i) => i !== idx)
-                            )
-                          }
-                        />
-                      </div>
-                    </div>
-                  ))}
-                </VStack>
-
-                <VStack gap={2}>
-                  <HStack justify="between" vAlign="center">
-                    <Text type="supporting" weight="semibold" color="secondary">
-                      {tr('Aufgaben', 'Action Items')}
-                    </Text>
-                    <Button
-                      variant="ghost"
-                      size="sm"
-                      icon={<Plus className="h-3.5 w-3.5" />}
-                      label={tr('Aufgabe hinzufügen', 'Add item')}
-                      onClick={() =>
-                        setActionItemsDraft((prev) => [
-                          ...prev,
-                          { owner: 'Team', task: '', due: '', timestamp: '' },
-                        ])
-                      }
-                    />
-                  </HStack>
-
-                  {actionItemsDraft.map((item, idx) => (
-                    <div
-                      key={idx}
-                      className="grid grid-cols-1 gap-2 sm:grid-cols-12 items-center"
-                    >
-                      <div className="sm:col-span-3">
-                        <TextInput
-                          label={tr('Person', 'Owner')}
-                          isLabelHidden
-                          size="sm"
-                          value={item.owner}
-                          onChange={(val) =>
-                            setActionItemsDraft((prev) =>
-                              prev.map((row, i) =>
-                                i === idx ? { ...row, owner: val } : row
-                              )
-                            )
-                          }
-                          placeholder={tr('Person / Team', 'Owner / Team')}
-                        />
-                      </div>
-                      <div className="sm:col-span-4">
-                        <TextInput
-                          label={tr('Aufgabe', 'Task')}
-                          isLabelHidden
-                          size="sm"
-                          value={item.task}
-                          onChange={(val) =>
-                            setActionItemsDraft((prev) =>
-                              prev.map((row, i) =>
-                                i === idx ? { ...row, task: val } : row
-                              )
-                            )
-                          }
-                          placeholder={tr('Aufgabe', 'Task')}
-                        />
-                      </div>
-                      <div className="sm:col-span-2">
-                        <TextInput
-                          label={tr('Fällig', 'Due')}
-                          isLabelHidden
-                          size="sm"
-                          value={item.due}
-                          onChange={(val) =>
-                            setActionItemsDraft((prev) =>
-                              prev.map((row, i) =>
-                                i === idx ? { ...row, due: val } : row
-                              )
-                            )
-                          }
-                          placeholder={tr('Frist', 'Due')}
-                        />
-                      </div>
-                      <div className="sm:col-span-2">
-                        <TextInput
-                          label={tr('Zeitstempel', 'Timestamp')}
-                          isLabelHidden
-                          size="sm"
-                          value={item.timestamp}
-                          onChange={(val) =>
-                            setActionItemsDraft((prev) =>
-                              prev.map((row, i) =>
-                                i === idx
-                                  ? {
-                                      ...row,
-                                      timestamp: val,
-                                      offset_seconds: undefined,
-                                    }
-                                  : row
-                              )
-                            )
-                          }
-                          placeholder="HH:MM:SS"
-                        />
-                      </div>
-                      <div className="sm:col-span-1 flex justify-end">
-                        <IconButton
-                          variant="ghost"
-                          size="sm"
-                          label={tr('Entfernen', 'Remove')}
-                          icon={<Trash2 className="h-3.5 w-3.5" />}
-                          onClick={() =>
-                            setActionItemsDraft((prev) =>
-                              prev.filter((_, i) => i !== idx)
-                            )
-                          }
-                        />
-                      </div>
-                    </div>
-                  ))}
-                </VStack>
-
-                <HStack gap={2} justify="end">
-                  <Button
-                    variant="secondary"
-                    size="sm"
-                    icon={<X className="h-3.5 w-3.5" />}
-                    label={tr('Abbrechen', 'Cancel')}
-                    onClick={() => setEditingSummary(false)}
-                  />
-                  <Button
-                    variant="primary"
-                    size="sm"
-                    isLoading={savingSummary}
-                    icon={<Check className="h-3.5 w-3.5" />}
-                    label={tr('Speichern', 'Save')}
-                    onClick={handleSaveSummaryDraft}
-                  />
-                </HStack>
-              </VStack>
-            ) : summary ? (
-              <VStack gap={3}>
-                {summary.summary && (
-                  <div dir="auto" className="max-w-[72ch] wl-break-anywhere">
-                    <Text type="body" color="primary">
-                      {summary.summary}
-                    </Text>
-                  </div>
-                )}
-
-                {summary.decisions && summary.decisions.length > 0 && (
-                  <VStack gap={1.5}>
-                    <Heading level={3}>
-                      {tr('Entscheidungen', 'Decisions')}
-                    </Heading>
-                    <VStack gap={1}>
-                      {summary.decisions.map((dec, idx) => {
-                        const citeLbl =
-                          dec.timestamp ||
-                          (dec.offset_seconds != null
-                            ? formatWallClockTime(
-                                dec.offset_seconds,
-                                timeOriginUtc
-                              )
-                            : '');
-                        return (
-                          <HStack
-                            key={idx}
-                            gap={2}
-                            vAlign="start"
-                            className="max-w-[72ch]"
-                          >
-                            <Check className="h-4 w-4 shrink-0 mt-0.5 wl-text-accent" />
-                            <Text type="supporting" color="primary">
-                              {dec.text}
-                              {citeLbl ? (
-                                <button
-                                  type="button"
-                                  className="wl-citation-chip"
-                                  onClick={() =>
-                                    jumpToProtocolOffset(
-                                      dec.offset_seconds,
-                                      dec.timestamp
-                                    )
-                                  }
-                                  title={tr(
-                                    'Zur belegenden Stelle im Protokoll springen',
-                                    'Jump to cited source in transcript'
-                                  )}
-                                >
-                                  {citeLbl}
-                                </button>
-                              ) : null}
-                            </Text>
-                          </HStack>
-                        );
-                      })}
-                    </VStack>
-                  </VStack>
-                )}
-
-                {summary.topics && summary.topics.length > 0 && (
-                  <VStack gap={1.5}>
-                    {summary.decisions && summary.decisions.length > 0 && (
-                      <Heading level={3}>
-                        {tr('Besprochene Themen', 'Topics')}
-                      </Heading>
-                    )}
-                    <ul
-                      dir="auto"
-                      className="m-0 list-disc pl-5 space-y-1.5 max-w-[72ch] text-[14px] leading-relaxed text-[var(--color-text-secondary)]"
-                    >
-                      {summary.topics.map((t, idx) => {
-                        const citeLbl =
-                          t.timestamp ||
-                          (t.offset_seconds != null
-                            ? formatWallClockTime(
-                                t.offset_seconds,
-                                timeOriginUtc
-                              )
-                            : '');
-                        return (
-                          <li key={idx}>
-                            {t.title && (
-                              <strong className="font-semibold text-[var(--color-text-primary)]">
-                                {t.title}
-                              </strong>
-                            )}
-                            {t.title && t.details ? ' — ' : ''}
-                            {t.details}
-                            {citeLbl ? (
-                              <button
-                                type="button"
-                                className="wl-citation-chip"
-                                onClick={() =>
-                                  jumpToProtocolOffset(
-                                    t.offset_seconds,
-                                    t.timestamp
-                                  )
-                                }
-                                title={tr(
-                                  'Zur belegenden Stelle im Protokoll springen',
-                                  'Jump to cited source in transcript'
-                                )}
-                              >
-                                {citeLbl}
-                              </button>
-                            ) : null}
-                          </li>
-                        );
-                      })}
-                    </ul>
-                  </VStack>
-                )}
-
-                {summary.action_items && summary.action_items.length > 0 && (
-                  <VStack gap={1.5}>
-                    {((summary.decisions && summary.decisions.length > 0) ||
-                      (summary.topics && summary.topics.length > 0)) && (
-                      <Heading level={3}>
-                        {tr('Aufgaben', 'Action Items')}
-                      </Heading>
-                    )}
-                    <VStack gap={1}>
-                      {summary.action_items.map((item, idx) => {
-                        const citeLbl =
-                          item.timestamp ||
-                          (item.offset_seconds != null
-                            ? formatWallClockTime(
-                                item.offset_seconds,
-                                timeOriginUtc
-                              )
-                            : '');
-                        return (
-                          <HStack
-                            key={idx}
-                            gap={2}
-                            vAlign="start"
-                            className="max-w-[72ch]"
-                          >
-                            <CheckSquare className="h-4 w-4 shrink-0 mt-0.5 wl-text-accent" />
-                            <Text type="supporting" color="primary">
-                              <strong className="font-semibold">
-                                {item.owner}:
-                              </strong>{' '}
-                              {item.task}
-                              {item.due ? (
-                                <span className="text-[var(--color-text-secondary)]">
-                                  {' '}
-                                  ({item.due})
-                                </span>
-                              ) : null}
-                              {citeLbl ? (
-                                <button
-                                  type="button"
-                                  className="wl-citation-chip"
-                                  onClick={() =>
-                                    jumpToProtocolOffset(
-                                      item.offset_seconds,
-                                      item.timestamp
-                                    )
-                                  }
-                                  title={tr(
-                                    'Zur belegenden Stelle im Protokoll springen',
-                                    'Jump to cited source in transcript'
-                                  )}
-                                >
-                                  {citeLbl}
-                                </button>
-                              ) : null}
-                            </Text>
-                          </HStack>
-                        );
-                      })}
-                    </VStack>
-                  </VStack>
-                )}
-              </VStack>
-            ) : (
-              <Text type="supporting" color="secondary">
-                {tr(
-                  'Noch keine Zusammenfassung hinterlegt.',
-                  'No summary added yet.'
-                )}
-              </Text>
-            )}
-          </VStack>
-        </section>
-      )}
+      <ProtocolSummarySection
+        summary={summary}
+        isOperator={isOperator}
+        hasSegments={segments.length > 0}
+        llmSummaryEnabled={llmSummaryEnabled}
+        summaryTemplates={summaryTemplates}
+        effectiveSelectedTemplateId={effectiveSelectedTemplateId}
+        generatingSummary={generatingSummary}
+        editingSummary={editingSummary}
+        savingSummary={savingSummary}
+        summaryDraft={summaryDraft}
+        decisionsDraft={decisionsDraft}
+        topicsDraft={topicsDraft}
+        actionItemsDraft={actionItemsDraft}
+        timeOriginUtc={timeOriginUtc}
+        onSelectTemplate={(val) => {
+          templateUserPickedRef.current = true;
+          setSelectedTemplateId(val);
+        }}
+        onGenerateSummary={handleGenerateSummary}
+        onStartEditSummary={handleStartEditSummary}
+        onCancelEditSummary={() => setEditingSummary(false)}
+        onSaveSummaryDraft={() => {
+          void handleSaveSummaryDraft();
+        }}
+        onSummaryDraftChange={setSummaryDraft}
+        onDecisionsDraftChange={setDecisionsDraft}
+        onTopicsDraftChange={setTopicsDraft}
+        onActionItemsDraftChange={setActionItemsDraft}
+        onJumpToOffset={jumpToProtocolOffset}
+      />
 
       {/* 1b. Hybrid Notes Scratchpad (live during capture & post-call) */}
-      {(isOperator || notes.trim().length > 0) && (
-        <section
-          id="protocol-notes"
-          ref={notesSectionRef}
-          data-testid="protocol-notes-section"
-          className="pb-4 border-b border-[var(--color-border)]"
-        >
-          {isOperator && !notesExpanded && notesDraft.trim().length === 0 ? (
-            <HStack justify="between" vAlign="center" gap={2}>
-              <Button
-                variant="ghost"
-                size="sm"
-                icon={<FileText className="h-3.5 w-3.5" />}
-                label={
-                  participation === 'capturing'
-                    ? tr(
-                        'Live-Notizen für KI-Zusammenfassung hinzufügen…',
-                        'Add live notes to guide AI summary…'
-                      )
-                    : tr('Notizen hinzufügen…', 'Add notes…')
-                }
-                onClick={() => setNotesExpanded(true)}
-              />
-            </HStack>
-          ) : (
-            <VStack gap={2}>
-              <HStack justify="between" vAlign="center" wrap="wrap" gap={2}>
-                <HStack gap={2} vAlign="center">
-                  <Heading level={3}>{tr('Notizen', 'Notes')}</Heading>
-                  {isOperator && notesSaveState === 'saving' && (
-                    <Text type="supporting" color="secondary">
-                      {tr('Speichert…', 'Saving…')}
-                    </Text>
-                  )}
-                  {isOperator && notesSaveState === 'saved' && (
-                    <Text type="supporting" color="secondary">
-                      {tr('Gespeichert', 'Saved')}
-                    </Text>
-                  )}
-                  {isOperator && notesSaveState === 'error' && (
-                    <Text type="supporting" color="secondary">
-                      {tr('Speichern fehlgeschlagen', 'Save failed')}
-                    </Text>
-                  )}
-                </HStack>
-
-                {isOperator && (
-                  <HStack gap={2} vAlign="center" wrap="wrap">
-                    {llmSummaryEnabled && (
-                      <div data-testid="blend-notes-switch">
-                        <Switch
-                          size="sm"
-                          value={blendNotes}
-                          isDisabled={savingBlendToggle}
-                          label={tr(
-                            'In KI-Zusammenfassung einbeziehen',
-                            'Use notes to guide summary'
-                          )}
-                          onChange={handleToggleBlendNotes}
-                        />
-                      </div>
-                    )}
-                    {llmSummaryEnabled &&
-                      segments.length > 0 &&
-                      (notesDirtySinceSummary ||
-                        (!summary && notesDraft.trim().length > 0)) && (
-                        <Button
-                          variant="secondary"
-                          size="sm"
-                          isLoading={generatingSummary}
-                          icon={<Sparkles className="h-3.5 w-3.5" />}
-                          label={
-                            summary
-                              ? tr(
-                                  'Zusammenfassung aktualisieren',
-                                  'Regenerate summary'
-                                )
-                              : tr('KI-Zusammenfassung', 'AI summary')
-                          }
-                          onClick={handleGenerateSummary}
-                        />
-                      )}
-                  </HStack>
-                )}
-              </HStack>
-
-              {isOperator ? (
-                <textarea
-                  data-testid="protocol-notes-textarea"
-                  rows={4}
-                  dir="auto"
-                  maxLength={20000}
-                  value={notesDraft}
-                  onFocus={() => {
-                    notesFocusedRef.current = true;
-                  }}
-                  onBlur={(e) => {
-                    notesFocusedRef.current = false;
-                    void saveNotesNow(notesDraftRef.current);
-                    const stayedInside =
-                      e.relatedTarget instanceof Node &&
-                      Boolean(notesSectionRef.current?.contains(e.relatedTarget));
-                    if (
-                      !stayedInside &&
-                      notesDraftRef.current.trim().length === 0 &&
-                      lastSavedNotesRef.current.trim().length === 0
-                    ) {
-                      setNotesExpanded(false);
-                    }
-                  }}
-                  onChange={(e) => handleNotesChange(e.target.value)}
-                  onKeyDown={(e) => {
-                    if ((e.metaKey || e.ctrlKey) && e.key === 'Enter') {
-                      e.preventDefault();
-                      void saveNotesNow(notesDraftRef.current);
-                    }
-                  }}
-                  placeholder={tr(
-                    'Eigene Stichpunkte oder Schwerpunkte notieren (Markdown) — fließen optional als Fokus-Anker in die KI-Zusammenfassung ein…',
-                    'Jot down shorthand bullets or focus points (Markdown) — optionally guides the AI summary…'
-                  )}
-                  className="w-full rounded-md border border-[var(--color-border)] bg-[var(--color-background-surface)] px-3 py-2 text-[16px] md:text-[14px] leading-relaxed text-[var(--color-text-primary)] wl-focus-accent"
-                />
-              ) : (
-                <div
-                  dir="auto"
-                  className="max-w-[72ch] whitespace-pre-wrap wl-break-anywhere"
-                >
-                  <Text type="body" color="primary">
-                    {notes}
-                  </Text>
-                </div>
-              )}
-            </VStack>
-          )}
-        </section>
-      )}
+      <ProtocolNotesSection
+        notesSectionRef={notesSectionRef}
+        notesFocusedRef={notesFocusedRef}
+        notesDraftRef={notesDraftRef}
+        lastSavedNotesRef={lastSavedNotesRef}
+        isOperator={isOperator}
+        participation={participation}
+        notes={notes}
+        notesDraft={notesDraft}
+        notesExpanded={notesExpanded}
+        notesSaveState={notesSaveState}
+        llmSummaryEnabled={llmSummaryEnabled}
+        blendNotes={blendNotes}
+        savingBlendToggle={savingBlendToggle}
+        hasSegments={segments.length > 0}
+        notesDirtySinceSummary={notesDirtySinceSummary}
+        hasSummary={Boolean(summary)}
+        generatingSummary={generatingSummary}
+        onExpand={() => setNotesExpanded(true)}
+        onCollapse={() => setNotesExpanded(false)}
+        onNotesChange={handleNotesChange}
+        onSaveNotesNow={saveNotesNow}
+        onToggleBlendNotes={handleToggleBlendNotes}
+        onGenerateSummary={handleGenerateSummary}
+      />
 
       {/* Single Unified Search + Speaker Filter Toolbar */}
       <VStack gap={2}>
@@ -2913,84 +2217,18 @@ export function TranscriptTab({
         )}
       </div>
 
-      {/* Full-Size Slide Keyframe Preview Modal */}
-      {previewKeyframe && (
-        <div
-          role="dialog"
-          aria-modal="true"
-          aria-label={`${kStr.slideSnapshotAlt} — ${previewKeyframe.presenter}`}
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4"
-          onClick={() => setPreviewKeyframe(null)}
-        >
-          <div
-            className="relative max-h-[92vh] max-w-[92vw] overflow-hidden rounded-xl border border-[var(--color-border)] bg-[var(--color-background-surface)] shadow-2xl flex flex-col"
-            onClick={(e) => e.stopPropagation()}
-          >
-            <div className="flex items-center justify-between gap-3 border-b border-[var(--color-border)] px-4 py-2.5">
-              <HStack gap={2} vAlign="center" wrap="wrap">
-                <Text type="body" weight="semibold" color="primary">
-                  {previewKeyframe.presenter}
-                </Text>
-                <Text type="supporting" color="secondary" hasTabularNumbers>
-                  {formatWallClockTime(
-                    previewKeyframe.offset_seconds,
-                    timeOriginUtc
-                  )}
-                </Text>
-                <Token size="sm" color="blue" label={kStr.screenShareBadge} />
-              </HStack>
-              <HStack gap={1} vAlign="center">
-                {isOperator && (
-                  <IconButton
-                    variant="ghost"
-                    size="sm"
-                    label={kStr.deleteSlide}
-                    tooltip={kStr.deleteSlide}
-                    icon={<Trash2 className="h-4 w-4" />}
-                    onClick={() => setConfirmDeleteKeyframe(previewKeyframe)}
-                  />
-                )}
-                <IconButton
-                  variant="ghost"
-                  size="sm"
-                  label={kStr.closePreview}
-                  tooltip={kStr.closePreview}
-                  icon={<X className="h-4 w-4" />}
-                  onClick={() => setPreviewKeyframe(null)}
-                />
-              </HStack>
-            </div>
-            <div className="overflow-auto bg-black/90 p-2 flex items-center justify-center">
-              {keyframeBlobUrls[previewKeyframe.id] ? (
-                <img
-                  src={keyframeBlobUrls[previewKeyframe.id]}
-                  alt={`${kStr.slideSnapshotAlt} — ${previewKeyframe.presenter}`}
-                  className="max-h-[82vh] max-w-[88vw] object-contain"
-                />
-              ) : (
-                <div className="p-8 text-[14px] text-white/80">
-                  {keyframeErrors[previewKeyframe.id]
-                    ? kStr.slideUnavailable
-                    : kStr.loadingSlide}
-                </div>
-              )}
-            </div>
-          </div>
-        </div>
-      )}
-
-      <AlertDialog
-        isOpen={Boolean(confirmDeleteKeyframe)}
-        onOpenChange={(open) => {
-          if (!open) setConfirmDeleteKeyframe(null);
-        }}
-        title={kStr.deleteSlide}
-        description={kStr.confirmDeleteSlide}
-        actionLabel={tr('Dauerhaft löschen', 'Delete permanently')}
-        cancelLabel={tr('Abbrechen', 'Cancel')}
-        actionVariant="destructive"
-        isActionLoading={Boolean(deletingKeyframeId)}
-        onAction={handleConfirmDeleteKeyframe}
+      <KeyframePreviewModal
+        previewKeyframe={previewKeyframe}
+        confirmDeleteKeyframe={confirmDeleteKeyframe}
+        deletingKeyframeId={deletingKeyframeId}
+        keyframeBlobUrls={keyframeBlobUrls}
+        keyframeErrors={keyframeErrors}
+        timeOriginUtc={timeOriginUtc}
+        isOperator={isOperator}
+        onClosePreview={() => setPreviewKeyframe(null)}
+        onRequestDelete={(kf) => setConfirmDeleteKeyframe(kf)}
+        onCancelDelete={() => setConfirmDeleteKeyframe(null)}
+        onConfirmDelete={handleConfirmDeleteKeyframe}
       />
     </VStack>
   );

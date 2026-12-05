@@ -146,6 +146,7 @@ class _AgendaHtmlExtractor(HTMLParser):
         super().__init__(convert_charrefs=True)
         self._skip_depth = 0
         self._parts: list[str] = []
+        self.links: list[str] = []
 
     def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
         low = tag.lower()
@@ -153,6 +154,8 @@ class _AgendaHtmlExtractor(HTMLParser):
             self._skip_depth += 1
             return
         if self._skip_depth == 0:
+            if low == "a":
+                self.links.extend(value for key, value in attrs if key == "href" and value)
             self._parts.append("\n" if low in _HTML_BLOCK_TAGS else " ")
 
     def handle_endtag(self, tag: str) -> None:
@@ -170,6 +173,12 @@ class _AgendaHtmlExtractor(HTMLParser):
 
     def text(self) -> str:
         return "".join(self._parts)
+
+
+def extract_html_text_and_links(raw_html: str) -> tuple[str, list[str]]:
+    parser = _AgendaHtmlExtractor()
+    parser.feed(raw_html)
+    return " ".join(parser.text().split()), parser.links
 
 
 _AGENDA_SECTION_CUT_RE = re.compile(

@@ -284,7 +284,7 @@
                   <li>
                     <span class="decision-text">
                       <svg width="14" height="14" class="decision-marker" aria-hidden="true"><use href="#ic-check"/></svg>
-                      <span data-i18n="ui_dec_2">Expose all 8 MCP tools and slide PNG keyframes over OAuth 2.1 PKCE at /mcp.</span>
+                      <span data-i18n="ui_dec_2">Expose all 11 MCP tools and slide PNG keyframes over OAuth 2.1 PKCE at /mcp.</span>
                     </span>
                     <button type="button" class="wl-citation-chip" data-cite-turn="turn-3" title="Jump to transcript turn">14:19</button>
                   </li>
@@ -409,7 +409,7 @@
                       </span>
                     </div>
                     <p class="turn-body" dir="auto" data-i18n="ui_turn_3">
-                      Agreed — let’s expose all 8 MCP tools and native PNG slide keyframes over OAuth 2.1 PKCE at /mcp so Claude, Cursor, and Antigravity can search every decision with citations.
+                      Agreed — let’s expose all 11 MCP tools and native PNG slide keyframes over OAuth 2.1 PKCE at /mcp so Claude, Cursor, and Antigravity can search every decision with citations.
                     </p>
                   </div>
                 </div>
@@ -484,11 +484,11 @@
             <ul class="check-list">
               <li>
                 <svg width="15" height="15" class="check-svg" aria-hidden="true"><use href="#ic-check"/></svg>
-                <span data-i18n="fmcp_b1">Local multilingual-e5-small-int8 embeddings on CPU + PostgreSQL tsvector across decisions, action items, summaries, slides, and transcripts.</span>
+                <span data-i18n="fmcp_b1">Local snowflake-arctic-embed-m-v2.0 (256d MRL INT8) embeddings on CPU + PostgreSQL tsvector across decisions, action items, summaries, slides, and transcripts.</span>
               </li>
               <li>
                 <svg width="15" height="15" class="check-svg" aria-hidden="true"><use href="#ic-check"/></svg>
-                <span data-i18n="fmcp_b2">8 focused MCP tools: list_recordings, search_protocols, get_recording, get_transcript, get_keyframe (native PNG ImageContent), schedule_recording, cancel_recording, and update_protocol.</span>
+                <span data-i18n="fmcp_b2">11 focused MCP tools: list_recordings, search_protocols, get_recording, get_transcript, get_keyframe (native PNG ImageContent), schedule_recording, cancel_recording, update_protocol, list_calendar_events, toggle_calendar_event_recording, and get_previous_meeting_context.</span>
               </li>
               <li>
                 <svg width="15" height="15" class="check-svg" aria-hidden="true"><use href="#ic-check"/></svg>
@@ -512,7 +512,7 @@
             </div>
             <div class="mcp-tools-footer">
               <span>claude mcp add --transport http wortlaut https://host/mcp</span>
-              <span class="tabular">8 tools · OAuth 2.1</span>
+              <span class="tabular">11 tools · OAuth 2.1</span>
             </div>
           </div>
         </div>
@@ -849,7 +849,7 @@
               </tr>
               <tr>
                 <td data-i18n="cmp_r5_k">AI Search &amp; MCP</td>
-                <td class="highlight-col" data-i18n="cmp_r5_w">Local CPU ONNX Hybrid RAG + 8 OAuth 2.1 MCP tools (/mcp)</td>
+                <td class="highlight-col" data-i18n="cmp_r5_w">Local CPU ONNX Hybrid RAG + 11 OAuth 2.1 MCP tools (/mcp)</td>
                 <td data-i18n="cmp_r5_s">Proprietary chat box or extra paid AI add-on</td>
               </tr>
               <tr>
@@ -939,7 +939,7 @@ claude mcp add --transport http wortlaut \
             </div>
             <div class="stack-row">
               <span class="stack-key" data-i18n="st_k_asr">Speech &amp; RAG</span>
-              <span class="stack-val" data-i18n="st_v_asr">Qwen3-ASR 1.7B (30 languages, GPU/CPU) + local CPU INT8 ONNX (multilingual-e5-small-int8)</span>
+              <span class="stack-val" data-i18n="st_v_asr">Qwen3-ASR 1.7B / Parakeet TDT 0.6B (GPU/CPU) + local CPU INT8 ONNX (snowflake-arctic-embed-m-v2.0 256d MRL)</span>
             </div>
             <div class="stack-row">
               <span class="stack-key" data-i18n="st_k_llm">Protocol LLM</span>

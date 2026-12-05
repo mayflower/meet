@@ -1,9 +1,8 @@
 import type {Frame, Locator, Page} from 'playwright';
-import {AudioTransport} from '../src/transport.js';
 import {readSystemScreenText} from './browser.js';
-import {KeyframeTransport, type KeyframeUploadMetadata} from './keyframe-transport.js';
-import {installMeetCapture, MeetError, mergeKeyframeDiagnostics} from './meet.js';
-import {installVideoTile, type VideoTilePatch} from './video-tile.js';
+import {BrowserCaptureSession} from './capture-session.js';
+import {MeetError} from './meet.js';
+import type {VideoTilePatch} from './video-tile.js';
 
 export type WebexBrowserBootstrap = {provider: 'webex'; meeting_id: string; attempt_id: string;
   meeting_url: string; deadline: string; lobby_timeout_seconds: number;
@@ -16,9 +15,7 @@ export type WebexBrowserBootstrap = {provider: 'webex'; meeting_id: string; atte
 // Webex's join-service page embeds the web meeting client at this exact origin.
 // Do not interact with arbitrary login, help or advertisement frames.
 export class WebexBrowser {
-  private readonly transport: AudioTransport;
-  private readonly keyframes: KeyframeTransport;
-  private initialize?: () => Promise<void>;
+  private readonly session: BrowserCaptureSession;
   private stopping?: Promise<void>;
   private reason = '';
   private joined = false;
@@ -29,18 +26,13 @@ export class WebexBrowser {
   private videoCheckAttempts = 0;
   private rosterOpened = false;
   private drained: boolean | null = null;
-  private pushVideoTile?: (patch: VideoTilePatch) => Promise<void>;
 
   constructor(private readonly page: Page, private readonly bootstrap: WebexBrowserBootstrap,
-    api: string, credential: string, workerId: string, private readonly assets?: URL) {
-    const url = new URL(`/v1/attempts/${bootstrap.attempt_id}/audio`, api);
-    url.protocol = url.protocol === 'https:' ? 'wss:' : 'ws:';
-    this.transport = new AudioTransport(url.href, credential, workerId, reason => { this.reason = reason; });
-    this.keyframes = new KeyframeTransport(api, bootstrap.attempt_id, credential, workerId, {
-      onHalted: () => {
-        void this.frame()?.evaluate(() => window.wortlautMeet?.haltKeyframes?.()).catch(() => {});
-      },
-    });
+    api: string, credential: string, workerId: string, assets?: URL) {
+    this.session = new BrowserCaptureSession(
+      page, 'webex', bootstrap, api, credential, workerId,
+      reason => { this.reason = reason; }, assets, () => this.frame(),
+    );
   }
 
   private frame(): Frame | undefined {
@@ -59,32 +51,11 @@ export class WebexBrowser {
   }
 
   async prepare() {
-    this.pushVideoTile = await installVideoTile(
-      this.page,
-      'webex',
-      this.bootstrap.meeting_url,
-      {
-        locale: this.bootstrap.default_locale,
-        invitedBy: this.bootstrap.invited_by_name ?? this.bootstrap.invited_by,
-        meetingTitle: this.bootstrap.meeting_title,
-        asrLanguage: this.bootstrap.asr_language ?? null,
-      },
-      () => this.frame(),
-    );
-    this.initialize = await installMeetCapture(this.page, this.bootstrap, {
-      begin: metadata => this.transport.control(metadata as Record<string, unknown> & {id: string}),
-      bind: metadata => this.transport.control(metadata as Record<string, unknown> & {id: string}),
-      end: metadata => this.transport.control(metadata as Record<string, unknown> & {id: string}),
-      gap: metadata => this.transport.control(metadata as Record<string, unknown> & {id: string}),
-      chunk: (metadata, pcm) => this.transport.chunk(metadata, pcm),
-      keyframe: (metadata, png) => this.keyframes.enqueue(metadata as KeyframeUploadMetadata, png),
-      error: reason => { this.reason = reason; },
-    }, this.assets, 'webex');
-    this.transport.connect();
+    await this.session.prepare();
   }
 
   async updateVideoTile(patch: VideoTilePatch) {
-    await this.pushVideoTile?.(patch);
+    await this.session.updateVideoTile(patch);
   }
 
   async join() {
@@ -110,7 +81,7 @@ export class WebexBrowser {
     if (!frame) throw new MeetError('webex_frame_missing');
     const name = frame.getByRole('textbox', {name: /^(Name|Your name|Ihr Name)$/i});
     await name.waitFor({state: 'visible', timeout: 60000});
-    await this.initialize?.();
+    await this.session.initialize();
     for (const label of [/^(Reject|Ablehnen)$/i,
       /^(Continue without microphone and camera|Ohne Mikrofon und Kamera fortfahren)$/i,
       /^(Continue without microphone|Ohne Mikrofon fortfahren)$/i]) {
@@ -226,31 +197,19 @@ export class WebexBrowser {
       if (/meeting (?:has )?ended|Meeting.*beendet/i.test(sysText)) this.reason = 'meeting_ended';
       if (/host.*denied|not allowed to join|Beitritt.*abgelehnt/i.test(sysText)) this.reason = 'admission_denied';
     }
-    return {...state, capability: 'unverified', participation: this.stopping ? 'ended' : participation,
-      reason: this.reason, stopped: Boolean(this.stopping || this.reason), drained: this.drained,
-      streams: state?.streams ?? 0, audio_samples: state?.audio_samples ?? 0,
-      active_audio_samples: state?.active_audio_samples ?? 0,
-      receiver_sources: state?.receiver_sources ?? [], configured_speaker_slots: null,
-      configured_share_slots: null,
-      participant_sources: state?.participant_sources ?? {available: false, total: 0, truncated: false, sources: []},
-      data_channels: state?.data_channels ?? [],
-      sdp: state?.sdp ?? {descriptions: 0, audio_sections: 0, video_sections: 0, ssrc_count: 0, cname_count: 0, msid_count: 0},
-      keyframes: mergeKeyframeDiagnostics(state?.keyframes, this.bootstrap.enable_keyframes, this.keyframes.stats())};
+    return this.session.mergeInspectState(state, {
+      participation: this.stopping ? 'ended' : participation,
+      reason: this.reason,
+      stopped: Boolean(this.stopping || this.reason),
+      drained: this.drained,
+    });
   }
 
   stop(reason: string) {
     return this.stopping ??= (async () => {
       this.reason ||= reason === 'normal' ? '' : reason;
       const frame = this.frame();
-      const ended = await frame?.evaluate(() => {
-        window.wortlautVideoTile?.stop();
-        return window.wortlautMeet?.stop();
-      }).catch(() => false);
-      const [audioDrained] = await Promise.all([
-        this.transport.drain(),
-        this.keyframes.drain(10000),
-      ]);
-      this.drained = audioDrained && ended === true;
+      this.drained = await this.session.stopAndDrain(frame);
       const leave = frame?.getByRole('button', {
         name: /^(Leave meeting|Leave|Meeting verlassen|Meeting verlassen oder Meeting für alle beenden|Verlassen)(?:\s|$)/i,
       }).first();

@@ -10,14 +10,24 @@ import {
   isChatOptOutMessage,
   isIgnoredParticipantNameForBot,
   parseChatPauseCommand,
-  UI_CHROME_TEXT_RE,
   validCsi,
 } from './meet/chat-commands.js';
 import {
+  extractDomParticipantName,
+  extractZoomShareBannerPresenter,
+  parseAttrCsi,
+} from './meet/dom-extract.js';
+import {
   classifyRecentRtpSources,
-  isProtobufSubmessage,
   recentRtpSources,
 } from './meet/rtp-sources.js';
+import {parseRemoteSdp} from './meet/sdp.js';
+import {
+  decompressPayload,
+  isProtobufNameCandidate,
+  scanProtobufFields,
+  unwrapJsonPayloadText,
+} from './meet/wire.js';
 import resamplerSource from '@alexanderolsen/libsamplerate-js/dist/libsamplerate.worklet.js?raw';
 import pcmSource from '../public/pcm-worklet.js?raw';
 import encodedObserverSource from '../public/encoded-audio-observer.js?raw';
@@ -913,100 +923,6 @@ function install(config: MeetCaptureConfig) {
     return changed;
   }
 
-  const MEET_PRESENTATION_SUFFIX_RE =
-    /\s*(?:\((?:Presentation|Präsentation)\)|['’]s\s+presentation|\s+is\s+presenting|\s+präsentiert)\s*$/i;
-
-  function extractDomParticipantName(el: Element): string | null {
-    const cleanCandidate = (raw: string): string | null => {
-      const stripped = raw.replace(MEET_PRESENTATION_SUFFIX_RE, '').trim();
-      return stripped && stripped.length >= 2 && stripped.length <= 120 && stripped !== 'fixture' ? stripped : null;
-    };
-    for (const attr of ['data-participant-name', 'data-self-name', 'data-display-name']) {
-      const val = el.getAttribute(attr)?.trim();
-      if (val && val.length <= 200 && val !== 'fixture') return cleanCandidate(val) ?? val;
-    }
-    if (el.getAttribute('data-cid') === 'calling-participant-stream') {
-      const tidName = el.getAttribute('data-tid')?.trim();
-      if (tidName && tidName.length <= 200 && !/^(?:calling-|video-|stage-|roster-|share-)/i.test(tidName)) {
-        return cleanCandidate(tidName) ?? tidName;
-      }
-    }
-    if (el.getAttribute('role') === 'listitem') {
-      const aria = el.getAttribute('aria-label')?.trim();
-      const cleanedAria = aria ? cleanCandidate(aria) : null;
-      if (cleanedAria) return cleanedAria;
-    }
-    if (el.hasAttribute('data-participants-row') || el.classList.contains('participants-li')) {
-      const displayNameEl = el.querySelector('.participants-item__display-name');
-      const rawDisplay = (displayNameEl?.textContent || el.getAttribute('aria-label')?.split(',')[0] || '').trim();
-      const cleaned = rawDisplay.replace(/\s*\((?:Host|Co-host|Gastgeber|Co-Gastgeber|Me|Ich)\)\s*$/i, '').trim();
-      if (cleaned && cleaned.length >= 2 && cleaned.length <= 120 && cleaned !== 'fixture') return cleaned;
-    }
-    const TILE_OWNER_SELECTOR =
-      '[data-participant-id], [data-requested-participant-id], [data-member-id], ' +
-      '[data-endpoint-id], [data-user-id], .participants-li[data-participants-row]';
-    const belongsToTile = (node: Element): boolean => {
-      const owner = node.closest(TILE_OWNER_SELECTOR);
-      return !owner || owner === el;
-    };
-    const subCandidates = el.querySelectorAll(
-      '[data-participant-name], [data-self-name], [data-display-name], ' +
-      '[data-tid="roster-person-name"], [data-tid="video-tile-name"], ' +
-      '.participants-item__display-name, ' +
-      '[class*="participant-name"], [class*="participantName"], [class*="displayName"], [class*="nameplate"]'
-    );
-    for (const sub of Array.from(subCandidates).slice(0, 16)) {
-      if (!belongsToTile(sub)) continue;
-      const attrVal = (sub.getAttribute('data-participant-name') ||
-        sub.getAttribute('data-self-name') ||
-        sub.getAttribute('data-display-name') ||
-        sub.textContent || '').trim();
-      if (attrVal && attrVal.length <= 200 && attrVal !== 'fixture') return cleanCandidate(attrVal) ?? attrVal;
-    }
-    for (const np of Array.from(el.querySelectorAll('.notranslate, [jsslot]')).slice(0, 16)) {
-      if (!belongsToTile(np) || np.children.length > 0 || np.closest('button') || np.closest('[role="tooltip"]')) continue;
-      const cls = typeof np.className === 'string' ? np.className : '';
-      if (/material-icons|google-symbols|google-material-icons/i.test(cls)) continue;
-      const txt = (np.textContent || '').trim();
-      if (
-        txt &&
-        !UI_CHROME_TEXT_RE.test(txt) &&
-        !/^\d{1,2}:\d{2}(?::\d{2})?$/.test(txt) &&
-        !/^(devices|mic|mic_off|mic_none|more_vert|keep|keep_off|keep_outline|push_pin|frame_person|visual_effects|volume_up|volume_off|present_to_all|screen_share|stop_screen_share|zoom_in|open_in_new|open_in_full)$/i.test(txt)
-      ) {
-        const cleaned = cleanCandidate(txt);
-        if (cleaned) return cleaned;
-      }
-    }
-    for (const child of Array.from(el.querySelectorAll('span, div, p')).slice(0, 64)) {
-      if (
-        !belongsToTile(child) ||
-        child.children.length > 0 ||
-        child.closest('button') ||
-        child.closest('[role="tooltip"]') ||
-        child.closest('[aria-hidden="true"]')
-      ) {
-        continue;
-      }
-      const cls = child.className || '';
-      if (typeof cls === 'string' && /material-icons|google-symbols|google-material-icons/i.test(cls)) continue;
-      const txt = (child.textContent || '').trim();
-      if (txt && txt.length >= 2 && txt.length <= 120 && txt !== 'fixture' &&
-          !UI_CHROME_TEXT_RE.test(txt) &&
-          !/^\d{1,2}:\d{2}(?::\d{2})?$/.test(txt) &&
-          !/^(devices|mic|mic_off|mic_none|more_vert|keep|keep_off|keep_outline|push_pin|frame_person|visual_effects|volume_up|volume_off|present_to_all|screen_share|stop_screen_share|zoom_in|open_in_new|open_in_full)$/i.test(txt)) {
-        return cleanCandidate(txt) ?? txt;
-      }
-    }
-    return null;
-  }
-
-  function parseAttrCsi(raw: string | null): number | null {
-    if (!raw || !/^\d+$/.test(raw.trim())) return null;
-    const num = Number(raw.trim());
-    return validCsi(num) ? num : null;
-  }
-
   function scanDomChatOptOut(): boolean {
     if (!document.body) return false;
     let updated = false;
@@ -1435,100 +1351,49 @@ function install(config: MeetCaptureConfig) {
   let sdpHasApplication = false;
 
   function onRemoteDescription(sdp: string) {
-    if (typeof sdp !== 'string' || !sdp || sdp.length > 524288) return;
+    const parsed = parseRemoteSdp(sdp);
+    if (!parsed) return;
     sdpStats.descriptions++;
-    let currentMedia: 'audio' | 'video' | 'other' = 'other';
-    const ssrcCname = new Map<number, string>();
-    const ssrcMsid = new Map<number, {streamId: string; trackId?: string}>();
-    let sectionMsid: {streamId: string; trackId?: string} | null = null;
-    let sectionMid: string | null = null;
-    let sectionIsSlides = false;
-    let sectionSsrcs: number[] = [];
-    const flushVideoSection = () => {
-      if (currentMedia !== 'video' || !sectionIsSlides) return;
-      if (sectionMid && meetSlideVideoMids.size < 128) meetSlideVideoMids.add(sectionMid);
-      if (sectionMsid) {
-        if (meetSlideVideoStreamIds.size < 256) meetSlideVideoStreamIds.add(sectionMsid.streamId);
-        cameraVideoStreamIds.delete(sectionMsid.streamId);
-        if (sectionMsid.trackId) {
-          if (meetSlideVideoTrackIds.size < 256) meetSlideVideoTrackIds.add(sectionMsid.trackId);
-          cameraVideoTrackIds.delete(sectionMsid.trackId);
-        }
-      }
-      for (const ssrc of sectionSsrcs) {
-        if (meetSlideVideoSsrcs.size < 256) meetSlideVideoSsrcs.add(ssrc);
-        cameraVideoCsis.delete(ssrc);
-      }
-    };
-    for (const rawLine of sdp.split(/\r?\n/)) {
-      const line = rawLine.trim();
-      if (line.startsWith('m=audio ')) {
-        flushVideoSection();
-        currentMedia = 'audio'; sdpStats.audio_sections++;
-        sectionMsid = null; sectionMid = null; sectionIsSlides = false; sectionSsrcs = [];
-      } else if (line.startsWith('m=video ')) {
-        flushVideoSection();
-        currentMedia = 'video'; sdpStats.video_sections++;
-        sectionMsid = null; sectionMid = null; sectionIsSlides = false; sectionSsrcs = [];
-      } else if (line.startsWith('m=')) {
-        flushVideoSection();
-        if (line.startsWith('m=application ')) sdpHasApplication = true;
-        currentMedia = 'other';
-        sectionMsid = null; sectionMid = null; sectionIsSlides = false; sectionSsrcs = [];
-      } else if (line.startsWith('a=mid:')) {
-        const mid = line.slice(6).trim();
-        if (mid && mid.length <= 64) sectionMid = mid;
-      } else if (
-        currentMedia === 'video' &&
-        (line === 'a=content:slides' ||
-          /^a=content:.*\bslides\b/i.test(line) ||
-          /^a=label:.*(?:screen|slides|presentation)/i.test(line))
-      ) {
-        sectionIsSlides = true;
-      } else if (line.startsWith('a=msid:')) {
-        const parts = line.slice(7).trim().split(/\s+/);
-        if (parts[0] && parts[0] !== '-' && parts[0].length <= 256) {
-          sectionMsid = {streamId: parts[0], trackId: parts[1]};
-          if (sdpStats.msids.size < 256) sdpStats.msids.add(parts[0]);
-        }
-      } else if (line.startsWith('a=ssrc:')) {
-        const match = /^a=ssrc:(\d+)\s+([a-zA-Z0-9_-]+):(.*)$/.exec(line);
-        if (!match) continue;
-        const ssrc = Number(match[1]);
-        const attr = match[2].toLowerCase();
-        const val = match[3].trim();
-        if (!validCsi(ssrc)) continue;
-        if (sdpStats.ssrcs.size < 256) sdpStats.ssrcs.add(ssrc);
-        if (currentMedia === 'video' && sectionSsrcs.length < 64 && !sectionSsrcs.includes(ssrc)) {
-          sectionSsrcs.push(ssrc);
-        }
-        if (attr === 'cname' && val && val.length <= 256) {
-          if (sdpStats.cnames.size < 256) sdpStats.cnames.add(val);
-          ssrcCname.set(ssrc, val);
-          let group = sdpCnames.get(val);
-          if (!group && sdpCnames.size < 256) {
-            group = {audio_ssrcs: new Set(), video_ssrcs: new Set(), stream_ids: new Set(), track_ids: new Set()};
-            sdpCnames.set(val, group);
-          }
-          if (group) {
-            if (currentMedia === 'audio' && group.audio_ssrcs.size < 64) group.audio_ssrcs.add(ssrc);
-            if (currentMedia === 'video' && group.video_ssrcs.size < 64) group.video_ssrcs.add(ssrc);
-            if (sectionMsid && currentMedia === 'audio') {
-              if (group.stream_ids.size < 64) group.stream_ids.add(sectionMsid.streamId);
-              if (sectionMsid.trackId && group.track_ids.size < 64) group.track_ids.add(sectionMsid.trackId);
-            }
-          }
-        } else if (attr === 'msid' && val) {
-          const parts = val.split(/\s+/);
-          if (parts[0] && parts[0] !== '-' && parts[0].length <= 256) {
-            ssrcMsid.set(ssrc, {streamId: parts[0], trackId: parts[1]});
-            if (sdpStats.msids.size < 256) sdpStats.msids.add(parts[0]);
-          }
-        }
-      }
+    sdpStats.audio_sections += parsed.audioSections;
+    sdpStats.video_sections += parsed.videoSections;
+    if (parsed.hasApplication) sdpHasApplication = true;
+    for (const ssrc of parsed.ssrcs) {
+      if (sdpStats.ssrcs.size < 256) sdpStats.ssrcs.add(ssrc);
     }
-    flushVideoSection();
-    for (const [ssrc, msid] of ssrcMsid) {
+    for (const cname of parsed.cnames) {
+      if (sdpStats.cnames.size < 256) sdpStats.cnames.add(cname);
+    }
+    for (const msid of parsed.msids) {
+      if (sdpStats.msids.size < 256) sdpStats.msids.add(msid);
+    }
+    for (const mid of parsed.slideVideoMids) {
+      if (meetSlideVideoMids.size < 128) meetSlideVideoMids.add(mid);
+    }
+    for (const streamId of parsed.slideVideoStreamIds) {
+      if (meetSlideVideoStreamIds.size < 256) meetSlideVideoStreamIds.add(streamId);
+      cameraVideoStreamIds.delete(streamId);
+    }
+    for (const trackId of parsed.slideVideoTrackIds) {
+      if (meetSlideVideoTrackIds.size < 256) meetSlideVideoTrackIds.add(trackId);
+      cameraVideoTrackIds.delete(trackId);
+    }
+    for (const ssrc of parsed.slideVideoSsrcs) {
+      if (meetSlideVideoSsrcs.size < 256) meetSlideVideoSsrcs.add(ssrc);
+      cameraVideoCsis.delete(ssrc);
+    }
+    for (const [cname, entry] of parsed.cnameEntries) {
+      let group = sdpCnames.get(cname);
+      if (!group && sdpCnames.size < 256) {
+        group = {audio_ssrcs: new Set(), video_ssrcs: new Set(), stream_ids: new Set(), track_ids: new Set()};
+        sdpCnames.set(cname, group);
+      }
+      if (!group) continue;
+      for (const s of entry.audioSsrcs) if (group.audio_ssrcs.size < 64) group.audio_ssrcs.add(s);
+      for (const s of entry.videoSsrcs) if (group.video_ssrcs.size < 64) group.video_ssrcs.add(s);
+      for (const id of entry.streamIds) if (group.stream_ids.size < 64) group.stream_ids.add(id);
+      for (const id of entry.trackIds) if (group.track_ids.size < 64) group.track_ids.add(id);
+    }
+    for (const [ssrc, msid] of parsed.ssrcMsid) {
       if (meetSlideVideoSsrcs.has(ssrc)) {
         if (meetSlideVideoStreamIds.size < 256) meetSlideVideoStreamIds.add(msid.streamId);
         cameraVideoStreamIds.delete(msid.streamId);
@@ -1538,7 +1403,7 @@ function install(config: MeetCaptureConfig) {
         }
         continue;
       }
-      const cname = ssrcCname.get(ssrc);
+      const cname = parsed.ssrcCname.get(ssrc);
       const group = cname ? sdpCnames.get(cname) : undefined;
       if (group) {
         if (group.stream_ids.size < 64) group.stream_ids.add(msid.streamId);
@@ -1557,7 +1422,7 @@ function install(config: MeetCaptureConfig) {
         const slideStreamIds: string[] = [];
         const slideTrackIds: string[] = [];
         for (const s of slideSsrcs) {
-          const m = ssrcMsid.get(s);
+          const m = parsed.ssrcMsid.get(s);
           if (m) {
             slideStreamIds.push(m.streamId);
             if (m.trackId) slideTrackIds.push(m.trackId);
@@ -1598,12 +1463,8 @@ function install(config: MeetCaptureConfig) {
   }
 
   function parseJsonText(text: string, stat: ReturnType<typeof getChannelStat>): boolean {
-    let trimmed = text.replace(/^\)\]\}'\s*/, '').replace(/^\d+:+/, '').trim();
-    if (trimmed.startsWith('POST ') || trimmed.startsWith('HTTP/')) {
-      const bodyIdx = trimmed.indexOf('\r\n\r\n');
-      if (bodyIdx !== -1) trimmed = trimmed.slice(bodyIdx + 4).trim();
-    }
-    if (!trimmed || trimmed.length > 262144 || (trimmed[0] !== '{' && trimmed[0] !== '[')) return false;
+    const trimmed = unwrapJsonPayloadText(text);
+    if (!trimmed) return false;
     let parsed: unknown;
     try { parsed = JSON.parse(trimmed); } catch { return false; }
     if (stat) {
@@ -1959,91 +1820,25 @@ function install(config: MeetCaptureConfig) {
     if (depth > 8 || bytes.byteLength < 2 || bytes.byteLength > 262144) {
       return {updated: false, deviceIds: [], csis: []};
     }
-    let offset = 0, tags = 0, updated = false;
-    const strings: string[] = [];
-    const ints: number[] = [];
-    const childDeviceIds: string[] = [];
-    const childCsis: number[] = [];
-    const readVarint = (): number | null => {
-      let result = 0, shift = 0;
-      while (offset < bytes.byteLength && shift < 64) {
-        const b = bytes[offset++];
-        result += (b & 0x7f) * (2 ** shift);
-        if ((b & 0x80) === 0) return result;
-        shift += 7;
-      }
-      return null;
-    };
-    while (offset < bytes.byteLength && tags < 512) {
-      const tag = readVarint();
-      if (tag === null || tag <= 0) break;
-      const fieldNo = Math.floor(tag / 8);
-      const wireType = tag & 7;
-      if (fieldNo < 1 || fieldNo > 536870911) break;
-      tags++;
-      if (depth === 0 && stat) {
-        if (stat.wire_formats.size < 16) stat.wire_formats.add('protobuf');
-        const sig = `${fieldNo}:${wireType}`;
+    const scan = scanProtobufFields(bytes, depth, (decoded) => parseJsonText(decoded, stat));
+    let updated = scan.jsonMatched;
+    const {strings, ints} = scan;
+    if (depth === 0 && stat && scan.fields.length > 0) {
+      if (stat.wire_formats.size < 16) stat.wire_formats.add('protobuf');
+      for (const sig of scan.fields) {
         if (stat.protobuf_fields.size < 32) stat.protobuf_fields.add(sig);
       }
-      if (wireType === 0) {
-        const val = readVarint();
-        if (val === null) break;
-        if (validCsi(val) && val >= 100 && ints.length < 32) ints.push(val);
-      } else if (wireType === 1) {
-        if (offset + 8 > bytes.byteLength) break;
-        offset += 8;
-      } else if (wireType === 5) {
-        if (offset + 4 > bytes.byteLength) break;
-        const val = new DataView(bytes.buffer, bytes.byteOffset + offset, 4).getUint32(0, true);
-        offset += 4;
-        if (validCsi(val) && val > 0 && ints.length < 32) ints.push(val);
-      } else if (wireType === 2) {
-        const len = readVarint();
-        if (len === null || len < 0 || offset + len > bytes.byteLength) break;
-        const slice = bytes.subarray(offset, offset + len);
-        offset += len;
-        if (len > 0 && len <= 65536 && (slice[0] === 0x7b || slice[0] === 0x5b)) {
-          const decoded = new TextDecoder('utf-8', {fatal: false}).decode(slice);
-          if (parseJsonText(decoded, stat)) {
-            updated = true;
-            continue;
-          }
-        }
-        if (depth < 8 && len >= 2 && isProtobufSubmessage(slice)) {
-          const sub = parseProtobufPayload(slice, stat, depth + 1);
-          if (sub.updated) updated = true;
-          for (const d of sub.deviceIds) {
-            if (childDeviceIds.length < 16 && !childDeviceIds.includes(d)) childDeviceIds.push(d);
-          }
-          for (const c of sub.csis) {
-            if (childCsis.length < 32 && !childCsis.includes(c)) childCsis.push(c);
-          }
-          continue;
-        }
-        if (len > 0 && len <= 200) {
-          const decoded = new TextDecoder('utf-8', {fatal: false}).decode(slice);
-          if (!decoded.includes('\ufffd') && /^[\x20-\x7e\u00a0-\ufffc]+$/.test(decoded)) {
-            const trimmed = decoded.trim();
-            if (/^\d{3,10}$/.test(trimmed)) {
-              const num = Number(trimmed);
-              if (validCsi(num) && num >= 100 && ints.length < 32) ints.push(num);
-            } else if (trimmed) {
-              strings.push(trimmed);
-            }
-          }
-        } else if (depth < 8 && len > 200) {
-          const sub = parseProtobufPayload(slice, stat, depth + 1);
-          if (sub.updated) updated = true;
-          for (const d of sub.deviceIds) {
-            if (childDeviceIds.length < 16 && !childDeviceIds.includes(d)) childDeviceIds.push(d);
-          }
-          for (const c of sub.csis) {
-            if (childCsis.length < 32 && !childCsis.includes(c)) childCsis.push(c);
-          }
-        }
-      } else {
-        break;
+    }
+    const childDeviceIds: string[] = [];
+    const childCsis: number[] = [];
+    for (const slice of scan.submessages) {
+      const sub = parseProtobufPayload(slice, stat, depth + 1);
+      if (sub.updated) updated = true;
+      for (const d of sub.deviceIds) {
+        if (childDeviceIds.length < 16 && !childDeviceIds.includes(d)) childDeviceIds.push(d);
+      }
+      for (const c of sub.csis) {
+        if (childCsis.length < 32 && !childCsis.includes(c)) childCsis.push(c);
       }
     }
     const isDeviceId = (s: string) =>
@@ -2085,17 +1880,7 @@ function install(config: MeetCaptureConfig) {
       }
       const matchedId = matchedIds.length === 1 ? matchedIds[0] : null;
       const isNameCandidate = (s: string, excludeA?: string | null, excludeB?: string | null) =>
-        s !== excludeA &&
-        s !== excludeB &&
-        !isDeviceId(s) &&
-        s.length >= 2 &&
-        s.length <= 120 &&
-        !/^\d+$/.test(s) &&
-        !/https?:\/\/|googleusercontent\.com/i.test(s) &&
-        !/^(?:spaces\/|devices\/|collections\/|conferenceRecords\/|users\/|FID$)/i.test(s) &&
-        !/^(?:audio|video|application|text|image)\/[a-z0-9.+-]+$/i.test(s) &&
-        !/^[a-z]{2}(?:-[A-Z]{2})?$/.test(s) &&
-        !/^[A-Za-z0-9+/=_-]{20,}$/.test(s);
+        isProtobufNameCandidate(s, isDeviceId, excludeA, excludeB);
       const optOutStr = strings.find((s) => isChatOptOutMessage(s, false));
       const pauseStr = strings.find((s) => parseChatPauseCommand(s) !== null);
       const chatCommandStr = optOutStr ?? pauseStr;
@@ -2163,30 +1948,6 @@ function install(config: MeetCaptureConfig) {
     const allSeenDevices = [...new Set([...matchedIds, ...childDeviceIds])].slice(0, 16);
     const allSeenCsis = [...new Set([...ints, ...childCsis])].slice(0, 32);
     return {updated, deviceIds: allSeenDevices, csis: allSeenCsis};
-  }
-
-  async function decompressPayload(bytes: Uint8Array, format: 'gzip' | 'deflate'): Promise<Uint8Array | null> {
-    if (typeof DecompressionStream !== 'function') return null;
-    try {
-      const ds = new DecompressionStream(format);
-      const writer = ds.writable.getWriter();
-      void writer.write(new Uint8Array(bytes)).catch(() => {});
-      void writer.close().catch(() => {});
-      const reader = ds.readable.getReader();
-      const chunks: Uint8Array[] = [];
-      let total = 0;
-      while (total <= 262144) {
-        const {done, value} = await reader.read();
-        if (done || !value) break;
-        chunks.push(value);
-        total += value.byteLength;
-      }
-      if (!total || total > 262144) return null;
-      const out = new Uint8Array(total);
-      let pos = 0;
-      for (const c of chunks) { out.set(c, pos); pos += c.byteLength; }
-      return out;
-    } catch { return null; }
   }
 
   function processPayloadBytes(bytes: Uint8Array, stat: ReturnType<typeof getChannelStat>) {
@@ -2906,37 +2667,7 @@ function install(config: MeetCaptureConfig) {
         null;
       return {presenterId: zoomActiveSharePresenterId, presenterName: signaledName};
     }
-    const banners = document.querySelectorAll(
-      '.sharee-sharing-indicator__tip, [class*="sharee-sharing-indicator"], ' +
-      '[class*="share-info"], [class*="sharing-banner"], [class*="view-sharing"], ' +
-      '[aria-label*="screen" i], [aria-label*="Bildschirm" i]',
-    );
-    const patterns = [
-      /You are viewing\s+(.+?)(?:['’]s|s)\s+screen/i,
-      /Viewing\s+(.+?)(?:['’]s|s)\s+screen/i,
-      /Sie sehen den Bildschirm von\s+(.+?)(?:\s*$|[.!|])/i,
-      /(.+?)\s+(?:is sharing|shared)\s+(?:their\s+)?screen/i,
-      /(.+?)\s+gibt\s+(?:den\s+)?Bildschirm\s+frei/i,
-    ];
-    for (const banner of Array.from(banners).slice(0, 32)) {
-      const candidates = [banner.getAttribute('aria-label') ?? '', banner.textContent ?? ''];
-      for (const raw of candidates) {
-        const cleaned = raw.trim().replace(/\s+/g, ' ');
-        if (!cleaned || cleaned.length > 240) continue;
-        for (const pat of patterns) {
-          const m = pat.exec(cleaned);
-          if (m && m[1]) {
-            const name = m[1]
-              .replace(/\s*\((?:Host|Co-host|Gastgeber|Co-Gastgeber|Organizer|Organisator)\)\s*$/i, '')
-              .trim();
-            if (name && name.length <= 200) {
-              return {presenterId: null, presenterName: name};
-            }
-          }
-        }
-      }
-    }
-    return {presenterId: null, presenterName: null};
+    return extractZoomShareBannerPresenter(document) ?? {presenterId: null, presenterName: null};
   }
 
   function resolveZoomRosterByPresenter(

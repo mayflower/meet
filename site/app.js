@@ -43,7 +43,7 @@
       ui_summary_text:
         "The team confirmed the v0.2.0 Helm rollout on Kubernetes 1.32 with 4 GiB memory for local ONNX RAG embeddings, and finalized screen-share slide capture with fail-closed camera exclusion.",
       ui_dec_1: "Ship Helm chart 0.2.0 with local CPU ONNX Hybrid RAG enabled by default.",
-      ui_dec_2: "Expose all 8 MCP tools and slide PNG keyframes over OAuth 2.1 PKCE at /mcp.",
+      ui_dec_2: "Expose all 11 MCP tools and slide PNG keyframes over OAuth 2.1 PKCE at /mcp.",
 
       ui_slides_title: "Screen-Share Keyframes (2)",
       ui_slides_meta: "Share track verified · Participant cameras excluded · 30d TTL",
@@ -59,7 +59,7 @@
       ui_turn_2:
         "We resumed with #resume right after the salary discussion. All temporary verification snippets still auto-expire after 24 hours and participant cameras stay strictly excluded from keyframes.",
       ui_turn_3:
-        "Agreed — let’s expose all 8 MCP tools and native PNG slide keyframes over OAuth 2.1 PKCE at /mcp so Claude, Cursor, and Antigravity can search every decision with citations.",
+        "Agreed — let’s expose all 11 MCP tools and native PNG slide keyframes over OAuth 2.1 PKCE at /mcp so Claude, Cursor, and Antigravity can search every decision with citations.",
 
       how_title: "Three steps from calendar invite to searchable meeting memory",
       how_desc:
@@ -87,9 +87,9 @@
       fmcp_lead:
         "Expose your self-hosted meeting archive over Streamable HTTP MCP at /mcp with OAuth 2.1 PKCE. Hybrid retrieval fuses local CPU INT8 ONNX semantic embeddings with PostgreSQL full-text search via Reciprocal Rank Fusion — zero external vector database required.",
       fmcp_b1:
-        "Local multilingual-e5-small-int8 embeddings on CPU + PostgreSQL tsvector across decisions, action items, summaries, slides, and transcripts.",
+        "Local snowflake-arctic-embed-m-v2.0 (256d MRL INT8) embeddings on CPU + PostgreSQL tsvector across decisions, action items, summaries, slides, and transcripts.",
       fmcp_b2:
-        "8 focused MCP tools: list_recordings, search_protocols, get_recording, get_transcript, get_keyframe (native PNG ImageContent), schedule_recording, cancel_recording, and update_protocol.",
+        "11 focused MCP tools: list_recordings, search_protocols, get_recording, get_transcript, get_keyframe (native PNG ImageContent), schedule_recording, cancel_recording, update_protocol, list_calendar_events, toggle_calendar_event_recording, and get_previous_meeting_context.",
       fmcp_b3:
         "Strict per-user access scoping via OIDC SSO, Microsoft Entra ID, or Google Auth + revocable OAuth 2.1 grants directly in the MCP workspace view.",
       rag_q_helm: '"Helm rollout & memory"',
@@ -206,7 +206,7 @@
       cmp_r4_w: "Settled PNG keyframes · Fail-closed camera exclusion · 1-click delete",
       cmp_r4_s: "Full MP4 video recording including participant webcams",
       cmp_r5_k: "AI Search & MCP",
-      cmp_r5_w: "Local CPU ONNX Hybrid RAG + 8 OAuth 2.1 MCP tools (/mcp)",
+      cmp_r5_w: "Local CPU ONNX Hybrid RAG + 11 OAuth 2.1 MCP tools (/mcp)",
       cmp_r5_s: "Proprietary chat box or extra paid AI add-on",
       cmp_r6_k: "Live Participant Controls",
       cmp_r6_w: "1280×720 Horizon tile + chat #pause / #resume & no / opt out",
@@ -227,7 +227,7 @@
       st_k_core: "Core Stack",
       st_v_core: "Python 3.14 (FastAPI), TypeScript/Playwright Worker, PostgreSQL 17.12, RustFS S3",
       st_k_asr: "Speech & RAG",
-      st_v_asr: "Qwen3-ASR 1.7B (30 languages, GPU/CPU) + local CPU INT8 ONNX (multilingual-e5-small-int8)",
+      st_v_asr: "Qwen3-ASR 1.7B / Parakeet TDT 0.6B (GPU/CPU) + local CPU INT8 ONNX (snowflake-arctic-embed-m-v2.0 256d MRL)",
       st_k_llm: "Protocol LLM",
       st_v_llm: "Local Ollama or any OpenAI-compatible API (vLLM, LiteLLM, OpenAI) with live /privacy disclosure",
       st_k_auth: "Identity & Mail",
@@ -282,7 +282,7 @@
       ui_summary_text:
         "Das Team beschloss das v0.2.0-Helm-Rollout auf Kubernetes 1.32 mit 4 GiB Memory-Limit für lokales ONNX-RAG sowie die Screen-Share-Folienerfassung mit striktem Kamera-Ausschluss.",
       ui_dec_1: "Helm-Chart 0.2.0 mit lokalem CPU-ONNX-Hybrid-RAG als Standard ausliefern.",
-      ui_dec_2: "Alle 8 MCP-Tools und Folien-PNG-Keyframes per OAuth 2.1 PKCE unter /mcp freigeben.",
+      ui_dec_2: "Alle 11 MCP-Tools und Folien-PNG-Keyframes per OAuth 2.1 PKCE unter /mcp freigeben.",
 
       ui_slides_title: "Screen-Share-Keyframes (2)",
       ui_slides_meta: "Freigabespur verifiziert · Teilnehmerkameras ausgeschlossen · 30 Tage TTL",
@@ -298,7 +298,7 @@
       ui_turn_2:
         "Nach dem Gehaltsthema haben wir mit #resume fortgesetzt. Alle 24-Stunden-Hörproben laufen automatisch ab und Teilnehmerkameras bleiben strikt aus den Keyframes ausgeschlossen.",
       ui_turn_3:
-        "Einverstanden — wir stellen alle 8 MCP-Tools und native PNG-Keyframes über OAuth 2.1 PKCE unter /mcp bereit, damit Claude, Cursor und Antigravity jede Entscheidung mit Belegen finden.",
+        "Einverstanden — wir stellen alle 11 MCP-Tools und native PNG-Keyframes über OAuth 2.1 PKCE unter /mcp bereit, damit Claude, Cursor und Antigravity jede Entscheidung mit Belegen finden.",
 
       how_title: "In drei Schritten von der Einladung zum durchsuchbaren Meeting-Wissen",
       how_desc:
@@ -326,9 +326,9 @@
       fmcp_lead:
         "Stelle dein selbst gehostetes Protokollarchiv über Streamable-HTTP-MCP unter /mcp mit OAuth 2.1 PKCE bereit. Die Hybrid-Suche kombiniert lokale CPU-INT8-ONNX-Embeddings mit PostgreSQL-Volltextsuche per Reciprocal Rank Fusion — ganz ohne externe Vektordatenbank.",
       fmcp_b1:
-        "Lokale multilingual-e5-small-int8-Embeddings auf der CPU + PostgreSQL tsvector über Entscheidungen, Aufgaben, Zusammenfassungen, Folien und Transkripte.",
+        "Lokale snowflake-arctic-embed-m-v2.0-Embeddings (256d MRL INT8) auf der CPU + PostgreSQL tsvector über Entscheidungen, Aufgaben, Zusammenfassungen, Folien und Transkripte.",
       fmcp_b2:
-        "8 fokussierte MCP-Tools: list_recordings, search_protocols, get_recording, get_transcript, get_keyframe (natives PNG-ImageContent), schedule_recording, cancel_recording und update_protocol.",
+        "11 fokussierte MCP-Tools: list_recordings, search_protocols, get_recording, get_transcript, get_keyframe (natives PNG-ImageContent), schedule_recording, cancel_recording, update_protocol, list_calendar_events, toggle_calendar_event_recording und get_previous_meeting_context.",
       fmcp_b3:
         "Strikte Nutzer-Berechtigung über OIDC-SSO, Microsoft Entra ID oder Google Auth + widerrufbare OAuth-2.1-Freigaben direkt in der MCP-Ansicht der Web-UI.",
       rag_q_helm: '"Helm-Rollout & Memory"',
@@ -445,7 +445,7 @@
       cmp_r4_w: "Stabile PNG-Keyframes · Fail-closed Kamera-Ausschluss · 1-Klick-Löschung",
       cmp_r4_s: "Komplette MP4-Videoaufnahme inklusive Teilnehmerkameras",
       cmp_r5_k: "KI-Suche & MCP",
-      cmp_r5_w: "Lokales CPU-ONNX-Hybrid-RAG + 8 OAuth-2.1-MCP-Tools (/mcp)",
+      cmp_r5_w: "Lokales CPU-ONNX-Hybrid-RAG + 11 OAuth-2.1-MCP-Tools (/mcp)",
       cmp_r5_s: "Proprietäres Chatfenster oder kostenpflichtiges KI-Add-on",
       cmp_r6_k: "Live-Teilnehmersteuerung",
       cmp_r6_w: "1280×720-Horizon-Kachel + Chat #pause / #resume & no / opt out",
@@ -466,7 +466,7 @@
       st_k_core: "Basis-Stack",
       st_v_core: "Python 3.14 (FastAPI), TypeScript/Playwright-Worker, PostgreSQL 17.12, RustFS S3",
       st_k_asr: "ASR & RAG",
-      st_v_asr: "Qwen3-ASR 1.7B (30 Sprachen, GPU/CPU) + lokales CPU-INT8-ONNX (multilingual-e5-small-int8)",
+      st_v_asr: "Qwen3-ASR 1.7B / Parakeet TDT 0.6B (GPU/CPU) + lokales CPU-INT8-ONNX (snowflake-arctic-embed-m-v2.0 256d MRL)",
       st_k_llm: "Protokoll-LLM",
       st_v_llm: "Lokales Ollama oder OpenAI-kompatible API (vLLM, LiteLLM, OpenAI) mit dynamischem /privacy",
       st_k_auth: "Identität & Mail",

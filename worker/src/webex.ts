@@ -16,7 +16,13 @@ export type Meeting = {
     pc: {getUnderlyingRTCPeerConnection: () => RTCPeerConnection};
     recvTransceivers: Map<string, {receiveSlot: unknown; receiver: RTCRtpReceiver}[]>;
   }}};
-  on: (event: string, listener: (...args: any[]) => void) => void;
+  on: {
+    (
+      event: 'media:remoteAudio:created' | 'media:remoteScreenShareAudio:created',
+      listener: (group: MediaGroup) => void,
+    ): void;
+    (event: string, listener: (...args: unknown[]) => void): void;
+  };
   joinWithMedia: (options: Record<string, unknown>) => Promise<{multistreamEnabled: boolean}>;
   leave: () => Promise<void>;
 };

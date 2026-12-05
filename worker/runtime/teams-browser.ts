@@ -1,10 +1,9 @@
 import type {Page} from 'playwright';
-import {AudioTransport} from '../src/transport.js';
 import {readSystemScreenText} from './browser.js';
-import {KeyframeTransport, type KeyframeUploadMetadata} from './keyframe-transport.js';
-import {installMeetCapture, MeetError, mergeKeyframeDiagnostics} from './meet.js';
+import {BrowserCaptureSession} from './capture-session.js';
+import {MeetError} from './meet.js';
 import {isTeamsOrigin, sanitizeTeamsDisplayName} from '../src/teams-url.js';
-import {installVideoTile, type VideoTilePatch} from './video-tile.js';
+import type {VideoTilePatch} from './video-tile.js';
 
 export type TeamsBootstrap = {provider: 'teams'; meeting_id: string; attempt_id: string;
   meeting_url: string; deadline: string; lobby_timeout_seconds: number;
@@ -21,9 +20,7 @@ const waiting = /Someone.*(?:will|should) let you in\b|We['’]ve let people.*kn
 
 // Join flow reference: Vexa f1a62fbbdfd2c98cb162582d82c31fe8102acc89.
 export class TeamsBrowser {
-  private readonly transport: AudioTransport;
-  private readonly keyframes: KeyframeTransport;
-  private initialize?: () => Promise<void>;
+  private readonly session: BrowserCaptureSession;
   private stopping?: Promise<void>;
   private reason = '';
   private initialized = false;
@@ -37,42 +34,21 @@ export class TeamsBrowser {
   private videoCheckedInCall = false;
   private videoCheckAttempts = 0;
   private drained: boolean | null = null;
-  private pushVideoTile?: (patch: VideoTilePatch) => Promise<void>;
 
   constructor(private readonly page: Page, private readonly bootstrap: TeamsBootstrap,
-    api: string, credential: string, workerId: string, private readonly assets?: URL) {
-    const url = new URL(`/v1/attempts/${bootstrap.attempt_id}/audio`, api);
-    if (!['https:', 'http:'].includes(url.protocol)) throw new MeetError('invalid_ingest_url');
-    url.protocol = url.protocol === 'https:' ? 'wss:' : 'ws:';
-    this.transport = new AudioTransport(url.href, credential, workerId, reason => { this.reason = reason; });
-    this.keyframes = new KeyframeTransport(api, bootstrap.attempt_id, credential, workerId, {
-      onHalted: () => {
-        void this.page.evaluate(() => window.wortlautMeet?.haltKeyframes?.()).catch(() => {});
-      },
-    });
+    api: string, credential: string, workerId: string, assets?: URL) {
+    this.session = new BrowserCaptureSession(
+      page, 'teams', bootstrap, api, credential, workerId,
+      reason => { this.reason = reason; }, assets,
+    );
   }
 
   async prepare() {
-    this.pushVideoTile = await installVideoTile(this.page, 'teams', this.bootstrap.meeting_url, {
-      locale: this.bootstrap.default_locale,
-      invitedBy: this.bootstrap.invited_by_name ?? this.bootstrap.invited_by,
-      meetingTitle: this.bootstrap.meeting_title,
-      asrLanguage: this.bootstrap.asr_language ?? null,
-    });
-    this.initialize = await installMeetCapture(this.page, this.bootstrap, {
-      begin: metadata => this.transport.control(metadata as Record<string, unknown> & {id: string}),
-      bind: metadata => this.transport.control(metadata as Record<string, unknown> & {id: string}),
-      end: metadata => this.transport.control(metadata as Record<string, unknown> & {id: string}),
-      gap: metadata => this.transport.control(metadata as Record<string, unknown> & {id: string}),
-      chunk: (metadata, pcm) => this.transport.chunk(metadata, pcm),
-      keyframe: (metadata, png) => this.keyframes.enqueue(metadata as KeyframeUploadMetadata, png),
-      error: reason => { this.reason = reason; },
-    }, this.assets, 'teams');
-    this.transport.connect();
+    await this.session.prepare();
   }
 
   async updateVideoTile(patch: VideoTilePatch) {
-    await this.pushVideoTile?.(patch);
+    await this.session.updateVideoTile(patch);
   }
 
   private async dismissMediaPrompt() {
@@ -165,7 +141,7 @@ export class TeamsBrowser {
         .or(this.page.locator('button[data-tid="prejoin-join-button"]')).first();
       if (await name.first().isVisible().catch(() => false) && !this.joined) {
         if (!this.initialized) {
-          await this.initialize?.();
+          await this.session.initialize();
           this.initialized = true;
         }
         await this.dismissMediaPrompt();
@@ -333,30 +309,18 @@ export class TeamsBrowser {
         participation = 'waiting_admission';
       }
     }
-    return {...state, participation: this.stopping ? 'ended' : participation,
-      reason: this.reason, stopped: Boolean(this.stopping || this.reason), drained: this.drained,
-      capability: 'unverified', streams: state?.streams ?? 0, audio_samples: state?.audio_samples ?? 0,
-      active_audio_samples: state?.active_audio_samples ?? 0,
-      receiver_sources: state?.receiver_sources ?? [],
-      configured_speaker_slots: null, configured_share_slots: null,
-      participant_sources: state?.participant_sources ?? {available: false, total: 0, truncated: false, sources: []},
-      data_channels: state?.data_channels ?? [],
-      sdp: state?.sdp ?? {descriptions: 0, audio_sections: 0, video_sections: 0, ssrc_count: 0, cname_count: 0, msid_count: 0},
-      keyframes: mergeKeyframeDiagnostics(state?.keyframes, this.bootstrap.enable_keyframes, this.keyframes.stats())};
+    return this.session.mergeInspectState(state, {
+      participation: this.stopping ? 'ended' : participation,
+      reason: this.reason,
+      stopped: Boolean(this.stopping || this.reason),
+      drained: this.drained,
+    });
   }
 
   stop(reason: string) {
     return this.stopping ??= (async () => {
       this.reason ||= reason === 'normal' ? '' : reason;
-      const ended = await this.page.evaluate(() => {
-        window.wortlautVideoTile?.stop();
-        return window.wortlautMeet?.stop();
-      }).catch(() => false);
-      const [audioDrained] = await Promise.all([
-        this.transport.drain(),
-        this.keyframes.drain(10000),
-      ]);
-      this.drained = audioDrained && ended === true;
+      this.drained = await this.session.stopAndDrain();
       if (!isTeamsOrigin(new URL(this.page.url()))) return;
       const leave = this.page.getByRole('button', {name: leaveLabel}).first();
       if (await leave.isVisible()) await leave.click({timeout: 5000}).catch(() => {});

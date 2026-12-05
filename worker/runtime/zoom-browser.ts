@@ -1,10 +1,9 @@
 import type {Page} from 'playwright';
-import {AudioTransport} from '../src/transport.js';
 import {readSystemScreenText} from './browser.js';
-import {KeyframeTransport, type KeyframeUploadMetadata} from './keyframe-transport.js';
-import {installMeetCapture, MeetError, mergeKeyframeDiagnostics} from './meet.js';
+import {BrowserCaptureSession} from './capture-session.js';
+import {MeetError} from './meet.js';
 import {isZoomOrigin} from '../src/zoom-url.js';
-import {installVideoTile, type VideoTilePatch} from './video-tile.js';
+import type {VideoTilePatch} from './video-tile.js';
 
 export type ZoomBootstrap = {provider: 'zoom'; meeting_id: string; attempt_id: string;
   meeting_url: string; deadline: string; lobby_timeout_seconds: number;
@@ -37,9 +36,7 @@ async function zoomHumanVerificationVisible(page: Page) {
 
 // Join flow reference: Vexa core/meetings/modules/join/src/zoom/join.ts (Apache-2.0).
 export class ZoomBrowser {
-  private readonly transport: AudioTransport;
-  private readonly keyframes: KeyframeTransport;
-  private initialize?: () => Promise<void>;
+  private readonly session: BrowserCaptureSession;
   private stopping?: Promise<void>;
   private reason = '';
   private joined = false;
@@ -55,43 +52,22 @@ export class ZoomBrowser {
   private rosterOpened = false;
   private rosterAttempts = 0;
   private drained: boolean | null = null;
-  private pushVideoTile?: (patch: VideoTilePatch) => Promise<void>;
 
   constructor(private readonly page: Page, private readonly bootstrap: ZoomBootstrap,
-    api: string, credential: string, workerId: string, private readonly assets?: URL) {
-    const url = new URL(`/v1/attempts/${bootstrap.attempt_id}/audio`, api);
-    if (!['https:', 'http:'].includes(url.protocol)) throw new MeetError('invalid_ingest_url');
-    url.protocol = url.protocol === 'https:' ? 'wss:' : 'ws:';
-    this.transport = new AudioTransport(url.href, credential, workerId, reason => { this.reason = reason; });
-    this.keyframes = new KeyframeTransport(api, bootstrap.attempt_id, credential, workerId, {
-      onHalted: () => {
-        void this.page.evaluate(() => window.wortlautMeet?.haltKeyframes?.()).catch(() => {});
-      },
-    });
+    api: string, credential: string, workerId: string, assets?: URL) {
+    this.session = new BrowserCaptureSession(
+      page, 'zoom', bootstrap, api, credential, workerId,
+      reason => { this.reason = reason; }, assets,
+    );
   }
 
   async prepare() {
-    this.pushVideoTile = await installVideoTile(this.page, 'zoom', this.bootstrap.meeting_url, {
-      locale: this.bootstrap.default_locale,
-      invitedBy: this.bootstrap.invited_by_name ?? this.bootstrap.invited_by,
-      meetingTitle: this.bootstrap.meeting_title,
-      asrLanguage: this.bootstrap.asr_language ?? null,
-    });
-    this.initialize = await installMeetCapture(this.page, this.bootstrap, {
-      begin: metadata => this.transport.control(metadata as Record<string, unknown> & {id: string}),
-      bind: metadata => this.transport.control(metadata as Record<string, unknown> & {id: string}),
-      end: metadata => this.transport.control(metadata as Record<string, unknown> & {id: string}),
-      gap: metadata => this.transport.control(metadata as Record<string, unknown> & {id: string}),
-      chunk: (metadata, pcm) => this.transport.chunk(metadata, pcm),
-      keyframe: (metadata, png) => this.keyframes.enqueue(metadata as KeyframeUploadMetadata, png),
-      error: reason => { this.reason = reason; },
-    }, this.assets, 'zoom');
-    this.transport.connect();
+    await this.session.prepare();
   }
 
   async updateVideoTile(patch: VideoTilePatch) {
     if (patch.participation === 'capturing') this.capturingSeenInMonitor = true;
-    await this.pushVideoTile?.(patch);
+    await this.session.updateVideoTile(patch);
   }
 
   private async dismissBannersAndPopups() {
@@ -293,7 +269,7 @@ export class ZoomBrowser {
       const joinVisible = await joinBtn.first().isVisible().catch(() => false);
       if ((nameVisible || (this.bootstrap.zoom.auth_mode === 'account' && joinVisible)) && !this.joined) {
         if (!this.initializedCapture) {
-          await this.initialize?.();
+          await this.session.initialize();
           this.initializedCapture = true;
         }
         await this.configurePreviewDevices();
@@ -379,7 +355,7 @@ export class ZoomBrowser {
     const inMeetingDom = leaveVisible && hasInCallControls;
 
     if ((inMeetingDom || leaveVisible) && !this.initializedCapture) {
-      await this.initialize?.().catch(() => {});
+      await this.session.initialize().catch(() => {});
       this.initializedCapture = true;
     }
 
@@ -413,40 +389,20 @@ export class ZoomBrowser {
           : this.joined && leaveVisible
             ? 'waiting_admission'
             : 'joining';
-    return {
-      ...capture,
+    return this.session.mergeInspectState(capture, {
       participation,
       reason: this.reason === 'ended' ? '' : this.reason,
       stopped: Boolean(this.stopping || this.reason),
       ended: this.reason === 'ended',
-      capability: 'unverified',
-      streams: capture?.streams ?? 0,
-      configured_speaker_slots: null,
-      configured_share_slots: null,
-      audio_samples: capture?.audio_samples ?? 0,
-      active_audio_samples: capture?.active_audio_samples ?? 0,
-      receiver_sources: capture?.receiver_sources ?? [],
-      participant_sources: capture?.participant_sources ?? {available: false, total: 0, truncated: false, sources: []},
-      data_channels: capture?.data_channels ?? [],
-      sdp: capture?.sdp ?? {descriptions: 0, audio_sections: 0, video_sections: 0, ssrc_count: 0, cname_count: 0, msid_count: 0},
-      audio_clock: capture?.audio_clock ?? {state: 'unknown', total_interruptions: 0, interruptions: []},
-      keyframes: mergeKeyframeDiagnostics(capture?.keyframes, this.bootstrap.enable_keyframes, this.keyframes.stats()),
       drained: this.drained,
-    };
+      defaultAudioClock: true,
+    });
   }
 
   async stop(reason: string) {
     return this.stopping ??= (async () => {
       this.reason ||= reason === 'normal' ? '' : reason;
-      const ended = await this.page.evaluate(() => {
-        window.wortlautVideoTile?.stop();
-        return window.wortlautMeet?.stop();
-      }).catch(() => false);
-      const [audioDrained] = await Promise.all([
-        this.transport.drain(),
-        this.keyframes.drain(10000),
-      ]);
-      this.drained = audioDrained && ended === true;
+      this.drained = await this.session.stopAndDrain();
       if (!isZoomOrigin(new URL(this.page.url()))) return;
       const leave = this.page.locator(
         'button.footer-button-base__button[aria-label*="Leave" i], button[aria-label*="Verlassen" i], .footer__leave-btn'

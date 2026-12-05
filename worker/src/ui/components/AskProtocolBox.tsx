@@ -72,7 +72,11 @@ export function AskProtocolBox({
   const inFlightRef = useRef(false);
   const abortControllerRef = useRef<AbortController | null>(null);
 
+  const prevRecordingIdRef = useRef(recordingId);
   useEffect(() => {
+    if (prevRecordingIdRef.current !== recordingId) {
+      prevRecordingIdRef.current = recordingId;
+    }
     abortControllerRef.current?.abort();
     abortControllerRef.current = null;
     inFlightRef.current = false;

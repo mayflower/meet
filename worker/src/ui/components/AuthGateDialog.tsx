@@ -114,7 +114,9 @@ export function AuthGateDialog({
   const [value, setValue] = useState(currentToken);
 
   useEffect(() => {
-    setValue(currentUser ? '' : currentToken);
+    if (open) {
+      setValue(currentUser ? '' : currentToken);
+    }
   }, [currentToken, currentUser, open]);
 
   const handleSubmit = (e: React.FormEvent) => {

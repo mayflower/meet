@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { AppShell } from '@astryxdesign/core/AppShell';
 import { Banner } from '@astryxdesign/core/Banner';
@@ -121,10 +121,7 @@ export function App() {
   }, [queryClient]);
 
   const authMode = useMemo(() => parseTokenAuthMode(token), [token]);
-  const hasSavedAccount = useMemo(
-    () => Boolean(getSavedAccountToken()),
-    [token]
-  );
+  const hasSavedAccount = Boolean(getSavedAccountToken());
 
   // Global Cmd+K / Ctrl+K shortcut for CommandPalette
   useEffect(() => {
@@ -258,11 +255,15 @@ export function App() {
   const [loadingMoreRecordings, setLoadingMoreRecordings] = useState(false);
   const [loadMoreError, setLoadMoreError] = useState<string | null>(null);
 
+  const filterResetKey = `${token}\0${providerFilter}\0${debouncedTitleSearch}`;
+  const prevFilterResetKeyRef = useRef(filterResetKey);
   useEffect(() => {
+    if (prevFilterResetKeyRef.current === filterResetKey) return;
+    prevFilterResetKeyRef.current = filterResetKey;
     setOlderRecordings([]);
     setOlderCursor(undefined);
     setLoadMoreError(null);
-  }, [token, providerFilter, debouncedTitleSearch]);
+  }, [filterResetKey]);
 
   const recordingsQuery = useQuery({
     queryKey: ['recordings', token, providerFilter, debouncedTitleSearch],
@@ -566,25 +567,28 @@ export function App() {
     queryClient.invalidateQueries();
   };
 
-  const handleOpenRecording = (
-    id: string,
-    focus?: {
-      offsetSeconds?: number | null;
-      keyframeId?: string | null;
-      section?: 'summary' | 'notes' | null;
-    }
-  ) => {
-    setSelectedId(id);
-    setFocusKeyframeId(focus?.keyframeId ?? null);
-    setFocusTimestampSeconds(focus?.offsetSeconds ?? null);
-    setFocusSection(focus?.section ?? null);
-    setActiveNav('meetings');
-  };
+  const handleOpenRecording = useCallback(
+    (
+      id: string,
+      focus?: {
+        offsetSeconds?: number | null;
+        keyframeId?: string | null;
+        section?: 'summary' | 'notes' | null;
+      }
+    ) => {
+      setSelectedId(id);
+      setFocusKeyframeId(focus?.keyframeId ?? null);
+      setFocusTimestampSeconds(focus?.offsetSeconds ?? null);
+      setFocusSection(focus?.section ?? null);
+      setActiveNav('meetings');
+    },
+    []
+  );
 
-  const handleOpenNewModal = (tab: 'link' | 'ics' = 'link') => {
+  const handleOpenNewModal = useCallback((tab: 'link' | 'ics' = 'link') => {
     setNewRecordingTab(tab);
     setNewRecordingOpen(true);
-  };
+  }, []);
 
   const calendarEvents = calendarQuery.data?.events || [];
   const calendarConnections = calendarQuery.data?.connections || [];
@@ -759,7 +763,14 @@ export function App() {
       }));
 
     return [...baseCommands, ...recordingCommands];
-  }, [rawRecordings, mode, lang]);
+  }, [
+    rawRecordings,
+    mode,
+    setMode,
+    tr,
+    handleOpenNewModal,
+    handleOpenRecording,
+  ]);
 
   const commandSearchSource = useMemo(
     () =>

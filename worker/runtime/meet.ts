@@ -5,11 +5,10 @@ import type {Chunk} from '../src/chunks.js';
 import type {KeyframeDiagnostics} from '../src/keyframes.js';
 import type {MeetBridgeMessage, MeetCaptureConfig} from '../src/meet-page.js';
 import {visibleSystemText, visibleSystemTextMatch, type MeetInput} from './browser.js';
-import {KeyframeTransport, type KeyframeUploadMetadata} from './keyframe-transport.js';
-import {AudioTransport} from '../src/transport.js';
+import {BrowserCaptureSession} from './capture-session.js';
 import {isTeamsOrigin, teamsOrigins} from '../src/teams-url.js';
 import {isZoomOrigin} from '../src/zoom-url.js';
-import {installVideoTile, type VideoTilePatch} from './video-tile.js';
+import type {VideoTilePatch} from './video-tile.js';
 
 export type MeetBootstrap = {provider: 'google_meet'; meeting_id: string; attempt_id: string;
   meeting_url: string; deadline: string; lobby_timeout_seconds: number;
@@ -606,8 +605,7 @@ export class MeetBrowser {
   private participation = 'joining';
   private reason = '';
   private stopping: Promise<void> | undefined;
-  private readonly transport: AudioTransport;
-  private readonly keyframes: KeyframeTransport;
+  private readonly session: BrowserCaptureSession;
   private drained = false;
   private joinSent = false;
   private chatSent = false;
@@ -619,47 +617,24 @@ export class MeetBrowser {
   private rosterOpened = false;
   private chatRestored = false;
   private exitLogged = false;
-  private initialize?: () => Promise<void>;
-  private pushVideoTile?: (patch: VideoTilePatch) => Promise<void>;
 
   constructor(private readonly page: Page, private readonly bootstrap: MeetBootstrap,
     api: string, credential: string, workerId: string,
-    private readonly assets?: URL,
+    assets?: URL,
     private readonly input: MeetInput = {click: locator => locator.click({timeout: 5000}),
       fill: (locator, text) => locator.fill(text, {timeout: 5000})}) {
-    const ingest = new URL(`/v1/attempts/${bootstrap.attempt_id}/audio`, api);
-    if (!['https:', 'http:'].includes(ingest.protocol)) throw new MeetError('invalid_ingest_url');
-    ingest.protocol = ingest.protocol === 'https:' ? 'wss:' : 'ws:';
-    this.transport = new AudioTransport(ingest.href, credential, workerId,
-      (reason) => { this.reason = reason; });
-    this.keyframes = new KeyframeTransport(api, bootstrap.attempt_id, credential, workerId, {
-      onHalted: () => {
-        void this.page.evaluate(() => window.wortlautMeet?.haltKeyframes?.()).catch(() => {});
-      },
-    });
+    this.session = new BrowserCaptureSession(
+      page, 'google_meet', bootstrap, api, credential, workerId,
+      (reason) => { this.reason = reason; }, assets,
+    );
   }
 
   async prepare() {
-    this.pushVideoTile = await installVideoTile(this.page, 'google_meet', this.bootstrap.meeting_url, {
-      locale: this.bootstrap.default_locale,
-      invitedBy: this.bootstrap.invited_by_name ?? this.bootstrap.invited_by,
-      meetingTitle: this.bootstrap.meeting_title,
-      asrLanguage: this.bootstrap.asr_language ?? null,
-    });
-    this.initialize = await installMeetCapture(this.page, this.bootstrap, {
-      begin: (metadata) => this.transport.control(metadata as Record<string, unknown> & {id: string}),
-      bind: (metadata) => this.transport.control(metadata as Record<string, unknown> & {id: string}),
-      end: (metadata) => this.transport.control(metadata as Record<string, unknown> & {id: string}),
-      gap: (metadata) => this.transport.control(metadata as Record<string, unknown> & {id: string}),
-      chunk: (metadata, pcm) => this.transport.chunk(metadata, pcm),
-      keyframe: (metadata, png) => this.keyframes.enqueue(metadata as KeyframeUploadMetadata, png),
-      error: (reason) => { this.reason = reason; },
-    }, this.assets);
-    this.transport.connect();
+    await this.session.prepare();
   }
 
   async updateVideoTile(patch: VideoTilePatch) {
-    await this.pushVideoTile?.(patch);
+    await this.session.updateVideoTile(patch);
   }
 
   private async dismissSigninTip() {
@@ -699,7 +674,7 @@ export class MeetBrowser {
   }
 
   async join() {
-    await this.initialize?.();
+    await this.session.initialize();
     const button = joinButton(this.page);
     const joinDeadline = Date.now() + 30000;
     let otherWaysClicked = false;
@@ -1009,33 +984,17 @@ export class MeetBrowser {
         console.log('[wortlaut-exit] ' + JSON.stringify({reason: this.reason, matched: matchedExitText}));
       }
     }
-    return {capability: 'unverified', participation: this.stopping ? 'ended' : this.participation,
+    return this.session.mergeInspectState(state, {
+      participation: this.stopping ? 'ended' : this.participation,
       reason: this.reason || (this.participation === 'capturing' ? 'source_binding_unverified' : ''),
-      stopped: Boolean(this.reason || this.stopping), streams: state?.streams ?? 0,
-      audio_samples: state?.audio_samples ?? 0,
-      active_audio_samples: state?.active_audio_samples ?? 0,
+      stopped: Boolean(this.reason || this.stopping),
       drained: this.stopping ? this.drained : null,
-      configured_speaker_slots: null, configured_share_slots: null,
-      receiver_sources: state?.receiver_sources ?? [],
-      audio_clock: state?.audio_clock,
-      participant_sources: state?.participant_sources ?? {available: false, total: 0, truncated: false, sources: []},
-      data_channels: state?.data_channels ?? [],
-      sdp: state?.sdp ?? {descriptions: 0, audio_sections: 0, video_sections: 0, ssrc_count: 0, cname_count: 0, msid_count: 0},
-      keyframes: mergeKeyframeDiagnostics(state?.keyframes, this.bootstrap.enable_keyframes, this.keyframes.stats()),
-      ...(state?.media ? {media: state.media} : {})};
+    });
   }
 
   stop(reason: string) {
     return this.stopping ??= (async () => {
-      const bridged = await this.page.evaluate(() => {
-        window.wortlautVideoTile?.stop();
-        return window.wortlautMeet?.stop();
-      }).catch(() => false);
-      const [audioDrained] = await Promise.all([
-        this.transport.drain(),
-        this.keyframes.drain(10000),
-      ]);
-      this.drained = audioDrained && bridged === true;
+      this.drained = await this.session.stopAndDrain();
       if (!['removed', 'meeting_ended', 'admission_denied', 'prejoin_denied'].includes(reason)) {
         await this.dismissInfoDialog().catch(() => {});
         const leave = leaveButton(this.page);

@@ -9,7 +9,6 @@ from datetime import UTC, datetime, timedelta
 from email import policy
 from email.parser import BytesParser
 from email.utils import parsedate_to_datetime
-from html.parser import HTMLParser
 from urllib.parse import urlsplit
 
 import dkim
@@ -24,6 +23,7 @@ from wortlaut.settings import get_settings
 from wortlaut.validation import (
     add_inviter_email,
     extract_calendar_agenda,
+    extract_html_text_and_links,
     normalize_meeting_url,
     unwrap_conference_redirect,
 )
@@ -491,20 +491,6 @@ def recurrence_anchor(event):
     return start.to_ical().decode("ascii") + "|" + str(start.params.get("TZID", ""))
 
 
-class InvitationHTML(HTMLParser):
-    def __init__(self):
-        super().__init__(convert_charrefs=True)
-        self.text = []
-        self.links = []
-
-    def handle_data(self, data):
-        self.text.append(data)
-
-    def handle_starttag(self, tag, attrs):
-        if tag == "a":
-            self.links.extend(value for key, value in attrs if key == "href" and value)
-
-
 def instant_calendar(message, authenticated, *, subject=None):
     settings = get_settings()
     if settings.mail_sender_auth != "dkim":
@@ -523,10 +509,9 @@ def instant_calendar(message, authenticated, *, subject=None):
         if part.get_content_type() == "text/plain":
             texts.append(str(part.get_content()))
         elif part.get_content_type() == "text/html":
-            parser = InvitationHTML()
-            parser.feed(str(part.get_content()))
-            texts.append(" ".join(parser.text))
-            links.extend(parser.links)
+            extracted_text, extracted_links = extract_html_text_and_links(str(part.get_content()))
+            texts.append(extracted_text)
+            links.extend(extracted_links)
     body = " ".join(" ".join(texts).split())
     google_notice = authenticated == "meetings-noreply@google.com"
     if google_notice:

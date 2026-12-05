@@ -224,7 +224,9 @@ export function PreviousSeriesContextCard({
   const cardRef = useRef<HTMLElement | null>(null);
 
   useEffect(() => {
-    cardRef.current?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    if (event.id) {
+      cardRef.current?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    }
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
         onClose();

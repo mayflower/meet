@@ -1,4 +1,11 @@
-import React, { createContext, useContext, useEffect, useState } from 'react';
+import React, {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useMemo,
+  useState,
+} from 'react';
 
 export type UiLang = 'de' | 'en';
 
@@ -69,7 +76,7 @@ export function I18nProvider({ children }: { children: React.ReactNode }) {
     }
   }, [lang]);
 
-  const setLang = (next: UiLang) => {
+  const setLang = useCallback((next: UiLang) => {
     currentModuleLang = next;
     setLangState(next);
     try {
@@ -77,16 +84,20 @@ export function I18nProvider({ children }: { children: React.ReactNode }) {
     } catch {
       // ignore storage errors
     }
-  };
+  }, []);
 
   const localeTag: 'de-DE' | 'en-US' = lang === 'en' ? 'en-US' : 'de-DE';
-  const tr = (de: string, en: string): string => (lang === 'en' ? en : de);
-
-  return (
-    <I18nContext.Provider value={{ lang, localeTag, setLang, tr }}>
-      {children}
-    </I18nContext.Provider>
+  const tr = useCallback(
+    (de: string, en: string): string => (lang === 'en' ? en : de),
+    [lang]
   );
+
+  const value = useMemo(
+    () => ({ lang, localeTag, setLang, tr }),
+    [lang, localeTag, setLang, tr]
+  );
+
+  return <I18nContext.Provider value={value}>{children}</I18nContext.Provider>;
 }
 
 export function useI18n(): I18nContextValue {
