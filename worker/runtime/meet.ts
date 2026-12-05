@@ -633,6 +633,10 @@ export class MeetBrowser {
     await this.session.prepare();
   }
 
+  async initialize() {
+    await this.session.initialize();
+  }
+
   async updateVideoTile(patch: VideoTilePatch) {
     await this.session.updateVideoTile(patch);
   }

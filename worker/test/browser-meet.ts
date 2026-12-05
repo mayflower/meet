@@ -1583,7 +1583,7 @@ try {
   // Verify live transcript virtual camera tile (mediaDevices shim, audio rejection, prejoin/in-call stream isolation, immediate first frame, self-tile exclusion, and live segment rendering)
   {
     const tileFixture = await preparePage('guest', true);
-    await (tileFixture.meet as any).initialize?.();
+    await tileFixture.meet.initialize();
     const mediaCheck = await tileFixture.page.evaluate(async () => {
       const devices = await navigator.mediaDevices.enumerateDevices();
       let audioRejected = false;
