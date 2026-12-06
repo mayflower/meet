@@ -56,11 +56,11 @@ export function McpWorkspace({
     endpoint ||
     `${typeof window !== 'undefined' ? window.location.origin : ''}/mcp`;
 
-  const claudeCmd = `claude mcp add --transport http wortlaut ${mcpUrl}`;
+  const claudeCmd = `claude mcp add --transport http meet ${mcpUrl}`;
   const mcpJsonSnippet = JSON.stringify(
     {
       mcpServers: {
-        wortlaut: {
+        meet: {
           url: mcpUrl,
         },
       },

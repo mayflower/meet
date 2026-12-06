@@ -19,12 +19,12 @@ const {WebSocketServer} = createRequire(import.meta.url)('ws');
 /**
  * Shared browser-side helper script injected into each controlled provider fixture.
  * Simulates what a real conference SFU + remote participant browser does when the
- * provider web client calls getUserMedia({video}) for wortlaut's virtual camera:
+ * provider web client calls getUserMedia({video}) for meet's virtual camera:
  *  1. Acquires a prejoin preview stream and stops it on join (testing clone isolation).
  *  2. Acquires the in-call stream and sends its video track over a real loopback
  *     RTCPeerConnection to a decoded remote <video id="remote-bot-video"> (and for Zoom,
  *     also paints a .gallery-video-container <canvas> just like Zoom's WebCodecs/WASM view).
- *  3. Mounts both wortlaut's own self-preview tile and a remote participant ("Alice") in DOM
+ *  3. Mounts both meet's own self-preview tile and a remote participant ("Alice") in DOM
  *     to verify self-tile exclusion from dom_participants and ScreenShareKeyframeSampler.
  */
 const LOOPBACK_RECEIVER_HELPER = `
@@ -89,12 +89,12 @@ window.__videoFixture = {
     await sender.setRemoteDescription(answer);
 
     // Mount self-preview tile in DOM (must be excluded from dom_participants and keyframes!)
-    let selfTile = document.getElementById('wortlaut-self-tile');
+    let selfTile = document.getElementById('meet-self-tile');
     if (!selfTile) {
       selfTile = document.createElement('div');
-      selfTile.id = 'wortlaut-self-tile';
+      selfTile.id = 'meet-self-tile';
       selfTile.setAttribute('data-tid', 'video-tile');
-      selfTile.setAttribute('data-participant-id', 'self-wortlaut-tile');
+      selfTile.setAttribute('data-participant-id', 'self-meet-tile');
       const selfVid = document.createElement('video');
       selfVid.muted = true;
       selfVid.autoplay = true;
@@ -110,7 +110,7 @@ window.__videoFixture = {
       wrap.className = 'gallery-video-container';
       const item = document.createElement('div');
       item.className = 'video-avatar__avatar';
-      item.setAttribute('aria-label', 'wortlaut zoom tile');
+      item.setAttribute('aria-label', 'meet zoom tile');
       const zCanvas = document.createElement('canvas');
       zCanvas.id = 'zoom-gallery-canvas';
       zCanvas.width = 640;
@@ -199,7 +199,7 @@ async function readDecodedReceiverMetrics(target: Page | Frame) {
       }
     }
 
-    const snap = window.wortlautVideoTile?.getSnapshot() ?? null;
+    const snap = window.meetVideoTile?.getSnapshot() ?? null;
     return {
       videoWidth: vid.videoWidth,
       videoHeight: vid.videoHeight,
@@ -234,7 +234,7 @@ test('video tile trust gating & localization across Google Meet, Microsoft Teams
     args: ['--autoplay-policy=no-user-gesture-required'],
   });
   try {
-    // 1. Untrusted / SSO / preload origins must NEVER receive wortlautVideoTile or virtual camera
+    // 1. Untrusted / SSO / preload origins must NEVER receive meetVideoTile or virtual camera
     const untrustedCases: Array<{
       provider: 'google_meet' | 'teams' | 'webex' | 'zoom';
       meetingUrl: string;
@@ -277,8 +277,8 @@ test('video tile trust gating & localization across Google Meet, Microsoft Teams
       const check = await page.evaluate(async () => {
         const devices = await navigator.mediaDevices.enumerateDevices().catch(() => []);
         return {
-          hasTile: Boolean(window.wortlautVideoTile),
-          hasVirtualLabel: devices.some((d) => d.label === 'wortlaut Live-Protokoll'),
+          hasTile: Boolean(window.meetVideoTile),
+          hasVirtualLabel: devices.some((d) => d.label === 'meet Live-Protokoll'),
         };
       });
       assert.equal(check.hasTile, false, `Expected no video tile on untrusted ${c.provider} URL ${c.visitUrl}`);
@@ -327,7 +327,7 @@ test('video tile trust gating & localization across Google Meet, Microsoft Teams
           },
         ],
       });
-      const snap = await page.evaluate(() => window.wortlautVideoTile?.getSnapshot());
+      const snap = await page.evaluate(() => window.meetVideoTile?.getSnapshot());
       assert.equal(snap?.participation, 'capturing');
       assert.equal(snap?.paused, false);
       assert.equal(snap?.segmentCount, 1);
@@ -335,7 +335,7 @@ test('video tile trust gating & localization across Google Meet, Microsoft Teams
 
       // Verify on-screen instructions strip (y: 124..192) renders visible pill ink in both EN and DE
       const stripInk = await page.evaluate(() => {
-        const ctx2d = window.wortlautVideoTile!.canvas.getContext('2d')!;
+        const ctx2d = window.meetVideoTile!.canvas.getContext('2d')!;
         const data = ctx2d.getImageData(48, 124, 1184, 68).data;
         let bright = 0;
         for (let i = 0; i < data.length; i += 16) {
@@ -348,7 +348,7 @@ test('video tile trust gating & localization across Google Meet, Microsoft Teams
       // Verify #pause Off-the-Record state switches the viewport to amber OFF THE RECORD screen
       await update({paused: true});
       const pausedState = await page.evaluate(() => {
-        const tile = window.wortlautVideoTile!;
+        const tile = window.meetVideoTile!;
         const s = tile.getSnapshot();
         const ctx2d = tile.canvas.getContext('2d')!;
         // Sample centered pause card region for warm amber pixels (R > B + 60)
@@ -366,9 +366,9 @@ test('video tile trust gating & localization across Google Meet, Microsoft Teams
       assert.ok(pausedState.amberPixels > 20, `Expected amber Off-the-Record card pixels (${localeCase.locale})`);
 
       await update({paused: false});
-      assert.equal((await page.evaluate(() => window.wortlautVideoTile?.getSnapshot()))?.paused, false);
+      assert.equal((await page.evaluate(() => window.meetVideoTile?.getSnapshot()))?.paused, false);
 
-      await page.evaluate(() => window.wortlautVideoTile?.stop());
+      await page.evaluate(() => window.meetVideoTile?.stop());
       await ctx.close();
     }
 
@@ -405,7 +405,7 @@ test('video tile trust gating & localization across Google Meet, Microsoft Teams
         segments: [{speaker: 'Alice', text: extraCase.sampleText, start: 18}],
       });
       const metrics = await page.evaluate(() => {
-        const tile = window.wortlautVideoTile!;
+        const tile = window.meetVideoTile!;
         const ctx2d = tile.canvas.getContext('2d')!;
         // Quote strip area (y: 495..595) should contain rendered glyphs
         const quoteData = ctx2d.getImageData(84, 495, 1112, 100).data;
@@ -428,12 +428,12 @@ test('video tile trust gating & localization across Google Meet, Microsoft Teams
         `Expected clear bottom-left nameplate safe zone (x<520, y>620) for ${extraCase.locale}`,
       );
       await update({paused: true});
-      const pausedSnap = await page.evaluate(() => window.wortlautVideoTile?.getSnapshot());
+      const pausedSnap = await page.evaluate(() => window.meetVideoTile?.getSnapshot());
       assert.ok(
         pausedSnap?.lastRenderedText.startsWith(extraCase.expectedPausedPrefix),
         `Expected localized paused headline for ${extraCase.locale}, got: ${pausedSnap?.lastRenderedText}`,
       );
-      await page.evaluate(() => window.wortlautVideoTile?.stop());
+      await page.evaluate(() => window.meetVideoTile?.stop());
       await ctx.close();
     }
   } finally {
@@ -534,7 +534,7 @@ test('all 4 provider drivers display live transcript video to remote receivers w
                 people.setAttribute('aria-expanded', 'false');
                 const remoteAlice = document.createElement('div');
                 remoteAlice.setAttribute('data-participant-id', 'spaces/meet/devices/alice');
-                remoteAlice.setAttribute('data-self-name', 'wortlaut');
+                remoteAlice.setAttribute('data-self-name', 'meet');
                 const nameSpan = document.createElement('span');
                 nameSpan.textContent = 'Alice Meet';
                 remoteAlice.append(nameSpan);
@@ -557,7 +557,7 @@ test('all 4 provider drivers display live transcript video to remote receivers w
         invited_by_name: 'Alice Meet',
         meeting_title: 'Meet Video Review',
         default_locale: 'de-DE',
-        meet: {display_name: 'wortlaut', locale: 'en-US', auth_mode: 'guest'},
+        meet: {display_name: 'meet', locale: 'en-US', auth_mode: 'guest'},
       };
 
       const meet = new MeetBrowser(page, bootstrap, apiUrl, 'secret', randomUUID(), meetAssets);
@@ -612,7 +612,7 @@ test('all 4 provider drivers display live transcript video to remote receivers w
       assert.equal(afterTicks.participant_sources.dom_participants ?? 1, 1);
 
       await meet.stop('normal');
-      assert.equal(await page.evaluate(() => window.wortlautVideoTile?.getSnapshot().activeTracks), 0);
+      assert.equal(await page.evaluate(() => window.meetVideoTile?.getSnapshot().activeTracks), 0);
       await page.evaluate(() => (window as any).__videoFixture.cleanup());
       await ctx.close();
     }
@@ -679,7 +679,7 @@ test('all 4 provider drivers display live transcript video to remote receivers w
         invited_by_name: 'Alice Teams',
         meeting_title: 'Teams Video Review',
         default_locale: 'de-DE',
-        teams: {display_name: 'wortlaut', locale: 'de-DE'},
+        teams: {display_name: 'meet', locale: 'de-DE'},
       };
 
       const teams = new TeamsBrowser(page, bootstrap, apiUrl, 'secret', randomUUID(), meetAssets);
@@ -722,7 +722,7 @@ test('all 4 provider drivers display live transcript video to remote receivers w
       assert.equal(afterTicks.participant_sources.dom_participants, 1);
 
       await teams.stop('normal');
-      assert.equal(await page.evaluate(() => window.wortlautVideoTile?.getSnapshot().activeTracks), 0);
+      assert.equal(await page.evaluate(() => window.meetVideoTile?.getSnapshot().activeTracks), 0);
       await page.evaluate(() => (window as any).__videoFixture.cleanup());
       await ctx.close();
     }
@@ -792,7 +792,7 @@ test('all 4 provider drivers display live transcript video to remote receivers w
         invited_by_name: 'Alice Webex',
         meeting_title: 'Webex Video Review',
         default_locale: 'en-US',
-        webex_browser: {display_name: 'wortlaut'},
+        webex_browser: {display_name: 'meet'},
       };
 
       const webex = new WebexBrowser(page, bootstrap, apiUrl, 'secret', randomUUID(), meetAssets);
@@ -801,14 +801,14 @@ test('all 4 provider drivers display live transcript video to remote receivers w
       await page.goto(webexUrl);
       await webex.join();
 
-      // Verify top-level host AND ?preload=true iframe did NOT get wortlautVideoTile, while active iframe DID!
+      // Verify top-level host AND ?preload=true iframe did NOT get meetVideoTile, while active iframe DID!
       const preloadFrame = page.frames().find((f) => f.url().includes('preload=true'))!;
       const activeFrame = page.frames().find(
         (f) => f.url() === 'https://web.webex.com/guest-join-meeting',
       )!;
-      assert.equal(await page.evaluate(() => Boolean(window.wortlautVideoTile)), false);
-      assert.equal(await preloadFrame.evaluate(() => Boolean(window.wortlautVideoTile)), false);
-      assert.equal(await activeFrame.evaluate(() => Boolean(window.wortlautVideoTile)), true);
+      assert.equal(await page.evaluate(() => Boolean(window.meetVideoTile)), false);
+      assert.equal(await preloadFrame.evaluate(() => Boolean(window.meetVideoTile)), false);
+      assert.equal(await activeFrame.evaluate(() => Boolean(window.meetVideoTile)), true);
 
       const state1 = await webex.inspect();
       assert.equal(state1.participation, 'capturing');
@@ -845,7 +845,7 @@ test('all 4 provider drivers display live transcript video to remote receivers w
       assert.equal(afterTicks.keyframes?.emitted ?? 0, 0, 'Self video tile must never emit keyframes on Webex');
 
       await webex.stop('normal');
-      assert.equal(await activeFrame.evaluate(() => window.wortlautVideoTile?.getSnapshot().activeTracks), 0);
+      assert.equal(await activeFrame.evaluate(() => window.meetVideoTile?.getSnapshot().activeTracks), 0);
       await activeFrame.evaluate(() => (window as any).__videoFixture.cleanup());
       await ctx.close();
     }
@@ -918,7 +918,7 @@ test('all 4 provider drivers display live transcript video to remote receivers w
         invited_by_name: 'Alex Zoom',
         meeting_title: 'Zoom Video Review',
         default_locale: 'de-DE',
-        zoom: {display_name: 'wortlaut', locale: 'de-DE', auth_mode: 'guest'},
+        zoom: {display_name: 'meet', locale: 'de-DE', auth_mode: 'guest'},
       };
 
       const zoom = new ZoomBrowser(page, bootstrap, apiUrl, 'secret', randomUUID(), meetAssets);
@@ -945,7 +945,7 @@ test('all 4 provider drivers display live transcript video to remote receivers w
       await zoom.updateVideoTile({
         participation: 'capturing',
         segments: [
-          {speaker: 'Alice Zoom', text: 'Zoom Web-Client rendert die wortlaut-Videokachel auf Canvas.', start: 5},
+          {speaker: 'Alice Zoom', text: 'Zoom Web-Client rendert die meet-Videokachel auf Canvas.', start: 5},
         ],
       });
       let afterSegments = await readDecodedReceiverMetrics(page);
@@ -970,7 +970,7 @@ test('all 4 provider drivers display live transcript video to remote receivers w
       assert.equal(afterTicks.keyframes?.emitted ?? 0, 0, 'Zoom gallery/self canvas must never emit keyframes');
 
       await zoom.stop('normal');
-      assert.equal(await page.evaluate(() => window.wortlautVideoTile?.getSnapshot().activeTracks), 0);
+      assert.equal(await page.evaluate(() => window.meetVideoTile?.getSnapshot().activeTracks), 0);
       await page.evaluate(() => (window as any).__videoFixture.cleanup());
       await ctx.close();
     }
@@ -1016,33 +1016,33 @@ test('video tile immediately scrubs opted-out speaker text, active speaker, and 
         connectionState: 'connected',
         getReceivers() { return [fakeRecvOptOut]; },
       };
-      window.wortlautMeetReceivers = {
+      window.meetCaptureReceivers = {
         connections: new Set([fakePc]),
         isReceiverOptedOut(recv) { return recv === fakeRecvOptOut; },
       };
     })()`);
 
     await page.evaluate(() => {
-      window.wortlautVideoTile?.update({
+      window.meetVideoTile?.update({
         participation: 'capturing',
         segments: [
           {speaker: 'Alice', text: 'Bleibt sichtbar.', start: 1},
           {speaker: 'Bob Example', text: 'Muss sofort weg.', start: 3},
         ],
       });
-      window.wortlautVideoTile?.reportAudioActivity(0.8, 'Bob Example');
+      window.meetVideoTile?.reportAudioActivity(0.8, 'Bob Example');
     });
 
-    const before = await page.evaluate(() => window.wortlautVideoTile?.getSnapshot());
+    const before = await page.evaluate(() => window.meetVideoTile?.getSnapshot());
     assert.equal(before?.segmentCount, 2);
     assert.equal(before?.activeSpeaker, 'Bob Example');
     assert.ok(before?.lastRenderedText.includes('Bob Example'));
 
     await page.evaluate(() => {
-      window.wortlautVideoTile?.update({optedOut: ['Bob Example']});
+      window.meetVideoTile?.update({optedOut: ['Bob Example']});
     });
 
-    const afterScrub = await page.evaluate(() => window.wortlautVideoTile?.getSnapshot());
+    const afterScrub = await page.evaluate(() => window.meetVideoTile?.getSnapshot());
     assert.equal(afterScrub?.segmentCount, 1);
     assert.equal(afterScrub?.activeSpeaker, null);
     assert.equal(afterScrub?.audioLevel, 0);
@@ -1051,8 +1051,8 @@ test('video tile immediately scrubs opted-out speaker text, active speaker, and 
 
     // Speaking again via opted-out receiver or stale heartbeat segments shows "Opt-out", NEVER last speaker or opted-out name
     await page.evaluate(() => {
-      window.wortlautVideoTile?.reportAudioActivity(0.95, 'Bob Example');
-      window.wortlautVideoTile?.update({
+      window.meetVideoTile?.reportAudioActivity(0.95, 'Bob Example');
+      window.meetVideoTile?.update({
         segments: [
           {speaker: 'Alice', text: 'Bleibt sichtbar.', start: 1},
           {speaker: 'Bob Example', text: 'Stale segment.', start: 4},
@@ -1060,7 +1060,7 @@ test('video tile immediately scrubs opted-out speaker text, active speaker, and 
       });
     });
     await page.waitForTimeout(350);
-    const afterSpeech = await page.evaluate(() => window.wortlautVideoTile?.getSnapshot());
+    const afterSpeech = await page.evaluate(() => window.meetVideoTile?.getSnapshot());
     assert.equal(afterSpeech?.segmentCount, 1);
     assert.equal(afterSpeech?.activeSpeaker, null);
     assert.equal(afterSpeech?.audioLevel, 0);
@@ -1069,9 +1069,9 @@ test('video tile immediately scrubs opted-out speaker text, active speaker, and 
 
     // Once a non-opted-out speaker (Alice) talks, tile immediately leaves Opt-out state
     await page.evaluate(() => {
-      window.wortlautVideoTile?.reportAudioActivity(0.7, 'Alice');
+      window.meetVideoTile?.reportAudioActivity(0.7, 'Alice');
     });
-    const afterAlice = await page.evaluate(() => window.wortlautVideoTile?.getSnapshot());
+    const afterAlice = await page.evaluate(() => window.meetVideoTile?.getSnapshot());
     assert.equal(afterAlice?.optOutActive, false);
     assert.equal(afterAlice?.activeSpeaker, 'Alice');
     assert.equal(afterAlice?.audioActive, true);

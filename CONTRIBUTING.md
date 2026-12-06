@@ -1,6 +1,6 @@
-# Contributing to wortlaut
+# Contributing to meet
 
-Thank you for your interest in contributing to `wortlaut`!
+Thank you for your interest in contributing to `meet`!
 
 ## Core Architectural Principles
 
@@ -39,7 +39,7 @@ npm test               # URL parsing, chat controls, live video tile, keyframes 
 npm run test:audio     # Headless WebRTC multi-track audio capture fixture
 ```
 
-To start `wortlaut` locally in subprocess mode (`WORTLAUT_CONTROLLER_BACKEND=local`):
+To start `meet` locally in subprocess mode (`MEET_CONTROLLER_BACKEND=local`):
 
 ```bash
 ./scripts/run-local.sh
@@ -47,20 +47,20 @@ To start `wortlaut` locally in subprocess mode (`WORTLAUT_CONTROLLER_BACKEND=loc
 
 ## Kubernetes Dev Loop (`kind` or Remote Cluster)
 
-`make setup` and `make dev` use an isolated, git-ignored `.dev/kubeconfig` (never modifying `~/.kube/config`) and render [`charts/wortlaut`](charts/wortlaut) directly via Tilt. By default, `make setup` provisions a local `kind` cluster (`kind-wortlaut-dev`) with bundled PostgreSQL + RustFS, Parakeet ONNX CPU (`wortlaut-asr-cpu`), and `uvicorn --reload` live updates.
+`make setup` and `make dev` use an isolated, git-ignored `.dev/kubeconfig` (never modifying `~/.kube/config`) and render [`charts/meet`](charts/meet) directly via Tilt. By default, `make setup` provisions a local `kind` cluster (`kind-meet-dev`) with bundled PostgreSQL + RustFS, Parakeet ONNX CPU (`meet-asr-cpu`), and `uvicorn --reload` live updates.
 
 Optional overrides can be placed in ignored `.dev/dev.env` or passed via environment variables:
 
 | Variable | Default | Purpose |
 | :--- | :--- | :--- |
-| `WORTLAUT_KUBE_CONTEXT` | `kind-wortlaut-dev` | Target Kubernetes context (`kind-*` uses local `docker build` + `kind load`; any other context uses remote BuildKit) |
-| `WORTLAUT_SOURCE_KUBECONFIG` | `~/.kube/config` | Source kubeconfig when extracting a non-`kind` context into `.dev/kubeconfig` |
-| `WORTLAUT_DEV_REGISTRY` | `localhost:5000` | Container registry host for remote-cluster BuildKit pushes |
-| `WORTLAUT_DEV_DOMAIN` | `wortlaut.local` | Base Ingress domain (`<namespace>.<domain>`) for remote clusters |
-| `WORTLAUT_DEV_INGRESS` | `false` (`kind`) / `true` (remote) | Toggle Kubernetes Ingress creation in Tilt |
-| `WORTLAUT_DEV_BUNDLED` | `true` | Provision bundled PostgreSQL 17 and RustFS S3 in the dev namespace |
-| `WORTLAUT_BUILD_PLATFORM` | `linux/amd64` | Target platform for remote Kubernetes BuildKit builds |
-| `WORTLAUT_ASR_BACKEND` / `WORTLAUT_ASR_DEVICE` | `parakeet`/`cpu` (`kind`), `qwen3`/`auto` (remote) | Select ASR backend and device in Tilt or `make test-e2e-kind` |
+| `MEET_KUBE_CONTEXT` | `kind-meet-dev` | Target Kubernetes context (`kind-*` uses local `docker build` + `kind load`; any other context uses remote BuildKit) |
+| `MEET_SOURCE_KUBECONFIG` | `~/.kube/config` | Source kubeconfig when extracting a non-`kind` context into `.dev/kubeconfig` |
+| `MEET_DEV_REGISTRY` | `localhost:5000` | Container registry host for remote-cluster BuildKit pushes |
+| `MEET_DEV_DOMAIN` | `meet.local` | Base Ingress domain (`<namespace>.<domain>`) for remote clusters |
+| `MEET_DEV_INGRESS` | `false` (`kind`) / `true` (remote) | Toggle Kubernetes Ingress creation in Tilt |
+| `MEET_DEV_BUNDLED` | `true` | Provision bundled PostgreSQL 17 and RustFS S3 in the dev namespace |
+| `MEET_BUILD_PLATFORM` | `linux/amd64` | Target platform for remote Kubernetes BuildKit builds |
+| `MEET_ASR_BACKEND` / `MEET_ASR_DEVICE` | `parakeet`/`cpu` (`kind`), `qwen3`/`auto` (remote) | Select ASR backend and device in Tilt or `make test-e2e-kind` |
 
 To run an isolated end-to-end verification in `kind` (and optionally live conference calls via headless Playwright):
 

@@ -145,9 +145,9 @@ repos:
       - id: helm-lint
         name: helm lint (standard, bundled & parakeet-cpu)
         language: system
-        entry: sh -c 'helm lint charts/wortlaut && helm lint charts/wortlaut --set bundled.enabled=true --set ingress.enabled=false && helm lint charts/wortlaut --set asr.backend=parakeet --set asr.device=cpu'
+        entry: sh -c 'helm lint charts/meet && helm lint charts/meet --set bundled.enabled=true --set ingress.enabled=false && helm lint charts/meet --set asr.backend=parakeet --set asr.device=cpu'
         pass_filenames: false
-        files: ^charts/wortlaut/
+        files: ^charts/meet/
 
       - id: compose-config
         name: docker compose config (CPU & GPU)
@@ -167,7 +167,7 @@ repos:
       - id: pre-push-k8s-manifests
         name: Kubernetes manifest & schema validation
         language: system
-        entry: sh -c 'helm template wortlaut charts/wortlaut --namespace wortlaut >/dev/null && helm template wortlaut charts/wortlaut --namespace wortlaut --set bundled.enabled=true --set ingress.enabled=false >/dev/null && helm template wortlaut charts/wortlaut --namespace wortlaut --set asr.backend=parakeet --set asr.device=cpu >/dev/null && if command -v kubeconform >/dev/null 2>&1 && kubeconform -v >/dev/null 2>&1; then helm template wortlaut charts/wortlaut --namespace wortlaut | kubeconform -strict -summary >/dev/null && helm template wortlaut charts/wortlaut --namespace wortlaut --set bundled.enabled=true --set ingress.enabled=false | kubeconform -strict -summary >/dev/null && helm template wortlaut charts/wortlaut --namespace wortlaut --set asr.backend=parakeet --set asr.device=cpu | kubeconform -strict -summary >/dev/null; fi'
+        entry: sh -c 'helm template meet charts/meet --namespace meet >/dev/null && helm template meet charts/meet --namespace meet --set bundled.enabled=true --set ingress.enabled=false >/dev/null && helm template meet charts/meet --namespace meet --set asr.backend=parakeet --set asr.device=cpu >/dev/null && if command -v kubeconform >/dev/null 2>&1 && kubeconform -v >/dev/null 2>&1; then helm template meet charts/meet --namespace meet | kubeconform -strict -summary >/dev/null && helm template meet charts/meet --namespace meet --set bundled.enabled=true --set ingress.enabled=false | kubeconform -strict -summary >/dev/null && helm template meet charts/meet --namespace meet --set asr.backend=parakeet --set asr.device=cpu | kubeconform -strict -summary >/dev/null; fi'
         pass_filenames: false
         always_run: true
         stages: [pre-push]

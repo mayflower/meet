@@ -1,13 +1,13 @@
 import { translateStatic } from './i18n';
 
 export const READER_TOKEN_RE =
-  /^wortlaut-read-([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})\.([A-Za-z0-9_-]+)$/;
+  /^meet-read-([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})\.([A-Za-z0-9_-]+)$/;
 
 export function normalizeBearerToken(rawToken: string): string {
   const trimmed = rawToken.trim();
   const match = READER_TOKEN_RE.exec(trimmed);
   if (match) {
-    return `wortlaut-read-${match[2]}`;
+    return `meet-read-${match[2]}`;
   }
   return trimmed;
 }

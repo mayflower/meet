@@ -213,7 +213,7 @@ export async function loadLocaleCatalog(
   return promise;
 }
 
-const LANG_STORAGE_KEY = 'wortlaut_lang';
+const LANG_STORAGE_KEY = 'meet_lang';
 
 let currentModuleLang: UiLang = 'de';
 
@@ -239,7 +239,7 @@ export function loadInitialLang(): UiLang {
       // ignore storage errors
     }
     const instDefault = normalizeUiLang(
-      window.__WORTLAUT_BOOT__?.instance?.defaultLocale
+      window.__MEET_BOOT__?.instance?.defaultLocale
     );
     if (instDefault) {
       currentModuleLang = instDefault;

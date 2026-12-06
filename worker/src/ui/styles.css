@@ -11,12 +11,16 @@
 
 @layer base {
   :root {
-    --wl-accent: light-dark(#059669, #10b981);
-    --wl-accent-text: light-dark(#047857, #34d399);
-    --wl-accent-bg: light-dark(rgba(5, 150, 105, 0.1), rgba(16, 185, 129, 0.14));
+    /* Official mAIstack Meet Blue palette (#12264A, #112C5C, #1B4183, #205EA5, #2A7FD6, #5AB4FF, #BFE0F7) */
+    --wl-accent: light-dark(#205ea5, #2a7fd6);
+    --wl-accent-text: light-dark(#1b4183, #5ab4ff);
+    --wl-accent-bg: light-dark(
+      rgba(32, 94, 165, 0.1),
+      rgba(90, 180, 255, 0.14)
+    );
     --wl-accent-border: light-dark(
-      rgba(5, 150, 105, 0.3),
-      rgba(16, 185, 129, 0.36)
+      rgba(32, 94, 165, 0.3),
+      rgba(90, 180, 255, 0.36)
     );
     --wl-warn-text: light-dark(#b45309, #fbbf24);
     --wl-warn-bg: light-dark(rgba(217, 119, 6, 0.1), rgba(245, 158, 11, 0.12));
@@ -57,8 +61,8 @@
 
   ::selection {
     background-color: light-dark(
-      rgba(5, 150, 105, 0.2),
-      rgba(16, 185, 129, 0.26)
+      rgba(32, 94, 165, 0.2),
+      rgba(90, 180, 255, 0.28)
     );
     color: var(--color-text-primary, inherit);
   }
@@ -182,9 +186,7 @@
 }
 
 .wl-brand-badge {
-  background-color: var(--wl-accent-bg);
-  color: var(--wl-accent-text);
-  box-shadow: inset 0 0 0 1px var(--wl-accent-border);
+  background-color: transparent;
 }
 
 #brand-home-link:hover .wl-brand-badge svg {
@@ -233,7 +235,7 @@
 }
 
 .wl-audio-playing {
-  background-color: var(--wl-accent);
+  background-color: #205ea5;
   color: #ffffff;
 }
 
@@ -302,8 +304,8 @@
   border-radius: 10px;
   border: 1px solid var(--wl-accent-border);
   background-color: light-dark(
-    rgba(5, 150, 105, 0.06),
-    rgba(16, 185, 129, 0.07)
+    rgba(32, 94, 165, 0.06),
+    rgba(90, 180, 255, 0.08)
   );
 }
 

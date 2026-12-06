@@ -1,15 +1,15 @@
 SHELL := /bin/sh
 .DEFAULT_GOAL := help
-WORTLAUT_NAMESPACE ?= wortlaut-$(shell id -un)
+MEET_NAMESPACE ?= meet-$(shell id -un)
 KUBECONFIG := $(CURDIR)/.dev/kubeconfig
-export KUBECONFIG WORTLAUT_NAMESPACE
+export KUBECONFIG MEET_NAMESPACE
 
 .PHONY: help setup setup-local hooks qa format lint dev render test test-local test-e2e-kind test-live test-live-video test-live-sfu4 test-canary test-live-login
 
 help: ## Show available development & QA targets
 	@awk 'BEGIN {FS = ":.*## "} /^[a-zA-Z0-9_-]+:.*## / {printf "  \033[36m%-18s\033[0m %s\n", $$1, $$2}' $(MAKEFILE_LIST)
 
-setup: ## Prepare local kind cluster (or WORTLAUT_KUBE_CONTEXT), deps & hooks
+setup: ## Prepare local kind cluster (or MEET_KUBE_CONTEXT), deps & hooks
 	./scripts/setup.sh
 
 setup-local: ## Install Python/Node deps, build bundles & install hooks (no K8s)
@@ -38,7 +38,7 @@ dev: ## Start Tilt development loop against .dev/kubeconfig (default: local kind
 	./scripts/dev.sh
 
 render: ## Render Helm chart manifests for the current namespace
-	helm template wortlaut charts/wortlaut --namespace "$(WORTLAUT_NAMESPACE)"
+	helm template meet charts/meet --namespace "$(MEET_NAMESPACE)"
 
 test: ## Run Python pytest and worker unit tests (requires Postgres + S3 env)
 	uv run --directory services/meeting pytest

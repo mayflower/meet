@@ -3,17 +3,17 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>Wortlaut.cloud — Speaker-Accurate Meeting Protocols &amp; MCP Memory. 100% Self-Hosted.</title>
-  <meta name="description" content="Wortlaut.cloud joins Google Meet, Microsoft Teams, Cisco Webex, and Zoom, captures isolated per-speaker audio and screen-share slides, produces structured protocols with timestamp citations, and connects meetings via Hybrid RAG MCP — 100% self-hosted under GNU AGPL-3.0." />
+  <title>Meet — Speaker-Accurate Meeting Protocols &amp; MCP Memory. 100% Self-Hosted.</title>
+  <meta name="description" content="Meet joins Google Meet, Microsoft Teams, Cisco Webex, and Zoom, captures isolated per-speaker audio and screen-share slides, produces structured protocols with timestamp citations, and connects meetings via Hybrid RAG MCP — 100% self-hosted under GNU AGPL-3.0." />
   <meta property="og:type" content="website" />
-  <meta property="og:site_name" content="Wortlaut.cloud" />
-  <meta property="og:title" content="Wortlaut.cloud — Speaker-Accurate Meeting Protocols &amp; MCP Memory." />
+  <meta property="og:site_name" content="Meet" />
+  <meta property="og:title" content="Meet — Speaker-Accurate Meeting Protocols &amp; MCP Memory." />
   <meta property="og:description" content="Isolated pre-mix WebRTC speaker capture, screen-share slide keyframes, live Horizon video tile with #pause Off-the-Record, local Hybrid RAG MCP search, and Ollama or OpenAI-compatible protocols under AGPL-3.0." />
-  <meta property="og:image" content="https://raw.githubusercontent.com/mayflower/wortlaut/main/docs/assets/social-preview.png" />
+  <meta property="og:image" content="https://raw.githubusercontent.com/mayflower/meet/main/docs/assets/social-preview.png" />
   <meta name="twitter:card" content="summary_large_image" />
-  <meta name="twitter:title" content="Wortlaut.cloud — Speaker-Accurate Meeting Protocols &amp; MCP Memory." />
+  <meta name="twitter:title" content="Meet — Speaker-Accurate Meeting Protocols &amp; MCP Memory." />
   <meta name="twitter:description" content="Self-hosted meeting transcription, screen-share slides, Hybrid RAG MCP, and live #pause / opt-out controls for Meet, Teams, Webex &amp; Zoom." />
-  <meta name="twitter:image" content="https://raw.githubusercontent.com/mayflower/wortlaut/main/docs/assets/social-preview.png" />
+  <meta name="twitter:image" content="https://raw.githubusercontent.com/mayflower/meet/main/docs/assets/social-preview.png" />
   <link rel="icon" type="image/svg+xml" href="./favicon.svg" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
@@ -62,8 +62,16 @@
         <path d="M17.5 11.6l4.5-2.7a.8.8 0 0 1 1.2.7v8.8a.8.8 0 0 1-1.2.7l-4.5-2.7v-4.8z" fill="#ffffff"/>
       </symbol>
 
-      <symbol id="ic-wave" viewBox="0 0 24 24">
-        <path d="M2 10v4M6 6v12M10 3v18M14 8v8M18 5v14M22 10v4" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/>
+      <symbol id="ic-wave" viewBox="0 0 400 400">
+        <path d="M28,260L200,346L200,364L28,278Z" fill="#1b4183"/>
+        <path d="M200,346L372,260L372,278L200,364Z" fill="#112c5c"/>
+        <path d="M200,174L372,260L200,346L28,260Z" fill="#12264a"/>
+        <path d="M100,39L116,31L300,123L284,131Z" fill="#5ab4ff"/>
+        <path d="M284,131L300,123L300,293L284,301Z" fill="#2a7fd6"/>
+        <path d="M226,272L242,264L190,294L174,302Z" fill="#205ea5"/>
+        <path d="M100,39L284,131L284,301L226,272L174,302L174,246L100,209Z" fill="#bfe0f7"/>
+        <path d="M122,96L262,166L262,192L122,122Z" fill="#112c5c"/>
+        <path d="M122,141L210,185L210,211L122,167Z" fill="#112c5c"/>
       </symbol>
 
       <symbol id="ic-check" viewBox="0 0 16 16">
@@ -93,11 +101,11 @@
   <!-- Sticky Header (matches ReaderTopBar in HeaderBar.tsx) -->
   <header class="site-header">
     <div class="container header-inner">
-      <a href="#top" class="brand-link" aria-label="Wortlaut.cloud">
+      <a href="#top" class="brand-link" aria-label="Meet">
         <span class="brand-mark" aria-hidden="true">
-          <svg width="17" height="17"><use href="#ic-wave"/></svg>
+          <svg width="26" height="26"><use href="#ic-wave"/></svg>
         </span>
-        <span>Wortlaut.cloud</span>
+        <span>Meet</span>
         <span class="brand-status-dot" aria-hidden="true"></span>
       </a>
 
@@ -120,7 +128,7 @@
           <span class="theme-toggle-label" id="theme-toggle-label">Dark</span>
         </button>
 
-        <a href="https://github.com/mayflower/wortlaut" target="_blank" rel="noopener noreferrer" class="btn btn-secondary">
+        <a href="https://github.com/mayflower/meet" target="_blank" rel="noopener noreferrer" class="btn btn-secondary">
           <svg width="15" height="15" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
             <path d="M12 .5C5.65.5.5 5.65.5 12a11.5 11.5 0 0 0 7.86 10.92c.58.1.79-.25.79-.56v-2c-3.2.7-3.88-1.38-3.88-1.38-.52-1.33-1.28-1.68-1.28-1.68-1.05-.71.08-.7.08-.7 1.16.08 1.77 1.19 1.77 1.19 1.03 1.76 2.7 1.25 3.36.96.1-.75.4-1.25.73-1.54-2.55-.29-5.24-1.28-5.24-5.69 0-1.26.45-2.28 1.18-3.09-.12-.29-.51-1.46.11-3.04 0 0 .97-.31 3.17 1.18a11.05 11.05 0 0 1 5.78 0c2.2-1.49 3.16-1.18 3.16-1.18.63 1.58.24 2.75.12 3.04.74.81 1.18 1.83 1.18 3.09 0 4.42-2.69 5.39-5.25 5.68.41.36.78 1.06.78 2.14v3.17c0 .31.21.67.8.56A11.5 11.5 0 0 0 23.5 12C23.5 5.65 18.35.5 12 .5Z"/>
           </svg>
@@ -161,7 +169,7 @@
           </h1>
 
           <p class="hero-subtitle" data-i18n="hero_subtitle">
-            wortlaut joins Google Meet, Microsoft Teams, Cisco Webex, and Zoom with a transparent live video tile, captures isolated per-speaker audio and screen-share slides, produces structured protocols with clickable timestamp citations, and connects every meeting to your AI tools via Hybrid RAG MCP.
+            Meet joins Google Meet, Microsoft Teams, Cisco Webex, and Zoom with a transparent live video tile, captures isolated per-speaker audio and screen-share slides, produces structured protocols with clickable timestamp citations, and connects every meeting to your AI tools via Hybrid RAG MCP.
           </p>
 
           <div class="hero-cta-row">
@@ -186,7 +194,7 @@
         <div class="app-showcase">
           <div class="app-window-bar">
             <div class="window-dots" aria-hidden="true"><span></span><span></span><span></span></div>
-            <span class="window-url" data-i18n="ui_window_url">wortlaut.cloud / meetings / q2-architecture-review</span>
+            <span class="window-url" data-i18n="ui_window_url">mayflower.github.io/meet / meetings / q2-architecture-review</span>
             <span class="status-pill">
               <svg width="13" height="13" aria-hidden="true"><use href="#ic-check"/></svg>
               <span data-i18n="ui_badge_done">Linked in calendar invite</span>
@@ -200,9 +208,9 @@
                 <div class="app-sidebar-brand">
                   <span class="app-sidebar-brand-left">
                     <span class="brand-mark brand-mark-sm" aria-hidden="true">
-                      <svg width="13" height="13"><use href="#ic-wave"/></svg>
+                      <svg width="22" height="22"><use href="#ic-wave"/></svg>
                     </span>
-                    wortlaut
+                    Meet
                   </span>
                   <span class="kbd-chip" aria-hidden="true">⌘K</span>
                 </div>
@@ -301,7 +309,7 @@
                   <button type="button" class="keyframe-item" data-cite-turn="turn-1">
                     <span class="keyframe-thumb" aria-hidden="true">
                       <svg width="64" height="36" viewBox="0 0 64 36" fill="none">
-                        <rect x="4" y="5" width="22" height="10" rx="2" fill="#23252f" stroke="#10b981" stroke-width="1"/>
+                        <rect x="4" y="5" width="22" height="10" rx="2" fill="#23252f" stroke="#2a7fd6" stroke-width="1"/>
                         <rect x="38" y="5" width="22" height="10" rx="2" fill="#23252f" stroke="#3a3d4c" stroke-width="1"/>
                         <rect x="20" y="22" width="24" height="9" rx="2" fill="#23252f" stroke="#3a3d4c" stroke-width="1"/>
                         <path d="M26 10h12M15 15l12 7M49 15l-12 7" stroke="#78716c" stroke-width="1"/>
@@ -318,7 +326,7 @@
                         <line x1="6" y1="9" x2="40" y2="9" stroke="#fafaf9" stroke-width="2" stroke-linecap="round"/>
                         <line x1="6" y1="16" x2="54" y2="16" stroke="#78716c" stroke-width="1.5" stroke-linecap="round"/>
                         <line x1="6" y1="22" x2="46" y2="22" stroke="#78716c" stroke-width="1.5" stroke-linecap="round"/>
-                        <rect x="6" y="27" width="18" height="4" rx="2" fill="#10b981"/>
+                        <rect x="6" y="27" width="18" height="4" rx="2" fill="#2a7fd6"/>
                       </svg>
                     </span>
                     <span class="keyframe-meta">
@@ -442,14 +450,14 @@
             <span class="step-index">02</span>
             <h3 data-i18n="step2_title">Transparent live join &amp; isolated capture</h3>
             <p data-i18n="step2_desc">
-              wortlaut joins with a 1280×720 Horizon video tile showing active speaker and chat controls. It records each participant’s pre-mix WebRTC audio track and verified screen-share slides, while #pause and opt out act instantly.
+              Meet joins with a 1280×720 Horizon video tile showing active speaker and chat controls. It records each participant’s pre-mix WebRTC audio track and verified screen-share slides, while #pause and opt out act instantly.
             </p>
           </div>
           <div class="step-col">
             <span class="step-index">03</span>
             <h3 data-i18n="step3_title">Structured protocol, writeback &amp; MCP search</h3>
             <p data-i18n="step3_desc">
-              Local 30-language speech recognition and Ollama or OpenAI-compatible protocol synthesis write decisions with [HH:MM:SS] citations back into your calendar invite, send summary mail via Wortlaut.Cloud Robot, and index everything for Hybrid RAG MCP.
+              Local 30-language speech recognition and Ollama or OpenAI-compatible protocol synthesis write decisions with [HH:MM:SS] citations back into your calendar invite, send summary mail via Meet Robot, and index everything for Hybrid RAG MCP.
             </p>
           </div>
         </div>
@@ -462,7 +470,7 @@
         <div class="section-header">
           <h2 class="section-title" data-i18n="feat_title">Built for sovereign teams, verifiable records, and AI workflows</h2>
           <p class="section-desc" data-i18n="feat_desc">
-            Inspect every layer of wortlaut.cloud 0.2.0 — from local Hybrid RAG MCP search to the in-call Horizon video tile.
+            Inspect every layer of mayflower.github.io/meet 0.2.0 — from local Hybrid RAG MCP search to the in-call Horizon video tile.
           </p>
         </div>
 
@@ -511,7 +519,7 @@
               <!-- Populated & localized by app.js -->
             </div>
             <div class="mcp-tools-footer">
-              <span>claude mcp add --transport http wortlaut https://host/mcp</span>
+              <span>claude mcp add --transport http meet https://host/mcp</span>
               <span class="tabular">11 tools · OAuth 2.1</span>
             </div>
           </div>
@@ -522,7 +530,7 @@
           <div class="feature-copy">
             <h3 data-i18n="fhor_title">Visible presence, live #pause, and instant speaker opt-out</h3>
             <p class="lead" data-i18n="fhor_lead">
-              Participants never wonder whether a meeting is being recorded. wortlaut renders a clean 1280×720 Acoustic Horizon video tile engineered for 3×3 gallery grids, showing active speaker telemetry and literal chat commands at a glance.
+              Participants never wonder whether a meeting is being recorded. meet renders a clean 1280×720 Acoustic Horizon video tile engineered for 3×3 gallery grids, showing active speaker telemetry and literal chat commands at a glance.
             </p>
             <ul class="check-list">
               <li>
@@ -535,7 +543,7 @@
               </li>
               <li>
                 <svg width="15" height="15" class="check-svg" aria-hidden="true"><use href="#ic-check"/></svg>
-                <span data-i18n="fhor_b3">State-Only Chroma: Emerald signals active capture; warm Amber signals Off-the-Record pause or waiting-room admission.</span>
+                <span data-i18n="fhor_b3">State-Only Chroma: Meet Blue signals active capture; warm Amber signals Off-the-Record pause or waiting-room admission.</span>
               </li>
             </ul>
           </div>
@@ -553,10 +561,10 @@
               <div class="ht-top">
                 <div class="ht-brand">
                   <span class="ht-icon" aria-hidden="true">
-                    <svg width="16" height="16"><use href="#ic-wave"/></svg>
+                    <svg width="26" height="26"><use href="#ic-wave"/></svg>
                   </span>
                   <div>
-                    <div class="ht-brand-name">Wortlaut.cloud</div>
+                    <div class="ht-brand-name">Meet</div>
                     <div class="ht-brand-sub" data-i18n="ht_sub">Q2 Architecture Review · Invited by Anna Weber</div>
                   </div>
                 </div>
@@ -672,7 +680,7 @@
           <div class="feature-copy">
             <h3 data-i18n="fcal_title">Zero-friction calendar sync &amp; automatic link writeback</h3>
             <p class="lead" data-i18n="fcal_lead">
-              Connect Google Workspace or Microsoft 365 via OAuth2 PKCE — or invite the bot email via IMAP/.ics. Decide per event with a single click whether wortlaut should attend.
+              Connect Google Workspace or Microsoft 365 via OAuth2 PKCE — or invite the bot email via IMAP/.ics. Decide per event with a single click whether meet should attend.
             </p>
             <ul class="check-list">
               <li>
@@ -685,7 +693,7 @@
               </li>
               <li>
                 <svg width="15" height="15" class="check-svg" aria-hidden="true"><use href="#ic-check"/></svg>
-                <span data-i18n="fcal_b3">Sends crisp HTML &amp; plain-text summary notifications as "Wortlaut.Cloud Robot" when mail delivery is enabled.</span>
+                <span data-i18n="fcal_b3">Sends crisp HTML &amp; plain-text summary notifications as "Meet Robot" when mail delivery is enabled.</span>
               </li>
             </ul>
           </div>
@@ -736,7 +744,7 @@
           <div class="feature-copy">
             <h3 data-i18n="faud_title">Isolated pre-mix audio, 30 languages, and your domain glossary</h3>
             <p class="lead" data-i18n="faud_lead">
-              Instead of guessing speakers from a mixed room recording via biometric voiceprints, wortlaut captures each remote WebRTC audio stream separately before mixing and transcribes it locally with Qwen3-ASR 1.7B.
+              Instead of guessing speakers from a mixed room recording via biometric voiceprints, meet captures each remote WebRTC audio stream separately before mixing and transcribes it locally with Qwen3-ASR 1.7B.
             </p>
             <ul class="check-list">
               <li>
@@ -776,7 +784,7 @@
             <div class="ledger-row ledger-row-col">
               <div class="pipeline-label" data-i18n="faud_step3_t">3. Active Domain Glossary</div>
               <div class="glossary-chips">
-                <span class="glossary-chip">Wortlaut.cloud</span>
+                <span class="glossary-chip">Meet</span>
                 <span class="glossary-chip">RustFS</span>
                 <span class="glossary-chip">Kubernetes</span>
                 <span class="glossary-chip">Qwen3-ASR</span>
@@ -822,7 +830,7 @@
             <thead>
               <tr>
                 <th data-i18n="cmp_col_feat">Capability</th>
-                <th class="highlight-col">wortlaut.cloud (v0.2.0)</th>
+                <th class="highlight-col">mayflower.github.io/meet (v0.2.0)</th>
                 <th data-i18n="cmp_col_saas">Typical Cloud Meeting Bots</th>
               </tr>
             </thead>
@@ -894,8 +902,8 @@
               <button type="button" class="copy-btn" data-copy data-i18n="copy_btn">Copy</button>
             </div>
 
-<pre class="code-pane active" data-cpane="compose"><code>git clone https://github.com/mayflower/wortlaut.git
-cd wortlaut
+<pre class="code-pane active" data-cpane="compose"><code>git clone https://github.com/mayflower/meet.git
+cd meet
 cp .env.example .env
 
 # CPU quickstart (PostgreSQL 17.12, RustFS S3, Local ONNX RAG, Worker, ASR)
@@ -907,25 +915,25 @@ docker compose -f docker-compose.yml -f docker-compose.gpu.yml up -d
 # Open Web UI at http://127.0.0.1:8000/ui</code></pre>
 
 <pre class="code-pane" data-cpane="helm"><code># Install Helm Chart 0.2.0 directly from GHCR
-helm upgrade --install wortlaut \
-  oci://ghcr.io/mayflower/charts/wortlaut \
+helm upgrade --install meet \
+  oci://ghcr.io/mayflower/charts/meet \
   --version 0.2.0 \
-  --namespace wortlaut --create-namespace \
+  --namespace meet --create-namespace \
   --set bundled.enabled=true \
-  --set ingress.host=wortlaut.example.com
+  --set ingress.host=meet.example.com
 
 # Meeting defaults: 1Gi request / 4Gi limit (local CPU ONNX RAG)
 # Optional: --set llm.openaiBaseUrl=https://llm.example.com/v1</code></pre>
 
 <pre class="code-pane" data-cpane="mcp"><code># Connect Claude Code / CLI via OAuth 2.1 PKCE
-claude mcp add --transport http wortlaut \
-  https://wortlaut.example.com/mcp
+claude mcp add --transport http meet \
+  https://meet.example.com/mcp
 
 # Or add to Cursor / Antigravity / Claude Desktop mcp_config.json:
 {
   "mcpServers": {
-    "wortlaut": {
-      "serverUrl": "https://wortlaut.example.com/mcp"
+    "meet": {
+      "serverUrl": "https://meet.example.com/mcp"
     }
   }
 }</code></pre>
@@ -947,7 +955,7 @@ claude mcp add --transport http wortlaut \
             </div>
             <div class="stack-row">
               <span class="stack-key" data-i18n="st_k_auth">Identity &amp; Mail</span>
-              <span class="stack-val" data-i18n="st_v_auth">OIDC SSO, Microsoft Entra ID &amp; Google Sign-In, OAuth 2.1 PKCE MCP server, Google/M365 Calendar OAuth2, Wortlaut.Cloud Robot mail</span>
+              <span class="stack-val" data-i18n="st_v_auth">OIDC SSO, Microsoft Entra ID &amp; Google Sign-In, OAuth 2.1 PKCE MCP server, Google/M365 Calendar OAuth2, Meet Robot mail</span>
             </div>
             <div class="stack-row">
               <span class="stack-key" data-i18n="st_k_lic">License</span>
@@ -955,9 +963,9 @@ claude mcp add --transport http wortlaut \
             </div>
 
             <div class="stack-actions">
-              <a href="https://github.com/mayflower/wortlaut" target="_blank" rel="noopener noreferrer" class="btn btn-primary" data-i18n="sh_btn_repo">View on GitHub</a>
-              <a href="https://github.com/mayflower/wortlaut/blob/main/docs/deployment.md" target="_blank" rel="noopener noreferrer" class="btn btn-secondary" data-i18n="sh_btn_docs">Deployment Docs</a>
-              <a href="https://github.com/mayflower/wortlaut/blob/main/CHANGELOG.md" target="_blank" rel="noopener noreferrer" class="btn btn-secondary">Changelog 0.2.0</a>
+              <a href="https://github.com/mayflower/meet" target="_blank" rel="noopener noreferrer" class="btn btn-primary" data-i18n="sh_btn_repo">View on GitHub</a>
+              <a href="https://github.com/mayflower/meet/blob/main/docs/deployment.md" target="_blank" rel="noopener noreferrer" class="btn btn-secondary" data-i18n="sh_btn_docs">Deployment Docs</a>
+              <a href="https://github.com/mayflower/meet/blob/main/CHANGELOG.md" target="_blank" rel="noopener noreferrer" class="btn btn-secondary">Changelog 0.2.0</a>
             </div>
           </div>
         </div>
@@ -971,18 +979,18 @@ claude mcp add --transport http wortlaut \
       <div class="footer-top">
         <a href="#top" class="brand-link">
           <span class="brand-mark" aria-hidden="true">
-            <svg width="16" height="16"><use href="#ic-wave"/></svg>
+            <svg width="26" height="26"><use href="#ic-wave"/></svg>
           </span>
-          <span>Wortlaut.cloud</span>
+          <span>Meet</span>
         </a>
 
         <div class="footer-links">
-          <a href="https://github.com/mayflower/wortlaut" target="_blank" rel="noopener noreferrer">GitHub</a>
-          <a href="https://github.com/mayflower/wortlaut/blob/main/docs/deployment.md" target="_blank" rel="noopener noreferrer" data-i18n="foot_docs">Documentation</a>
-          <a href="https://github.com/mayflower/wortlaut/blob/main/CHANGELOG.md" target="_blank" rel="noopener noreferrer">Changelog</a>
-          <a href="https://github.com/mayflower/wortlaut/tree/main/deploy/helm/wortlaut" target="_blank" rel="noopener noreferrer">Helm Chart</a>
-          <a href="https://github.com/mayflower/wortlaut/issues" target="_blank" rel="noopener noreferrer">Issues</a>
-          <a href="https://github.com/mayflower/wortlaut/blob/main/LICENSE" target="_blank" rel="noopener noreferrer">AGPL-3.0</a>
+          <a href="https://github.com/mayflower/meet" target="_blank" rel="noopener noreferrer">GitHub</a>
+          <a href="https://github.com/mayflower/meet/blob/main/docs/deployment.md" target="_blank" rel="noopener noreferrer" data-i18n="foot_docs">Documentation</a>
+          <a href="https://github.com/mayflower/meet/blob/main/CHANGELOG.md" target="_blank" rel="noopener noreferrer">Changelog</a>
+          <a href="https://github.com/mayflower/meet/tree/main/deploy/helm/meet" target="_blank" rel="noopener noreferrer">Helm Chart</a>
+          <a href="https://github.com/mayflower/meet/issues" target="_blank" rel="noopener noreferrer">Issues</a>
+          <a href="https://github.com/mayflower/meet/blob/main/LICENSE" target="_blank" rel="noopener noreferrer">AGPL-3.0</a>
         </div>
       </div>
 

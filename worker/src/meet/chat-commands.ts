@@ -4,7 +4,7 @@ export const HOST_SUFFIX_RE =
 const NOTETAKER_BOT_RE =
   /\b(fireflies(\.ai)?|otter(\.ai)?|read\.ai|fathom|tl;dv|tldv|meetgeek|fellow(\.app)?|avoma|sembly|supernormal|grain|krisp|tactiq|airgram|notta|nyota|circleback|sonnet|bluedot|granola|notetaker|note[\s-]*taker|meeting[\s-]*bot|ai[\s-]*notetaker|ai[\s-]*assistant)\b/i;
 
-const SELF_OR_UI_TEXT_RE = /^(?:wortlaut(?:\b.*)?|you|sie|ich)$/i;
+const SELF_OR_UI_TEXT_RE = /^(?:meet(?:\s*\([^)]*\))?|you|sie|ich)$/i;
 
 export const UI_CHROME_TEXT_RE =
   /(vollständigen videofeed|full video|bildausschnitt|reframing)/i;
@@ -25,10 +25,17 @@ function normalizeChatCommandInput(
   if (typeof rawText !== 'string') return null;
   const cleaned = rawText.trim().replace(/\s+/g, ' ');
   if (!cleaned || cleaned.length > maxLen || BOT_INTRO_OR_URL_RE.test(cleaned)) return null;
-  const hasMention = /^[@#]?wortlaut(?:\.cloud|\s+demo)?\b/i.test(cleaned);
-  const stripped = cleaned
-    .replace(/^[@#]?wortlaut(?:\.cloud|\s+demo)?(?:\s*\([^)]*\))?[\s,:;-]*/i, '')
-    .trim();
+  // Explicit bot mention only: avoid false positives on English verb phrases like
+  // "meet tomorrow" or "meet no resistance".
+  const hasMention =
+    /^[@#]meet\b/i.test(cleaned) ||
+    /^meet(?:\s*\([^)]*\))?\s*[:,;-]\s*/i.test(cleaned) ||
+    /^meet\s+(?:pause|pausieren|resume|weiter|continue|fortsetzen|no|nein|stop|stopp|opt[\s_-]*out)\b/i.test(
+      cleaned,
+    );
+  const stripped = hasMention
+    ? cleaned.replace(/^[@#]?meet(?:\s*\([^)]*\))?[\s,:;-]*/i, '').trim()
+    : cleaned;
   return stripped ? {hasMention, stripped} : null;
 }
 

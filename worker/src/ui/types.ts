@@ -553,9 +553,9 @@ export interface ProtocolAskResponse {
 
 export function formatBotDisplayName(
   recording: { guest_name?: string | null; owner_email?: string | null },
-  assistantName = 'wortlaut'
+  assistantName = 'Meet'
 ): string {
-  const base = (recording.guest_name || assistantName || 'wortlaut').trim() || 'wortlaut';
+  const base = (recording.guest_name || assistantName || 'Meet').trim() || 'Meet';
   const rawOwner = (recording.owner_email || '').trim();
   if (!rawOwner) return base;
   const local = rawOwner.split('@')[0].trim();
@@ -583,7 +583,7 @@ export function formatBotDisplayName(
 
 declare global {
   interface Window {
-    __WORTLAUT_BOOT__?: {
+    __MEET_BOOT__?: {
       failureReasons?: Record<string, string>;
       instance?: InstanceInfo;
     };

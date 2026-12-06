@@ -181,12 +181,12 @@ function renewGuest(guest: {access_token: string}) {
 
 declare global {
   interface Window {
-    wortlaut: {start: typeof start; stop: typeof stop; renewGuest: typeof renewGuest;
+    meetSdk: {start: typeof start; stop: typeof stop; renewGuest: typeof renewGuest;
       inspectReceivers: typeof inspectReceivers; state: typeof state};
-    wortlautAudioTest: (seconds?: number, restart?: boolean) => Promise<AudioFixture[]>;
+    meetAudioTest: (seconds?: number, restart?: boolean) => Promise<AudioFixture[]>;
   }
 }
-window.wortlaut = {start, stop, renewGuest, inspectReceivers, state};
+window.meetSdk = {start, stop, renewGuest, inspectReceivers, state};
 
 // Explicit synthetic fixture entry point, never selected by the worker/provider path.
 type AudioFixture = {frequency: number; samples: number; duplicates: number;
@@ -194,7 +194,7 @@ type AudioFixture = {frequency: number; samples: number; duplicates: number;
   gaps: Record<string, unknown>[]; final_sample: number;
   audio_clock?: import('./capture').AudioClock;
   parts: {metadata: import('./chunks').Chunk; pcm: number[]}[]};
-window.wortlautAudioTest = async (seconds = 0.5, restart = false) => {
+window.meetAudioTest = async (seconds = 0.5, restart = false) => {
   const producer = new AudioContext({sampleRate: 48000});
   const receiver = new AudioCapture(worklets); await receiver.initialize();
   const meetingId = crypto.randomUUID(), attemptId = crypto.randomUUID();

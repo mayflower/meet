@@ -1,6 +1,5 @@
 import {
   ArrowLeft,
-  AudioLines,
   BookOpen,
   Calendar,
   FileText,
@@ -38,6 +37,7 @@ import {
   type UiLang,
 } from '../i18n';
 import { useThemeMode, type ThemeMode } from './ui/primitives';
+import { MeetMark } from './ui/MeetLogo';
 
 export type NavSection =
   | 'meetings'
@@ -184,18 +184,15 @@ export function ReaderTopBar({
               onReturnToAccount();
             }
           }}
-          title={tr(
-            'Zur Wortlaut.cloud Übersicht',
-            'Go to Wortlaut.cloud overview'
-          )}
+          title={tr('Zur Meet-Übersicht', 'Go to Meet overview')}
           className="group flex items-center gap-2 rounded-lg px-1.5 py-1 no-underline transition-colors hover:bg-[var(--color-background-muted)]"
         >
           <span className="flex h-7 w-7 items-center justify-center rounded-lg wl-brand-badge">
-            <AudioLines className="h-4 w-4" />
+            <MeetMark size={24} />
           </span>
           <HStack gap={1.5} vAlign="center">
             <Text type="body" weight="bold">
-              Wortlaut.cloud
+              Meet
             </Text>
             <span id="health-dot" className="inline-flex items-center gap-1">
               <StatusDot
@@ -326,10 +323,10 @@ export function HeaderBar({
           <SideNavHeading
             icon={
               <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg wl-brand-badge">
-                <AudioLines className="h-4 w-4" />
+                <MeetMark size={24} />
               </span>
             }
-            heading="Wortlaut.cloud"
+            heading="Meet"
             headingHref="#view=meetings"
             headerEndContent={
               <span id="health-dot" className="inline-flex items-center gap-1">

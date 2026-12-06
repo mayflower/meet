@@ -1,6 +1,6 @@
 #!/bin/sh
-# Runs an isolated end-to-end verification in a local kind cluster ("wortlaut-e2e")
-# using charts/wortlaut (bundled PostgreSQL + RustFS + configurable ASR backend).
+# Runs an isolated end-to-end verification in a local kind cluster ("meet-e2e")
+# using charts/meet (bundled PostgreSQL + RustFS + configurable ASR backend).
 #
 # Usage:
 #   ./scripts/e2e-kind.sh                                   # In-cluster Parakeet CPU smoke
@@ -10,12 +10,12 @@
 set -eu
 cd "$(dirname "$0")/.."
 
-CLUSTER_NAME="${WORTLAUT_E2E_CLUSTER:-wortlaut-e2e}"
-NAMESPACE="${WORTLAUT_E2E_NAMESPACE:-wortlaut}"
+CLUSTER_NAME="${MEET_E2E_CLUSTER:-meet-e2e}"
+NAMESPACE="${MEET_E2E_NAMESPACE:-meet}"
 KC=".dev/kind-e2e-kubeconfig"
-PORT="${WORTLAUT_E2E_PORT:-34612}"
-ASR_BACKEND="${WORTLAUT_ASR_BACKEND:-parakeet}"
-ASR_DEVICE="${WORTLAUT_ASR_DEVICE:-cpu}"
+PORT="${MEET_E2E_PORT:-34612}"
+ASR_BACKEND="${MEET_ASR_BACKEND:-parakeet}"
+ASR_DEVICE="${MEET_ASR_DEVICE:-cpu}"
 KEEP_CLUSTER="${KEEP_CLUSTER:-true}"
 PROVIDERS="${PROVIDER:-}"
 PF_PID=""
@@ -49,33 +49,33 @@ fi
 
 if [ "$ASR_BACKEND" = "parakeet" ] && [ "$ASR_DEVICE" = "cpu" ]; then
   ASR_DOCKERFILE="services/asr/Dockerfile.cpu"
-  ASR_TAG="wortlaut-asr-cpu:e2e"
+  ASR_TAG="meet-asr-cpu:e2e"
   ASR_SET="images.asrCpu=${ASR_TAG}"
 else
   ASR_DOCKERFILE="services/asr/Dockerfile"
-  ASR_TAG="wortlaut-asr:e2e"
+  ASR_TAG="meet-asr:e2e"
   ASR_SET="images.asr=${ASR_TAG}"
 fi
 
-docker build --file services/meeting/Dockerfile --tag wortlaut-meeting:e2e .
-docker build --file services/worker/Dockerfile --tag wortlaut-worker:e2e .
+docker build --file services/meeting/Dockerfile --tag meet-meeting:e2e .
+docker build --file services/worker/Dockerfile --tag meet-worker:e2e .
 docker build --file "$ASR_DOCKERFILE" --tag "$ASR_TAG" .
 
-kind load docker-image wortlaut-meeting:e2e wortlaut-worker:e2e "$ASR_TAG" --name "$CLUSTER_NAME"
+kind load docker-image meet-meeting:e2e meet-worker:e2e "$ASR_TAG" --name "$CLUSTER_NAME"
 
-helm --kubeconfig "$KC" upgrade --install wortlaut ./charts/wortlaut \
+helm --kubeconfig "$KC" upgrade --install meet ./charts/meet \
   --namespace "$NAMESPACE" --create-namespace \
-  --set host=wortlaut.local \
+  --set host=meet.local \
   --set bundled.enabled=true \
   --set ingress.enabled=false \
-  --set images.meeting=wortlaut-meeting:e2e \
-  --set images.worker=wortlaut-worker:e2e \
+  --set images.meeting=meet-meeting:e2e \
+  --set images.worker=meet-worker:e2e \
   --set "$ASR_SET" \
   --set images.pullPolicy=Never \
   --set "asr.backend=${ASR_BACKEND}" \
   --set "asr.device=${ASR_DEVICE}"
 
-for pair in "wortlaut-meet:.dev/meet.env" "wortlaut-teams:.dev/teams.env" "wortlaut-zoom:.dev/zoom.env" "wortlaut-webex:.dev/webex.env"; do
+for pair in "meet-google-meet:.dev/meet.env" "meet-teams:.dev/teams.env" "meet-zoom:.dev/zoom.env" "meet-webex:.dev/webex.env"; do
   name="${pair%%:*}"
   file="${pair#*:}"
   if [ -f "$file" ]; then
@@ -85,7 +85,7 @@ for pair in "wortlaut-meet:.dev/meet.env" "wortlaut-teams:.dev/teams.env" "wortl
 done
 
 if [ -f .dev/meet.env ] && [ -f .dev/meet-storage-state.json ]; then
-  meet_secret="$(awk -F= '$1 == "WORTLAUT_MEET_STORAGE_STATE_SECRET" { sub(/^[^=]*=/, ""); gsub(/["'\'']/, ""); print; exit }' .dev/meet.env)"
+  meet_secret="$(awk -F= '$1 == "MEET_MEET_STORAGE_STATE_SECRET" { sub(/^[^=]*=/, ""); gsub(/["'\'']/, ""); print; exit }' .dev/meet.env)"
   if [ -n "$meet_secret" ]; then
     kubectl --kubeconfig "$KC" -n "$NAMESPACE" create secret generic "$meet_secret" \
       --from-file=storage-state.json=.dev/meet-storage-state.json --dry-run=client -o yaml | \
@@ -93,19 +93,19 @@ if [ -f .dev/meet.env ] && [ -f .dev/meet-storage-state.json ]; then
   fi
 fi
 
-kubectl --kubeconfig "$KC" -n "$NAMESPACE" rollout status statefulset/wortlaut-postgres --timeout=180s
-kubectl --kubeconfig "$KC" -n "$NAMESPACE" rollout status statefulset/wortlaut-rustfs --timeout=180s
-kubectl --kubeconfig "$KC" -n "$NAMESPACE" rollout status deployment/wortlaut-asr --timeout=360s
-kubectl --kubeconfig "$KC" -n "$NAMESPACE" rollout status deployment/wortlaut-meeting --timeout=180s
+kubectl --kubeconfig "$KC" -n "$NAMESPACE" rollout status statefulset/meet-postgres --timeout=180s
+kubectl --kubeconfig "$KC" -n "$NAMESPACE" rollout status statefulset/meet-rustfs --timeout=180s
+kubectl --kubeconfig "$KC" -n "$NAMESPACE" rollout status deployment/meet-asr --timeout=360s
+kubectl --kubeconfig "$KC" -n "$NAMESPACE" rollout status deployment/meet-meeting --timeout=180s
 
-MEETING_POD="$(kubectl --kubeconfig "$KC" -n "$NAMESPACE" get pod -l app=wortlaut-meeting -o jsonpath='{.items[0].metadata.name}')"
+MEETING_POD="$(kubectl --kubeconfig "$KC" -n "$NAMESPACE" get pod -l app=meet-meeting -o jsonpath='{.items[0].metadata.name}')"
 kubectl --kubeconfig "$KC" -n "$NAMESPACE" cp worker/test/fixtures/german-a.wav "${MEETING_POD}:/tmp/e2e-german-a.wav"
-kubectl --kubeconfig "$KC" -n "$NAMESPACE" exec -i deploy/wortlaut-meeting -- python3 - <<'PY'
+kubectl --kubeconfig "$KC" -n "$NAMESPACE" exec -i deploy/meet-meeting -- python3 - <<'PY'
 import json, os, time, urllib.request, wave
 import numpy as np
 
-asr_url = os.environ["WORTLAUT_ASR_URL"]
-asr_tok = os.environ["WORTLAUT_ASR_TOKEN"]
+asr_url = os.environ["MEET_ASR_URL"]
+asr_tok = os.environ["MEET_ASR_TOKEN"]
 ready = json.loads(urllib.request.urlopen(asr_url + "/health/ready", timeout=15).read())
 with wave.open("/tmp/e2e-german-a.wav", "rb") as wf:
     sr, ch = wf.getframerate(), wf.getnchannels()
@@ -140,7 +140,7 @@ print(
 )
 PY
 
-kubectl --kubeconfig "$KC" -n "$NAMESPACE" port-forward svc/wortlaut-meeting "${PORT}:8000" >/dev/null 2>&1 &
+kubectl --kubeconfig "$KC" -n "$NAMESPACE" port-forward svc/meet-meeting "${PORT}:8000" >/dev/null 2>&1 &
 PF_PID=$!
 sleep 2
 kill -0 "$PF_PID" 2>/dev/null || { printf 'Port-forward on 127.0.0.1:%s failed (port busy?)\n' "$PORT" >&2; exit 1; }
@@ -149,7 +149,7 @@ curl --fail --silent --retry 15 --retry-delay 1 "http://127.0.0.1:${PORT}/health
 printf 'In-cluster meeting & ASR ready (%s/%s) on http://127.0.0.1:%s\n' "$ASR_BACKEND" "$ASR_DEVICE" "$PORT"
 
 if [ -n "$PROVIDERS" ]; then
-  API_TOKEN="$(kubectl --kubeconfig "$KC" -n "$NAMESPACE" get secret wortlaut-runtime -o jsonpath='{.data.WORTLAUT_API_TOKEN}' | base64 -d)"
+  API_TOKEN="$(kubectl --kubeconfig "$KC" -n "$NAMESPACE" get secret meet-runtime -o jsonpath='{.data.MEET_API_TOKEN}' | base64 -d)"
   OLD_IFS=$IFS
   IFS=','
   for prov in $PROVIDERS; do
@@ -158,8 +158,8 @@ if [ -n "$PROVIDERS" ]; then
     docker run --rm --init --network host --ipc=host --security-opt seccomp=unconfined \
       --user "$(id -u):$(id -g)" \
       -e HOME=/tmp \
-      -e "WORTLAUT_LIVE_API_URL=http://127.0.0.1:${PORT}" \
-      -e "WORTLAUT_LIVE_API_TOKEN=${API_TOKEN}" \
+      -e "MEET_LIVE_API_URL=http://127.0.0.1:${PORT}" \
+      -e "MEET_LIVE_API_TOKEN=${API_TOKEN}" \
       -e "PROVIDER=${prov}" \
       -v "$(pwd):/repo" \
       -w /repo/worker \

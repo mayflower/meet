@@ -1,0 +1,197 @@
+{{- if .Values.bundled.enabled }}
+{{- $existingRuntime := lookup "v1" "Secret" .Release.Namespace .Values.secrets.runtimeSecretName -}}
+{{- $existingStorage := lookup "v1" "Secret" .Release.Namespace .Values.secrets.storageSecretName -}}
+{{- $existingAsr := lookup "v1" "Secret" .Release.Namespace .Values.secrets.asrSecretName -}}
+{{- $existingPg := lookup "v1" "Secret" .Release.Namespace "meet-bundled-postgres" -}}
+{{- $pgPass := randAlphaNum 32 -}}
+{{- if and $existingPg (hasKey $existingPg.data "POSTGRES_PASSWORD") -}}
+  {{- $pgPass = b64dec (index $existingPg.data "POSTGRES_PASSWORD") -}}
+{{- end -}}
+{{- $apiToken := default (randAlphaNum 32) .Values.bundled.apiToken -}}
+{{- if and (not .Values.bundled.apiToken) $existingRuntime (hasKey $existingRuntime.data "MEET_API_TOKEN") -}}
+  {{- $apiToken = b64dec (index $existingRuntime.data "MEET_API_TOKEN") -}}
+{{- end -}}
+{{- $encryptionKey := default (randAlphaNum 32) .Values.bundled.encryptionKey -}}
+{{- if and (not .Values.bundled.encryptionKey) $existingRuntime (hasKey $existingRuntime.data "MEET_ENCRYPTION_KEY") -}}
+  {{- $encryptionKey = b64dec (index $existingRuntime.data "MEET_ENCRYPTION_KEY") -}}
+{{- end -}}
+{{- $s3Secret := randAlphaNum 32 -}}
+{{- if and $existingStorage (hasKey $existingStorage.data "MEET_S3_SECRET_KEY") -}}
+  {{- $s3Secret = b64dec (index $existingStorage.data "MEET_S3_SECRET_KEY") -}}
+{{- end -}}
+{{- $asrToken := randAlphaNum 32 -}}
+{{- if and $existingAsr (hasKey $existingAsr.data "MEET_ASR_TOKEN") -}}
+  {{- $asrToken = b64dec (index $existingAsr.data "MEET_ASR_TOKEN") -}}
+{{- end -}}
+apiVersion: v1
+kind: Secret
+metadata:
+  name: meet-bundled-postgres
+  namespace: {{ .Release.Namespace }}
+type: Opaque
+stringData:
+  POSTGRES_USER: meet
+  POSTGRES_DB: meet
+  POSTGRES_PASSWORD: {{ $pgPass | quote }}
+---
+apiVersion: v1
+kind: Secret
+metadata:
+  name: {{ .Values.secrets.runtimeSecretName }}
+  namespace: {{ .Release.Namespace }}
+type: Opaque
+stringData:
+  MEET_DATABASE_URL: {{ printf "postgresql+psycopg://meet:%s@meet-postgres:5432/meet" $pgPass | quote }}
+  MEET_API_TOKEN: {{ $apiToken | quote }}
+  MEET_ENCRYPTION_KEY: {{ $encryptionKey | quote }}
+---
+apiVersion: v1
+kind: Secret
+metadata:
+  name: {{ .Values.secrets.storageSecretName }}
+  namespace: {{ .Release.Namespace }}
+type: Opaque
+stringData:
+  MEET_S3_ENDPOINT: "http://meet-rustfs:9000"
+  MEET_S3_ACCESS_KEY: "meet-s3"
+  MEET_S3_SECRET_KEY: {{ $s3Secret | quote }}
+---
+apiVersion: v1
+kind: Secret
+metadata:
+  name: {{ .Values.secrets.asrSecretName }}
+  namespace: {{ .Release.Namespace }}
+type: Opaque
+stringData:
+  MEET_ASR_URL: "http://meet-asr:8000"
+  MEET_ASR_TOKEN: {{ $asrToken | quote }}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: meet-postgres
+  namespace: {{ .Release.Namespace }}
+spec:
+  selector:
+    app: meet-postgres
+  ports:
+    - port: 5432
+      targetPort: 5432
+---
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: meet-postgres
+  namespace: {{ .Release.Namespace }}
+spec:
+  serviceName: meet-postgres
+  replicas: 1
+  selector:
+    matchLabels:
+      app: meet-postgres
+  template:
+    metadata:
+      labels:
+        app: meet-postgres
+    spec:
+      automountServiceAccountToken: false
+      securityContext:
+        fsGroup: 999
+      containers:
+        - name: postgres
+          image: postgres:17.12-bookworm
+          ports:
+            - containerPort: 5432
+          envFrom:
+            - secretRef:
+                name: meet-bundled-postgres
+          env:
+            - name: PGDATA
+              value: /var/lib/postgresql/data/pgdata
+          volumeMounts:
+            - name: data
+              mountPath: /var/lib/postgresql/data
+          readinessProbe:
+            exec:
+              command: ["sh", "-c", "pg_isready -U meet -d meet"]
+            periodSeconds: 5
+  volumeClaimTemplates:
+    - metadata:
+        name: data
+      spec:
+        accessModes: ["ReadWriteOnce"]
+        {{- if .Values.bundled.storageClassName }}
+        storageClassName: {{ .Values.bundled.storageClassName | quote }}
+        {{- end }}
+        resources:
+          requests:
+            storage: {{ .Values.bundled.postgresSize }}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: meet-rustfs
+  namespace: {{ .Release.Namespace }}
+spec:
+  selector:
+    app: meet-rustfs
+  ports:
+    - port: 9000
+      targetPort: 9000
+---
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: meet-rustfs
+  namespace: {{ .Release.Namespace }}
+spec:
+  serviceName: meet-rustfs
+  replicas: 1
+  selector:
+    matchLabels:
+      app: meet-rustfs
+  template:
+    metadata:
+      labels:
+        app: meet-rustfs
+    spec:
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+        runAsGroup: 10001
+        fsGroup: 10001
+      containers:
+        - name: rustfs
+          image: rustfs/rustfs:1.0.6
+          args: ["/data"]
+          ports:
+            - containerPort: 9000
+          env:
+            - name: RUSTFS_ACCESS_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: {{ .Values.secrets.storageSecretName }}
+                  key: MEET_S3_ACCESS_KEY
+            - name: RUSTFS_SECRET_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: {{ .Values.secrets.storageSecretName }}
+                  key: MEET_S3_SECRET_KEY
+            - name: RUSTFS_OBS_LOG_DIRECTORY
+              value: ""
+          volumeMounts:
+            - name: data
+              mountPath: /data
+  volumeClaimTemplates:
+    - metadata:
+        name: data
+      spec:
+        accessModes: ["ReadWriteOnce"]
+        {{- if .Values.bundled.storageClassName }}
+        storageClassName: {{ .Values.bundled.storageClassName | quote }}
+        {{- end }}
+        resources:
+          requests:
+            storage: {{ .Values.bundled.rustfsSize }}
+{{- end }}

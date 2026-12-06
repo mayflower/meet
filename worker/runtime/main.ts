@@ -10,20 +10,20 @@ import {ZoomBrowser} from './zoom-browser.js';
 import {isZoomMeeting} from '../src/zoom-url.js';
 import {launchBrowser, nativeMeetInput} from './browser.js';
 
-interface WortlautSdkGlobal {
+interface MeetSdkGlobal {
   stop: (reason: string) => Promise<void> | void;
   inspectReceivers: () => Promise<Record<string, unknown>> | Record<string, unknown>;
   renewGuest: (guest: unknown) => Promise<void> | void;
   start: (config: {bootstrap: unknown; credential: string; worker_id: string}) => Promise<void>;
   state: Record<string, unknown>;
 }
-type WortlautSdkWindow = Window & {wortlaut?: WortlautSdkGlobal};
+type MeetSdkWindow = Window & {meetSdk?: MeetSdkGlobal};
 
-const api = process.env.WORTLAUT_API_URL;
-const attemptId = process.env.WORTLAUT_ATTEMPT_ID;
-const credential = process.env.WORTLAUT_BOOTSTRAP_CREDENTIAL;
+const api = process.env.MEET_API_URL;
+const attemptId = process.env.MEET_ATTEMPT_ID;
+const credential = process.env.MEET_BOOTSTRAP_CREDENTIAL;
 if (!api || !attemptId || !credential) throw new Error('Worker configuration is incomplete');
-const workerId = process.env.WORTLAUT_WORKER_ID ?? randomUUID();
+const workerId = process.env.MEET_WORKER_ID ?? randomUUID();
 const headers = {Authorization: `Bearer ${credential}`, 'X-Worker-ID': workerId,
   'Content-Type': 'application/json'};
 let sessionDeadline = Infinity;
@@ -112,7 +112,7 @@ async function run(api: string, credential: string) {
         await Promise.race([
           meet
             ? meet.stop(reason)
-            : page.evaluate((r) => (window as WortlautSdkWindow).wortlaut?.stop(r), reason),
+            : page.evaluate((r) => (window as MeetSdkWindow).meetSdk?.stop(r), reason),
           new Promise<never>((_, reject) => {
             timer = setTimeout(() => reject(new Error('Stop deadline exceeded')), 30000);
           }),
@@ -146,7 +146,7 @@ async function run(api: string, credential: string) {
     while (!stopping) {
       const state = meet
         ? await meet.inspect()
-        : (await page.evaluate(() => (window as WortlautSdkWindow).wortlaut!.inspectReceivers()) as Awaited<ReturnType<MeetBrowser['inspect']>>);
+        : (await page.evaluate(() => (window as MeetSdkWindow).meetSdk!.inspectReceivers()) as Awaited<ReturnType<MeetBrowser['inspect']>>);
       await meet?.updateVideoTile({participation: state.participation});
       diagnostics = {capability: state.capability, streams: state.streams,
         configured_speaker_slots: state.configured_speaker_slots, configured_share_slots: state.configured_share_slots,
@@ -163,7 +163,7 @@ async function run(api: string, credential: string) {
         lastMediaLogAt = performance.now();
         // One line per 10 s: the time series of receive counters that the
         // single stored status snapshot cannot provide. No names or tokens.
-        console.log('[wortlaut-media] ' + JSON.stringify({
+        console.log('[meet-media] ' + JSON.stringify({
           participation: state.participation, streams: state.streams,
           audio_samples: state.audio_samples, active_audio_samples: state.active_audio_samples ?? 0,
           clock: state.audio_clock?.state, dom: state.participant_sources?.dom_participants ?? null,
@@ -227,7 +227,7 @@ async function run(api: string, credential: string) {
             Math.min(deadline, guestStopAt));
           if (stopping) return;
           await page.evaluate(
-            (guest) => (window as WortlautSdkWindow).wortlaut?.renewGuest(guest),
+            (guest) => (window as MeetSdkWindow).meetSdk?.renewGuest(guest),
             renewed.guest,
           );
           scheduleGuest(renewed);
@@ -288,11 +288,11 @@ async function run(api: string, credential: string) {
       }
     }
     if (!stopping) {
-      if (!meet) await Promise.race([page.waitForFunction(() => Boolean((window as WortlautSdkWindow).wortlaut),
+      if (!meet) await Promise.race([page.waitForFunction(() => Boolean((window as MeetSdkWindow).meetSdk),
         undefined, {timeout: 30000}), stopped]);
       if (!stopping) await Promise.race([
         Promise.all([
-          meet ? meet.join() : page.evaluate((config) => (window as WortlautSdkWindow).wortlaut!.start(config),
+          meet ? meet.join() : page.evaluate((config) => (window as MeetSdkWindow).meetSdk!.start(config),
             {bootstrap, credential, worker_id: workerId}),
           monitor(),
         ]),
@@ -313,7 +313,7 @@ async function run(api: string, credential: string) {
     try {
       const state = meet
         ? await meet.inspect()
-        : (await page.evaluate(() => (window as WortlautSdkWindow).wortlaut!.state) as Awaited<ReturnType<MeetBrowser['inspect']>>);
+        : (await page.evaluate(() => (window as MeetSdkWindow).meetSdk!.state) as Awaited<ReturnType<MeetBrowser['inspect']>>);
       diagnostics = {capability: state.capability, streams: state.streams,
         configured_speaker_slots: state.configured_speaker_slots, configured_share_slots: state.configured_share_slots,
         audio_samples: state.audio_samples, active_audio_samples: state.active_audio_samples ?? 0,

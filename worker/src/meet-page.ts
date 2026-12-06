@@ -40,9 +40,9 @@ export type MeetBridgeMessage = {attempt_id: string; type: 'control' | 'chunk' |
 
 declare global {
   interface Window {
-    wortlautMeetConfig: MeetCaptureConfig;
-    wortlautMeetBridge: (message: MeetBridgeMessage) => Promise<void>;
-    wortlautMeetReceivers: {connections: Set<RTCPeerConnection>; received: WeakSet<RTCRtpReceiver>;
+    meetCaptureConfig: MeetCaptureConfig;
+    meetCaptureBridge: (message: MeetBridgeMessage) => Promise<void>;
+    meetCaptureReceivers: {connections: Set<RTCPeerConnection>; received: WeakSet<RTCRtpReceiver>;
       encodedReserved: WeakSet<RTCPeerConnection>;
       receiverStreams?: WeakMap<RTCRtpReceiver, string[]>;
       receiverMediaStreams?: WeakMap<RTCRtpReceiver, MediaStream>;
@@ -57,7 +57,7 @@ declare global {
       onRemoteDescription?: (sdp: string) => void;
       observe?: (receiver: RTCRtpReceiver, pc: RTCPeerConnection) => void;
       isReceiverOptedOut?: (receiver: RTCRtpReceiver) => boolean};
-    wortlautMeet: {stop: () => Promise<boolean>; inspect: () => MeetCaptureState & {audio_clock: AudioClock};
+    meetCapture: {stop: () => Promise<boolean>; inspect: () => MeetCaptureState & {audio_clock: AudioClock};
       haltKeyframes?: () => void;
       syncOptedOut?: (items: string[]) => boolean};
   }
@@ -143,7 +143,7 @@ type EncodedObservation = {id: number; pc: RTCPeerConnection; transform?: RTCRtp
 
 // The small receiver hook runs before Meet; this bundle is loaded before join. It has no backend
 // credentials, provider login cookies, API URL or direct backend connection.
-const config = window.wortlautMeetConfig;
+const config = window.meetCaptureConfig;
 if (config.provider === 'webex'
   ? location.origin === 'https://web.webex.com' && /^\/(?:meeting|guest-join-meeting)$/.test(location.pathname) &&
     !location.search.includes('preload=true')
@@ -242,7 +242,7 @@ function install(config: MeetCaptureConfig) {
       return new Worker(toWorkerScriptUrl(blobUrl));
     },
   });
-  const {connections, received, encodedReserved, receiverStreams, receiverMediaStreams, encodedFrameMeta} = window.wortlautMeetReceivers;
+  const {connections, received, encodedReserved, receiverStreams, receiverMediaStreams, encodedFrameMeta} = window.meetCaptureReceivers;
   const participants = new Map<string, {
     participant_id: string; participant_name: string | null;
     audio_csis: Set<number>; share_audio_csis: Set<number>;
@@ -305,7 +305,7 @@ function install(config: MeetCaptureConfig) {
   }
 
   function syncVideoTileFromChat() {
-    window.wortlautVideoTile?.update({
+    window.meetVideoTile?.update({
       paused: capturePaused,
       ...(optedOutParticipants.size > 0 ? {optedOut: [...optedOutParticipants].slice(0, 64)} : {}),
     });
@@ -1123,7 +1123,7 @@ function install(config: MeetCaptureConfig) {
           `${el.getAttribute('data-tid') ?? ''} ${el.getAttribute('data-cid') ?? ''}`,
         );
       const mediaElements = Array.from(
-        el.querySelectorAll('audio:not([data-wortlaut-keepalive]), video:not([data-wortlaut-keyframe-probe])'),
+        el.querySelectorAll('audio:not([data-meet-keepalive]), video:not([data-meet-keyframe-probe])'),
       ).slice(0, 8);
       const hasVirtualSelfVideo = mediaElements.some((media) => {
         const ownerTile = media.closest(
@@ -1133,7 +1133,7 @@ function install(config: MeetCaptureConfig) {
         if (ownerTile && ownerTile !== el) return false;
         const src = (media as HTMLMediaElement).srcObject;
         return src instanceof MediaStream && src.getTracks().some(
-          (t) => Boolean((t as MediaStreamTrack & {__wortlautVirtualVideo?: boolean}).__wortlautVirtualVideo),
+          (t) => Boolean((t as MediaStreamTrack & {__meetVirtualVideo?: boolean}).__meetVirtualVideo),
         );
       });
       const selfNameSub = el.querySelector('[data-self-name]');
@@ -1236,7 +1236,7 @@ function install(config: MeetCaptureConfig) {
         const src = (media as HTMLMediaElement).srcObject;
         if (src instanceof MediaStream) {
           if (src.getTracks().some(
-            (t) => Boolean((t as MediaStreamTrack & {__wortlautVirtualVideo?: boolean}).__wortlautVirtualVideo),
+            (t) => Boolean((t as MediaStreamTrack & {__meetVirtualVideo?: boolean}).__meetVirtualVideo),
           )) {
             continue;
           }
@@ -1967,9 +1967,9 @@ function install(config: MeetCaptureConfig) {
     let label = 'default';
     let readyState = 'open';
     if (input && typeof input === 'object' && !(input instanceof ArrayBuffer) &&
-        !ArrayBuffer.isView(input) && '__wortlautChannel' in (input as Record<string, unknown>)) {
-      const env = input as {__wortlautChannel: string; readyState?: string; data: unknown};
-      label = env.__wortlautChannel || 'default';
+        !ArrayBuffer.isView(input) && '__meetChannel' in (input as Record<string, unknown>)) {
+      const env = input as {__meetChannel: string; readyState?: string; data: unknown};
+      label = env.__meetChannel || 'default';
       readyState = env.readyState || 'open';
       raw = env.data;
     }
@@ -2025,7 +2025,7 @@ function install(config: MeetCaptureConfig) {
       sdpHasApplication ||
       channelStats.has('collections') ||
       (pc.getConfiguration?.().iceServers?.length ?? 0) > 0 ||
-      [...(window.wortlautMeetReceivers.dataChannels ?? [])].some((dc) => dc.label === 'collections') ||
+      [...(window.meetCaptureReceivers.dataChannels ?? [])].some((dc) => dc.label === 'collections') ||
       /\bm=application\b/.test(pc.remoteDescription?.sdp ?? '') ||
       /\bm=application\b/.test(pc.localDescription?.sdp ?? '');
     const entry: EncodedObservation = {
@@ -2089,7 +2089,7 @@ function install(config: MeetCaptureConfig) {
     if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', () => resolve(), {once: true});
     else resolve();
   }).then(() => Promise.all([capture.initialize(), initializeObserver()]))
-    .then(() => { window.wortlautMeetReceivers.observe = observe; state.capture_ready = true; })
+    .then(() => { window.meetCaptureReceivers.observe = observe; state.capture_ready = true; })
     .catch(() => { state.reason = 'capture_modules_failed'; })
     .finally(() => { for (const url of modules) URL.revokeObjectURL(url); });
   const keepaliveAudios = new Map<RTCRtpReceiver, {el: HTMLAudioElement; track: MediaStreamTrack}>();
@@ -2128,7 +2128,7 @@ function install(config: MeetCaptureConfig) {
     }
     for (const receiver of receiverStats.keys()) if (!sources.has(receiver)) receiverStats.delete(receiver);
     const next: MediaState['peer_connections'] = [];
-    const frameConnections = window.wortlautMeetReceivers.frameConnections ?? new Set<RTCPeerConnection>();
+    const frameConnections = window.meetCaptureReceivers.frameConnections ?? new Set<RTCPeerConnection>();
     for (const [pc, inFrame] of [...[...connections].map((c) => [c, false] as const),
       ...[...frameConnections].map((c) => [c, true] as const)]) {
       if (next.length >= 16) break;
@@ -2159,7 +2159,7 @@ function install(config: MeetCaptureConfig) {
     void refreshMediaStats().catch(() => {}).finally(() => { refreshingStats = false; });
   }, 2000);
   function mediaState(): MediaState {
-    const meet = [...document.querySelectorAll<HTMLAudioElement>('audio:not([data-wortlaut-keepalive])')]
+    const meet = [...document.querySelectorAll<HTMLAudioElement>('audio:not([data-meet-keepalive])')]
       .filter((el) => el.srcObject instanceof MediaStream);
     const keepalive = [...keepaliveAudios.values()].map((entry) => entry.el);
     const capturedTracks = new Set<string>();
@@ -2199,7 +2199,7 @@ function install(config: MeetCaptureConfig) {
       if (bridgeFailed) return;
       let timer: ReturnType<typeof setTimeout> | undefined;
       try {
-        await Promise.race([window.wortlautMeetBridge(message), new Promise<never>((_, reject) => {
+        await Promise.race([window.meetCaptureBridge(message), new Promise<never>((_, reject) => {
           timer = setTimeout(() => reject(new Error('Bridge deadline')), 5000);
         })]);
       } catch { bridgeFailed = true; state.reason = 'browser_bridge_failed'; }
@@ -2271,11 +2271,11 @@ function install(config: MeetCaptureConfig) {
       }
       if (isParticipantOptedOut(participant_id ?? speaker_id, participant_name)) {
         if (level >= 0.02) {
-          window.wortlautVideoTile?.reportOptOutActivity?.(level);
+          window.meetVideoTile?.reportOptOutActivity?.(level);
         }
         return;
       }
-      window.wortlautVideoTile?.reportAudioActivity?.(level, participant_name ?? null);
+      window.meetVideoTile?.reportAudioActivity?.(level, participant_name ?? null);
     },
     error: (reason) => { state.reason = reason; }};
 
@@ -2462,7 +2462,7 @@ function install(config: MeetCaptureConfig) {
         }
         if (live.size > 64) { state.reason = 'audio_source_limit'; return; }
         const domAudioTracks = new Set<MediaStreamTrack>();
-        for (const el of document.querySelectorAll<HTMLAudioElement>('audio:not([data-wortlaut-keepalive])')) {
+        for (const el of document.querySelectorAll<HTMLAudioElement>('audio:not([data-meet-keepalive])')) {
           const stream = el.srcObject instanceof MediaStream ? el.srcObject : null;
           if (!stream) continue;
           const tracks = stream.getAudioTracks().filter((t) => t.readyState === 'live');
@@ -2486,7 +2486,7 @@ function install(config: MeetCaptureConfig) {
           if (!domAudioTracks.has(receiver.track) && !keepaliveAudios.has(receiver)) {
             try {
               const el = document.createElement('audio');
-              el.dataset.wortlautKeepalive = '1';
+              el.dataset.meetKeepalive = '1';
               el.autoplay = true;
               el.muted = false;
               el.volume = 1;
@@ -2631,10 +2631,10 @@ function install(config: MeetCaptureConfig) {
     owningPc?: RTCPeerConnection,
   ): boolean {
     if (!track) return true;
-    if ((track as MediaStreamTrack & {__wortlautVirtualVideo?: boolean}).__wortlautVirtualVideo) {
+    if ((track as MediaStreamTrack & {__meetVirtualVideo?: boolean}).__meetVirtualVideo) {
       return true;
     }
-    if (track.label.startsWith('wortlaut Live-Protokoll')) {
+    if (track.label.startsWith('meet Live-Protokoll')) {
       return true;
     }
     for (const pc of connections) {
@@ -2915,13 +2915,13 @@ function install(config: MeetCaptureConfig) {
         const excludedCameraSelector =
           '.gallery-video-container, .speaker-active-container, .video-avatar, #sv-active-video, .sharer-client-sharing-canvas-container';
         const isExcludedZoomCanvas = (c: HTMLCanvasElement) =>
-          c === window.wortlautVideoTile?.canvas ||
-          c.hasAttribute('data-wortlaut-video-tile') ||
+          c === window.meetVideoTile?.canvas ||
+          c.hasAttribute('data-meet-video-tile') ||
           /(?:-anno|-anno-presenter)$/i.test(c.id) ||
           Boolean(c.closest(excludedCameraSelector));
         const isValidZoomShareVideo = (v: HTMLVideoElement) => {
           if (
-            v.hasAttribute('data-wortlaut-keyframe-probe') ||
+            v.hasAttribute('data-meet-keyframe-probe') ||
             v.id === 'sharer-client-sharing-canvas' ||
             v.id === 'sharer-client-sharing-video' ||
             v.id === '__ZOOM_SDK_SHARING_VIDEO__' ||
@@ -3002,7 +3002,7 @@ function install(config: MeetCaptureConfig) {
             document.querySelectorAll<HTMLCanvasElement>(
               '#sv-active-video canvas, .speaker-active-container canvas, .gallery-video-container canvas',
             ),
-          ).some((c) => c !== window.wortlautVideoTile?.canvas && !c.hasAttribute('data-wortlaut-video-tile'));
+          ).some((c) => c !== window.meetVideoTile?.canvas && !c.hasAttribute('data-meet-video-tile'));
           if (nonShareCanvas) {
             state.keyframes.dropped_unverified += 1;
           }
@@ -3060,7 +3060,7 @@ function install(config: MeetCaptureConfig) {
       state.keyframes.active_share = true;
 
       let readySubscribedVideo: HTMLVideoElement | null = null;
-      for (const el of document.querySelectorAll<HTMLVideoElement>('video:not([data-wortlaut-keyframe-probe])')) {
+      for (const el of document.querySelectorAll<HTMLVideoElement>('video:not([data-meet-keyframe-probe])')) {
         const src = el.srcObject;
         if (
           src instanceof MediaStream &&
@@ -3082,7 +3082,7 @@ function install(config: MeetCaptureConfig) {
           teardownProbeVideo();
           try {
             const el = document.createElement('video');
-            el.dataset.wortlautKeyframeProbe = '1';
+            el.dataset.meetKeyframeProbe = '1';
             el.autoplay = true;
             el.playsInline = true;
             el.muted = true;
@@ -3119,10 +3119,10 @@ function install(config: MeetCaptureConfig) {
     }
   }
 
-  for (const sdp of window.wortlautMeetReceivers.remoteDescriptions?.splice(0) ?? []) onRemoteDescription(sdp);
-  window.wortlautMeetReceivers.onRemoteDescription = onRemoteDescription;
-  for (const queued of window.wortlautMeetReceivers.dataMessages?.splice(0) ?? []) onDataMessage(queued);
-  window.wortlautMeetReceivers.onDataMessage = onDataMessage;
+  for (const sdp of window.meetCaptureReceivers.remoteDescriptions?.splice(0) ?? []) onRemoteDescription(sdp);
+  window.meetCaptureReceivers.onRemoteDescription = onRemoteDescription;
+  for (const queued of window.meetCaptureReceivers.dataMessages?.splice(0) ?? []) onDataMessage(queued);
+  window.meetCaptureReceivers.onDataMessage = onDataMessage;
   function sampleOptedOutSpeechWindow() {
     const nowPerf = performance.now();
     let optedOutVoiced = false;
@@ -3206,11 +3206,11 @@ function install(config: MeetCaptureConfig) {
       csrc: receiver.getContributingSources().slice(0, 64).map(source),
       ...(safeStats ? {rtp_stats: safeStats} : {})};
   };
-  window.wortlautMeetReceivers.isReceiverOptedOut = (receiver: RTCRtpReceiver): boolean => {
+  window.meetCaptureReceivers.isReceiverOptedOut = (receiver: RTCRtpReceiver): boolean => {
     const match = resolveReceiver(receiver);
     return isParticipantOptedOut(match.signaled_participant_id, match.participant_name);
   };
-  window.wortlautMeet = {
+  window.meetCapture = {
     haltKeyframes: () => {
       sampler.halt();
       teardownProbeVideo();
@@ -3234,7 +3234,7 @@ function install(config: MeetCaptureConfig) {
     },
     inspect: () => {
       scanDomParticipants();
-      for (const dc of window.wortlautMeetReceivers.dataChannels ?? []) {
+      for (const dc of window.meetCaptureReceivers.dataChannels ?? []) {
         getChannelStat(dc.label || 'default', dc.readyState || 'open');
       }
       state.receiver_sources = [...sources].slice(0, 64).map(([receiver, source]) => evidence(receiver, source.id));
@@ -3302,10 +3302,10 @@ function install(config: MeetCaptureConfig) {
       await inspecting;
       await capture.stop();
       await bridge;
-      window.wortlautMeetReceivers.observe = undefined;
-      window.wortlautMeetReceivers.onDataMessage = undefined;
-      window.wortlautMeetReceivers.transformDataSend = undefined;
-      window.wortlautMeetReceivers.onRemoteDescription = undefined;
+      window.meetCaptureReceivers.observe = undefined;
+      window.meetCaptureReceivers.onDataMessage = undefined;
+      window.meetCaptureReceivers.transformDataSend = undefined;
+      window.meetCaptureReceivers.onRemoteDescription = undefined;
       for (const [receiver, entry] of observations) {
         if (entry.transform && receiver.transform === entry.transform) {
           receiver.transform = null;

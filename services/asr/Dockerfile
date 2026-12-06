@@ -16,7 +16,7 @@ RUN uv venv /app/.venv \
       'nvidia-curand~=10.0' \
     && /app/.venv/bin/python -c 'import torch, onnx_asr, onnxruntime; from transformers import AutoModelForMultimodalLM, AutoProcessor' \
     && rm -rf /usr/local/bin/uv /usr/local/bin/pip* /usr/local/lib/python3.14/ensurepip /usr/local/lib/python3.14/site-packages/pip* \
-    && useradd --uid 10001 --create-home wortlaut \
+    && useradd --uid 10001 --create-home meet \
     && mkdir /model-cache \
     && chown 10001:10001 /model-cache
 COPY services/asr/app.py /app/app.py

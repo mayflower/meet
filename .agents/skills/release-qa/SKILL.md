@@ -1,6 +1,6 @@
 ---
 name: release-qa
-description: Complete static QA, Helm chart matrix, Dockerfile Hadolint/Trivy, workflow audit, and migration verification checklist for wortlaut.
+description: Complete static QA, Helm chart matrix, Dockerfile Hadolint/Trivy, workflow audit, and migration verification checklist for meet.
 ---
 
 # Release, Security & Manifest QA
@@ -28,14 +28,14 @@ Load this skill when changing Dockerfiles, Helm charts, Docker Compose files, Gi
 3. **Helm Chart Matrix (must all pass `kubeconform -strict`):**
    - Default (`qwen3` + GPU)
    - `--set bundled.enabled=true --set ingress.enabled=false`
-   - `--set asr.backend=parakeet --set asr.device=cpu` (must select `images.asrCpu`, omit `nvidia.com/gpu`, set `WORTLAUT_ASR_ALLOW_CPU="true"`, and format large capacity values as `int64` integers — never `1.728e+09`)
+   - `--set asr.backend=parakeet --set asr.device=cpu` (must select `images.asrCpu`, omit `nvidia.com/gpu`, set `MEET_ASR_ALLOW_CPU="true"`, and format large capacity values as `int64` integers — never `1.728e+09`)
 
 4. **Docker Compose & `.env.example`:**
    ```sh
    docker compose --env-file .env.example config --quiet
    docker compose --env-file .env.example -f docker-compose.yml -f docker-compose.gpu.yml config --quiet
    ```
-   Verify default Compose resolves to `parakeet`/`cpu` (`wortlaut-asr-cpu`) and GPU override resolves to `qwen3`/`cuda` (`wortlaut-asr`).
+   Verify default Compose resolves to `parakeet`/`cpu` (`meet-asr-cpu`) and GPU override resolves to `qwen3`/`cuda` (`meet-asr`).
 
 5. **Python/TS QA & Alembic Head:**
    ```sh

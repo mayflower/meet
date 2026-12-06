@@ -19,7 +19,7 @@ import {
   useI18n,
 } from './i18n';
 
-const THEME_STORAGE_KEY = 'wortlaut_theme_mode';
+const THEME_STORAGE_KEY = 'meet_theme_mode';
 
 function loadInitialThemeMode(): ThemeMode {
   try {

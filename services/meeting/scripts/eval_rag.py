@@ -24,9 +24,9 @@ from typing import Any
 # Pin thread / tokenizer env before importing numpy / onnxruntime / tokenizers.
 os.environ.setdefault("OMP_NUM_THREADS", "2")
 os.environ.setdefault("TOKENIZERS_PARALLELISM", "false")
-os.environ.setdefault("WORTLAUT_API_TOKEN", "eval-api-token")
-os.environ.setdefault("WORTLAUT_ENABLE_PROCESSING", "false")
-os.environ.setdefault("WORTLAUT_ENABLE_RAG_QUERY_EXPANSION", "false")
+os.environ.setdefault("MEET_API_TOKEN", "eval-api-token")
+os.environ.setdefault("MEET_ENABLE_PROCESSING", "false")
+os.environ.setdefault("MEET_ENABLE_RAG_QUERY_EXPANSION", "false")
 
 from alembic import command
 from alembic.config import Config
@@ -34,10 +34,10 @@ from sqlalchemy import create_engine, func, select, text
 from sqlalchemy.engine import Engine, make_url
 from sqlalchemy.orm import Session
 
-from wortlaut import database as database_module
-from wortlaut import rag
-from wortlaut.glossary import glossary_term_key
-from wortlaut.models import (
+from meet import database as database_module
+from meet import rag
+from meet.glossary import glossary_term_key
+from meet.models import (
     AsrJob,
     Attempt,
     AudioStream,
@@ -47,8 +47,8 @@ from wortlaut.models import (
     RecordingKeyframe,
     TranscriptSegment,
 )
-from wortlaut.oidc import Principal
-from wortlaut.settings import Settings, get_settings
+from meet.oidc import Principal
+from meet.settings import Settings, get_settings
 
 MEETING_DIR = Path(__file__).resolve().parents[1]
 REPO_ROOT = MEETING_DIR.parents[1]
@@ -60,7 +60,7 @@ BUCKETS = ("exact_entity", "paraphrased", "cross_lingual", "pronoun_followup", "
 def _resolve_database_url(explicit: str | None) -> str:
     if explicit:
         return explicit
-    configured = os.getenv("WORTLAUT_TEST_DATABASE_URL")
+    configured = os.getenv("MEET_TEST_DATABASE_URL")
     if configured:
         return configured
     local_file = REPO_ROOT / ".dev" / "runtime.env"
@@ -68,9 +68,9 @@ def _resolve_database_url(explicit: str | None) -> str:
         values = dict(
             line.split("=", 1) for line in local_file.read_text(encoding="utf-8").splitlines()
         )
-        url = make_url(values["WORTLAUT_DATABASE_URL"])
+        url = make_url(values["MEET_DATABASE_URL"])
         return url.set(host="127.0.0.1", port=34632).render_as_string(hide_password=False)
-    msg = "PostgreSQL URL required: pass --database-url or set WORTLAUT_TEST_DATABASE_URL."
+    msg = "PostgreSQL URL required: pass --database-url or set MEET_TEST_DATABASE_URL."
     raise RuntimeError(msg)
 
 
@@ -115,17 +115,17 @@ def _seed_eval_corpus(
         rec_key = str(rec_spec["key"])
         now = datetime.fromisoformat(str(rec_spec["starts_at"]))
         origin_iso = now.isoformat()
-        rec_id = uuid.uuid5(uuid.NAMESPACE_URL, f"wortlaut-eval:rec:{rec_key}")
-        att_id = uuid.uuid5(uuid.NAMESPACE_URL, f"wortlaut-eval:att:{rec_key}")
-        stream_pk = uuid.uuid5(uuid.NAMESPACE_URL, f"wortlaut-eval:stream-pk:{rec_key}")
-        stream_ext = uuid.uuid5(uuid.NAMESPACE_URL, f"wortlaut-eval:stream-ext:{rec_key}")
-        epoch = uuid.uuid5(uuid.NAMESPACE_URL, f"wortlaut-eval:epoch:{rec_key}")
+        rec_id = uuid.uuid5(uuid.NAMESPACE_URL, f"meet-eval:rec:{rec_key}")
+        att_id = uuid.uuid5(uuid.NAMESPACE_URL, f"meet-eval:att:{rec_key}")
+        stream_pk = uuid.uuid5(uuid.NAMESPACE_URL, f"meet-eval:stream-pk:{rec_key}")
+        stream_ext = uuid.uuid5(uuid.NAMESPACE_URL, f"meet-eval:stream-ext:{rec_key}")
+        epoch = uuid.uuid5(uuid.NAMESPACE_URL, f"meet-eval:epoch:{rec_key}")
 
         meta = dict(rec_spec.get("protocol_meta") or {})
         kf_rows: list[RecordingKeyframe] = []
         kf_ctx_map: dict[str, dict[str, Any]] = {}
         for idx, kf in enumerate(rec_spec.get("keyframes") or []):
-            kf_id = uuid.uuid5(uuid.NAMESPACE_URL, f"wortlaut-eval:kf:{rec_key}:{idx}")
+            kf_id = uuid.uuid5(uuid.NAMESPACE_URL, f"meet-eval:kf:{rec_key}:{idx}")
             off = float(kf.get("offset_seconds", 10.0))
             kf_rows.append(
                 RecordingKeyframe(
@@ -470,9 +470,9 @@ def run_evaluation(
     repeats: int,
 ) -> dict[str, Any]:
     fixture = json.loads(eval_set_path.read_text(encoding="utf-8"))
-    os.environ["WORTLAUT_DATABASE_URL"] = database_url
+    os.environ["MEET_DATABASE_URL"] = database_url
     if embedding_model_dir is not None:
-        os.environ["WORTLAUT_EMBEDDING_MODEL_DIR"] = str(embedding_model_dir)
+        os.environ["MEET_EMBEDDING_MODEL_DIR"] = str(embedding_model_dir)
     get_settings.cache_clear()
     rag._reset_embedder_for_tests()
     settings = get_settings()
@@ -578,7 +578,7 @@ def _format_comparison(current: dict[str, Any], baseline: dict[str, Any]) -> str
 
 
 def main(argv: list[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(description="Run wortlaut offline bilingual RAG evaluation.")
+    parser = argparse.ArgumentParser(description="Run meet offline bilingual RAG evaluation.")
     parser.add_argument("--eval-set", type=Path, default=DEFAULT_EVAL_SET)
     parser.add_argument("--split", choices=("dev", "test", "all"), default="all")
     parser.add_argument("--database-url", type=str, default=None)

@@ -103,11 +103,11 @@ export class TeamsBrowser {
     }
 
     // Forbid any live outbound audio sender or any non-virtual video sender.
-    if (await this.page.evaluate(() => [...(window.wortlautMeetReceivers?.connections ?? [])]
+    if (await this.page.evaluate(() => [...(window.meetCaptureReceivers?.connections ?? [])]
       .some(pc => pc.getSenders().some(sender => {
-        const track = sender.track as (MediaStreamTrack & {__wortlautVirtualVideo?: boolean}) | null;
+        const track = sender.track as (MediaStreamTrack & {__meetVirtualVideo?: boolean}) | null;
         if (!track || track.readyState !== 'live' || !track.enabled) return false;
-        return track.kind === 'audio' || !track.__wortlautVirtualVideo;
+        return track.kind === 'audio' || !track.__meetVirtualVideo;
       })))) {
       throw new MeetError('teams_sending_device_active');
     }
@@ -234,7 +234,7 @@ export class TeamsBrowser {
       if (/meeting (?:has )?ended|Besprechung.*beendet/i.test(text)) this.reason = 'meeting_ended';
       if (/meeting not found|Besprechung nicht gefunden/i.test(text)) this.reason = 'meeting_not_found';
     }
-    const state = trusted ? await this.page.evaluate(() => window.wortlautMeet?.inspect()).catch(() => undefined) : undefined;
+    const state = trusted ? await this.page.evaluate(() => window.meetCapture?.inspect()).catch(() => undefined) : undefined;
     this.reason ||= state?.reason ?? '';
     const joinBtn = this.page.getByRole('button', {name: joinLabel})
       .or(this.page.locator('button[data-tid="prejoin-join-button"]'))

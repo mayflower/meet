@@ -14,11 +14,11 @@ from test_calendar import configure, imported, mail
 from test_recordings import API, create, prepare, request_body
 from test_recurrence import NOW
 
-from wortlaut.exports import export_data, render_export
-from wortlaut.models import Recording
-from wortlaut.recurrence import recurrence_pass
-from wortlaut.settings import get_settings
-from wortlaut.validation import normalize_meeting_url
+from meet.exports import export_data, render_export
+from meet.models import Recording
+from meet.recurrence import recurrence_pass
+from meet.settings import get_settings
+from meet.validation import normalize_meeting_url
 
 MEET = "https://meet.google.com/abc-defg-hij"
 
@@ -137,7 +137,7 @@ def test_meet_url_cannot_select_another_destination(url):
 
 
 def test_meet_bootstrap_uses_browser_configuration_without_webex(client, monkeypatch):
-    from wortlaut import app as app_module
+    from meet import app as app_module
 
     def forbidden(*args):
         pytest.fail("Meet invoked Webex guest issuance")
@@ -153,15 +153,15 @@ def test_meet_bootstrap_uses_browser_configuration_without_webex(client, monkeyp
     result = response.json()
     assert result["provider"] == "google_meet"
     assert result["meeting_url"] == MEET
-    assert result["meet"] == {"display_name": "wortlaut", "locale": "de-DE", "auth_mode": "guest"}
+    assert result["meet"] == {"display_name": "Meet", "locale": "de-DE", "auth_mode": "guest"}
     assert "guest" not in result and "sdk_page_url" not in result
-    monkeypatch.setenv("WORTLAUT_ENABLE_GOOGLE_MEET", "false")
+    monkeypatch.setenv("MEET_ENABLE_GOOGLE_MEET", "false")
     get_settings.cache_clear()
     disabled = client.get(f"/v1/attempts/{attempt}/bootstrap", headers=headers)
     assert disabled.status_code == 503
     assert disabled.json()["detail"] == "google_meet_not_configured"
-    monkeypatch.setenv("WORTLAUT_ENABLE_GOOGLE_MEET", "true")
-    monkeypatch.setenv("WORTLAUT_MEET_STORAGE_STATE_SECRET", "wortlaut-meet-browser")
+    monkeypatch.setenv("MEET_ENABLE_GOOGLE_MEET", "true")
+    monkeypatch.setenv("MEET_MEET_STORAGE_STATE_SECRET", "meet-meet-browser")
     get_settings.cache_clear()
     assert (
         client.get(f"/v1/attempts/{attempt}/bootstrap", headers=headers).json()["meet"]["auth_mode"]
@@ -235,13 +235,13 @@ def test_meet_series_update_and_cancel_preserve_provider_and_identity(
 
 
 def test_webex_browser_bootstrap_does_not_issue_sdk_credentials(client, monkeypatch):
-    from wortlaut import app as app_module
+    from meet import app as app_module
 
     def forbidden(*args):
         pytest.fail("Browser guest invoked Webex guest issuance")
 
     monkeypatch.setattr(app_module, "guest_token", forbidden)
-    monkeypatch.setenv("WORTLAUT_ENABLE_WEBEX_BROWSER", "true")
+    monkeypatch.setenv("MEET_ENABLE_WEBEX_BROWSER", "true")
     get_settings.cache_clear()
     identifier = create(client)
     attempt, credential = prepare(client, identifier)
@@ -254,7 +254,7 @@ def test_webex_browser_bootstrap_does_not_issue_sdk_credentials(client, monkeypa
     assert response.headers["Cache-Control"] == "no-store"
     result = response.json()
     assert result["provider"] == "webex"
-    assert result["webex_browser"] == {"display_name": "wortlaut"}
+    assert result["webex_browser"] == {"display_name": "Meet"}
     assert "guest" not in result and "sdk_page_url" not in result
 
 
@@ -288,7 +288,7 @@ def test_teams_rejects_non_meeting_destinations(url):
 
 
 def test_teams_bootstrap_is_independent_and_preserves_passcode(client, database, monkeypatch):
-    from wortlaut import app as app_module
+    from meet import app as app_module
 
     monkeypatch.setattr(app_module, "guest_token", lambda *args: pytest.fail("Webex invoked"))
     url = "https://teams.microsoft.com/meet/123456789?p=fixture-passcode"
@@ -304,14 +304,14 @@ def test_teams_bootstrap_is_independent_and_preserves_passcode(client, database,
     data = response.json()
     assert data["provider"] == "teams"
     assert data["meeting_url"] == url
-    assert data["teams"] == {"display_name": "wortlaut", "locale": "en-US"}
+    assert data["teams"] == {"display_name": "Meet", "locale": "en-US"}
     assert "guest" not in data and "sdk_page_url" not in data and "meet" not in data
-    monkeypatch.setenv("WORTLAUT_ENABLE_TEAMS", "false")
+    monkeypatch.setenv("MEET_ENABLE_TEAMS", "false")
     get_settings.cache_clear()
     disabled = client.get(f"/v1/attempts/{attempt}/bootstrap", headers=headers)
     assert disabled.status_code == 503
     assert disabled.json()["detail"] == "teams_not_configured"
-    monkeypatch.setenv("WORTLAUT_ENABLE_TEAMS", "true")
+    monkeypatch.setenv("MEET_ENABLE_TEAMS", "true")
     get_settings.cache_clear()
     status = client.post(
         f"/v1/attempts/{attempt}/status",
@@ -386,7 +386,7 @@ def test_zoom_rejects_non_meeting_destinations(url):
 
 
 def test_zoom_bootstrap_and_calendar_invite(client, database, monkeypatch):
-    from wortlaut import app as app_module
+    from meet import app as app_module
 
     monkeypatch.setattr(app_module, "guest_token", lambda *args: pytest.fail("Webex invoked"))
     raw_url = "https://us05web.zoom.us/j/12345678901?pwd=fixture-passcode"
@@ -405,15 +405,15 @@ def test_zoom_bootstrap_and_calendar_invite(client, database, monkeypatch):
     data = response.json()
     assert data["provider"] == "zoom"
     assert data["meeting_url"] == expected_url
-    assert data["zoom"] == {"display_name": "wortlaut", "locale": "en-US", "auth_mode": "guest"}
+    assert data["zoom"] == {"display_name": "Meet", "locale": "en-US", "auth_mode": "guest"}
     assert "guest" not in data and "sdk_page_url" not in data and "meet" not in data
-    monkeypatch.setenv("WORTLAUT_ENABLE_ZOOM", "false")
+    monkeypatch.setenv("MEET_ENABLE_ZOOM", "false")
     get_settings.cache_clear()
     disabled = client.get(f"/v1/attempts/{attempt}/bootstrap", headers=headers)
     assert disabled.status_code == 503
     assert disabled.json()["detail"] == "zoom_not_configured"
-    monkeypatch.setenv("WORTLAUT_ENABLE_ZOOM", "true")
-    monkeypatch.setenv("WORTLAUT_ZOOM_STORAGE_STATE_SECRET", "wortlaut-zoom-browser")
+    monkeypatch.setenv("MEET_ENABLE_ZOOM", "true")
+    monkeypatch.setenv("MEET_ZOOM_STORAGE_STATE_SECRET", "meet-zoom-browser")
     get_settings.cache_clear()
     assert (
         client.get(f"/v1/attempts/{attempt}/bootstrap", headers=headers).json()["zoom"]["auth_mode"]
@@ -444,14 +444,14 @@ def test_zoom_bootstrap_and_calendar_invite(client, database, monkeypatch):
 
 
 def test_all_four_providers_enabled_by_default(client, monkeypatch):
-    from wortlaut.ui import _build_instance_info
+    from meet.ui import _build_instance_info
 
     for env_key in (
-        "WORTLAUT_ENABLE_GOOGLE_MEET",
-        "WORTLAUT_ENABLE_TEAMS",
-        "WORTLAUT_ENABLE_ZOOM",
-        "WORTLAUT_ENABLE_WEBEX_BROWSER",
-        "WORTLAUT_WEBEX_SERVICE_TOKEN",
+        "MEET_ENABLE_GOOGLE_MEET",
+        "MEET_ENABLE_TEAMS",
+        "MEET_ENABLE_ZOOM",
+        "MEET_ENABLE_WEBEX_BROWSER",
+        "MEET_WEBEX_SERVICE_TOKEN",
     ):
         monkeypatch.delenv(env_key, raising=False)
     get_settings.cache_clear()
@@ -496,21 +496,16 @@ def test_all_four_providers_enabled_by_default(client, monkeypatch):
 
 
 def test_teams_display_name_sanitization_and_calendar_url_formats():
-    from wortlaut.app import sanitize_teams_display_name
-    from wortlaut.calendar import meeting_link
-    from wortlaut.calendar_oauth import extract_conference_target
-    from wortlaut.validation import normalize_meeting_url
+    from meet.app import sanitize_teams_display_name
+    from meet.calendar import meeting_link
+    from meet.calendar_oauth import extract_conference_target
+    from meet.validation import normalize_meeting_url
 
     # Parentheses & forbidden punctuation break Teams pre-join validation; sanitize cleanly.
-    assert (
-        sanitize_teams_display_name("Wortlaut.cloud (Alex Weber)") == "Wortlaut.cloud - Alex Weber"
-    )
-    assert sanitize_teams_display_name("wortlaut (Max Richter)") == "wortlaut - Max Richter"
-    assert (
-        sanitize_teams_display_name("wortlaut (Björn Müller / R&D)")
-        == "wortlaut - Björn Müller R D"
-    )
-    assert sanitize_teams_display_name("() / :") == "wortlaut"
+    assert sanitize_teams_display_name("Meet (Alex Weber)") == "Meet - Alex Weber"
+    assert sanitize_teams_display_name("meet (Max Richter)") == "meet - Max Richter"
+    assert sanitize_teams_display_name("meet (Björn Müller / R&D)") == "meet - Björn Müller R D"
+    assert sanitize_teams_display_name("() / :") == "meet"
 
     # Unencoded Teams /l/meetup-join/ path with ':' and '@' (decoded by Google/Apple Calendar)
     unencoded = (

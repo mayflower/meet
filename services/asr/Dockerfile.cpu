@@ -14,7 +14,7 @@ RUN uv venv /app/.venv \
       onnxruntime==1.32.0 \
     && /app/.venv/bin/python -c 'import fastapi, huggingface_hub, numpy, onnx_asr, onnxruntime' \
     && rm -rf /usr/local/bin/uv /usr/local/bin/pip* /usr/local/lib/python3.14/ensurepip /usr/local/lib/python3.14/site-packages/pip* \
-    && useradd --uid 10001 --create-home wortlaut \
+    && useradd --uid 10001 --create-home meet \
     && mkdir /model-cache \
     && chown 10001:10001 /model-cache
 COPY services/asr/app.py /app/app.py
@@ -23,9 +23,9 @@ ENV PATH="/app/.venv/bin:$PATH" \
     HF_HOME=/model-cache \
     PYTHONUNBUFFERED=1 \
     PYTHONDONTWRITEBYTECODE=1 \
-    WORTLAUT_ASR_BACKEND=parakeet \
-    WORTLAUT_ASR_DEVICE=cpu \
-    WORTLAUT_ASR_QUANTIZATION=int8
+    MEET_ASR_BACKEND=parakeet \
+    MEET_ASR_DEVICE=cpu \
+    MEET_ASR_QUANTIZATION=int8
 USER 10001:10001
 EXPOSE 8000
 HEALTHCHECK --interval=30s --timeout=5s --start-period=60s --retries=3 \

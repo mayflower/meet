@@ -1,0 +1,242 @@
+{
+  "failure_reasons": {
+    "lobby_timeout": "Tiempo de espera agotado en la sala de espera (el asistente no fue admitido)",
+    "admission_denied": "El anfitrión o el proveedor rechazó la solicitud de acceso",
+    "prejoin_denied": "El proveedor denegó la participación antes de entrar en la reunión",
+    "human_verification_required": "Google Meet requiere una verificación humana / CAPTCHA",
+    "consent_required": "Un diálogo de consentimiento en la reunión bloquea el acceso automático",
+    "teams_auth_required": "Microsoft Teams requiere inicio de sesión con cuenta (acceso de invitado no permitido)",
+    "teams_verification_required": "Microsoft Teams requiere un código de verificación",
+    "teams_prejoin_timeout": "La página de acceso de Microsoft Teams no cargó a tiempo",
+    "zoom_auth_required": "Zoom requiere inicio de sesión o registro por correo electrónico (no se permite acceso invitado anónimo)",
+    "zoom_passcode_required": "Zoom requiere un código de acceso de la reunión (falta o no es válido)",
+    "zoom_web_client_disabled": "El anfitrión desactivó el acceso mediante el cliente web de Zoom",
+    "zoom_prejoin_timeout": "La página de acceso de Zoom no cargó a tiempo",
+    "auth_session_missing": "Falta la sesión de inicio de sesión o ha caducado",
+    "join_button_missing": "No se encontró el botón para unirse en la página de la reunión",
+    "guest_name_missing": "El campo de nombre de invitado no está disponible en la página de la reunión",
+    "guest_name_input_failed": "No se pudo introducir el nombre de invitado",
+    "meeting_not_found": "No se encontró la reunión en el proveedor",
+    "missed": "La franja programada de la reunión ya había vencido antes de empezar",
+    "removed": "La participación terminó desde la conferencia (llamada finalizada para todos o asistente expulsado)",
+    "room_empty": "La sala estuvo vacía o en silencio durante 5 minutos (salida automática)",
+    "worker_failed": "El proceso worker finalizó inesperadamente",
+    "worker_startup_failed": "Falló el inicio del navegador en el worker"
+  },
+  "privacy": {
+    "page_title": "Privacidad y transparencia – {assistant_name}",
+    "open_ui_btn": "Abrir interfaz web →",
+    "language_label": "Idioma",
+    "hero_title": "Aviso de privacidad y transparencia ({assistant_name})",
+    "hero_subtitle": "Información para participantes sobre la transcripción automatizada de reuniones en Google Meet, Microsoft Teams, Zoom y Cisco Webex.",
+    "sec1_heading": "1. ¿Por qué participa {assistant_name} en esta reunión?",
+    "sec1_body": "El asistente {assistant_name_strong} fue invitado por un participante para crear una transcripción escrita con atribución de hablantes. Al unirse, se presenta en el chat de la reunión, indica quién lo invitó y comparte un enlace a este aviso.",
+    "asr_local_parakeet": "un modelo local Parakeet TDT v3 ONNX",
+    "asr_local_qwen3": "un modelo local Qwen3-ASR",
+    "asr_local_generic": "un modelo local de reconocimiento de voz",
+    "ai_pill_local": "100 % autoalojado · Sin envío a la nube externa",
+    "ai_card_title_local": "Sin IA en la nube externa",
+    "ai_card_body_local": "La captura de audio y el reconocimiento de voz se ejecutan exclusivamente en infraestructura autoalojada mediante {asr_local}. No se envía ningún audio ni transcripción a nubes de terceros.",
+    "ai_pill_query": "ASR autoalojado · Expansión externa de búsquedas",
+    "ai_card_title_query": "Reconocimiento de voz local e IA solo para consultas",
+    "ai_card_body_query": "La captura de audio, el reconocimiento de voz{asr_model} y el almacenamiento de actas se ejecutan en infraestructura autoalojada. Solo se envían consultas breves de búsqueda MCP y términos activos del glosario (nunca audio ni texto de transcripciones) al servicio compatible con OpenAI configurado.",
+    "ai_pill_external": "ASR autoalojado · Punto final de IA externo configurado",
+    "ai_card_title_external": "Reconocimiento de voz local y punto final de IA configurado",
+    "ai_card_body_external": "La captura de audio y el reconocimiento de voz{asr_model} se ejecutan en infraestructura autoalojada. Para los resúmenes posteriores, las preguntas interactivas sobre el acta y la extracción de texto de diapositivas, se envían las preguntas junto con extractos relevantes y capturas estables de pantalla (excluyendo hablantes con opt-out y pausas #pause) al punto final compatible con OpenAI configurado por el operador.",
+    "ai_card_body_external_with_query": "La captura de audio y el reconocimiento de voz{asr_model} se ejecutan en infraestructura autoalojada. Para los resúmenes posteriores, las preguntas interactivas sobre el acta, la extracción de texto de diapositivas y la expansión de búsquedas, se envían las preguntas junto con extractos relevantes y capturas estables de pantalla (excluyendo hablantes con opt-out y pausas #pause) al punto final compatible con OpenAI configurado por el operador.",
+    "video_title_keyframes": "Sin huellas vocales ni vídeo de cámara",
+    "video_body_keyframes": "Nunca se graban las cámaras de los participantes ni vídeo continuo; únicamente se capturan instantáneas estáticas (keyframes) de las pantallas compartidas activas para conservar diapositivas y diagramas. La atribución de hablantes se basa exclusivamente en pistas WebRTC aisladas — nunca en huellas vocales biométricas.",
+    "video_title_no_keyframes": "Sin huellas vocales ni vídeo",
+    "video_body_no_keyframes": "No se graba vídeo de cámaras ni pantallas compartidas. La atribución de hablantes se basa exclusivamente en pistas WebRTC aisladas — nunca en huellas vocales biométricas.",
+    "sec2_heading": "2. Control de acceso y retención automática",
+    "access_label": "Acceso a las actas:",
+    "access_body": "Por defecto, solo la persona que invitó al asistente y los invitados confirmados del calendario (además de quienes tengan un enlace compartido de solo lectura) pueden ver la transcripción.",
+    "email_label": "Envío del acta por correo electrónico:",
+    "email_body": "Si el envío de correo está activado en esta instancia, quienes invitaron al asistente reciben el acta una sola vez al finalizar la transcripción. Los destinatarios internos reciben un enlace protegido con inicio de sesión a la interfaz web (sin tokens incrustados); los correos externos no incluyen enlaces web.",
+    "raw_audio_label": "Audio sin procesar:",
+    "raw_audio_body": "Los segmentos PCM temporales por hablante se usan exclusivamente para la transcripción asíncrona y se eliminan automáticamente tras {audio_hours_strong}.",
+    "audio_hours_unit": "{hours} horas",
+    "transcript_days_unit": "{days} días",
+    "retention_keyframes_label": "Transcripciones, capturas de pantalla y exportaciones:",
+    "retention_keyframes_body": "Las transcripciones completadas y las capturas de pantalla caducan automáticamente tras {transcript_days_strong} y pueden eliminarse de inmediato en cualquier momento.",
+    "retention_no_keyframes_label": "Transcripciones y exportaciones:",
+    "retention_no_keyframes_body": "Las transcripciones completadas caducan automáticamente tras {transcript_days_strong} y pueden eliminarse de inmediato en cualquier momento.",
+    "sec3_heading": "3. Exclusión individual por chat y detención de la grabación",
+    "optout_label": "Excluir solo sus propias intervenciones (Chat Opt-out):",
+    "optout_intro": "Escriba simplemente {kbd_no} o {kbd_opt_out} en el chat de la reunión en cualquier momento de la llamada.",
+    "optout_effect_keyframes": "{assistant_name} descarta de inmediato su pista de audio y su pantalla compartida y elimina todas las intervenciones y capturas ya registradas de usted, mientras continúa la transcripción para el resto.",
+    "optout_effect_no_keyframes": "{assistant_name} descarta de inmediato su pista de audio y elimina todas las intervenciones ya registradas de usted, mientras continúa la transcripción para el resto.",
+    "pause_label": "Pausa fuera de acta (Off the record):",
+    "pause_body": "Escriba {kbd_pause} en el chat para pausar al instante la captura de audio y pantalla (el mosaico muestra «OFF THE RECORD» y descarta los medios en memoria) hasta que se envíe {kbd_resume}.",
+    "stop_label": "Detener toda la grabación:",
+    "stop_body": "Retire a {assistant_name_strong} de la lista de participantes o cancele/elimine la grabación en {ui_link}.",
+    "ui_link_text": "la interfaz web de meet"
+  },
+  "oauth": {
+    "consent_title": "Autorizar acceso MCP – {assistant_name}",
+    "consent_heading": "¿Conectar {client_name} con {assistant_name}?",
+    "consent_subtitle": "Este cliente de IA / MCP solicita acceso autenticado a sus reuniones.",
+    "signed_in_label": "Sesión iniciada como",
+    "callback_label": "Callback del cliente",
+    "read_title": "Leer reuniones, transcripciones y calendario (mcp:read)",
+    "read_desc": "Buscar sus grabaciones accesibles y leer transcripciones literales, resúmenes, exportaciones y próximos eventos.",
+    "write_title": "Programar grabaciones y editar actas (mcp:write)",
+    "write_desc": "Iniciar o cancelar grabaciones, actualizar nombres de hablantes/glosario, generar resúmenes y activar la grabación automática del calendario.",
+    "token_label": "Clave API de la instancia o token de sesión",
+    "token_placeholder": "Pegue MEET_API_TOKEN (OIDC no está activado en esta instancia)",
+    "allow_label": "Autorizar cliente",
+    "deny_label": "Cancelar",
+    "revoke_hint": "Puede revisar y revocar los clientes MCP conectados en cualquier momento en la interfaz web de meet en «Clientes MCP e IA».",
+    "invalid_token_error": "Clave API o token de sesión no válidos.",
+    "chooser_title": "Iniciar sesión – {assistant_name}",
+    "chooser_heading": "Inicie sesión para conectar {client_name}",
+    "chooser_subtitle": "Elija su proveedor de identidad para continuar.",
+    "sign_in_with": "Iniciar sesión con {provider_label}"
+  },
+  "mail": {
+    "subject_with_title": "meet · Acta: {title} ({date_short})",
+    "subject_no_title": "meet · Acta ({provider}, {date_short})",
+    "fallback_title": "Reunión ({provider})",
+    "speaker_fallback": "Hablante",
+    "topic_fallback": "Tema",
+    "owner_fallback": "Equipo",
+    "notice_capture_anomaly": "Se señalizaron participantes en la sala, pero no se recibieron paquetes de voz activos (posible problema de captura).",
+    "notice_audio_gaps": "Se produjeron breves cortes de audio durante la grabación.",
+    "notice_failed_asr": "Algunos segmentos de audio no pudieron transcribirse por completo.",
+    "provenance_result_recipient": "Recibe este correo como destinatario configurado de actas de esta instancia de meet.",
+    "provenance_inviter": "Recibe este correo porque programó meet para esta reunión.",
+    "attach_raw_plain": "Adjuntos: Markdown (.md), Texto (.txt), Subtítulos (.vtt), Datos brutos (.json)",
+    "attach_raw_html_label": "Archivos adjuntos:",
+    "attach_raw_html_body": "Acta en Markdown ({md}), transcripción en texto ({txt}), subtítulos ({vtt}) y metadatos estructurados ({json}).",
+    "attach_zip_plain": "Adjuntos: Las cuatro exportaciones completas (.md, .txt, .vtt, .json) se incluyen en el archivo ZIP.",
+    "attach_zip_html_body": "Las cuatro exportaciones completas ({md}, {txt}, {vtt}, {json}) están empaquetadas en el archivo ZIP.",
+    "attach_limit_html_label": "Nota sobre los adjuntos:",
+    "attach_limit_internal_plain": "Las exportaciones completas superan el límite de tamaño de adjuntos. Abra el acta completa en la vista web:\n{url}",
+    "attach_limit_internal_html": "Las exportaciones completas superan el límite de tamaño de adjuntos y no se adjuntaron. Abra el acta completa con el botón superior en la vista web.",
+    "attach_limit_external": "Las exportaciones completas superan el límite de tamaño de adjuntos y no se adjuntaron. Contacte al organizador de la reunión si las necesita.",
+    "transcript_heading_upper": "TRANSCRIPCIÓN",
+    "transcript_heading": "Transcripción",
+    "transcript_empty": "No se detectaron segmentos hablados durante el período de grabación.",
+    "pause_from": "desde {ts}",
+    "pause_label": "Pausa fuera de acta",
+    "transcript_truncated_internal_plain": "… Transcripción completa disponible en el documento Markdown adjunto (.md) y en la vista web.",
+    "transcript_truncated_external_plain": "… Transcripción completa disponible en el documento Markdown adjunto (.md).",
+    "transcript_truncated_internal_html": "Transcripción completa en el documento Markdown adjunto ({md}) o en la vista web interactiva.",
+    "transcript_truncated_external_html": "Transcripción completa en el documento Markdown adjunto ({md}).",
+    "summary_and_actions_heading": "Resumen y tareas",
+    "summary_heading_upper": "RESUMEN",
+    "decisions_heading": "Decisiones",
+    "topics_heading": "Temas y resultados",
+    "due_label": "(Vence: {due})",
+    "todo_heading": "Lista de tareas",
+    "todo_heading_upper": "LISTA DE TAREAS",
+    "todo_empty": "No se acordaron tareas pendientes.",
+    "speakers_heading": "Participación por hablante",
+    "speakers_heading_upper": "PARTICIPACIÓN POR HABLANTE",
+    "speech_summary": "{duration} ({count} hablantes)",
+    "speech_summary_empty": "Audio capturado (no se detectaron segmentos de voz)",
+    "plain_header": "ACTA · {title}",
+    "label_platform": "Plataforma:",
+    "label_period": "Horario:",
+    "label_speech": "Tiempo hablado:",
+    "label_web_view": "Vista web:",
+    "notices_heading_plain": "Notas de la sesión:",
+    "notices_heading_html": "Aviso de la sesión",
+    "slide_singular": "{count} diapositiva compartida",
+    "slide_plural": "{count} diapositivas compartidas",
+    "cta_open_browser": "Abrir acta en el navegador →"
+  },
+  "chat_intro": {
+    "default_inviter": "un participante",
+    "with_keyframes": "{bot_label} ({who}) transcribe esta llamada (+ capturas de diapositivas, sin cámaras). Chat: \"no\" / \"opt out\" | #pause / #resume. Info: {privacy_url}",
+    "without_keyframes": "{bot_label} ({who}) transcribe esta llamada. Chat: \"no\" / \"opt out\" | #pause / #resume. Info: {privacy_url}"
+  },
+  "live_transcript": {
+    "share_audio": "Pantalla compartida",
+    "participant": "Participante"
+  },
+  "templates": {
+    "default": {
+      "name": "Acta estándar",
+      "when_to_use": "Reuniones generales sin formato especializado — bloques temáticos libres con decisiones y tareas.",
+      "summary_guidance": "",
+      "sections": []
+    },
+    "scrum_daily": {
+      "name": "Scrum Daily",
+      "when_to_use": "Standups diarios breves con avances por persona, bloqueos y temas aplazados.",
+      "summary_guidance": "Resume el avance del sprint, bloqueos críticos y prioridades clave del día en 2 o 3 frases concisas.",
+      "sections": [
+        {
+          "title": "Estado y progreso",
+          "instruction": "Resume para cada hablante el trabajo completado y el siguiente foco inmediato, incluyendo IDs de tickets o PR mencionados."
+        },
+        {
+          "title": "Bloqueos y dependencias",
+          "instruction": "Enumera todos los bloqueos, revisiones pendientes, problemas de entorno o dependencias externas junto con quién se ve afectado."
+        },
+        {
+          "title": "Temas aplazados y seguimientos",
+          "instruction": "Registra los temas pospuestos explícitamente del standup para conversaciones de seguimiento."
+        }
+      ]
+    },
+    "architecture_review": {
+      "name": "Revisión de arquitectura",
+      "when_to_use": "Revisiones de diseño técnico, RFC o arquitectura que analizan contexto, compromisos y riesgos.",
+      "summary_guidance": "Resume de forma concisa el problema arquitectónico, la dirección preferida y los compromisos principales.",
+      "sections": [
+        {
+          "title": "Contexto y objetivos",
+          "instruction": "Describe el problema técnico, los servicios o componentes afectados y las restricciones o requisitos clave."
+        },
+        {
+          "title": "Opciones y compromisos",
+          "instruction": "Compara las opciones de diseño analizadas y sus ventajas/desventajas (rendimiento, operación, coste, seguridad)."
+        },
+        {
+          "title": "Riesgos y preguntas abiertas",
+          "instruction": "Documenta riesgos técnicos sin resolver, casos límite de migración y preguntas abiertas por validar."
+        }
+      ]
+    },
+    "customer_discovery": {
+      "name": "Descubrimiento de cliente",
+      "when_to_use": "Llamadas de descubrimiento, requisitos o comentarios de clientes centradas en necesidades, objeciones y próximos pasos.",
+      "summary_guidance": "Resume brevemente la situación del cliente, sus principales requisitos y el resultado concreto de la llamada.",
+      "sections": [
+        {
+          "title": "Contexto y requisitos del cliente",
+          "instruction": "Recoge la situación actual del cliente, casos de uso principales, prioridades y capacidades solicitadas."
+        },
+        {
+          "title": "Puntos de dolor y objeciones",
+          "instruction": "Registra frustraciones con herramientas actuales, inquietudes (seguridad, cumplimiento, integración, presupuesto) y dudas abiertas."
+        },
+        {
+          "title": "Cronograma y próximos pasos",
+          "instruction": "Anota plazos mencionados, responsables clave y próximas demos, propuestas o evaluaciones acordadas."
+        }
+      ]
+    },
+    "retrospective": {
+      "name": "Retrospectiva",
+      "when_to_use": "Retrospectivas de sprint o proyecto que revisan logros, puntos de fricción y mejoras concretas.",
+      "summary_guidance": "Resume las conclusiones principales, fricciones recurrentes y compromisos de mejora más importantes.",
+      "sections": [
+        {
+          "title": "Qué salió bien",
+          "instruction": "Resume los resultados positivos, prácticas efectivas y logros del equipo destacados en la revisión."
+        },
+        {
+          "title": "Qué se puede mejorar",
+          "instruction": "Enumera con objetividad cuellos de botella, fricciones del flujo de trabajo y sus causas raíz."
+        },
+        {
+          "title": "Experimentos y mejoras",
+          "instruction": "Registra los cambios de proceso o experimentos acordados para el próximo ciclo."
+        }
+      ]
+    }
+  }
+}

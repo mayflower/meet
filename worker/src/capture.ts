@@ -166,7 +166,7 @@ export class AudioCapture {
     disableCapturing: () => void;
   } {
     if (!this.useWorkerFallback) {
-      const workletNode = new AudioWorkletNode(this.context, 'wortlaut-pcm', {
+      const workletNode = new AudioWorkletNode(this.context, 'meet-pcm', {
         numberOfInputs: 1, numberOfOutputs: 1, outputChannelCount: [1],
       });
       return {

@@ -152,7 +152,7 @@ export function DiagnosticsTab({
     return failureReasons[endReason] || endReason;
   };
   const origin = typeof window !== 'undefined' ? window.location.origin : '';
-  const curlSnippet = `curl --fail -H "Authorization: Bearer $WORTLAUT_API_TOKEN" "${origin}/v1/recordings/${recording.id}/exports/json"`;
+  const curlSnippet = `curl --fail -H "Authorization: Bearer $MEET_API_TOKEN" "${origin}/v1/recordings/${recording.id}/exports/json"`;
 
   const delivery = recording.delivery;
   const recipients = delivery?.recipients ?? [];

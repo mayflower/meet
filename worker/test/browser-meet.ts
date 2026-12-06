@@ -32,7 +32,7 @@ const assets = new URL('../dist/meet/', import.meta.url);
 const bootstrap: MeetBootstrap = {provider: 'google_meet', meeting_id: randomUUID(), attempt_id: randomUUID(),
   meeting_url: 'https://meet.google.com/abc-defg-hij', deadline: new Date(Date.now() + 60000).toISOString(),
   lobby_timeout_seconds: 30, invited_by: null, invited_by_name: null, meeting_title: null, default_locale: 'de',
-  meet: {display_name: 'wortlaut fixture', locale: 'en-US', auth_mode: 'guest'}};
+  meet: {display_name: 'meet fixture', locale: 'en-US', auth_mode: 'guest'}};
 
 // The fixture serves its own DOM under the expected origin, with restrictive CSP.
 // It proves capture/bridge/lifecycle behavior, never Meet's signaling or identity.
@@ -196,18 +196,18 @@ try {
   assert.equal(browserSurface.language, 'en-US');
   await meet.join();
   assert.equal((await meet.inspect()).participation, 'waiting_admission');
-  assert.equal(await page.evaluate(() => JSON.stringify(window.wortlautMeetConfig).includes('fixture-node-secret')), false);
+  assert.equal(await page.evaluate(() => JSON.stringify(window.meetCaptureConfig).includes('fixture-node-secret')), false);
   assert.equal(await page.evaluate(async () => {
     try {
-      await window.wortlautMeetBridge({type: 'control', attempt_id: 'wrong-attempt', metadata: {}});
+      await window.meetCaptureBridge({type: 'control', attempt_id: 'wrong-attempt', metadata: {}});
       return false;
     } catch { return true; }
   }), true);
   await page.evaluate('window.admit()');
-  await page.waitForFunction(() => window.wortlautMeet.inspect().streams === 2, undefined, {timeout: 15000})
+  await page.waitForFunction(() => window.meetCapture.inspect().streams === 2, undefined, {timeout: 15000})
     .catch(async (error) => { console.error({state: await meet.inspect(), errors}); throw error; });
   await page.waitForTimeout(1100);
-  await page.waitForFunction(() => window.wortlautMeet.inspect().receiver_sources.every((source: any) =>
+  await page.waitForFunction(() => window.meetCapture.inspect().receiver_sources.every((source: any) =>
     source.encoded_transform?.state === 'observing' && source.encoded_transform.frame_count >= 8));
   assert.equal((await meet.inspect()).participation, 'capturing');
   const encodedFrames = (await meet.inspect()).receiver_sources.map((source: any) => source.encoded_transform);
@@ -267,11 +267,11 @@ try {
   ] as const) {
     const guarded = await preparePage('guest', false, false, mode);
     await guarded.meet.join(); await guarded.page.evaluate('window.admit()');
-    await guarded.page.waitForFunction(() => window.wortlautMeet.inspect().active_audio_samples > 16000,
+    await guarded.page.waitForFunction(() => window.meetCapture.inspect().active_audio_samples > 16000,
       undefined, {timeout: 15000});
     if (expected === 'replaced') await guarded.page.evaluate('window.installProviderTransforms()');
-    await guarded.page.waitForFunction((state) => window.wortlautMeet.inspect().receiver_sources.length === 2 &&
-      window.wortlautMeet.inspect().receiver_sources.every((source: any) => source.encoded_transform?.state === state),
+    await guarded.page.waitForFunction((state) => window.meetCapture.inspect().receiver_sources.length === 2 &&
+      window.meetCapture.inspect().receiver_sources.every((source: any) => source.encoded_transform?.state === state),
     expected, {timeout: 10000}).catch(async (error) => {
       console.error(JSON.stringify({encoded_fixture: mode, expected, state: await guarded.meet.inspect(), errors: guarded.errors}));
       throw error;
@@ -297,14 +297,14 @@ try {
   const stalled = await preparePage();
   await stalled.meet.join(); await stalled.page.evaluate('window.admit()');
   await stalled.page.waitForFunction(() => {
-    const inspected = window.wortlautMeet.inspect();
+    const inspected = window.meetCapture.inspect();
     return inspected.audio_samples > 16000 &&
       inspected.receiver_sources.length === 2 &&
       inspected.receiver_sources.every((source: any) => Boolean(source.encoded_transform));
   }, undefined, {timeout: 20000});
   await stalled.page.evaluate(() => (window as any).fixtureWorkers[0].terminate());
-  await stalled.page.waitForFunction(() => window.wortlautMeet.inspect().reason === 'encoded_transform_failed' &&
-    window.wortlautMeet.inspect().receiver_sources.every((source: any) => source.encoded_transform?.state === 'failed'),
+  await stalled.page.waitForFunction(() => window.meetCapture.inspect().reason === 'encoded_transform_failed' &&
+    window.meetCapture.inspect().receiver_sources.every((source: any) => source.encoded_transform?.state === 'failed'),
     undefined, {timeout: 25000});
   await stalled.meet.stop('encoded_transform_failed');
   const failedObserver = await stalled.meet.inspect();
@@ -320,7 +320,7 @@ try {
   const missing = await preparePage('guest', false, true);
   await missing.meet.join();
   await missing.page.evaluate('window.admit()');
-  await missing.page.waitForFunction(() => window.wortlautMeet.inspect().streams === 2,
+  await missing.page.waitForFunction(() => window.meetCapture.inspect().streams === 2,
     undefined, {timeout: 15000});
   await missing.page.waitForTimeout(250);
   await missing.page.evaluate(async () => {
@@ -392,7 +392,7 @@ try {
     await localized.meet.join();
     assert.equal((await localized.meet.inspect()).participation, 'waiting_admission');
     if (labels.join === 'Jetzt teilnehmen') {
-      (localized.meet as any).bootstrap.chat_intro = 'Hallo aus wortlaut';
+      (localized.meet as any).bootstrap.chat_intro = 'Hallo aus meet';
       await localized.page.evaluate(() => {
         document.querySelector('#waiting')!.textContent = '';
         const tile = document.createElement('div');
@@ -419,7 +419,7 @@ try {
     await localized.meet.stop('cancelled');
     assert.deepEqual(await localized.page.evaluate(() => (window as any).labelEvents),
       labels.join === 'Jetzt teilnehmen'
-        ? ['mic-off', 'camera-on', 'join', 'chat-open', 'chat-send:Hallo aus wortlaut', 'leave']
+        ? ['mic-off', 'camera-on', 'join', 'chat-open', 'chat-send:Hallo aus meet', 'leave']
         : ['mic-off', 'camera-on', 'join', 'leave']);
     assert.deepEqual(localized.errors, []);
     await localized.context.close();
@@ -590,7 +590,7 @@ try {
       const selfOuter = document.createElement('div');
       selfOuter.dataset.participantId = 'spaces/testroom/devices/self';
       const selfTile = document.createElement('span');
-      selfTile.dataset.selfName = 'wortlaut';
+      selfTile.dataset.selfName = 'meet';
       selfOuter.append(selfTile);
       const effectsBtn = document.createElement('button');
       effectsBtn.setAttribute('data-panel-id', '3');
@@ -718,7 +718,7 @@ try {
       };
     }, localeCase);
     await lobbyPrewarmed.page.waitForFunction(() =>
-      window.wortlautMeet.inspect().participant_sources.total === 35, undefined, {timeout: 10000});
+      window.meetCapture.inspect().participant_sources.total === 35, undefined, {timeout: 10000});
     await lobbyPrewarmed.page.waitForTimeout(400);
     const lobbyInspected = await lobbyPrewarmed.meet.inspect();
     assert.equal(lobbyInspected.participation, 'waiting_admission',
@@ -733,7 +733,7 @@ try {
     // Simulate host admitting the bot into the call: RTP starts on 1 of 3 receivers + localized controls appear.
     await lobbyPrewarmed.page.evaluate((cfg) => (window as any).admitFromLobby(cfg), localeCase);
     await lobbyPrewarmed.page.waitForFunction(() => {
-      const st = window.wortlautMeet.inspect();
+      const st = window.meetCapture.inspect();
       return st.streams === 1 && st.audio_samples > 0;
     }, undefined, {timeout: 10000});
     const admittedInspected = await lobbyPrewarmed.meet.inspect();
@@ -876,7 +876,7 @@ try {
     const beforeSfu = frames.length;
     await sfuDynamic.meet.join();
     await sfuDynamic.page.evaluate('window.admit()');
-    await sfuDynamic.page.waitForFunction(() => window.wortlautMeet.inspect().streams === 2, undefined, {timeout: 10000});
+    await sfuDynamic.page.waitForFunction(() => window.meetCapture.inspect().streams === 2, undefined, {timeout: 10000});
     await sfuDynamic.page.evaluate(async () => {
       const offerer = new RTCPeerConnection({iceServers: []});
       const answerer = new RTCPeerConnection({iceServers: []});
@@ -1013,7 +1013,7 @@ try {
 
     // Phase 1: Alice on Receiver 0, Bob on Receiver 1 (>= 2.1s so capture.ts 2s rebind hysteresis passes)
     await sfuDynamic.page.waitForFunction(() => {
-      const rs = window.wortlautMeet.inspect().receiver_sources as any[];
+      const rs = window.meetCapture.inspect().receiver_sources as any[];
       return rs.some(r => r.signaled_participant_id === 'spaces/testroom/devices/alice') &&
         rs.some(r => r.signaled_participant_id === 'spaces/testroom/devices/bob');
     }, undefined, {timeout: 10000});
@@ -1022,7 +1022,7 @@ try {
     // Phase 2: Loudest-N switches Receiver 0 from Alice -> Clara while Maria's silent CSRC (0.0002) is ignored
     await sfuDynamic.page.evaluate(() => (window as any).switchSfuToClara());
     await sfuDynamic.page.waitForFunction(() => {
-      const rs = window.wortlautMeet.inspect().receiver_sources as any[];
+      const rs = window.meetCapture.inspect().receiver_sources as any[];
       return rs.some(r => r.signaled_participant_id === 'spaces/testroom/devices/clara') &&
         rs.some(r => r.signaled_participant_id === 'spaces/testroom/devices/bob');
     }, undefined, {timeout: 10000});
@@ -1046,7 +1046,7 @@ try {
     // Phase 3: Mid-call late joiner David arrives via collections delta and takes Receiver 0
     await sfuDynamic.page.evaluate(() => (window as any).lateJoinDavidAndSwitch());
     await sfuDynamic.page.waitForFunction(() => {
-      const st = window.wortlautMeet.inspect();
+      const st = window.meetCapture.inspect();
       const rs = st.receiver_sources as any[];
       return st.participant_sources.total === 5 &&
         rs.some(r => r.signaled_participant_id === 'spaces/testroom/devices/david');
@@ -1123,19 +1123,19 @@ try {
     <div id='webex-state'></div>`,
   }));
   const webex = new WebexBrowser(webexPage, {...bootstrap, provider: 'webex',
-    meeting_url: webexUrl, webex_browser: {display_name: 'wortlaut fixture'}},
+    meeting_url: webexUrl, webex_browser: {display_name: 'meet fixture'}},
   `http://127.0.0.1:${address.port}`, 'fixture-node-secret', randomUUID(), assets);
   await webex.prepare();
   await webexPage.goto(webexUrl);
   await webex.join();
   const webexFrame = webexPage.frames().find(frame => frame.url() === 'https://web.webex.com/meeting')!;
-  assert.equal(await webexFrame.getByRole('textbox', {name: 'Name'}).inputValue(), 'wortlaut fixture');
+  assert.equal(await webexFrame.getByRole('textbox', {name: 'Name'}).inputValue(), 'meet fixture');
   assert.equal(await webexFrame.locator('#webex-video-btn').textContent(), 'Sending video is enabled - click to disable');
   await webex.updateVideoTile({
     participation: 'waiting_admission',
     segments: [{speaker: 'Eva Webex', text: 'Test im Webex-Frame', start: 5}],
   });
-  const webexTileSnap = await webexFrame.evaluate(() => window.wortlautVideoTile?.getSnapshot());
+  const webexTileSnap = await webexFrame.evaluate(() => window.meetVideoTile?.getSnapshot());
   assert.equal(webexTileSnap?.segmentCount, 1);
   assert.equal(webexTileSnap?.lastRenderedText, 'Eva Webex: Test im Webex-Frame');
   assert.equal((await webex.inspect()).participation, 'waiting_admission');
@@ -1238,10 +1238,10 @@ try {
     const teams = new TeamsBrowser(page, {...bootstrap, provider: 'teams', attempt_id: teamsAttemptId, meeting_url: url,
       chat_intro: german ? 'Aufnahme aktiv (Teams DE)' : 'Recording active (Teams EN)',
       deadline: new Date(Date.now() + 60000).toISOString(),
-      teams: {display_name: 'wortlaut fixture', locale: german ? 'de-DE' : 'en-US'}},
+      teams: {display_name: 'meet fixture', locale: german ? 'de-DE' : 'en-US'}},
       `http://127.0.0.1:${address.port}`, 'fixture-node-secret', randomUUID(), assets);
     await teams.prepare(); await page.goto(url); await teams.join();
-    assert.equal(await page.getByRole('textbox').inputValue(), 'wortlaut fixture');
+    assert.equal(await page.getByRole('textbox').inputValue(), 'meet fixture');
     assert.equal(await page.getByRole('radio').isChecked(), true);
     assert.equal((await teams.inspect()).participation, 'waiting_admission',
       'Leave button must not count as admission in lobby');
@@ -1314,11 +1314,11 @@ try {
         },
       });
     });
-    await page.waitForFunction(() => window.wortlautMeet.inspect().audio_samples > 8000,
+    await page.waitForFunction(() => window.meetCapture.inspect().audio_samples > 8000,
       undefined, {timeout: 15000});
     await page.evaluate(() => (window as any).sendTeamsRoster());
     await page.waitForFunction(() => {
-      const inspected = window.wortlautMeet.inspect();
+      const inspected = window.meetCapture.inspect();
       return inspected.participant_sources.available === true &&
         inspected.receiver_sources[0]?.signaled_participant_id === 'alice-session' &&
         inspected.audio_samples > 16000;
@@ -1421,7 +1421,7 @@ try {
         attempt_id: randomUUID(),
         meeting_url: coldTeamsUrl,
         deadline: new Date(Date.now() + 30000).toISOString(),
-        teams: {display_name: 'wortlaut coldroom', locale: 'de-DE'},
+        teams: {display_name: 'meet coldroom', locale: 'de-DE'},
       },
       `http://127.0.0.1:${address.port}`,
       'fixture-node-secret',
@@ -1435,7 +1435,7 @@ try {
     await coldTeams.join();
     assert.deepEqual(await coldTeamsPage.evaluate(() => (window as any).coldTeamsEvents), [
       'dismiss-backdrop',
-      'join-clicked:wortlaut coldroom',
+      'join-clicked:meet coldroom',
     ]);
     assert.equal((await coldTeams.inspect()).participation, 'waiting_admission');
     await coldTeams.stop('cancelled');
@@ -1499,7 +1499,7 @@ try {
         attempt_id: zoomAttemptId,
         meeting_url: zoomUrl,
         deadline: new Date(Date.now() + 60000).toISOString(),
-        zoom: {display_name: 'wortlaut zoom fixture', locale: 'en-US'},
+        zoom: {display_name: 'meet zoom fixture', locale: 'en-US'},
       },
       `http://127.0.0.1:${address.port}`,
       'fixture-node-secret',
@@ -1509,7 +1509,7 @@ try {
     await zoom.prepare();
     await zoomPage.goto(zoomUrl);
     await zoom.join();
-    assert.equal(await zoomPage.locator('#input-for-name').inputValue(), 'wortlaut zoom fixture');
+    assert.equal(await zoomPage.locator('#input-for-name').inputValue(), 'meet zoom fixture');
     assert.equal((await zoom.inspect()).participation, 'waiting_admission');
     // Unrecognized Zoom waiting room text + #wc-container-left + Leave button must ALSO remain waiting_admission!
     await zoomPage.locator('#waiting').evaluate(element => {
@@ -1523,7 +1523,7 @@ try {
     await zoomPage.evaluate(() => (window as any).admitZoomInCall());
     assert.equal((await zoom.inspect()).participation, 'capturing');
     await zoomPage.waitForFunction(() => {
-      const inspected = window.wortlautMeet.inspect();
+      const inspected = window.meetCapture.inspect();
       return inspected.participant_sources.available === true &&
         inspected.participant_sources.sources.some(s => s.participant_id === '4201' && s.participant_name === 'Clara Zoom');
     }, undefined, {timeout: 10000});
@@ -1564,7 +1564,7 @@ try {
       (window as any).__testZoomWorker = w;
     });
     await zoomPage.waitForFunction(() => {
-      const inspected = window.wortlautMeet.inspect();
+      const inspected = window.meetCapture.inspect();
       return inspected.participant_sources.sources.some(
         s => s.participant_id === '16786432' && s.participant_name === 'Älice Zoom' && s.audio_csis.includes(16786433),
       );
@@ -1596,7 +1596,7 @@ try {
       const t0 = performance.now();
       const callStream = await navigator.mediaDevices.getUserMedia({video: {width: 1280, height: 720}});
       const previewTrack = previewStream.getVideoTracks()[0];
-      const callTrack = callStream.getVideoTracks()[0] as MediaStreamTrack & {__wortlautVirtualVideo?: boolean};
+      const callTrack = callStream.getVideoTracks()[0] as MediaStreamTrack & {__meetVirtualVideo?: boolean};
       previewTrack.stop();
 
       const selfTile = document.createElement('div');
@@ -1635,7 +1635,7 @@ try {
         );
       });
       const firstFrameMs = performance.now() - t0;
-      const inspected = window.wortlautMeet.inspect();
+      const inspected = window.meetCapture.inspect();
       const settings = callTrack.getSettings() as MediaTrackSettings & {resizeMode?: string};
       let portraitConstraintRejected = false;
       try {
@@ -1649,7 +1649,7 @@ try {
         audioRejected,
         previewStateAfterStop: previewTrack.readyState,
         callStateAfterPreviewStop: callTrack.readyState,
-        isTaggedVirtual: callTrack.__wortlautVirtualVideo === true,
+        isTaggedVirtual: callTrack.__meetVirtualVideo === true,
         contentHint: callTrack.contentHint,
         width: settings.width,
         height: settings.height,
@@ -1666,7 +1666,7 @@ try {
       };
     });
     assert.deepEqual(mediaCheck.deviceKinds, ['videoinput']);
-    assert.equal(mediaCheck.deviceLabel, 'wortlaut Live-Protokoll');
+    assert.equal(mediaCheck.deviceLabel, 'meet Live-Protokoll');
     assert.equal(mediaCheck.audioRejected, true);
     assert.equal(mediaCheck.previewStateAfterStop, 'ended');
     assert.equal(mediaCheck.callStateAfterPreviewStop, 'live');
@@ -1691,7 +1691,7 @@ try {
       ],
     });
     const rendered = await tileFixture.page.evaluate(() => {
-      const tile = window.wortlautVideoTile!;
+      const tile = window.meetVideoTile!;
       tile.reportAudioActivity(0.45, 'Alice Beispiel');
       const snap = tile.getSnapshot();
       const ctx = tile.canvas.getContext('2d')!;
@@ -1721,7 +1721,7 @@ try {
     // Verify ensureUncroppedSelfVideo clicks Meet's "Vollständigen Videofeed für andere anzeigen" button
     await tileFixture.page.evaluate(() => {
       const selfNode = document.createElement('div');
-      selfNode.setAttribute('data-self-name', 'wortlaut');
+      selfNode.setAttribute('data-self-name', 'meet');
       const fullBtn = document.createElement('button');
       fullBtn.setAttribute('aria-label', 'Vollständigen Videofeed für andere anzeigen');
       fullBtn.textContent = '16:9';
@@ -1747,7 +1747,7 @@ try {
     });
     const pausedInspect = await tileFixture.meet.inspect();
     assert.equal(pausedInspect.participant_sources.paused, true);
-    const pausedTileSnap = await tileFixture.page.evaluate(() => window.wortlautVideoTile?.getSnapshot());
+    const pausedTileSnap = await tileFixture.page.evaluate(() => window.meetVideoTile?.getSnapshot());
     assert.equal(pausedTileSnap?.paused, true);
     assert.equal(pausedTileSnap?.audioActive, false);
 
@@ -1760,11 +1760,11 @@ try {
     const resumedInspect = await tileFixture.meet.inspect();
     assert.equal(resumedInspect.participant_sources.paused ?? false, false);
     assert.ok(typeof resumedInspect.participant_sources.pause_windows?.[0]?.ended_at === 'string');
-    const resumedTileSnap = await tileFixture.page.evaluate(() => window.wortlautVideoTile?.getSnapshot());
+    const resumedTileSnap = await tileFixture.page.evaluate(() => window.meetVideoTile?.getSnapshot());
     assert.equal(resumedTileSnap?.paused, false);
 
     await tileFixture.meet.stop('cancelled');
-    const afterStopSnap = await tileFixture.page.evaluate(() => window.wortlautVideoTile?.getSnapshot());
+    const afterStopSnap = await tileFixture.page.evaluate(() => window.meetVideoTile?.getSnapshot());
     assert.equal(afterStopSnap?.activeTracks, 0);
     await tileFixture.page.evaluate('window.finishProducer?.()');
     await tileFixture.context.close();

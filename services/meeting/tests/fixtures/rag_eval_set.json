@@ -469,7 +469,7 @@
           "speaker": "Jonas",
           "start": 135.0,
           "end": 158.0,
-          "text": "Noch kurz zum GPU-Knoten fuer den ASR-Dienst: Durch die Toleration landet wortlaut-asr exklusiv auf dem NVIDIA-Node, waehrend der Meeting-Dienst auf CPU-Knoten bleibt."
+          "text": "Noch kurz zum GPU-Knoten fuer den ASR-Dienst: Durch die Toleration landet meet-asr exklusiv auf dem NVIDIA-Node, waehrend der Meeting-Dienst auf CPU-Knoten bleibt."
         },
         {
           "speaker": "Miriam",

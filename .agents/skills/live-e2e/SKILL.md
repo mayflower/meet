@@ -1,6 +1,6 @@
 ---
 name: live-e2e
-description: Run isolated kind Kubernetes E2E tests and real live conference provider E2E verification (Google Meet, Microsoft Teams, Cisco Webex, Zoom) against wortlaut.
+description: Run isolated kind Kubernetes E2E tests and real live conference provider E2E verification (Google Meet, Microsoft Teams, Cisco Webex, Zoom) against meet.
 ---
 
 # Live & `kind` E2E Verification
@@ -9,7 +9,7 @@ Use this skill when running end-to-end verification in a local `kind` cluster or
 
 ## Hard Rules
 
-1. **Never touch `~/.kube/config` or existing unrelated clusters.** Always use a dedicated cluster (`wortlaut-e2e`) and project-local kubeconfig (`.dev/kind-e2e-kubeconfig`).
+1. **Never touch `~/.kube/config` or existing unrelated clusters.** Always use a dedicated cluster (`meet-e2e`) and project-local kubeconfig (`.dev/kind-e2e-kubeconfig`).
 2. **Never claim provider acceptance from synthetic tests.** Always report synthetic/in-cluster ASR checks separately from real live conference runs (`google_meet`, `teams`, `webex`, `zoom`).
 3. **Never print or commit secrets.** Host storage states live under ignored `.dev/*-host-state.json` and `.dev/*.env`.
 
@@ -23,7 +23,7 @@ make test-e2e-kind
 PROVIDER=google_meet,teams,webex,zoom make test-e2e-kind
 
 # 3. Switch ASR backend (e.g. Qwen3 on CPU/GPU):
-WORTLAUT_ASR_BACKEND=qwen3 WORTLAUT_ASR_DEVICE=cpu make test-e2e-kind
+MEET_ASR_BACKEND=qwen3 MEET_ASR_DEVICE=cpu make test-e2e-kind
 ```
 
 ## Headless Live Browser Notes (Wayland / Linux without host Xvfb)

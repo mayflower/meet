@@ -9,10 +9,10 @@ from test_ingest import authenticate, begin, source
 from test_processing import audio, send_pcm
 from test_recordings import API
 
-from wortlaut.asr import commit_result, finalize_processing, segment_result
-from wortlaut.calendar import consume_imap_message
-from wortlaut.ingest import capacity_reached, pending_samples
-from wortlaut.models import (
+from meet.asr import commit_result, finalize_processing, segment_result
+from meet.calendar import consume_imap_message
+from meet.ingest import capacity_reached, pending_samples
+from meet.models import (
     AsrJob,
     Attempt,
     AudioChunk,
@@ -24,10 +24,10 @@ from wortlaut.models import (
     Recording,
     TranscriptSegment,
 )
-from wortlaut.processing import segmentation_pass
-from wortlaut.recurrence import recurrence_pass
-from wortlaut.retention import retention_pass
-from wortlaut.settings import get_settings
+from meet.processing import segmentation_pass
+from meet.recurrence import recurrence_pass
+from meet.retention import retention_pass
+from meet.settings import get_settings
 
 
 def test_abandonment_preserves_partial_quality_and_does_not_release_worker(
@@ -226,7 +226,7 @@ def test_calendar_retention_preserves_active_series_and_historical_deduplication
     from icalendar import Calendar
 
     configure(monkeypatch)
-    monkeypatch.setenv("WORTLAUT_CALENDAR_HORIZON_DAYS", "1")
+    monkeypatch.setenv("MEET_CALENDAR_HORIZON_DAYS", "1")
     get_settings.cache_clear()
     now = datetime.now(UTC)
     past = (now - timedelta(days=45)).replace(microsecond=0)
@@ -300,7 +300,7 @@ def test_retention_defers_while_delivery_recipient_sending_and_deletes_children_
 ):
     from test_recordings import create
 
-    from wortlaut.models import Delivery, DeliveryRecipient
+    from meet.models import Delivery, DeliveryRecipient
 
     rec_id = uuid.UUID(create(client, key="retention-sending-child"))
     now = datetime.now(UTC)
@@ -314,7 +314,7 @@ def test_retention_defers_while_delivery_recipient_sending_and_deletes_children_
         db.add(
             Delivery(
                 recording_id=rec_id,
-                message_id=f"<wortlaut.{rec_id.hex}@example.org>",
+                message_id=f"<meet.{rec_id.hex}@example.org>",
                 status="partial",
                 recipients=[],
                 accepted_recipients=[],
@@ -328,7 +328,7 @@ def test_retention_defers_while_delivery_recipient_sending_and_deletes_children_
                 recipient_email="alice@acme.example.org",
                 recipient_class="internal",
                 source="inviter",
-                message_id=f"<wortlaut.{rec_id.hex}.c1@example.org>",
+                message_id=f"<meet.{rec_id.hex}.c1@example.org>",
                 status="sending",
                 sending_started_at=now,
             )

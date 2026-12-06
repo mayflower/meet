@@ -3,9 +3,9 @@
 
   const I18N = {
     en: {
-      page_title: "wortlaut.cloud — Speaker-Accurate Meeting Protocols & MCP Memory. 100% Self-Hosted.",
+      page_title: "mayflower.github.io/meet — Speaker-Accurate Meeting Protocols & MCP Memory. 100% Self-Hosted.",
       meta_desc:
-        "wortlaut.cloud joins Google Meet, Microsoft Teams, Cisco Webex, and Zoom, captures isolated per-speaker audio and screen-share slides, produces structured protocols with timestamp citations, and connects meetings via Hybrid RAG MCP — 100% self-hosted under GNU AGPL-3.0.",
+        "Meet joins Google Meet, Microsoft Teams, Cisco Webex, and Zoom, captures isolated per-speaker audio and screen-share slides, produces structured protocols with timestamp citations, and connects meetings via Hybrid RAG MCP — 100% self-hosted under GNU AGPL-3.0.",
       nav_how: "How it works",
       nav_features: "Features",
       nav_privacy: "Privacy",
@@ -16,14 +16,14 @@
       hero_title_html:
         'Speaker-accurate meeting protocols.<br><span class="hero-subline">100% on your own infrastructure.</span>',
       hero_subtitle:
-        "wortlaut joins Google Meet, Microsoft Teams, Cisco Webex, and Zoom with a transparent live video tile, captures isolated per-speaker audio and screen-share slides, produces structured protocols with clickable timestamp citations, and connects every meeting to your AI tools via Hybrid RAG MCP.",
+        "Meet joins Google Meet, Microsoft Teams, Cisco Webex, and Zoom with a transparent live video tile, captures isolated per-speaker audio and screen-share slides, produces structured protocols with clickable timestamp citations, and connects every meeting to your AI tools via Hybrid RAG MCP.",
       hero_cta_primary: "Self-Host for Free",
       hero_cta_secondary: "Explore Features",
       hero_meta_html:
         '<span>GNU AGPL-3.0</span><span class="hero-meta-sep" aria-hidden="true">·</span><span>Zero Voiceprints</span><span class="hero-meta-sep" aria-hidden="true">·</span><span>30 Languages</span><span class="hero-meta-sep" aria-hidden="true">·</span><span>Local Hybrid RAG &amp; MCP</span><span class="hero-meta-sep" aria-hidden="true">·</span><span>v0.2.0</span>',
       platforms_label: "Runs side-by-side in one instance across all four platforms:",
 
-      ui_window_url: "wortlaut.cloud / meetings / q2-architecture-review",
+      ui_window_url: "mayflower.github.io/meet / meetings / q2-architecture-review",
       ui_badge_done: "Linked in calendar invite",
       ui_nav_meetings: "Meetings",
       ui_nav_calendar: "Calendar",
@@ -69,14 +69,14 @@
         "Link Google Calendar or Microsoft 365 via OAuth2 PKCE (or IMAP/.ics), toggle auto-recording per event with one click, or paste any Meet, Teams, Webex, or Zoom link directly into the workspace.",
       step2_title: "Transparent live join & isolated capture",
       step2_desc:
-        "wortlaut joins with a 1280×720 Horizon video tile showing active speaker and chat controls. It records each participant’s pre-mix WebRTC audio track and verified screen-share slides, while #pause and opt out act instantly.",
+        "Meet joins with a 1280×720 Horizon video tile showing active speaker and chat controls. It records each participant’s pre-mix WebRTC audio track and verified screen-share slides, while #pause and opt out act instantly.",
       step3_title: "Structured protocol, writeback & MCP search",
       step3_desc:
-        "Local 30-language speech recognition and Ollama or OpenAI-compatible protocol synthesis write decisions with [HH:MM:SS] citations back into your calendar invite, send summary mail via Wortlaut.Cloud Robot, and index everything for Hybrid RAG MCP.",
+        "Local 30-language speech recognition and Ollama or OpenAI-compatible protocol synthesis write decisions with [HH:MM:SS] citations back into your calendar invite, send summary mail via Meet Robot, and index everything for Hybrid RAG MCP.",
 
       feat_title: "Built for sovereign teams, verifiable records, and AI workflows",
       feat_desc:
-        "Inspect every layer of wortlaut.cloud 0.2.0 — from local Hybrid RAG MCP search to the in-call Horizon video tile.",
+        "Inspect every layer of mayflower.github.io/meet 0.2.0 — from local Hybrid RAG MCP search to the in-call Horizon video tile.",
       ftab_mcp: "Hybrid RAG & MCP",
       ftab_horizon: "Horizon Tile & #pause",
       ftab_protocol: "Protocols & Slides",
@@ -98,13 +98,13 @@
 
       fhor_title: "Visible presence, live #pause, and instant speaker opt-out",
       fhor_lead:
-        "Participants never wonder whether a meeting is being recorded. wortlaut renders a clean 1280×720 Acoustic Horizon video tile engineered for 3×3 gallery grids, showing active speaker telemetry and literal chat commands at a glance.",
+        "Participants never wonder whether a meeting is being recorded. meet renders a clean 1280×720 Acoustic Horizon video tile engineered for 3×3 gallery grids, showing active speaker telemetry and literal chat commands at a glance.",
       fhor_b1:
         "Type #pause (#pause / #resume) in the meeting chat for immediate Off-the-Record mode: audio PCM buffers are zeroed in RAM and slide capture stops instantly.",
       fhor_b2:
         "Type no or opt out to permanently exclude your own voice and shared slides — existing utterances, audio, keyframes, and RAG chunks are purged immediately.",
       fhor_b3:
-        "State-Only Chroma: Emerald signals active capture; warm Amber signals Off-the-Record pause or waiting-room admission.",
+        "State-Only Chroma: Meet Blue signals active capture; warm Amber signals Off-the-Record pause or waiting-room admission.",
       fhor_preview_label: "Interactive 1280×720 video tile preview",
       ht_mode_live: "Recording Active",
       ht_mode_pause: "Off the Record (#pause)",
@@ -141,13 +141,13 @@
 
       fcal_title: "Zero-friction calendar sync & automatic link writeback",
       fcal_lead:
-        "Connect Google Workspace or Microsoft 365 via OAuth2 PKCE — or invite the bot email via IMAP/.ics. Decide per event with a single click whether wortlaut should attend.",
+        "Connect Google Workspace or Microsoft 365 via OAuth2 PKCE — or invite the bot email via IMAP/.ics. Decide per event with a single click whether meet should attend.",
       fcal_b1:
         "Detects Google Meet, Microsoft Teams, Cisco Webex, and Zoom join URLs automatically across recurring and one-off invites.",
       fcal_b2:
         "Writes the read-only protocol link straight back into the calendar event description as soon as transcription finishes.",
       fcal_b3:
-        'Sends crisp HTML & plain-text summary notifications as "Wortlaut.Cloud Robot" when mail delivery is enabled.',
+        'Sends crisp HTML & plain-text summary notifications as "Meet Robot" when mail delivery is enabled.',
       fcal_card_head: "Upcoming Meetings · OAuth2 Calendar Sync",
       fcal_card_sub: "Click to toggle recording",
       fcal_ev1_t: "Weekly Engineering Sync",
@@ -161,7 +161,7 @@
 
       faud_title: "Isolated pre-mix audio, 30 languages, and your domain glossary",
       faud_lead:
-        "Instead of guessing speakers from a mixed room recording via biometric voiceprints, wortlaut captures each remote WebRTC audio stream separately before mixing and transcribes it locally with Qwen3-ASR 1.7B.",
+        "Instead of guessing speakers from a mixed room recording via biometric voiceprints, meet captures each remote WebRTC audio stream separately before mixing and transcribes it locally with Qwen3-ASR 1.7B.",
       faud_b1:
         "Verified participant-session speaker binding across Meet, Teams, Webex, and Zoom — resilient even during crosstalk.",
       faud_b2:
@@ -231,7 +231,7 @@
       st_k_llm: "Protocol LLM",
       st_v_llm: "Local Ollama or any OpenAI-compatible API (vLLM, LiteLLM, OpenAI) with live /privacy disclosure",
       st_k_auth: "Identity & Mail",
-      st_v_auth: "OIDC SSO, Microsoft Entra ID & Google Sign-In, OAuth 2.1 PKCE MCP server, Google/M365 Calendar OAuth2, Wortlaut.Cloud Robot mail",
+      st_v_auth: "OIDC SSO, Microsoft Entra ID & Google Sign-In, OAuth 2.1 PKCE MCP server, Google/M365 Calendar OAuth2, Meet Robot mail",
       st_k_lic: "License",
       st_v_lic: "GNU AGPL-3.0 · Fully auditable, zero telemetry, zero vendor lock-in",
       sh_btn_repo: "View on GitHub",
@@ -242,9 +242,9 @@
     },
 
     de: {
-      page_title: "wortlaut.cloud — Sprechergenaue Meeting-Protokolle & MCP-Wissensspeicher. 100 % Self-Hosted.",
+      page_title: "mayflower.github.io/meet — Sprechergenaue Meeting-Protokolle & MCP-Wissensspeicher. 100 % Self-Hosted.",
       meta_desc:
-        "wortlaut.cloud nimmt an Google Meet, Microsoft Teams, Cisco Webex und Zoom teil, erfasst getrennte Sprecherspuren und Screen-Share-Folien, erstellt strukturierte Protokolle mit Zeitstempel-Belegen und bindet Meetings per Hybrid-RAG-MCP an — 100 % Self-Hosted unter GNU AGPL-3.0.",
+        "Meet nimmt an Google Meet, Microsoft Teams, Cisco Webex und Zoom teil, erfasst getrennte Sprecherspuren und Screen-Share-Folien, erstellt strukturierte Protokolle mit Zeitstempel-Belegen und bindet Meetings per Hybrid-RAG-MCP an — 100 % Self-Hosted unter GNU AGPL-3.0.",
       nav_how: "Ablauf",
       nav_features: "Funktionen",
       nav_privacy: "Datenschutz",
@@ -255,14 +255,14 @@
       hero_title_html:
         'Sprechergenaue Meeting-Protokolle.<br><span class="hero-subline">100 % auf eigener Infrastruktur.</span>',
       hero_subtitle:
-        "wortlaut nimmt mit einer transparenten Live-Videokachel an Google Meet, Microsoft Teams, Cisco Webex und Zoom teil, erfasst getrennte WebRTC-Sprecherspuren sowie Screen-Share-Folien, erzeugt strukturierte Protokolle mit klickbaren Zeitstempel-Belegen und macht jedes Meeting per Hybrid-RAG-MCP für KI-Clients durchsuchbar.",
+        "Meet nimmt mit einer transparenten Live-Videokachel an Google Meet, Microsoft Teams, Cisco Webex und Zoom teil, erfasst getrennte WebRTC-Sprecherspuren sowie Screen-Share-Folien, erzeugt strukturierte Protokolle mit klickbaren Zeitstempel-Belegen und macht jedes Meeting per Hybrid-RAG-MCP für KI-Clients durchsuchbar.",
       hero_cta_primary: "Kostenlos selbst hosten",
       hero_cta_secondary: "Funktionen entdecken",
       hero_meta_html:
         '<span>GNU AGPL-3.0</span><span class="hero-meta-sep" aria-hidden="true">·</span><span>Ohne Voiceprints</span><span class="hero-meta-sep" aria-hidden="true">·</span><span>30 Sprachen</span><span class="hero-meta-sep" aria-hidden="true">·</span><span>Lokales Hybrid-RAG &amp; MCP</span><span class="hero-meta-sep" aria-hidden="true">·</span><span>v0.2.0</span>',
       platforms_label: "Läuft parallel in einer Instanz für alle vier Plattformen:",
 
-      ui_window_url: "wortlaut.cloud / aufnahmen / q2-architektur-review",
+      ui_window_url: "mayflower.github.io/meet / aufnahmen / q2-architektur-review",
       ui_badge_done: "Im Kalendereintrag verlinkt",
       ui_nav_meetings: "Aufnahmen",
       ui_nav_calendar: "Kalender",
@@ -308,14 +308,14 @@
         "Google Calendar oder Microsoft 365 per OAuth2 PKCE (oder IMAP/.ics) anbinden, Aufnahmen je Termin per Klick steuern oder beliebige Meet-, Teams-, Webex- oder Zoom-Links direkt einfügen.",
       step2_title: "Transparente Live-Kachel & getrennte Erfassung",
       step2_desc:
-        "wortlaut erscheint mit einer 1280×720-Horizon-Videokachel samt Sprecheranzeige und Chat-Befehlen, zeichnet jede WebRTC-Audiospur getrennt sowie verifizierte Folien auf und reagiert sofort auf #pause und opt out.",
+        "meet erscheint mit einer 1280×720-Horizon-Videokachel samt Sprecheranzeige und Chat-Befehlen, zeichnet jede WebRTC-Audiospur getrennt sowie verifizierte Folien auf und reagiert sofort auf #pause und opt out.",
       step3_title: "Protokoll, Kalender-Rückschreibung & MCP-Suche",
       step3_desc:
-        "Lokale Spracherkennung in 30 Sprachen und Ollama oder eine OpenAI-kompatible API schreiben Entscheidungen mit [HH:MM:SS]-Belegen in den Termin, versenden Mails als Wortlaut.Cloud Robot und indexieren alles für Hybrid-RAG-MCP.",
+        "Lokale Spracherkennung in 30 Sprachen und Ollama oder eine OpenAI-kompatible API schreiben Entscheidungen mit [HH:MM:SS]-Belegen in den Termin, versenden Mails als Meet Robot und indexieren alles für Hybrid-RAG-MCP.",
 
       feat_title: "Gebaut für souveräne Teams, überprüfbare Protokolle und KI-Workflows",
       feat_desc:
-        "Alle Bausteine von wortlaut.cloud 0.2.0 — von der lokalen Hybrid-RAG-MCP-Suche bis zur Live-Horizon-Videokachel.",
+        "Alle Bausteine von mayflower.github.io/meet 0.2.0 — von der lokalen Hybrid-RAG-MCP-Suche bis zur Live-Horizon-Videokachel.",
       ftab_mcp: "Hybrid-RAG & MCP",
       ftab_horizon: "Horizon-Kachel & #pause",
       ftab_protocol: "Protokolle & Folien",
@@ -337,13 +337,13 @@
 
       fhor_title: "Sichtbare Präsenz, Live-#pause und sofortiges Opt-out",
       fhor_lead:
-        "Niemand muss raten, ob gerade aufgezeichnet wird. wortlaut rendert eine ruhige 1280×720-Horizon-Videokachel, die selbst im 3×3-Galerieraster lesbar bleibt und aktive Sprecher sowie alle Chat-Kommandos direkt zeigt.",
+        "Niemand muss raten, ob gerade aufgezeichnet wird. meet rendert eine ruhige 1280×720-Horizon-Videokachel, die selbst im 3×3-Galerieraster lesbar bleibt und aktive Sprecher sowie alle Chat-Kommandos direkt zeigt.",
       fhor_b1:
         "#pause (#pause / #weiter / #resume) im Meeting-Chat aktiviert sofort Off-the-Record: PCM-Audiopuffer werden im RAM genullt und die Folienerfassung stoppt augenblicklich.",
       fhor_b2:
         "no oder opt out schließt die eigene Stimme und geteilte Folien dauerhaft aus — vorhandene Beiträge, Audio, Keyframes und RAG-Chunks werden sofort gelöscht.",
       fhor_b3:
-        "State-Only Chroma: Smaragdgrün zeigt aktive Aufzeichnung, warmes Amber signalisiert ausschließlich Off-the-Record-Pause oder Wartebereich.",
+        "State-Only Chroma: Meet-Blau zeigt aktive Aufzeichnung, warmes Amber signalisiert ausschließlich Off-the-Record-Pause oder Wartebereich.",
       fhor_preview_label: "Interaktive Vorschau der 1280×720-Videokachel",
       ht_mode_live: "Aufzeichnung aktiv",
       ht_mode_pause: "Off the Record (#pause)",
@@ -380,13 +380,13 @@
 
       fcal_title: "Nahtloser Kalender-Sync & automatisches Link-Writeback",
       fcal_lead:
-        "Google Workspace oder Microsoft 365 per OAuth2 PKCE verbinden — oder einfach die Bot-Adresse per IMAP/.ics einladen. Per Klick entscheidest du je Termin, ob wortlaut teilnimmt.",
+        "Google Workspace oder Microsoft 365 per OAuth2 PKCE verbinden — oder einfach die Bot-Adresse per IMAP/.ics einladen. Per Klick entscheidest du je Termin, ob meet teilnimmt.",
       fcal_b1:
         "Erkennt Google-Meet-, Microsoft-Teams-, Cisco-Webex- und Zoom-Links automatisch in Einzel- und Serienterminen.",
       fcal_b2:
         "Schreibt den Nur-Lese-Protokolllink unmittelbar nach Abschluss direkt zurück in die Beschreibung des Kalendereintrags.",
       fcal_b3:
-        'Versendet aufgeräumte HTML- & Text-Benachrichtigungen als „Wortlaut.Cloud Robot“, sobald Mailversand aktiv ist.',
+        'Versendet aufgeräumte HTML- & Text-Benachrichtigungen als „Meet Robot“, sobald Mailversand aktiv ist.',
       fcal_card_head: "Anstehende Meetings · OAuth2-Kalendersync",
       fcal_card_sub: "Zum Umschalten klicken",
       fcal_ev1_t: "Wöchentlicher Engineering-Sync",
@@ -400,7 +400,7 @@
 
       faud_title: "Getrenntes Pre-Mix-Audio, 30 Sprachen und dein Fachglossar",
       faud_lead:
-        "Statt Sprecher aus einer gemischten Raumaufnahme per biometrischem Voiceprint zu erraten, greift wortlaut jeden eingehenden WebRTC-Audiostream getrennt vor dem Mix ab und transkribiert lokal mit Qwen3-ASR 1.7B.",
+        "Statt Sprecher aus einer gemischten Raumaufnahme per biometrischem Voiceprint zu erraten, greift meet jeden eingehenden WebRTC-Audiostream getrennt vor dem Mix ab und transkribiert lokal mit Qwen3-ASR 1.7B.",
       faud_b1:
         "Nachgewiesene Teilnehmerbindung über Meet, Teams, Webex und Zoom — verlässlich auch bei gleichzeitigem Sprechen.",
       faud_b2:
@@ -470,7 +470,7 @@
       st_k_llm: "Protokoll-LLM",
       st_v_llm: "Lokales Ollama oder OpenAI-kompatible API (vLLM, LiteLLM, OpenAI) mit dynamischem /privacy",
       st_k_auth: "Identität & Mail",
-      st_v_auth: "OIDC-SSO, Microsoft Entra ID & Google Auth, OAuth-2.1-PKCE-MCP-Server, Google/M365-Kalender-OAuth2, Wortlaut.Cloud Robot",
+      st_v_auth: "OIDC-SSO, Microsoft Entra ID & Google Auth, OAuth-2.1-PKCE-MCP-Server, Google/M365-Kalender-OAuth2, Meet Robot",
       st_k_lic: "Lizenz",
       st_v_lic: "GNU AGPL-3.0 · Vollständig auditierbar, keine Telemetrie, kein Vendor-Lock-in",
       sh_btn_repo: "Auf GitHub ansehen",
@@ -604,7 +604,7 @@
     const urlLang = new URLSearchParams(window.location.search).get("lang");
     if (urlLang === "de" || urlLang === "en") return urlLang;
     try {
-      const saved = localStorage.getItem("wortlaut_site_lang");
+      const saved = localStorage.getItem("meet_site_lang");
       if (saved === "de" || saved === "en") return saved;
     } catch (_) {}
     const navLang = (navigator.language || "en").toLowerCase();
@@ -615,7 +615,7 @@
     const urlTheme = new URLSearchParams(window.location.search).get("theme");
     if (urlTheme === "dark" || urlTheme === "light") return urlTheme;
     try {
-      const saved = localStorage.getItem("wortlaut_site_theme");
+      const saved = localStorage.getItem("meet_site_theme");
       if (saved === "dark" || saved === "light") return saved;
     } catch (_) {}
     return "dark";
@@ -642,7 +642,7 @@
     }
     updateThemeButtonLabel(resolved);
     try {
-      localStorage.setItem("wortlaut_site_theme", resolved);
+      localStorage.setItem("meet_site_theme", resolved);
     } catch (_) {}
   }
 
@@ -762,7 +762,7 @@
     updateThemeButtonLabel(document.documentElement.getAttribute("data-theme") || "dark");
 
     try {
-      localStorage.setItem("wortlaut_site_lang", currentLang);
+      localStorage.setItem("meet_site_lang", currentLang);
     } catch (_) {}
   }
 

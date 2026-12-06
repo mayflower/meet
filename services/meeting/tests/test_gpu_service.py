@@ -26,7 +26,7 @@ def load_service(name):
     return service
 
 
-def result(text="Wortlaut", language="German"):
+def result(text="Meet", language="German"):
     return {
         "text": text,
         "language": language,
@@ -47,7 +47,7 @@ def test_busy_inference_is_rejected_without_running_a_second_model_call(monkeypa
             assert release.wait(5)
             return result()
 
-    monkeypatch.setenv("WORTLAUT_ASR_TOKEN", "fixture-token")
+    monkeypatch.setenv("MEET_ASR_TOKEN", "fixture-token")
     monkeypatch.setattr(service, "load_model", lambda: FixtureModel())
     monkeypatch.setitem(sys.modules, "torch", SimpleNamespace(inference_mode=nullcontext))
     headers = {"Authorization": "Bearer fixture-token", "X-Job-ID": "a" * 64}
@@ -65,7 +65,7 @@ def test_busy_inference_is_rejected_without_running_a_second_model_call(monkeypa
         assert response.status_code == 200
         body = response.json()
         assert body["pcm_sha256"] == hashlib.sha256(pcm).hexdigest()
-        assert body["words"] == [{"word": "Wortlaut", "confidence": 0.9}]
+        assert body["words"] == [{"word": "Meet", "confidence": 0.9}]
         assert body["language"] == "German"
         assert body["truncated"] is False
         # PCM16 is handed to the model as float32 in [-1, 1).
@@ -97,7 +97,7 @@ def test_accelerator_failure_rejects_jobs_and_marks_gpu_process_unhealthy(monkey
         "torch",
         SimpleNamespace(AcceleratorError=AcceleratorFailure, inference_mode=nullcontext),
     )
-    monkeypatch.setenv("WORTLAUT_ASR_TOKEN", "fixture-gpu-token")
+    monkeypatch.setenv("MEET_ASR_TOKEN", "fixture-gpu-token")
     gpu.model = SimpleNamespace(transcribe=fail)
     client = TestClient(gpu.app)
     assert client.get("/health/ready").status_code == 200
@@ -139,7 +139,7 @@ def test_shared_gpu_out_of_memory_is_retryable_and_keeps_process_healthy(monkeyp
             inference_mode=nullcontext,
         ),
     )
-    monkeypatch.setenv("WORTLAUT_ASR_TOKEN", "fixture-oom-token")
+    monkeypatch.setenv("MEET_ASR_TOKEN", "fixture-oom-token")
     gpu.model = SimpleNamespace(transcribe=transcribe)
     client = TestClient(gpu.app)
     headers = {"Authorization": "Bearer fixture-oom-token", "X-Job-ID": "c" * 64}
@@ -151,7 +151,7 @@ def test_shared_gpu_out_of_memory_is_retryable_and_keeps_process_healthy(monkeyp
     assert client.get("/health/ready").status_code == 200
     retried = client.post("/v1/transcribe", content=b"\0\0", headers=headers)
     assert retried.status_code == 200
-    assert retried.json()["words"][0]["word"] == "Wortlaut"
+    assert retried.json()["words"][0]["word"] == "Meet"
 
 
 def test_model_loads_pinned_checkpoint_on_cpu_only_when_enabled(monkeypatch):
@@ -193,14 +193,14 @@ def test_model_loads_pinned_checkpoint_on_cpu_only_when_enabled(monkeypatch):
             cuda=SimpleNamespace(is_available=lambda: False), float32="f32", bfloat16="bf16"
         ),
     )
-    monkeypatch.delenv("WORTLAUT_ASR_ALLOW_CPU", raising=False)
+    monkeypatch.delenv("MEET_ASR_ALLOW_CPU", raising=False)
     try:
         service.load_model()
         raise AssertionError("CPU inference must be opt-in")
     except RuntimeError as error:
         assert "requires an NVIDIA GPU" in str(error)
 
-    monkeypatch.setenv("WORTLAUT_ASR_ALLOW_CPU", "true")
+    monkeypatch.setenv("MEET_ASR_ALLOW_CPU", "true")
     asr = service.load_model()
     assert isinstance(asr, service.QwenASR)
     pinned = ("Qwen/Qwen3-ASR-1.7B-hf", "bcd2b5b7f32b480ab5790554cfa8347f246a14f3")
@@ -664,7 +664,7 @@ def test_cjk_token_masking_none_suppression_and_context_prompt_header(monkeypatc
 
     # HTTP /v1/transcribe forwards UTF-8 base64 context glossary + primary language.
     proc.mode = "german"
-    monkeypatch.setenv("WORTLAUT_ASR_TOKEN", "ctx-token")
+    monkeypatch.setenv("MEET_ASR_TOKEN", "ctx-token")
     service.model = asr
     client = TestClient(service.app)
     ctx_str = "Thema: AcmeStack Sync | Teilnehmende: Björn Müller | Glossar: AcmeCorp, CloudSync"
@@ -820,7 +820,7 @@ def test_all_30_qwen_asr_languages_and_per_request_language_switching(monkeypatc
 
     proc = Processor()
     asr = service.QwenASR(proc, Network())
-    monkeypatch.setenv("WORTLAUT_ASR_TOKEN", "lang-switch-token")
+    monkeypatch.setenv("MEET_ASR_TOKEN", "lang-switch-token")
     service.model = asr
     client = TestClient(service.app)
 
@@ -970,9 +970,9 @@ def test_normalize_audio_rms_levels_quiet_speech_without_boosting_silence_or_cli
 def test_asr_backend_device_and_quantization_resolution(monkeypatch):
     service = load_service("backend_config_fixture")
 
-    monkeypatch.delenv("WORTLAUT_ASR_BACKEND", raising=False)
-    monkeypatch.delenv("WORTLAUT_ASR_DEVICE", raising=False)
-    monkeypatch.delenv("WORTLAUT_ASR_QUANTIZATION", raising=False)
+    monkeypatch.delenv("MEET_ASR_BACKEND", raising=False)
+    monkeypatch.delenv("MEET_ASR_DEVICE", raising=False)
+    monkeypatch.delenv("MEET_ASR_QUANTIZATION", raising=False)
     assert service.resolve_asr_backend() == "qwen3"
     assert service._resolve_device_setting() == "auto"
     assert service._resolve_quantization_setting("qwen3", "cuda") == "bfloat16"
@@ -982,30 +982,30 @@ def test_asr_backend_device_and_quantization_resolution(monkeypatch):
     assert service._resolve_quantization_setting("parakeet", "cuda") == "fp32"
 
     for alias in ("parakeet", "Parakeet-TDT", "parakeet-onnx"):
-        monkeypatch.setenv("WORTLAUT_ASR_BACKEND", alias)
+        monkeypatch.setenv("MEET_ASR_BACKEND", alias)
         assert service.resolve_asr_backend() == "parakeet"
 
-    monkeypatch.setenv("WORTLAUT_ASR_BACKEND", "whisper-v99")
+    monkeypatch.setenv("MEET_ASR_BACKEND", "whisper-v99")
     try:
         service.resolve_asr_backend()
         raise AssertionError("Unsupported backend must fail fast")
     except ValueError as error:
         assert "Unsupported ASR backend" in str(error)
 
-    monkeypatch.setenv("WORTLAUT_ASR_DEVICE", "gpu")
+    monkeypatch.setenv("MEET_ASR_DEVICE", "gpu")
     assert service._resolve_device_setting() == "cuda"
-    monkeypatch.setenv("WORTLAUT_ASR_DEVICE", "mps")
+    monkeypatch.setenv("MEET_ASR_DEVICE", "mps")
     assert service._resolve_device_setting() == "mps"
-    monkeypatch.setenv("WORTLAUT_ASR_DEVICE", "tpu")
+    monkeypatch.setenv("MEET_ASR_DEVICE", "tpu")
     try:
         service._resolve_device_setting()
         raise AssertionError("Unsupported device must fail fast")
     except ValueError as error:
         assert "Unsupported ASR device" in str(error)
 
-    monkeypatch.setenv("WORTLAUT_ASR_QUANTIZATION", "float32")
+    monkeypatch.setenv("MEET_ASR_QUANTIZATION", "float32")
     assert service._resolve_quantization_setting("parakeet", "cpu") == "fp32"
-    monkeypatch.setenv("WORTLAUT_ASR_QUANTIZATION", "bfloat16")
+    monkeypatch.setenv("MEET_ASR_QUANTIZATION", "bfloat16")
     try:
         service._resolve_quantization_setting("parakeet", "cpu")
         raise AssertionError("bfloat16 is unsupported for Parakeet ONNX")
@@ -1100,22 +1100,22 @@ def test_parakeet_loader_dispatches_cpu_int8_and_gpu_fp32_checkpoints(monkeypatc
         "huggingface_hub",
         SimpleNamespace(snapshot_download=fake_snapshot_download),
     )
-    monkeypatch.setenv("WORTLAUT_ASR_BACKEND", "parakeet")
-    monkeypatch.delenv("WORTLAUT_ASR_DEVICE", raising=False)
-    monkeypatch.delenv("WORTLAUT_ASR_ALLOW_CPU", raising=False)
-    monkeypatch.delenv("WORTLAUT_ASR_QUANTIZATION", raising=False)
-    monkeypatch.delenv("WORTLAUT_ASR_MODEL_REPO", raising=False)
-    monkeypatch.delenv("WORTLAUT_ASR_MODEL_REVISION", raising=False)
+    monkeypatch.setenv("MEET_ASR_BACKEND", "parakeet")
+    monkeypatch.delenv("MEET_ASR_DEVICE", raising=False)
+    monkeypatch.delenv("MEET_ASR_ALLOW_CPU", raising=False)
+    monkeypatch.delenv("MEET_ASR_QUANTIZATION", raising=False)
+    monkeypatch.delenv("MEET_ASR_MODEL_REPO", raising=False)
+    monkeypatch.delenv("MEET_ASR_MODEL_REVISION", raising=False)
 
     # 1. Without GPU or CPU opt-in, Parakeet fails closed.
     try:
         service.load_model()
         raise AssertionError("Parakeet CPU inference must be opt-in when device=auto")
     except RuntimeError as error:
-        assert "WORTLAUT_ASR_DEVICE=cpu" in str(error)
+        assert "MEET_ASR_DEVICE=cpu" in str(error)
 
     # 2. Explicit CPU mode downloads only INT8 ONNX files and uses CPUExecutionProvider.
-    monkeypatch.setenv("WORTLAUT_ASR_DEVICE", "cpu")
+    monkeypatch.setenv("MEET_ASR_DEVICE", "cpu")
     cpu_model = service.load_model()
     assert isinstance(cpu_model, service.ParakeetASR)
     assert cpu_model.device == "cpu"
@@ -1148,14 +1148,14 @@ def test_parakeet_loader_dispatches_cpu_int8_and_gpu_fp32_checkpoints(monkeypatc
     calls.clear()
     providers_state["available"] = ["CUDAExecutionProvider", "CPUExecutionProvider"]
     monkeypatch.setattr(service, "_cuda_device_present", lambda: False)
-    monkeypatch.setenv("WORTLAUT_ASR_DEVICE", "auto")
-    monkeypatch.setenv("WORTLAUT_ASR_ALLOW_CPU", "true")
+    monkeypatch.setenv("MEET_ASR_DEVICE", "auto")
+    monkeypatch.setenv("MEET_ASR_ALLOW_CPU", "true")
     fallback_cpu = service.load_model()
     assert fallback_cpu.device == "cpu"
     assert fallback_cpu.quantization == "int8"
     assert calls[1]["providers"] == ["CPUExecutionProvider"]
 
-    monkeypatch.setenv("WORTLAUT_ASR_DEVICE", "cuda")
+    monkeypatch.setenv("MEET_ASR_DEVICE", "cuda")
     try:
         service.load_model()
         raise AssertionError("device=cuda must fail closed when no physical GPU is present")
@@ -1165,8 +1165,8 @@ def test_parakeet_loader_dispatches_cpu_int8_and_gpu_fp32_checkpoints(monkeypatc
     # 4. GPU mode (auto when CUDAExecutionProvider AND a real GPU are present) downloads FP32 files.
     calls.clear()
     monkeypatch.setattr(service, "_cuda_device_present", lambda: True)
-    monkeypatch.setenv("WORTLAUT_ASR_DEVICE", "auto")
-    monkeypatch.delenv("WORTLAUT_ASR_ALLOW_CPU", raising=False)
+    monkeypatch.setenv("MEET_ASR_DEVICE", "auto")
+    monkeypatch.delenv("MEET_ASR_ALLOW_CPU", raising=False)
     gpu_model = service.load_model()
     assert isinstance(gpu_model, service.ParakeetASR)
     assert gpu_model.device == "cuda"
@@ -1177,11 +1177,11 @@ def test_parakeet_loader_dispatches_cpu_int8_and_gpu_fp32_checkpoints(monkeypatc
 
 
 def test_parakeet_http_transcribe_runs_without_torch_and_feeds_segment_result(monkeypatch):
-    from wortlaut.asr import segment_result
+    from meet.asr import segment_result
 
     service = load_service("parakeet_http_fixture")
     monkeypatch.delitem(sys.modules, "torch", raising=False)
-    monkeypatch.setenv("WORTLAUT_ASR_TOKEN", "parakeet-token")
+    monkeypatch.setenv("MEET_ASR_TOKEN", "parakeet-token")
 
     seen_calls: list[tuple[int, int]] = []
 
@@ -1286,9 +1286,9 @@ def test_qwen3_loader_supports_mps_auto_detection(monkeypatch):
             bfloat16="bf16",
         ),
     )
-    monkeypatch.setenv("WORTLAUT_ASR_BACKEND", "qwen3")
-    monkeypatch.delenv("WORTLAUT_ASR_DEVICE", raising=False)
-    monkeypatch.delenv("WORTLAUT_ASR_ALLOW_CPU", raising=False)
+    monkeypatch.setenv("MEET_ASR_BACKEND", "qwen3")
+    monkeypatch.delenv("MEET_ASR_DEVICE", raising=False)
+    monkeypatch.delenv("MEET_ASR_ALLOW_CPU", raising=False)
     asr = service.load_model()
     assert isinstance(asr, service.QwenASR)
     assert asr.device == "mps"
@@ -1299,7 +1299,7 @@ def test_qwen3_loader_supports_mps_auto_detection(monkeypatch):
 def test_onnx_gpu_errors_model_loading_guard_and_backend_language_validation(monkeypatch):
     service = load_service("onnx_gpu_errors_fixture")
     monkeypatch.delitem(sys.modules, "torch", raising=False)
-    monkeypatch.setenv("WORTLAUT_ASR_TOKEN", "onnx-err-token")
+    monkeypatch.setenv("MEET_ASR_TOKEN", "onnx-err-token")
     headers = {"Authorization": "Bearer onnx-err-token", "X-Job-ID": "9" * 64}
     pcm = np.zeros(8000, dtype="<i2").tobytes()
 

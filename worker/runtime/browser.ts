@@ -23,7 +23,7 @@ export function nativeMeetInput(page: Page): MeetInput {
     // Xvfb has no window manager: CDP bringToFront alone does not reliably
     // raise/focus the incognito window above Chromium's initial blank window.
     if (!windowId) {
-      const title = await page.title(), marker = `wortlaut-${randomUUID()}`;
+      const title = await page.title(), marker = `meet-${randomUUID()}`;
       try {
         await page.evaluate(value => { document.title = value; }, marker);
         // Meet may overwrite its document title before X11 observes it.
@@ -210,7 +210,7 @@ export async function launchBrowser(provider: 'google_meet' | 'webex' | 'teams' 
 
   // Start a regular, sandboxed Chromium process with a fresh anonymous profile.
   // Playwright attaches afterwards; its launch defaults are not applied.
-  const profile = await mkdtemp(join(tmpdir(), 'wortlaut-meet-'));
+  const profile = await mkdtemp(join(tmpdir(), 'meet-browser-'));
   let display: ChildProcess | undefined;
   let chromiumProcess: ChildProcess | undefined;
   const cleanup = async () => {

@@ -8,7 +8,7 @@ import pytest
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from wortlaut.models import (
+from meet.models import (
     AsrJob,
     Attempt,
     AudioControl,
@@ -92,7 +92,7 @@ def test_concurrent_preparation_and_claim_have_one_owner(client, database):
 
 
 def test_bootstrap_requires_owner_and_claim_retry_preserves_capture(client, monkeypatch):
-    from wortlaut.settings import get_settings
+    from meet.settings import get_settings
 
     recording = create(client)
     attempt, headers = prepare(client, recording)
@@ -241,7 +241,7 @@ def test_bootstrap_requires_owner_and_claim_retry_preserves_capture(client, monk
         == 409
     )
     # Provider explicitly disabled and no SDK credentials configured: explicit 503 failure.
-    monkeypatch.setenv("WORTLAUT_ENABLE_WEBEX_BROWSER", "false")
+    monkeypatch.setenv("MEET_ENABLE_WEBEX_BROWSER", "false")
     get_settings.cache_clear()
     assert client.get(f"/v1/attempts/{attempt}/bootstrap", headers=owner).status_code == 503
 
@@ -267,7 +267,7 @@ def test_attempt_credential_cannot_access_api_or_another_attempt(client):
 
 
 def test_bootstrap_reports_guest_expiry_and_reuses_occurrence_subject(client, monkeypatch):
-    from wortlaut import app as app_module
+    from meet import app as app_module
 
     issued = []
 
@@ -276,7 +276,7 @@ def test_bootstrap_reports_guest_expiry_and_reuses_occurrence_subject(client, mo
         return {"access_token": "fixture-guest", "expires_in": 90}
 
     monkeypatch.setattr(app_module, "guest_token", issue)
-    monkeypatch.setenv("WORTLAUT_ENABLE_WEBEX_BROWSER", "false")
+    monkeypatch.setenv("MEET_ENABLE_WEBEX_BROWSER", "false")
     app_module.get_settings.cache_clear()
     body = request_body()
     body["ends_at"] = (datetime.fromisoformat(body["starts_at"]) + timedelta(hours=6)).isoformat()
@@ -302,7 +302,7 @@ def test_bootstrap_reports_guest_expiry_and_reuses_occurrence_subject(client, mo
         )
         assert deadline > expires
         assert deadline == datetime.fromisoformat(body["ends_at"])
-    assert issued == [(f"wortlaut:{recording}", "wortlaut")] * 2
+    assert issued == [(f"meet:{recording}", "Meet")] * 2
     monkeypatch.setattr(
         app_module, "guest_token", lambda *args: {"access_token": "fixture-guest", "expires_in": 20}
     )
@@ -390,8 +390,8 @@ def test_audio_clock_interruption_is_persisted_and_visible_without_inventing_sam
     from test_ingest import authenticate, begin, source
     from test_processing import send_pcm
 
-    from wortlaut.asr import finalize_processing
-    from wortlaut.processing import segmentation_pass
+    from meet.asr import finalize_processing
+    from meet.processing import segmentation_pass
 
     attempt, credential, identity = source(client)
     with client.websocket_connect(f"/v1/attempts/{attempt}/audio") as socket:
@@ -484,9 +484,9 @@ def test_web_ui_live_status_and_browser_participant_names_in_exports(
     from test_ingest import authenticate, begin, source
     from test_processing import send_pcm
 
-    from wortlaut.asr import commit_result, finalize_processing
-    from wortlaut.models import AsrJob, AudioStream
-    from wortlaut.processing import segmentation_pass
+    from meet.asr import commit_result, finalize_processing
+    from meet.models import AsrJob, AudioStream
+    from meet.processing import segmentation_pass
 
     for path in ("/", "/ui"):
         ui = client.get(path)
@@ -706,12 +706,12 @@ def test_web_ui_live_status_and_browser_participant_names_in_exports(
     assert patched_tx["segments"][0]["speaker_label"] == "Dr. Alice Beispiel"
     assert patched_tx["segments"][0]["text"] == "Willkommen zusammen."
 
-    # Structured AI summary via local Ollama endpoint (opt-in via WORTLAUT_ENABLE_LLM_SUMMARY=true)
-    from wortlaut import llm as llm_module
-    from wortlaut.settings import get_settings
+    # Structured AI summary via local Ollama endpoint (opt-in via MEET_ENABLE_LLM_SUMMARY=true)
+    from meet import llm as llm_module
+    from meet.settings import get_settings
 
     assert client.post(f"/v1/recordings/{recording}/summary", headers=API).status_code == 503
-    monkeypatch.setenv("WORTLAUT_ENABLE_LLM_SUMMARY", "true")
+    monkeypatch.setenv("MEET_ENABLE_LLM_SUMMARY", "true")
     get_settings.cache_clear()
 
     class FakeOllamaResponse:
@@ -871,17 +871,17 @@ def test_web_ui_live_status_and_browser_participant_names_in_exports(
 def test_recording_title_guest_name_empty_room_timeout_and_otlp_telemetry(
     client, database, monkeypatch
 ):
-    from wortlaut import telemetry
-    from wortlaut.settings import get_settings
+    from meet import telemetry
+    from meet.settings import get_settings
 
     exported_spans = []
 
     def fake_post(url, *, json=None, headers=None, timeout=None):
         exported_spans.append((url, json, headers))
 
-    monkeypatch.setenv("WORTLAUT_ENABLE_TEAMS", "true")
+    monkeypatch.setenv("MEET_ENABLE_TEAMS", "true")
     monkeypatch.setenv(
-        "WORTLAUT_OTLP_ENDPOINT",
+        "MEET_OTLP_ENDPOINT",
         "http://monitoring-stack-alloy.monitoring.svc.cluster.local:4318/v1/traces",
     )
     get_settings.cache_clear()
@@ -896,20 +896,20 @@ def test_recording_title_guest_name_empty_room_timeout_and_otlp_telemetry(
             "starts_at": now.isoformat(),
             "ends_at": (now + timedelta(minutes=30)).isoformat(),
             "title": "  Architecture   Sync  ",
-            "guest_name": "  wortlaut Notizen  ",
+            "guest_name": "  meet Notizen  ",
         },
     )
     assert response.status_code == 200
     created = response.json()
     assert created["title"] == "Architecture Sync"
-    assert created["guest_name"] == "wortlaut Notizen"
+    assert created["guest_name"] == "meet Notizen"
 
     attempt, headers = prepare(client, created["id"])
     client.post(f"/v1/attempts/{attempt}/claim", headers=headers, json={"worker_id": "owner"})
     owner = {**headers, "X-Worker-ID": "owner"}
     boot = client.get(f"/v1/attempts/{attempt}/bootstrap", headers=owner).json()
     assert boot["empty_room_timeout_seconds"] == 300
-    assert boot["teams"]["display_name"] == "wortlaut Notizen"
+    assert boot["teams"]["display_name"] == "meet Notizen"
 
     status = client.post(
         f"/v1/attempts/{attempt}/status",
@@ -959,13 +959,13 @@ def test_recording_title_guest_name_empty_room_timeout_and_otlp_telemetry(
     url, otlp_payload, _ = exported_spans[0]
     assert url == "http://monitoring-stack-alloy.monitoring.svc.cluster.local:4318/v1/traces"
     span = otlp_payload["resourceSpans"][0]["scopeSpans"][0]["spans"][0]
-    assert span["name"] == "wortlaut.worker.status"
+    assert span["name"] == "meet.worker.status"
     assert span["traceId"] == created["id"].replace("-", "")
     attrs = {item["key"]: item["value"] for item in span["attributes"]}
-    assert attrs["wortlaut.provider"] == {"stringValue": "teams"}
-    assert attrs["wortlaut.bound_receiver_count"] == {"intValue": "1"}
-    assert attrs["wortlaut.data_channel_labels"] == {"stringValue": "roster-v1"}
-    assert attrs["wortlaut.data_channel_json_keys"] == {
+    assert attrs["meet.provider"] == {"stringValue": "teams"}
+    assert attrs["meet.bound_receiver_count"] == {"intValue": "1"}
+    assert attrs["meet.data_channel_labels"] == {"stringValue": "roster-v1"}
+    assert attrs["meet.data_channel_json_keys"] == {
         "stringValue": "audio_csis,participant_id,participants"
     }
     get_settings.cache_clear()
@@ -1430,7 +1430,7 @@ def test_bind_control_backfills_unattributed_prefix_on_single_speaker_stream(cli
 
 
 def test_persona_workflows_rejoin_desc_filters_reader_token_and_metrics(client, database):
-    from wortlaut.exports import export_reader_token
+    from meet.exports import export_reader_token
 
     now = datetime.now(UTC)
     first = create(
@@ -1511,8 +1511,8 @@ def test_persona_workflows_rejoin_desc_filters_reader_token_and_metrics(client, 
 
     metrics_res = client.get("/metrics", headers=API)
     assert metrics_res.status_code == 200
-    assert "wortlaut_recordings_total" in metrics_res.text
-    assert "wortlaut_active_attempts 1" in metrics_res.text
+    assert "meet_recordings_total" in metrics_res.text
+    assert "meet_active_attempts 1" in metrics_res.text
 
 
 def test_oidc_dex_pkce_exchange_and_per_user_isolation(client, database, monkeypatch):
@@ -1523,12 +1523,12 @@ def test_oidc_dex_pkce_exchange_and_per_user_isolation(client, database, monkeyp
     from cryptography.hazmat.primitives import hashes
     from cryptography.hazmat.primitives.asymmetric import padding, rsa
 
-    import wortlaut.oidc as oidc_mod
-    from wortlaut.settings import get_settings
+    import meet.oidc as oidc_mod
+    from meet.settings import get_settings
 
-    monkeypatch.setenv("WORTLAUT_OIDC_ISSUER", "https://id.example.org")
-    monkeypatch.setenv("WORTLAUT_OIDC_ALLOWED_DOMAINS", '["acme.example.org"]')
-    monkeypatch.setenv("WORTLAUT_OIDC_ADMIN_EMAILS", '["admin@acme.example.org"]')
+    monkeypatch.setenv("MEET_OIDC_ISSUER", "https://id.example.org")
+    monkeypatch.setenv("MEET_OIDC_ALLOWED_DOMAINS", '["acme.example.org"]')
+    monkeypatch.setenv("MEET_OIDC_ADMIN_EMAILS", '["admin@acme.example.org"]')
     get_settings.cache_clear()
 
     private_key = rsa.generate_private_key(public_exponent=65537, key_size=2048)
@@ -1558,7 +1558,7 @@ def test_oidc_dex_pkce_exchange_and_per_user_isolation(client, database, monkeyp
         payload = {
             "iss": "https://id.example.org",
             "sub": sub,
-            "aud": "wortlaut",
+            "aud": "meet",
             "exp": now_ts + 3600,
             "iat": now_ts,
             "nonce": nonce,
@@ -1605,7 +1605,7 @@ def test_oidc_dex_pkce_exchange_and_per_user_isolation(client, database, monkeyp
     )
     assert ex_mara.status_code == 200
     mara_token = ex_mara.json()["token"]
-    assert mara_token.startswith("wortlaut-user-")
+    assert mara_token.startswith("meet-user-")
     assert ex_mara.json()["user"]["email"] == "mara.lindner@acme.example.org"
     assert ex_mara.json()["user"]["is_admin"] is False
     mara_headers = {"Authorization": f"Bearer {mara_token}"}
@@ -1704,9 +1704,9 @@ def test_oidc_dex_pkce_exchange_and_per_user_isolation(client, database, monkeyp
     assert "Privacy &amp; Transparency Notice" in privacy_en.text
     assert "No Voiceprints" in privacy_en.text
 
-    from wortlaut.settings import get_settings
+    from meet.settings import get_settings
 
-    monkeypatch.setenv("WORTLAUT_ENABLE_GOOGLE_MEET", "true")
+    monkeypatch.setenv("MEET_ENABLE_GOOGLE_MEET", "true")
     get_settings.cache_clear()
     attempt_id, attempt_headers = prepare(client, rec_mara_id)
     assert (
@@ -1726,9 +1726,9 @@ def test_oidc_dex_pkce_exchange_and_per_user_isolation(client, database, monkeyp
     assert boot_data["invited_by"] == "mara.lindner@acme.example.org"
     assert boot_data["invited_by_name"] == "Mara Lindner"
     assert boot_data["default_locale"] == "de"
-    assert boot_data["meet"]["display_name"] == "wortlaut (Mara Lindner)"
+    assert boot_data["meet"]["display_name"] == "Meet (Mara Lindner)"
     assert "mara.lindner@acme.example.org" in boot_data["chat_intro"]
-    assert "wortlaut-read-" not in boot_data["chat_intro"]
+    assert "meet-read-" not in boot_data["chat_intro"]
     assert "/ui#view=meetings" not in boot_data["chat_intro"]
     assert "opt out" in boot_data["chat_intro"]
     assert "/privacy" in boot_data["chat_intro"]
@@ -1766,13 +1766,13 @@ def test_oidc_dex_pkce_exchange_and_per_user_isolation(client, database, monkeyp
     assert del_res.json() == {"deleted": True, "id": rec_thomas_id}
     assert client.get(f"/v1/recordings/{rec_thomas_id}", headers=thomas_headers).status_code == 404
 
-    monkeypatch.setenv("WORTLAUT_GOOGLE_CALENDAR_CLIENT_ID", "gcal-client-id")
-    monkeypatch.setenv("WORTLAUT_GOOGLE_CALENDAR_CLIENT_SECRET", "gcal-secret")
-    monkeypatch.setenv("WORTLAUT_MICROSOFT_CALENDAR_CLIENT_ID", "m365-client-id")
-    monkeypatch.setenv("WORTLAUT_MICROSOFT_CALENDAR_CLIENT_SECRET", "m365-secret")
+    monkeypatch.setenv("MEET_GOOGLE_CALENDAR_CLIENT_ID", "gcal-client-id")
+    monkeypatch.setenv("MEET_GOOGLE_CALENDAR_CLIENT_SECRET", "gcal-secret")
+    monkeypatch.setenv("MEET_MICROSOFT_CALENDAR_CLIENT_ID", "m365-client-id")
+    monkeypatch.setenv("MEET_MICROSOFT_CALENDAR_CLIENT_SECRET", "m365-secret")
     get_settings.cache_clear()
 
-    import wortlaut.calendar_oauth as cal_oauth_mod
+    import meet.calendar_oauth as cal_oauth_mod
 
     gcal_start = (now + timedelta(hours=1)).isoformat()
     gcal_end = (now + timedelta(hours=2)).isoformat()
@@ -1906,7 +1906,7 @@ def test_oidc_dex_pkce_exchange_and_per_user_isolation(client, database, monkeyp
             "provider": "google",
             "code": "gcal-auth-code",
             "code_verifier": "g" * 44,
-            "redirect_uri": "https://wortlaut.example.org/auth/callback",
+            "redirect_uri": "https://meet.example.org/auth/callback",
         },
     )
     assert gcal_ex.status_code == 200, gcal_ex.text
@@ -1921,7 +1921,7 @@ def test_oidc_dex_pkce_exchange_and_per_user_isolation(client, database, monkeyp
     assert own_ev["auto_record"] is True
     assert own_ev["recording_id"] is not None
 
-    from wortlaut.oidc import issue_user_session_token
+    from meet.oidc import issue_user_session_token
 
     kollege_token, _ = issue_user_session_token(
         sub="sub-kollege",
@@ -1950,7 +1950,7 @@ def test_oidc_dex_pkce_exchange_and_per_user_isolation(client, database, monkeyp
             "provider": "google",
             "code": "gcal-kollege-code",
             "code_verifier": "k" * 44,
-            "redirect_uri": "https://wortlaut.example.org/auth/callback",
+            "redirect_uri": "https://meet.example.org/auth/callback",
         },
     )
     assert kollege_ex.status_code == 200, kollege_ex.text
@@ -2027,7 +2027,7 @@ def test_oidc_dex_pkce_exchange_and_per_user_isolation(client, database, monkeyp
             "provider": "microsoft",
             "code": "m365-auth-code",
             "code_verifier": "m" * 44,
-            "redirect_uri": "https://wortlaut.example.org/auth/callback",
+            "redirect_uri": "https://meet.example.org/auth/callback",
         },
     )
     assert m365_ex.status_code == 200, m365_ex.text
@@ -2058,7 +2058,7 @@ def test_oidc_dex_pkce_exchange_and_per_user_isolation(client, database, monkeyp
 
 
 def test_calendar_protocol_block_injection_and_writeback(monkeypatch):
-    from wortlaut.calendar_oauth import (
+    from meet.calendar_oauth import (
         HTML_MARKER_END,
         HTML_MARKER_START,
         PROTOCOL_MARKER_END,
@@ -2067,7 +2067,7 @@ def test_calendar_protocol_block_injection_and_writeback(monkeypatch):
         _inject_protocol_block_plain,
     )
 
-    url1 = "https://wortlaut.example.org/ui#view=meetings&id=111&token=wortlaut-read-111.abc"
+    url1 = "https://meet.example.org/ui#view=meetings&id=111&token=meet-read-111.abc"
     plain1 = _inject_protocol_block_plain("Agenda:\n- Punkt 1", url1)
     assert plain1.startswith("Agenda:\n- Punkt 1\n\n" + PROTOCOL_MARKER_START)
     assert url1 in plain1
@@ -2093,7 +2093,7 @@ def test_calendar_protocol_block_injection_and_writeback(monkeypatch):
     # Even if Google/Exchange strips HTML comments, re-injection remains idempotent
     stripped_comments = html2.replace(HTML_MARKER_START, "").replace(HTML_MARKER_END, "")
     html3 = _inject_protocol_block_html(stripped_comments, url1, "Dritte HTML-Fassung")
-    assert html3.count("📝 wortlaut Wortprotokoll") == 1
+    assert html3.count("📝 meet Wortprotokoll") == 1
     assert "Dritte HTML-Fassung" in html3
     assert "Aktualisierte HTML-Kurzfassung" not in html3
 
@@ -2101,8 +2101,8 @@ def test_calendar_protocol_block_injection_and_writeback(monkeypatch):
 def test_in_call_pause_windows_end_to_end(client, database):
     from types import SimpleNamespace
 
-    from wortlaut.app import build_chat_intro
-    from wortlaut.asr import finalize_processing
+    from meet.app import build_chat_intro
+    from meet.asr import finalize_processing
 
     # 1. /privacy page documents "no" / "opt out" and #pause/#resume (without #lang) in DE and EN
     priv_de = client.get("/privacy?lang=de").text
@@ -2137,24 +2137,24 @@ def test_in_call_pause_windows_end_to_end(client, database):
         rec_row = db.get(Recording, uuid.UUID(recording))
         assert rec_row is not None
         intro_de = build_chat_intro(
-            "wortlaut",
+            "meet",
             "alex.weber@acme.example.org",
             rec_row,
             SimpleNamespace(
                 enable_chat_intro=True,
-                api_url="https://wortlaut.example.org",
+                api_url="https://meet.example.org",
                 privacy_url="",
                 enable_keyframes=True,
                 default_locale="de",
             ),
         )
         intro_en = build_chat_intro(
-            "wortlaut",
+            "meet",
             "alex.weber@acme.example.org",
             rec_row,
             SimpleNamespace(
                 enable_chat_intro=True,
-                api_url="https://wortlaut.example.org",
+                api_url="https://meet.example.org",
                 privacy_url="",
                 enable_keyframes=True,
                 default_locale="en",
@@ -2171,7 +2171,7 @@ def test_in_call_pause_windows_end_to_end(client, database):
         assert "#lang" not in intro
         assert "#decision" not in intro
         assert "#todo" not in intro
-        assert "wortlaut-read-" not in intro
+        assert "meet-read-" not in intro
         assert "/ui#view=meetings" not in intro
         assert "/privacy" in intro
 
@@ -2531,7 +2531,7 @@ def test_worker_status_checks_streams_across_all_attempts_on_rejoin(client, data
 
 
 def test_delete_recording_rejects_409_while_delivery_recipient_sending(client, database, storage):
-    from wortlaut.models import Delivery, DeliveryRecipient
+    from meet.models import Delivery, DeliveryRecipient
 
     rec_id = uuid.UUID(create(client, key="delete-sending-guard"))
     obj_key = f"audio/{rec_id}/guard.pcm"
@@ -2543,7 +2543,7 @@ def test_delete_recording_rejects_409_while_delivery_recipient_sending(client, d
         db.add(
             Delivery(
                 recording_id=rec_id,
-                message_id=f"<wortlaut.{rec_id.hex}@example.org>",
+                message_id=f"<meet.{rec_id.hex}@example.org>",
                 status="sending",
                 recipients=[],
                 accepted_recipients=[],
@@ -2557,7 +2557,7 @@ def test_delete_recording_rejects_409_while_delivery_recipient_sending(client, d
                 recipient_email="inviter@acme.example.org",
                 recipient_class="internal",
                 source="inviter",
-                message_id=f"<wortlaut.{rec_id.hex}.child1@example.org>",
+                message_id=f"<meet.{rec_id.hex}.child1@example.org>",
                 status="sending",
                 sending_started_at=datetime.now(UTC),
             )

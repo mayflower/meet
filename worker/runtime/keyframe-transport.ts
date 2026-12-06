@@ -100,7 +100,7 @@ export class KeyframeTransport {
             Authorization: `Bearer ${this.credential}`,
             'X-Worker-ID': this.workerId,
             'Content-Type': 'image/png',
-            'X-Wortlaut-Keyframe': metaHeader,
+            'X-Meet-Keyframe': metaHeader,
           },
           body,
           redirect: 'error',

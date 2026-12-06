@@ -35,7 +35,7 @@ type InitTileConfig = {
 
 declare global {
   interface Window {
-    wortlautVideoTile?: {
+    meetVideoTile?: {
       update: (patch: VideoTilePatch) => void;
       reportAudioActivity: (level: number, speakerName?: string | null) => void;
       reportOptOutActivity?: (level: number) => void;
@@ -136,12 +136,12 @@ function browserInitVideoTile(cfg: InitTileConfig) {
     const nowPerf = performance.now();
     const meetReceivers = (
       window as unknown as {
-        wortlautMeetReceivers?: {
+        meetCaptureReceivers?: {
           connections?: Set<RTCPeerConnection>;
           isReceiverOptedOut?: (recv: RTCRtpReceiver) => boolean;
         };
       }
-    ).wortlautMeetReceivers;
+    ).meetCaptureReceivers;
     const conns = meetReceivers?.connections;
     const isRecvOptedOut = meetReceivers?.isReceiverOptedOut;
     if (conns) {
@@ -284,29 +284,28 @@ function browserInitVideoTile(cfg: InitTileConfig) {
     const logoX = PAD_X;
     const logoY = 44;
     const logoSize = 48;
-    roundRect(c, logoX, logoY, logoSize, logoSize, 12);
-    c.fillStyle = view.isAmberState ? 'rgba(245, 158, 11, 0.15)' : 'rgba(16, 185, 129, 0.15)';
-    c.fill();
-    c.lineWidth = 1;
-    c.strokeStyle = view.isAmberState ? 'rgba(251, 191, 36, 0.42)' : 'rgba(52, 211, 153, 0.42)';
-    c.stroke();
-
-    const baseBarHeights = [12, 22, 28, 18];
-    c.strokeStyle = view.isAmberState ? '#fbbf24' : '#34d399';
-    c.lineWidth = 3.2;
-    c.lineCap = 'round';
-    for (let i = 0; i < baseBarHeights.length; i++) {
-      const bx = logoX + 13.5 + i * 7;
-      const dynScale = view.voiceActive
-        ? 0.58 + 0.62 * view.shownLevel * (0.65 + 0.35 * Math.sin(frameCount * 1.3 + i * 1.1))
-        : 0.72;
-      const bh = Math.max(7, Math.min(30, baseBarHeights[i] * dynScale));
-      const by = logoY + logoSize / 2;
-      c.beginPath();
-      c.moveTo(bx, by - bh / 2);
-      c.lineTo(bx, by + bh / 2);
-      c.stroke();
-    }
+    const drawMeetMark = (x: number, y: number, size: number) => {
+      const paths: Array<[string, string]> = [
+        ['M28,260L200,346L200,364L28,278Z', '#1b4183'],
+        ['M200,346L372,260L372,278L200,364Z', '#112c5c'],
+        ['M200,174L372,260L200,346L28,260Z', '#12264a'],
+        ['M100,39L116,31L300,123L284,131Z', '#5ab4ff'],
+        ['M284,131L300,123L300,293L284,301Z', '#2a7fd6'],
+        ['M226,272L242,264L190,294L174,302Z', '#205ea5'],
+        ['M100,39L284,131L284,301L226,272L174,302L174,246L100,209Z', '#bfe0f7'],
+        ['M122,96L262,166L262,192L122,122Z', '#112c5c'],
+        ['M122,141L210,185L210,211L122,167Z', '#112c5c'],
+      ];
+      c.save();
+      c.translate(x, y);
+      c.scale(size / 400, size / 400);
+      for (const [d, fill] of paths) {
+        c.fillStyle = fill;
+        c.fill(new Path2D(d));
+      }
+      c.restore();
+    };
+    drawMeetMark(logoX, logoY, logoSize);
 
     const statusText = view.inLobby
       ? copy.statusWaitingLobby
@@ -324,10 +323,10 @@ function browserInitVideoTile(cfg: InitTileConfig) {
     const pillY = 46;
 
     roundRect(c, pillX, pillY, pillW, pillH, 22);
-    c.fillStyle = view.isAmberState ? 'rgba(245, 158, 11, 0.16)' : 'rgba(16, 185, 129, 0.14)';
+    c.fillStyle = view.isAmberState ? 'rgba(245, 158, 11, 0.16)' : 'rgba(42, 127, 214, 0.20)';
     c.fill();
     c.lineWidth = 1.25;
-    c.strokeStyle = view.isAmberState ? 'rgba(251, 191, 36, 0.46)' : 'rgba(52, 211, 153, 0.42)';
+    c.strokeStyle = view.isAmberState ? 'rgba(251, 191, 36, 0.46)' : 'rgba(90, 180, 255, 0.48)';
     c.stroke();
 
     const dotX = pillX + 22;
@@ -337,16 +336,16 @@ function browserInitVideoTile(cfg: InitTileConfig) {
       c.arc(dotX, dotY, 8.5, 0, Math.PI * 2);
       c.fillStyle = view.isAmberState
         ? `rgba(251, 191, 36, ${(0.28 * view.pulse).toFixed(2)})`
-        : `rgba(52, 211, 153, ${(0.30 * view.pulse).toFixed(2)})`;
+        : `rgba(90, 180, 255, ${(0.34 * view.pulse).toFixed(2)})`;
       c.fill();
     }
     c.beginPath();
     c.arc(dotX, dotY, 5, 0, Math.PI * 2);
-    c.fillStyle = view.isAmberState ? '#fbbf24' : '#34d399';
+    c.fillStyle = view.isAmberState ? '#fbbf24' : '#5ab4ff';
     c.fill();
 
     c.textBaseline = 'alphabetic';
-    c.fillStyle = view.isAmberState ? '#fef3c7' : '#d1fae5';
+    c.fillStyle = view.isAmberState ? '#fef3c7' : '#bfe0f7';
     c.fillText(statusText, pillX + 36, pillY + 29);
 
     const titleX = logoX + logoSize + 16;
@@ -354,7 +353,7 @@ function browserInitVideoTile(cfg: InitTileConfig) {
     c.fillStyle = '#fafaf9';
     c.font = `700 27px ${FONT_SANS}`;
     c.direction = 'ltr';
-    c.fillText('Wortlaut.cloud', titleX, 68);
+    c.fillText('Meet', titleX, 68);
     c.direction = copy.dir;
 
     const metaParts: string[] = [];
@@ -519,15 +518,15 @@ function browserInitVideoTile(cfg: InitTileConfig) {
     const avCy = 524;
     c.beginPath();
     c.arc(avCx, avCy, avR, 0, Math.PI * 2);
-    c.fillStyle = 'rgba(16, 185, 129, 0.14)';
+    c.fillStyle = 'rgba(42, 127, 214, 0.20)';
     c.fill();
     c.lineWidth = 1;
-    c.strokeStyle = 'rgba(52, 211, 153, 0.44)';
+    c.strokeStyle = 'rgba(90, 180, 255, 0.48)';
     c.stroke();
 
     c.textAlign = 'center';
     c.font = `600 12px ${FONT_SANS}`;
-    c.fillStyle = '#a7f3d0';
+    c.fillStyle = '#bfe0f7';
     c.fillText(speakerInitials(spkRaw), avCx, avCy + 4.5);
 
     const textX = isRtl ? CONTENT_RIGHT - avR * 2 - 14 : PAD_X + avR * 2 + 14;
@@ -588,7 +587,7 @@ function browserInitVideoTile(cfg: InitTileConfig) {
       c.fillStyle = '#fafaf9';
       c.fillText(truncateText(c, spkHeadline, CONTENT_W - 80), CENTER_X, headlineY);
       c.font = `500 18.5px ${FONT_SANS}`;
-      c.fillStyle = '#34d399';
+      c.fillStyle = '#5ab4ff';
       c.fillText(
         prominentSpeaker ? copy.speakingSubline : copy.transcribingSubline,
         CENTER_X,
@@ -629,8 +628,8 @@ function browserInitVideoTile(cfg: InitTileConfig) {
       view.isPendingEntry || view.isOptOutSpeakingActive
         ? 'rgba(251, 191, 36, 0.28)'
         : view.voiceActive
-          ? 'rgba(52, 211, 153, 0.40)'
-          : 'rgba(52, 211, 153, 0.20)';
+          ? 'rgba(90, 180, 255, 0.44)'
+          : 'rgba(90, 180, 255, 0.22)';
     c.lineWidth = 1;
     c.beginPath();
     c.moveTo(PAD_X, horizonY);
@@ -647,7 +646,7 @@ function browserInitVideoTile(cfg: InitTileConfig) {
       if (view.voiceActive) {
         const harmonic = 0.62 + 0.38 * Math.sin(frameCount * 1.45 + i * 0.75);
         bh = Math.max(8, Math.min(62, waveHeights[i] * view.shownLevel * harmonic));
-        c.strokeStyle = '#34d399';
+        c.strokeStyle = '#5ab4ff';
       } else if (view.isOptOutSpeakingActive) {
         bh = 6;
         c.strokeStyle = 'rgba(251, 191, 36, 0.42)';
@@ -656,7 +655,7 @@ function browserInitVideoTile(cfg: InitTileConfig) {
         c.strokeStyle = 'rgba(251, 191, 36, 0.52)';
       } else {
         bh = i % 2 === 0 ? 6 : 10;
-        c.strokeStyle = 'rgba(52, 211, 153, 0.32)';
+        c.strokeStyle = 'rgba(90, 180, 255, 0.36)';
       }
       c.beginPath();
       c.moveTo(bx, horizonY - bh / 2);
@@ -795,19 +794,19 @@ function browserInitVideoTile(cfg: InitTileConfig) {
 
   const installVirtualCameraDevices = () => {
     const decorateVirtualVideoTrack = (track: MediaStreamTrack): MediaStreamTrack => {
-      const tagged = track as MediaStreamTrack & {__wortlautVirtualVideo?: boolean};
-      tagged.__wortlautVirtualVideo = true;
+      const tagged = track as MediaStreamTrack & {__meetVirtualVideo?: boolean};
+      tagged.__meetVirtualVideo = true;
       track.contentHint = 'detail';
       Object.defineProperty(track, 'label', {
         configurable: true,
-        get: () => 'wortlaut Live-Protokoll (16:9)',
+        get: () => 'Meet Live-Protokoll (16:9)',
       });
       const origGetSettings = track.getSettings.bind(track);
       track.getSettings = () =>
         ({
           ...origGetSettings(),
-          deviceId: 'wortlaut-virtual-camera',
-          groupId: 'wortlaut-virtual-group',
+          deviceId: 'meet-virtual-camera',
+          groupId: 'meet-virtual-group',
           width: WIDTH,
           height: HEIGHT,
           aspectRatio: WIDTH / HEIGHT,
@@ -817,9 +816,9 @@ function browserInitVideoTile(cfg: InitTileConfig) {
       track.getCapabilities = () =>
         ({
           aspectRatio: {min: WIDTH / HEIGHT, max: WIDTH / HEIGHT},
-          deviceId: 'wortlaut-virtual-camera',
+          deviceId: 'meet-virtual-camera',
           frameRate: {min: 1, max: 30},
-          groupId: 'wortlaut-virtual-group',
+          groupId: 'meet-virtual-group',
           height: {min: HEIGHT, max: HEIGHT},
           width: {min: WIDTH, max: WIDTH},
           resizeMode: ['none'],
@@ -859,10 +858,10 @@ function browserInitVideoTile(cfg: InitTileConfig) {
     };
 
     const virtualCamDevice = {
-      deviceId: 'wortlaut-virtual-camera',
+      deviceId: 'meet-virtual-camera',
       kind: 'videoinput' as MediaDeviceKind,
-      label: 'wortlaut Live-Protokoll',
-      groupId: 'wortlaut-virtual-group',
+      label: 'Meet Live-Protokoll',
+      groupId: 'meet-virtual-group',
       toJSON() {
         return {
           deviceId: this.deviceId,
@@ -906,7 +905,7 @@ function browserInitVideoTile(cfg: InitTileConfig) {
 
   installVirtualCameraDevices();
 
-  window.wortlautVideoTile = {
+  window.meetVideoTile = {
     canvas,
     update(patch: VideoTilePatch) {
       if (typeof patch.participation === 'string' && patch.participation) {
@@ -934,9 +933,9 @@ function browserInitVideoTile(cfg: InitTileConfig) {
           scrubbedSpeaker = true;
           const meetApi = (
             window as unknown as {
-              wortlautMeet?: {syncOptedOut?: (items: string[]) => boolean};
+              meetCapture?: {syncOptedOut?: (items: string[]) => boolean};
             }
-          ).wortlautMeet;
+          ).meetCapture;
           meetApi?.syncOptedOut?.(patch.optedOut);
         }
         if (optedOutNorm.size > 0) {
@@ -1087,7 +1086,7 @@ export async function installVideoTile(
     if (!targetFrame) return;
     await targetFrame
       .evaluate((rawPatch: VideoTilePatch) => {
-        window.wortlautVideoTile?.update(rawPatch);
+        window.meetVideoTile?.update(rawPatch);
       }, patch)
       .catch(() => {});
   };

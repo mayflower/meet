@@ -1,0 +1,12 @@
+apiVersion: v2
+name: meet
+description: Sovereign self-hosted meeting transcription for Google Meet, Microsoft Teams, Cisco Webex, and Zoom
+type: application
+version: 0.2.0
+appVersion: "0.2.0"
+icon: https://mayflower.github.io/meet/favicon.svg
+home: https://github.com/mayflower/meet
+sources:
+  - https://github.com/mayflower/meet
+annotations:
+  licenses: AGPL-3.0-or-later

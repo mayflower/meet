@@ -1,0 +1,242 @@
+{
+  "failure_reasons": {
+    "lobby_timeout": "Timpul de așteptare în sala de așteptare a expirat (asistentul nu a fost admis)",
+    "admission_denied": "Cererea de participare a fost respinsă de gazdă sau furnizor",
+    "prejoin_denied": "Participarea la întâlnire a fost refuzată de furnizor înainte de intrare",
+    "human_verification_required": "Google Meet solicită o verificare umană / CAPTCHA",
+    "consent_required": "Un dialog de consimțământ din întâlnire blochează conectarea automată",
+    "teams_auth_required": "Microsoft Teams necesită autentificare cu cont (accesul ca invitat nu este permis)",
+    "teams_verification_required": "Microsoft Teams solicită un cod de verificare",
+    "teams_prejoin_timeout": "Pagina de conectare Microsoft Teams nu s-a încărcat la timp",
+    "zoom_auth_required": "Zoom necesită autentificare sau înregistrare prin e-mail (accesul anonim nu este permis)",
+    "zoom_passcode_required": "Zoom solicită o parolă pentru întâlnire (lipsește sau este invalidă)",
+    "zoom_web_client_disabled": "Conectarea prin clientul web Zoom este dezactivată de gazdă",
+    "zoom_prejoin_timeout": "Pagina de conectare Zoom nu s-a încărcat la timp",
+    "auth_session_missing": "Sesiunea de autentificare lipsește sau a expirat",
+    "join_button_missing": "Butonul de participare nu a fost găsit pe pagina întâlnirii",
+    "guest_name_missing": "Câmpul pentru numele invitatului nu este disponibil pe pagina întâlnirii",
+    "guest_name_input_failed": "Nu s-a putut introduce numele de afișare al invitatului",
+    "meeting_not_found": "Întâlnirea nu a fost găsită la furnizor",
+    "missed": "Intervalul programat al întâlnirii expirase deja înainte de pornire",
+    "removed": "Participarea a fost încheiată de conferință (apel închis pentru toți sau asistent eliminat)",
+    "room_empty": "Sala a fost goală sau tăcută timp de 5 minute (părăsire automată)",
+    "worker_failed": "Procesul worker s-a oprit neașteptat",
+    "worker_startup_failed": "Pornirea browserului în worker a eșuat"
+  },
+  "privacy": {
+    "page_title": "Confidențialitate și transparență – {assistant_name}",
+    "open_ui_btn": "Deschide interfața web →",
+    "language_label": "Limbă",
+    "hero_title": "Notă privind confidențialitatea și transparența ({assistant_name})",
+    "hero_subtitle": "Informații pentru participanți despre transcrierea automatizată a întâlnirilor în Google Meet, Microsoft Teams, Zoom și Cisco Webex.",
+    "sec1_heading": "1. De ce participă {assistant_name} la această întâlnire?",
+    "sec1_body": "Asistentul {assistant_name_strong} a fost invitat de un participant pentru a genera o transcriere scrisă cu atribuirea vorbitorilor. La intrare se prezintă în chatul întâlnirii, indică persoana care l-a invitat și distribuie un link către această notă.",
+    "asr_local_parakeet": "un model local Parakeet TDT v3 ONNX",
+    "asr_local_qwen3": "un model local Qwen3-ASR",
+    "asr_local_generic": "un model local de recunoaștere vocală",
+    "ai_pill_local": "100% self-hosted · Fără transfer către cloud extern",
+    "ai_card_title_local": "Fără AI în cloud extern",
+    "ai_card_body_local": "Captarea audio și recunoașterea vocală rulează exclusiv pe infrastructură proprie folosind {asr_local}. Nicio dată audio sau transcriere nu este trimisă către cloud-uri terțe.",
+    "ai_pill_query": "ASR self-hosted · Extindere externă a căutărilor",
+    "ai_card_title_query": "Recunoaștere vocală locală și AI doar pentru interogări",
+    "ai_card_body_query": "Captarea audio, recunoașterea vocală{asr_model} și stocarea transcrierilor rulează pe infrastructură proprie. Doar interogările scurte MCP și termenii activi din glosar (niciodată audio sau textul transcrierii) sunt trimise către endpoint-ul compatibil OpenAI configurat.",
+    "ai_pill_external": "ASR self-hosted · Endpoint AI extern configurat activ",
+    "ai_card_title_external": "Recunoaștere vocală locală și endpoint AI configurat",
+    "ai_card_body_external": "Captarea audio și recunoașterea vocală{asr_model} rulează pe infrastructură proprie. Pentru rezumatele post-întâlnire, întrebările interactive despre procesul-verbal și extragerea textului din slide-uri, întrebările împreună cu fragmentele relevante și capturile statice de ecran (excluzând vorbitorii cu opt-out și pauzele #pause) sunt trimise la endpoint-ul compatibil OpenAI configurat de operator.",
+    "ai_card_body_external_with_query": "Captarea audio și recunoașterea vocală{asr_model} rulează pe infrastructură proprie. Pentru rezumatele post-întâlnire, întrebările interactive despre procesul-verbal, extragerea textului din slide-uri și extinderea căutărilor, întrebările împreună cu fragmentele relevante și capturile statice de ecran (excluzând vorbitorii cu opt-out și pauzele #pause) sunt trimise la endpoint-ul compatibil OpenAI configurat de operator.",
+    "video_title_keyframes": "Fără amprente vocale și fără video de la camere",
+    "video_body_keyframes": "Camerele participanților și videoclipul continuu nu sunt înregistrate niciodată; la partajarea activă a ecranului se salvează doar capturi statice (keyframe) pentru a păstra slide-urile și diagramele. Atribuirea vorbitorilor se bazează exclusiv pe piste WebRTC izolate — niciodată pe amprente vocale biometrice.",
+    "video_title_no_keyframes": "Fără amprente vocale și fără video",
+    "video_body_no_keyframes": "Nu se înregistrează nici video de la camere, nici partajarea ecranului. Atribuirea vorbitorilor se bazează exclusiv pe piste WebRTC izolate — niciodată pe amprente vocale biometrice.",
+    "sec2_heading": "2. Controlul accesului și ștergerea automată",
+    "access_label": "Acces la transcrieri:",
+    "access_body": "Implicit, doar utilizatorul care a invitat asistentul și invitații confirmați din calendar (plus deținătorii unui link explicit doar pentru citire) pot vizualiza transcrierea.",
+    "email_label": "Livrare prin e-mail:",
+    "email_body": "Când livrarea prin e-mail este activată pe această instanță, organizatorii care au invitat asistentul primesc procesul-verbal o singură dată după finalizarea transcrierii. Destinatarii interni primesc un link protejat de autentificare către interfața web (fără token încorporat); e-mailurile externe nu conțin linkuri web.",
+    "raw_audio_label": "Audio brut:",
+    "raw_audio_body": "Segmentele PCM temporare per vorbitor sunt folosite strict pentru transcriere asincronă și șterse automat după {audio_hours_strong}.",
+    "audio_hours_unit": "{hours} ore",
+    "transcript_days_unit": "{days} zile",
+    "retention_keyframes_label": "Transcrieri, capturi de ecran și exporturi:",
+    "retention_keyframes_body": "Transcrierile finalizate și capturile de ecran expiră automat după {transcript_days_strong} și pot fi șterse imediat oricând.",
+    "retention_no_keyframes_label": "Transcrieri și exporturi:",
+    "retention_no_keyframes_body": "Transcrierile finalizate expiră automat după {transcript_days_strong} și pot fi șterse imediat oricând.",
+    "sec3_heading": "3. Opt-out individual în chat și oprirea înregistrării",
+    "optout_label": "Excludeți doar propriile intervenții (Chat Opt-out):",
+    "optout_intro": "Scrieți simplu {kbd_no} sau {kbd_opt_out} în chatul întâlnirii în orice moment al apelului.",
+    "optout_effect_keyframes": "{assistant_name} elimină imediat pista dvs. audio și partajarea de ecran și șterge toate intervențiile și capturile deja înregistrate de la dvs., continuând transcrierea pentru ceilalți.",
+    "optout_effect_no_keyframes": "{assistant_name} elimină imediat pista dvs. audio și șterge toate intervențiile deja înregistrate de la dvs., continuând transcrierea pentru ceilalți.",
+    "pause_label": "Pauză în afara procesului-verbal (Off the record):",
+    "pause_body": "Scrieți {kbd_pause} în chat pentru a suspenda imediat captarea audio și de ecran (caseta video afișează „OFF THE RECORD”, iar datele sunt eliminate din memorie) până la trimiterea {kbd_resume}.",
+    "stop_label": "Oprirea întregii înregistrări:",
+    "stop_body": "Eliminați {assistant_name_strong} din lista participanților sau anulați/ștergeți înregistrarea din {ui_link}.",
+    "ui_link_text": "meet Web-UI"
+  },
+  "oauth": {
+    "consent_title": "Autorizează accesul MCP – {assistant_name}",
+    "consent_heading": "Conectați {client_name} la {assistant_name}?",
+    "consent_subtitle": "Acest client AI / MCP solicită acces autentificat la întâlnirile dvs.",
+    "signed_in_label": "Autentificat ca",
+    "callback_label": "Callback client",
+    "read_title": "Citește întâlniri, transcrieri și calendar (mcp:read)",
+    "read_desc": "Caută înregistrările accesibile și citește transcrieri exacte, rezumate, exporturi și evenimente viitoare.",
+    "write_title": "Programează înregistrări și editează transcrieri (mcp:write)",
+    "write_desc": "Pornește sau anulează înregistrări, actualizează numele vorbitorilor/glosarul, generează rezumate și comută înregistrarea automată din calendar.",
+    "token_label": "Cheie API a instanței sau token de sesiune",
+    "token_placeholder": "Lipiți MEET_API_TOKEN (OIDC nu este activat pe această instanță)",
+    "allow_label": "Autorizează clientul",
+    "deny_label": "Anulează",
+    "revoke_hint": "Puteți vizualiza și revoca oricând clienții MCP conectați în interfața web meet la „Clienți MCP & AI”.",
+    "invalid_token_error": "Cheie API sau token de sesiune invalid.",
+    "chooser_title": "Autentificare – {assistant_name}",
+    "chooser_heading": "Autentificați-vă pentru a conecta {client_name}",
+    "chooser_subtitle": "Alegeți furnizorul de identitate pentru a continua.",
+    "sign_in_with": "Autentificare cu {provider_label}"
+  },
+  "mail": {
+    "subject_with_title": "meet · Proces-verbal: {title} ({date_short})",
+    "subject_no_title": "meet · Proces-verbal ({provider}, {date_short})",
+    "fallback_title": "Întâlnire ({provider})",
+    "speaker_fallback": "Vorbitor",
+    "topic_fallback": "Subiect",
+    "owner_fallback": "Echipă",
+    "notice_capture_anomaly": "Au fost detectați participanți în sală, dar nu s-au primit pachete vocale active (posibilă problemă de captare).",
+    "notice_audio_gaps": "Au apărut scurte întreruperi audio în timpul înregistrării.",
+    "notice_failed_asr": "Unele segmente audio nu au putut fi transcrise complet.",
+    "provenance_result_recipient": "Primiți acest e-mail ca destinatar configurat al proceselor-verbale pentru această instanță meet.",
+    "provenance_inviter": "Primiți acest e-mail deoarece ați programat meet pentru această întâlnire.",
+    "attach_raw_plain": "Atașamente: Markdown (.md), Text (.txt), Subtitrări (.vtt), Date brute (.json)",
+    "attach_raw_html_label": "Fișiere atașate:",
+    "attach_raw_html_body": "Proces-verbal Markdown ({md}), transcriere text ({txt}), subtitrări ({vtt}) și metadate structurate ({json}).",
+    "attach_zip_plain": "Atașamente: Toate cele patru exporturi complete (.md, .txt, .vtt, .json) sunt incluse în arhiva ZIP.",
+    "attach_zip_html_body": "Toate cele patru exporturi complete ({md}, {txt}, {vtt}, {json}) sunt incluse în atașamentul ZIP.",
+    "attach_limit_html_label": "Notă privind atașamentele:",
+    "attach_limit_internal_plain": "Exporturile complete depășesc limita de dimensiune a atașamentelor. Deschideți procesul-verbal complet în vizualizarea web:\n{url}",
+    "attach_limit_internal_html": "Exporturile complete depășesc limita de dimensiune a atașamentelor și nu au fost atașate. Deschideți procesul-verbal complet folosind butonul de mai sus în vizualizarea web.",
+    "attach_limit_external": "Exporturile complete depășesc limita de dimensiune a atașamentelor și nu au fost atașate. Contactați organizatorul întâlnirii dacă este necesar.",
+    "transcript_heading_upper": "TRANSCRIERE",
+    "transcript_heading": "Transcriere",
+    "transcript_empty": "Nu au fost detectate segmente vorbite în perioada de înregistrare.",
+    "pause_from": "de la {ts}",
+    "pause_label": "Pauză off-the-record",
+    "transcript_truncated_internal_plain": "… Transcrierea completă este disponibilă în documentul Markdown atașat (.md) și în vizualizarea web.",
+    "transcript_truncated_external_plain": "… Transcrierea completă este disponibilă în documentul Markdown atașat (.md).",
+    "transcript_truncated_internal_html": "Transcriere completă în documentul Markdown atașat ({md}) sau în vizualizarea web interactivă.",
+    "transcript_truncated_external_html": "Transcriere completă în documentul Markdown atașat ({md}).",
+    "summary_and_actions_heading": "Rezumat și sarcini",
+    "summary_heading_upper": "REZUMAT",
+    "decisions_heading": "Decizii",
+    "topics_heading": "Subiecte și rezultate",
+    "due_label": "(Termen: {due})",
+    "todo_heading": "Sarcini de realizat",
+    "todo_heading_upper": "SARCINI DE REALIZAT",
+    "todo_empty": "Nu au fost stabilite sarcini deschise.",
+    "speakers_heading": "Ponderea vorbitorilor",
+    "speakers_heading_upper": "PONDEREA VORBITORILOR",
+    "speech_summary": "{duration} ({count} vorbitori)",
+    "speech_summary_empty": "Audio captat (fără segmente vocale detectate)",
+    "plain_header": "PROCES-VERBAL · {title}",
+    "label_platform": "Platformă:",
+    "label_period": "Interval:",
+    "label_speech": "Timp vorbit:",
+    "label_web_view": "Vizualizare web:",
+    "notices_heading_plain": "Note de sesiune:",
+    "notices_heading_html": "Notă de sesiune",
+    "slide_singular": "{count} slide partajat",
+    "slide_plural": "{count} slide-uri partajate",
+    "cta_open_browser": "Deschide procesul-verbal în browser →"
+  },
+  "chat_intro": {
+    "default_inviter": "un participant",
+    "with_keyframes": "{bot_label} ({who}) transcrie acest apel (+ capturi de slide-uri, fără camere). Chat: \"no\" / \"opt out\" | #pause / #resume. Info: {privacy_url}",
+    "without_keyframes": "{bot_label} ({who}) transcrie acest apel. Chat: \"no\" / \"opt out\" | #pause / #resume. Info: {privacy_url}"
+  },
+  "live_transcript": {
+    "share_audio": "Partajare ecran",
+    "participant": "Participant"
+  },
+  "templates": {
+    "default": {
+      "name": "Proces-verbal standard",
+      "when_to_use": "Întâlniri generale fără format special — blocuri tematice libere cu decizii și sarcini.",
+      "summary_guidance": "",
+      "sections": []
+    },
+    "scrum_daily": {
+      "name": "Scrum Daily",
+      "when_to_use": "Standup-uri zilnice scurte cu progres per persoană, blocaje și subiecte amânate.",
+      "summary_guidance": "Rezumă progresul sprintului, blocajele critice și prioritățile zilei în 2-3 propoziții concise.",
+      "sections": [
+        {
+          "title": "Stare și progres",
+          "instruction": "Rezumă pentru fiecare vorbitor munca finalizată și următorul obiectiv imediat, incluzând ID-urile de tichete sau PR menționate."
+        },
+        {
+          "title": "Blocaje și dependențe",
+          "instruction": "Listează toate blocajele, revizuirile în așteptare, problemele de mediu sau dependențele externe și persoanele afectate."
+        },
+        {
+          "title": "Subiecte amânate și follow-up",
+          "instruction": "Notează subiectele amânate explicit din daily pentru discuții separate."
+        }
+      ]
+    },
+    "architecture_review": {
+      "name": "Revizuire de arhitectură",
+      "when_to_use": "Revizuiri de design tehnic, RFC sau arhitectură privind contextul, compromisurile și riscurile.",
+      "summary_guidance": "Rezumă concis problema arhitecturală, direcția preferată și principalele compromisuri.",
+      "sections": [
+        {
+          "title": "Context și obiective",
+          "instruction": "Descrie problema tehnică, serviciile/componentele afectate și cerințele sau constrângerile cheie."
+        },
+        {
+          "title": "Opțiuni și compromisuri",
+          "instruction": "Compară opțiunile discutate și avantajele/dezavantajele lor (performanță, operare, cost, securitate)."
+        },
+        {
+          "title": "Riscuri și întrebări deschise",
+          "instruction": "Documentează riscurile tehnice nerezolvate, cazurile limită de migrare și întrebările care necesită validare."
+        }
+      ]
+    },
+    "customer_discovery": {
+      "name": "Descoperire client",
+      "when_to_use": "Discuții cu clienții despre cerințe sau feedback de produs axate pe nevoi, obiecții și pași următori.",
+      "summary_guidance": "Rezumă concis situația clientului, cerințele principale și rezultatul concret al discuției.",
+      "sections": [
+        {
+          "title": "Context și cerințe client",
+          "instruction": "Captează configurația actuală a clientului, cazurile de utilizare cheie, prioritățile și funcționalitățile dorite."
+        },
+        {
+          "title": "Dificultăți și obiecții",
+          "instruction": "Notează nemulțumirile legate de instrumentele actuale, îngrijorările (securitate, conformitate, integrare, buget) și întrebările deschise."
+        },
+        {
+          "title": "Calendar și pași următori",
+          "instruction": "Notează termenele menționate, decidenții implicați și demo-urile, propunerile sau evaluările convenite."
+        }
+      ]
+    },
+    "retrospective": {
+      "name": "Retrospectivă",
+      "when_to_use": "Retrospective de sprint sau proiect care analizează reușitele, blocajele și îmbunătățirile concrete.",
+      "summary_guidance": "Rezumă concluziile principale, punctele de fricțiune recurente și angajamentele prioritare de îmbunătățire.",
+      "sections": [
+        {
+          "title": "Ce a mers bine",
+          "instruction": "Rezumă rezultatele pozitive, practicile eficiente și reușitele echipei."
+        },
+        {
+          "title": "Ce se poate îmbunătăți",
+          "instruction": "Listează obiectiv blocajele, fricțiunile din flux și cauzele principale."
+        },
+        {
+          "title": "Experimente și îmbunătățiri",
+          "instruction": "Documentează schimbările de proces sau experimentele convenite pentru ciclul următor."
+        }
+      ]
+    }
+  }
+}

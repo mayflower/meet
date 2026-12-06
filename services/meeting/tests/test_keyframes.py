@@ -84,10 +84,10 @@ def _create_claimed_attempt(
 
 
 def test_privacy_chat_intro_and_bootstrap_keyframe_toggle(client, storage, monkeypatch):
-    from wortlaut.settings import get_settings
+    from meet.settings import get_settings
 
-    monkeypatch.setenv("WORTLAUT_ENABLE_GOOGLE_MEET", "true")
-    monkeypatch.setenv("WORTLAUT_ENABLE_KEYFRAMES", "true")
+    monkeypatch.setenv("MEET_ENABLE_GOOGLE_MEET", "true")
+    monkeypatch.setenv("MEET_ENABLE_KEYFRAMES", "true")
     get_settings.cache_clear()
 
     op_headers = {"Authorization": "Bearer fixture-api-token"}
@@ -113,7 +113,7 @@ def test_privacy_chat_intro_and_bootstrap_keyframe_toggle(client, storage, monke
     ui_html = client.get("/ui").text
     assert '"enable_keyframes": true' in ui_html
 
-    monkeypatch.setenv("WORTLAUT_ENABLE_KEYFRAMES", "false")
+    monkeypatch.setenv("MEET_ENABLE_KEYFRAMES", "false")
     get_settings.cache_clear()
 
     priv_disabled = client.get("/privacy").text
@@ -125,7 +125,7 @@ def test_privacy_chat_intro_and_bootstrap_keyframe_toggle(client, storage, monke
 def test_keyframe_ingest_validation_idempotency_cap_and_quota(
     client, database, storage, monkeypatch
 ):
-    from wortlaut.settings import get_settings
+    from meet.settings import get_settings
 
     op_headers = {"Authorization": "Bearer fixture-api-token"}
     rec_id, att_id, cred = _create_claimed_attempt(client, op_headers)
@@ -150,17 +150,17 @@ def test_keyframe_ingest_validation_idempotency_cap_and_quota(
     }
 
     # Disabled toggle rejects with 409 keyframes_disabled
-    monkeypatch.setenv("WORTLAUT_ENABLE_KEYFRAMES", "false")
+    monkeypatch.setenv("MEET_ENABLE_KEYFRAMES", "false")
     get_settings.cache_clear()
     res_dis = client.post(
         f"/v1/attempts/{att_id}/keyframes",
-        headers={**worker_headers, "X-Wortlaut-Keyframe": _encode_meta_header(base_meta)},
+        headers={**worker_headers, "X-Meet-Keyframe": _encode_meta_header(base_meta)},
         content=png_1,
     )
     assert res_dis.status_code == 409
     assert res_dis.json()["detail"] == "keyframes_disabled"
 
-    monkeypatch.setenv("WORTLAUT_ENABLE_KEYFRAMES", "true")
+    monkeypatch.setenv("MEET_ENABLE_KEYFRAMES", "true")
     get_settings.cache_clear()
 
     # Wrong worker ID rejected with 409
@@ -170,7 +170,7 @@ def test_keyframe_ingest_validation_idempotency_cap_and_quota(
             headers={
                 **worker_headers,
                 "X-Worker-ID": "other-worker",
-                "X-Wortlaut-Keyframe": _encode_meta_header(base_meta),
+                "X-Meet-Keyframe": _encode_meta_header(base_meta),
             },
             content=png_1,
         ).status_code
@@ -183,7 +183,7 @@ def test_keyframe_ingest_validation_idempotency_cap_and_quota(
     assert (
         client.post(
             f"/v1/attempts/{att_id}/keyframes",
-            headers={**worker_headers, "X-Wortlaut-Keyframe": _encode_meta_header(bad_meta)},
+            headers={**worker_headers, "X-Meet-Keyframe": _encode_meta_header(bad_meta)},
             content=bad_bytes,
         ).status_code
         == 400
@@ -194,7 +194,7 @@ def test_keyframe_ingest_validation_idempotency_cap_and_quota(
     assert (
         client.post(
             f"/v1/attempts/{att_id}/keyframes",
-            headers={**worker_headers, "X-Wortlaut-Keyframe": _encode_meta_header(wrong_dim_meta)},
+            headers={**worker_headers, "X-Meet-Keyframe": _encode_meta_header(wrong_dim_meta)},
             content=png_1,
         ).status_code
         == 400
@@ -205,16 +205,16 @@ def test_keyframe_ingest_validation_idempotency_cap_and_quota(
     assert (
         client.post(
             f"/v1/attempts/{att_id}/keyframes",
-            headers={**worker_headers, "X-Wortlaut-Keyframe": _encode_meta_header(wrong_sha_meta)},
+            headers={**worker_headers, "X-Meet-Keyframe": _encode_meta_header(wrong_sha_meta)},
             content=png_1,
         ).status_code
         == 400
     )
 
-    # Valid upload -> 201 Created + S3 WORTLAUT1 object + Prometheus metrics
+    # Valid upload -> 201 Created + S3 MEETPCM01 object + Prometheus metrics
     ok = client.post(
         f"/v1/attempts/{att_id}/keyframes",
-        headers={**worker_headers, "X-Wortlaut-Keyframe": _encode_meta_header(base_meta)},
+        headers={**worker_headers, "X-Meet-Keyframe": _encode_meta_header(base_meta)},
         content=png_1,
     )
     assert ok.status_code == 201
@@ -224,12 +224,12 @@ def test_keyframe_ingest_validation_idempotency_cap_and_quota(
     assert storage.read(s3_key_0) == png_1
 
     metrics_txt = client.get("/metrics", headers=op_headers).text
-    assert "wortlaut_stored_keyframes 1" in metrics_txt
+    assert "meet_stored_keyframes 1" in metrics_txt
 
     # Idempotent retry of same sequence + sha256 -> 200 duplicate=True
     retry = client.post(
         f"/v1/attempts/{att_id}/keyframes",
-        headers={**worker_headers, "X-Wortlaut-Keyframe": _encode_meta_header(base_meta)},
+        headers={**worker_headers, "X-Meet-Keyframe": _encode_meta_header(base_meta)},
         content=png_1,
     )
     assert retry.status_code == 200
@@ -241,14 +241,14 @@ def test_keyframe_ingest_validation_idempotency_cap_and_quota(
     conflict_meta = {**base_meta, "sha256": hashlib.sha256(png_other).hexdigest()}
     conflict_res = client.post(
         f"/v1/attempts/{att_id}/keyframes",
-        headers={**worker_headers, "X-Wortlaut-Keyframe": _encode_meta_header(conflict_meta)},
+        headers={**worker_headers, "X-Meet-Keyframe": _encode_meta_header(conflict_meta)},
         content=png_other,
     )
     assert conflict_res.status_code == 409
     assert conflict_res.json()["detail"] == "keyframe_sequence_conflict"
 
     # Storage capacity quota -> 507 storage_capacity_reached
-    monkeypatch.setenv("WORTLAUT_MAX_STORED_AUDIO_BYTES", "100")
+    monkeypatch.setenv("MEET_MAX_STORED_AUDIO_BYTES", "100")
     get_settings.cache_clear()
     seq1_meta = {
         **base_meta,
@@ -258,13 +258,13 @@ def test_keyframe_ingest_validation_idempotency_cap_and_quota(
     }
     quota_res = client.post(
         f"/v1/attempts/{att_id}/keyframes",
-        headers={**worker_headers, "X-Wortlaut-Keyframe": _encode_meta_header(seq1_meta)},
+        headers={**worker_headers, "X-Meet-Keyframe": _encode_meta_header(seq1_meta)},
         content=png_other,
     )
     assert quota_res.status_code == 507
     assert quota_res.json()["detail"] == "storage_capacity_reached"
 
-    monkeypatch.setenv("WORTLAUT_MAX_STORED_AUDIO_BYTES", str(8 * 1024**3))
+    monkeypatch.setenv("MEET_MAX_STORED_AUDIO_BYTES", str(8 * 1024**3))
     get_settings.cache_clear()
 
     # Fill up to 60 keyframes total (1..59), then verify 61st returns 409 keyframe_limit_reached
@@ -280,7 +280,7 @@ def test_keyframe_ingest_validation_idempotency_cap_and_quota(
         }
         r = client.post(
             f"/v1/attempts/{att_id}/keyframes",
-            headers={**worker_headers, "X-Wortlaut-Keyframe": _encode_meta_header(m)},
+            headers={**worker_headers, "X-Meet-Keyframe": _encode_meta_header(m)},
             content=frame_bytes,
         )
         assert r.status_code == 201
@@ -296,7 +296,7 @@ def test_keyframe_ingest_validation_idempotency_cap_and_quota(
     }
     cap_res = client.post(
         f"/v1/attempts/{att_id}/keyframes",
-        headers={**worker_headers, "X-Wortlaut-Keyframe": _encode_meta_header(m_60)},
+        headers={**worker_headers, "X-Meet-Keyframe": _encode_meta_header(m_60)},
         content=frame_60,
     )
     assert cap_res.status_code == 409
@@ -306,8 +306,8 @@ def test_keyframe_ingest_validation_idempotency_cap_and_quota(
 def test_rejoin_timeline_exports_access_controls_optout_retention_and_mcp(
     client, database, storage, monkeypatch
 ):
-    from wortlaut.exports import export_reader_token
-    from wortlaut.models import (
+    from meet.exports import export_reader_token
+    from meet.models import (
         AsrJob,
         Attempt,
         AudioChunk,
@@ -318,12 +318,12 @@ def test_rejoin_timeline_exports_access_controls_optout_retention_and_mcp(
         RecordingKeyframe,
         TranscriptSegment,
     )
-    from wortlaut.oidc import issue_user_session_token
-    from wortlaut.retention import retention_pass
-    from wortlaut.settings import get_settings
+    from meet.oidc import issue_user_session_token
+    from meet.retention import retention_pass
+    from meet.settings import get_settings
 
-    monkeypatch.setenv("WORTLAUT_OIDC_ISSUER", "https://id.example.org")
-    monkeypatch.setenv("WORTLAUT_API_URL", "https://wortlaut.example.org")
+    monkeypatch.setenv("MEET_OIDC_ISSUER", "https://id.example.org")
+    monkeypatch.setenv("MEET_API_URL", "https://meet.example.org")
     get_settings.cache_clear()
 
     alice_token, _ = issue_user_session_token(
@@ -386,7 +386,7 @@ def test_rejoin_timeline_exports_access_controls_optout_retention_and_mcp(
             "Authorization": f"Bearer {cred1}",
             "X-Worker-ID": "w-1",
             "Content-Type": "image/png",
-            "X-Wortlaut-Keyframe": _encode_meta_header(meta_slide1),
+            "X-Meet-Keyframe": _encode_meta_header(meta_slide1),
         },
         content=png_slide1,
     )
@@ -462,7 +462,7 @@ def test_rejoin_timeline_exports_access_controls_optout_retention_and_mcp(
             "Authorization": f"Bearer {cred2}",
             "X-Worker-ID": "w-2",
             "Content-Type": "image/png",
-            "X-Wortlaut-Keyframe": _encode_meta_header(meta_slide2),
+            "X-Meet-Keyframe": _encode_meta_header(meta_slide2),
         },
         content=png_slide2,
     )
@@ -487,7 +487,7 @@ def test_rejoin_timeline_exports_access_controls_optout_retention_and_mcp(
             "Authorization": f"Bearer {cred2}",
             "X-Worker-ID": "w-2",
             "Content-Type": "image/png",
-            "X-Wortlaut-Keyframe": _encode_meta_header(meta_slide3),
+            "X-Meet-Keyframe": _encode_meta_header(meta_slide3),
         },
         content=png_slide3,
     )
@@ -546,7 +546,7 @@ def test_rejoin_timeline_exports_access_controls_optout_retention_and_mcp(
                 "Authorization": f"Bearer {cred2}",
                 "X-Worker-ID": "w-2",
                 "Content-Type": "image/png",
-                "X-Wortlaut-Keyframe": _encode_meta_header(meta_slide3_next),
+                "X-Meet-Keyframe": _encode_meta_header(meta_slide3_next),
             },
             content=png_slide3,
         ).status_code
@@ -582,7 +582,7 @@ def test_rejoin_timeline_exports_access_controls_optout_retention_and_mcp(
     }
     pcm_sha = storage.put(audio_key, pcm_bytes, stream_contract)
 
-    mcp_access_tok = "wortlaut-mcp-at-kf-test-secret"
+    mcp_access_tok = "meet-mcp-at-kf-test-secret"
     with Session(database) as db:
         rec = db.get(Recording, rec_id)
         att1 = db.get(Attempt, att1_id)
@@ -706,8 +706,8 @@ def test_rejoin_timeline_exports_access_controls_optout_retention_and_mcp(
     md_text = md_export.text
     assert (
         f"> **[00:12] Screen share (Dr. Clara Diagramm):** "
-        f"[https://wortlaut.example.org/ui#view=meetings&id={rec_id}]"
-        f"(https://wortlaut.example.org/ui#view=meetings&id={rec_id}&keyframe={kf1_id})"
+        f"[https://meet.example.org/ui#view=meetings&id={rec_id}]"
+        f"(https://meet.example.org/ui#view=meetings&id={rec_id}&keyframe={kf1_id})"
         f" _(Folie 1/2)_"
     ) in md_text
     assert "token=" not in md_text
@@ -747,7 +747,7 @@ def test_rejoin_timeline_exports_access_controls_optout_retention_and_mcp(
         t["uriTemplate"]
         for t in _mcp_rpc(mcp_hdrs, "resources/templates/list")["result"]["resourceTemplates"]
     }
-    assert "wortlaut://recordings/{recording_id}/keyframes/{keyframe_id}.png" in tpl_uris
+    assert "meet://recordings/{recording_id}/keyframes/{keyframe_id}.png" in tpl_uris
 
     mcp_rec_res = _mcp_rpc(
         mcp_hdrs,
@@ -757,7 +757,7 @@ def test_rejoin_timeline_exports_access_controls_optout_retention_and_mcp(
     assert "structuredContent" not in mcp_rec_res
     mcp_rec_text = mcp_rec_res["content"][0]["text"]
     assert "Keyframes: 2" in mcp_rec_text
-    kf1_uri = f"wortlaut://recordings/{rec_id}/keyframes/{kf1_id}.png"
+    kf1_uri = f"meet://recordings/{rec_id}/keyframes/{kf1_id}.png"
     assert kf1_uri in mcp_rec_text
 
     mcp_tx_res = _mcp_rpc(
@@ -775,7 +775,7 @@ def test_rejoin_timeline_exports_access_controls_optout_retention_and_mcp(
     )["result"]
     assert "structuredContent" not in mcp_tx_res
     mcp_tx_text = mcp_tx_res["content"][0]["text"]
-    assert f"wortlaut://recordings/{rec_id}/keyframes/{kf2_id}.png" in mcp_tx_text
+    assert f"meet://recordings/{rec_id}/keyframes/{kf2_id}.png" in mcp_tx_text
     assert kf1_uri not in mcp_tx_text
 
     blob_read = _mcp_rpc(mcp_hdrs, "resources/read", {"uri": kf1_uri})["result"]["contents"][0]
@@ -813,7 +813,7 @@ def test_rejoin_timeline_exports_access_controls_optout_retention_and_mcp(
         _mcp_rpc(
             mcp_hdrs,
             "resources/read",
-            {"uri": f"wortlaut://recordings/{rec_id}/keyframes/{kf2_id}.png"},
+            {"uri": f"meet://recordings/{rec_id}/keyframes/{kf2_id}.png"},
         )["error"]["code"]
         == -32002
     )
@@ -850,7 +850,7 @@ def test_rejoin_timeline_exports_access_controls_optout_retention_and_mcp(
 
 
 def test_patch_optout_and_delete_recording_purge_keyframes(client, database, storage):
-    from wortlaut.models import Attempt, Recording, RecordingKeyframe
+    from meet.models import Attempt, Recording, RecordingKeyframe
 
     op_hdrs = {"Authorization": "Bearer fixture-api-token"}
     rec_id, att_id, cred = _create_claimed_attempt(client, op_hdrs)
@@ -867,7 +867,7 @@ def test_patch_optout_and_delete_recording_purge_keyframes(client, database, sto
                 "Authorization": f"Bearer {cred}",
                 "X-Worker-ID": "worker-kf-1",
                 "Content-Type": "image/png",
-                "X-Wortlaut-Keyframe": _encode_meta_header(
+                "X-Meet-Keyframe": _encode_meta_header(
                     {
                         "sequence": seq,
                         "provider_source_id": f"rtc:s:{seq}",
@@ -922,8 +922,8 @@ def test_deferred_delete_resilience_and_silent_share_quality(
 ):
     from botocore.exceptions import ClientError
 
-    from wortlaut.models import Attempt, Recording, RecordingKeyframe
-    from wortlaut.retention import retention_pass
+    from meet.models import Attempt, Recording, RecordingKeyframe
+    from meet.retention import retention_pass
 
     op_hdrs = {"Authorization": "Bearer fixture-api-token"}
     rec_id, att_id, cred = _create_claimed_attempt(client, op_hdrs)
@@ -965,7 +965,7 @@ def test_deferred_delete_resilience_and_silent_share_quality(
                 "Authorization": f"Bearer {cred}",
                 "X-Worker-ID": "worker-kf-1",
                 "Content-Type": "image/png",
-                "X-Wortlaut-Keyframe": _encode_meta_header(
+                "X-Meet-Keyframe": _encode_meta_header(
                     {
                         "sequence": seq,
                         "provider_source_id": "rtc:silent:1",
@@ -1052,7 +1052,7 @@ def test_deferred_delete_resilience_and_silent_share_quality(
 def test_desktop_pip_face_anonymization_before_s3_persistence(client, database, storage):
     import numpy as np
 
-    from wortlaut.keyframe_privacy import _decode_png_8bit, _encode_png_8bit, detect_faces_rgb
+    from meet.keyframe_privacy import _decode_png_8bit, _encode_png_8bit, detect_faces_rgb
 
     h, w = 360, 640
     img = np.full((h, w, 3), 246, dtype=np.uint8)
@@ -1115,7 +1115,7 @@ def test_desktop_pip_face_anonymization_before_s3_persistence(client, database, 
     }
     up = client.post(
         f"/v1/attempts/{att_id}/keyframes",
-        headers={**worker_hdrs, "X-Wortlaut-Keyframe": _encode_meta_header(meta)},
+        headers={**worker_hdrs, "X-Meet-Keyframe": _encode_meta_header(meta)},
         content=raw_pip_png,
     )
     assert up.status_code == 201
@@ -1138,7 +1138,7 @@ def test_desktop_pip_face_anonymization_before_s3_persistence(client, database, 
     # Idempotent worker retry with original PNG & SHA-256 succeeds (200 duplicate=True)
     retry = client.post(
         f"/v1/attempts/{att_id}/keyframes",
-        headers={**worker_hdrs, "X-Wortlaut-Keyframe": _encode_meta_header(meta)},
+        headers={**worker_hdrs, "X-Meet-Keyframe": _encode_meta_header(meta)},
         content=raw_pip_png,
     )
     assert retry.status_code == 200
@@ -1148,13 +1148,13 @@ def test_desktop_pip_face_anonymization_before_s3_persistence(client, database, 
 def test_keyframe_visual_context_enriches_asr_prompt_summary_and_purges_on_optout(
     client, database, storage, monkeypatch
 ):
-    from wortlaut import llm as llm_module
-    from wortlaut.asr import build_asr_context_prompt, keyframe_context_pass
-    from wortlaut.models import AsrJob, Attempt, AudioStream, Recording, TranscriptSegment
-    from wortlaut.settings import get_settings
+    from meet import llm as llm_module
+    from meet.asr import build_asr_context_prompt, keyframe_context_pass
+    from meet.models import AsrJob, Attempt, AudioStream, Recording, TranscriptSegment
+    from meet.settings import get_settings
 
-    monkeypatch.setenv("WORTLAUT_ENABLE_LLM_SUMMARY", "true")
-    monkeypatch.setenv("WORTLAUT_OLLAMA_URL", "http://ollama.local:11434")
+    monkeypatch.setenv("MEET_ENABLE_LLM_SUMMARY", "true")
+    monkeypatch.setenv("MEET_OLLAMA_URL", "http://ollama.local:11434")
     get_settings.cache_clear()
     try:
         op_hdrs = {"Authorization": "Bearer fixture-api-token"}
@@ -1178,7 +1178,7 @@ def test_keyframe_visual_context_enriches_asr_prompt_summary_and_purges_on_optou
                 f"/v1/attempts/{att_id}/keyframes",
                 headers={
                     **worker_hdrs,
-                    "X-Wortlaut-Keyframe": _encode_meta_header(
+                    "X-Meet-Keyframe": _encode_meta_header(
                         {
                             "sequence": seq,
                             "provider_source_id": "rtc:slides:board",

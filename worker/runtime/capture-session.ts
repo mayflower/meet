@@ -18,7 +18,7 @@ export interface BrowserCaptureBootstrap {
   asr_language?: string;
 }
 
-export type PageCaptureSnapshot = ReturnType<Window['wortlautMeet']['inspect']>;
+export type PageCaptureSnapshot = ReturnType<Window['meetCapture']['inspect']>;
 
 export const EMPTY_PARTICIPANT_SOURCES: PageCaptureSnapshot['participant_sources'] = {
   available: false,
@@ -66,7 +66,7 @@ export class BrowserCaptureSession {
     this.keyframes = new KeyframeTransport(api, bootstrap.attempt_id, credential, workerId, {
       onHalted: () => {
         const target = this.targetFrame ? this.targetFrame() : this.page;
-        void target?.evaluate(() => window.wortlautMeet?.haltKeyframes?.()).catch(() => {});
+        void target?.evaluate(() => window.meetCapture?.haltKeyframes?.()).catch(() => {});
       },
     });
   }
@@ -119,8 +119,8 @@ export class BrowserCaptureSession {
     const evalTarget = target ?? (this.targetFrame ? this.targetFrame() : this.page);
     const ended = await evalTarget
       ?.evaluate(() => {
-        window.wortlautVideoTile?.stop();
-        return window.wortlautMeet?.stop();
+        window.meetVideoTile?.stop();
+        return window.meetCapture?.stop();
       })
       .catch(() => false);
     const [audioDrained] = await Promise.all([

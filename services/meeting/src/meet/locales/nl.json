@@ -1,0 +1,242 @@
+{
+  "failure_reasons": {
+    "lobby_timeout": "Time-out in de wachtruimte (assistent is niet toegelaten)",
+    "admission_denied": "Deelnameverzoek geweigerd door de host of vergaderprovider",
+    "prejoin_denied": "Deelname aan de vergadering geweigerd door de provider voor toetreding",
+    "human_verification_required": "Google Meet vereist een menselijke beveiligings-/CAPTCHA-controle",
+    "consent_required": "Een toestemmingsdialoog in de vergadering blokkeert automatisch deelnemen",
+    "teams_auth_required": "Microsoft Teams vereist aanmelding met een account (gastdeelname niet toegestaan)",
+    "teams_verification_required": "Microsoft Teams vereist een verificatiecode",
+    "teams_prejoin_timeout": "De deelnamepagina van Microsoft Teams is niet op tijd geladen",
+    "zoom_auth_required": "Zoom vereist aanmelding of e-mailregistratie (anonieme gastdeelname niet toegestaan)",
+    "zoom_passcode_required": "Zoom vereist een toegangscode voor de vergadering (ontbreekt of ongeldig)",
+    "zoom_web_client_disabled": "Deelnemen via de Zoom-webclient is door de host uitgeschakeld",
+    "zoom_prejoin_timeout": "De deelnamepagina van Zoom is niet op tijd geladen",
+    "auth_session_missing": "Aanmeldsessie ontbreekt of is verlopen",
+    "join_button_missing": "Deelnameknop niet gevonden op de vergaderpagina",
+    "guest_name_missing": "Invoerveld voor gastnaam niet beschikbaar op de vergaderpagina",
+    "guest_name_input_failed": "Kan de gastnaam niet invullen",
+    "meeting_not_found": "Vergadering niet gevonden bij de provider",
+    "missed": "Het geplande tijdslot was al verstreken vóór de start",
+    "removed": "Deelname beëindigd door de conferentie (gesprek voor iedereen beëindigd of assistent verwijderd)",
+    "room_empty": "Vergaderruimte was 5 minuten leeg of stil (automatisch verlaten)",
+    "worker_failed": "Worker-proces is onverwacht afgesloten",
+    "worker_startup_failed": "Starten van de browser in de worker is mislukt"
+  },
+  "privacy": {
+    "page_title": "Privacy & transparantie – {assistant_name}",
+    "open_ui_btn": "Web-UI openen →",
+    "language_label": "Taal",
+    "hero_title": "Privacy- & transparantieverklaring ({assistant_name})",
+    "hero_subtitle": "Informatie voor deelnemers over geautomatiseerde vergadertranscriptie in Google Meet, Microsoft Teams, Zoom en Cisco Webex.",
+    "sec1_heading": "1. Waarom neemt {assistant_name} deel aan deze vergadering?",
+    "sec1_body": "De assistent {assistant_name_strong} is door een deelnemer uitgenodigd om een geschreven woordelijk verslag met sprekerstoewijzing te maken. Bij binnenkomst stelt de assistent zich voor in de chat, noemt de uitnodigende persoon en deelt een link naar deze verklaring.",
+    "asr_local_parakeet": "een lokaal Parakeet TDT v3 ONNX-model",
+    "asr_local_qwen3": "een lokaal Qwen3-ASR-model",
+    "asr_local_generic": "een lokaal spraakherkenningsmodel",
+    "ai_pill_local": "100% self-hosted · Geen externe cloudoverdracht",
+    "ai_card_title_local": "Geen externe cloud-AI",
+    "ai_card_body_local": "Audio-opname en spraakherkenning draaien uitsluitend op eigen self-hosted infrastructuur met {asr_local}. Er worden geen audio- of transcriptgegevens naar externe clouds verzonden.",
+    "ai_pill_query": "Self-hosted ASR · Externe zoektermuitbreiding",
+    "ai_card_title_query": "Lokale spraakherkenning & AI alleen voor zoekopdrachten",
+    "ai_card_body_query": "Audio-opname, spraakherkenning{asr_model} en opslag van verslagen draaien op self-hosted infrastructuur. Alleen korte MCP-zoekopdrachten en actieve woordenlijsttermen (nooit audio of transcripttekst) worden naar het geconfigureerde OpenAI-compatibele eindpunt gestuurd.",
+    "ai_pill_external": "Self-hosted ASR · Geconfigureerd extern AI-eindpunt actief",
+    "ai_card_title_external": "Lokale spraakherkenning & geconfigureerd AI-eindpunt",
+    "ai_card_body_external": "Audio-opname en spraakherkenning{asr_model} draaien op self-hosted infrastructuur. Voor samenvattingen na afloop, interactieve vragen over het verslag en tekstextractie uit dia’s worden vragen samen met relevante fragmenten en stabiele schermafbeeldingen (zonder opt-out-sprekers en #pause-periodes) naar het door de beheerder geconfigureerde OpenAI-compatibele eindpunt verzonden.",
+    "ai_card_body_external_with_query": "Audio-opname en spraakherkenning{asr_model} draaien op self-hosted infrastructuur. Voor samenvattingen na afloop, interactieve vragen over het verslag, tekstextractie uit dia’s en zoektermuitbreiding worden vragen samen met relevante fragmenten en stabiele schermafbeeldingen (zonder opt-out-sprekers en #pause-periodes) naar het door de beheerder geconfigureerde OpenAI-compatibele eindpunt verzonden.",
+    "video_title_keyframes": "Geen stemprofielen & geen camerabeelden",
+    "video_body_keyframes": "Camera’s van deelnemers en doorlopende video worden nooit opgenomen; bij actief schermdelen worden alleen afzonderlijke, stabiele stilstaande beelden (keyframes) van dia’s of diagrammen vastgelegd. Sprekerstoewijzing gebeurt uitsluitend via gescheiden WebRTC-ontvangstsporen — nooit via biometrische stemprofielen.",
+    "video_title_no_keyframes": "Geen stemprofielen & geen video",
+    "video_body_no_keyframes": "Er worden noch camerabeelden noch schermdelingen opgenomen. Sprekerstoewijzing gebeurt uitsluitend via gescheiden WebRTC-ontvangstsporen — nooit via biometrische stemprofielen.",
+    "sec2_heading": "2. Toegangsbeheer & automatische verwijdering",
+    "access_label": "Toegang tot verslagen:",
+    "access_body": "Standaard hebben alleen de uitnodigende persoon en bevestigde agendagasten (plus houders van een expliciete alleen-lezen deellink) toegang tot het transcript.",
+    "email_label": "Verzending per e-mail:",
+    "email_body": "Als e-mailverzending is ingeschakeld, ontvangen de uitnodigers het verslag eenmalig per e-mail na voltooiing. Interne ontvangers krijgen een met aanmelding beveiligde link naar de Web-UI (zonder ingesloten token); externe e-mails bevatten geen Web-UI-links.",
+    "raw_audio_label": "Ruwe audio:",
+    "raw_audio_body": "Tijdelijke PCM-segmenten per spreker worden uitsluitend voor asynchrone transcriptie gebruikt en automatisch verwijderd na {audio_hours_strong}.",
+    "audio_hours_unit": "{hours} uur",
+    "transcript_days_unit": "{days} dagen",
+    "retention_keyframes_label": "Transcripties, schermopnamen & exports:",
+    "retention_keyframes_body": "Voltooide transcripties en vastgelegde schermopnamen verlopen automatisch na {transcript_days_strong} en kunnen op elk moment direct worden verwijderd.",
+    "retention_no_keyframes_label": "Transcripties & exports:",
+    "retention_no_keyframes_body": "Voltooide transcripties verlopen automatisch na {transcript_days_strong} en kunnen op elk moment direct worden verwijderd.",
+    "sec3_heading": "3. Individuele chat-opt-out & opname stoppen",
+    "optout_label": "Alleen eigen uitspraken uitsluiten (Chat Opt-out):",
+    "optout_intro": "Typ tijdens het gesprek eenvoudig {kbd_no} of {kbd_opt_out} in de vergaderchat.",
+    "optout_effect_keyframes": "{assistant_name} verwijdert direct uw audiospoor en schermdeling en wist alle eerder vastgelegde uitspraken en schermafbeeldingen van u, terwijl de transcriptie voor anderen doorgaat.",
+    "optout_effect_no_keyframes": "{assistant_name} verwijdert direct uw audiospoor en wist alle eerder vastgelegde uitspraken van u, terwijl de transcriptie voor anderen doorgaat.",
+    "pause_label": "Off-the-record pauze:",
+    "pause_body": "Typ {kbd_pause} in de chat om audio- en schermopname direct te pauzeren (de videotegel toont «OFF THE RECORD» en media wordt in het geheugen verworpen) totdat {kbd_resume} wordt verstuurd.",
+    "stop_label": "Volledige opname stoppen:",
+    "stop_body": "Verwijder {assistant_name_strong} uit de deelnemerslijst of annuleer/verwijder de opname in de {ui_link}.",
+    "ui_link_text": "meet Web-UI"
+  },
+  "oauth": {
+    "consent_title": "MCP-toegang autoriseren – {assistant_name}",
+    "consent_heading": "{client_name} verbinden met {assistant_name}?",
+    "consent_subtitle": "Deze AI- / MCP-client vraagt geauthenticeerde toegang tot uw vergaderingen.",
+    "signed_in_label": "Aangemeld als",
+    "callback_label": "Client-callback",
+    "read_title": "Vergaderingen, transcripties & agenda lezen (mcp:read)",
+    "read_desc": "Toegankelijke opnamen doorzoeken en woordelijke transcripties, samenvattingen, exports en komende afspraken lezen.",
+    "write_title": "Opnamen plannen & verslagen bewerken (mcp:write)",
+    "write_desc": "Opnamen starten of annuleren, sprekersnamen/woordenlijst bijwerken, samenvattingen genereren en automatische agenda-opname schakelen.",
+    "token_label": "API-sleutel van instantie of sessietoken",
+    "token_placeholder": "Plak MEET_API_TOKEN (OIDC is niet ingeschakeld op deze instantie)",
+    "allow_label": "Client autoriseren",
+    "deny_label": "Annuleren",
+    "revoke_hint": "U kunt verbonden MCP-clients op elk moment bekijken en intrekken in de meet Web-UI onder «MCP & AI-clients».",
+    "invalid_token_error": "Ongeldige API-sleutel of sessietoken.",
+    "chooser_title": "Aanmelden – {assistant_name}",
+    "chooser_heading": "Aanmelden om {client_name} te verbinden",
+    "chooser_subtitle": "Kies uw identiteitsprovider om door te gaan.",
+    "sign_in_with": "Aanmelden met {provider_label}"
+  },
+  "mail": {
+    "subject_with_title": "meet · Verslag: {title} ({date_short})",
+    "subject_no_title": "meet · Verslag ({provider}, {date_short})",
+    "fallback_title": "Vergadering ({provider})",
+    "speaker_fallback": "Spreker",
+    "topic_fallback": "Onderwerp",
+    "owner_fallback": "Team",
+    "notice_capture_anomaly": "Er werden deelnemers in de ruimte gedetecteerd, maar geen actieve spraakpakketten ontvangen (mogelijk opnameprobleem).",
+    "notice_audio_gaps": "Er traden korte audio-onderbrekingen op tijdens de opname.",
+    "notice_failed_asr": "Enkele audiofragmenten konden niet volledig worden getranscribeerd.",
+    "provenance_result_recipient": "U ontvangt deze e-mail als geconfigureerde verslagontvanger van deze meet-instantie.",
+    "provenance_inviter": "U ontvangt deze e-mail omdat u meet voor deze vergadering heeft ingepland.",
+    "attach_raw_plain": "Bijlagen: Markdown (.md), Tekst (.txt), Ondertiteling (.vtt), Ruwe gegevens (.json)",
+    "attach_raw_html_label": "Bijgevoegde bestanden:",
+    "attach_raw_html_body": "Markdown-verslag ({md}), teksttranscript ({txt}), ondertiteling ({vtt}) en gestructureerde metadata ({json}).",
+    "attach_zip_plain": "Bijlagen: Alle vier volledige exports (.md, .txt, .vtt, .json) zijn opgenomen in de ZIP-bijlage.",
+    "attach_zip_html_body": "Alle vier volledige exports ({md}, {txt}, {vtt}, {json}) zijn gebundeld in de ZIP-bijlage.",
+    "attach_limit_html_label": "Opmerking over bijlagen:",
+    "attach_limit_internal_plain": "De volledige exports overschrijden de bijlagelimiet. Open het volledige verslag in de webweergave:\n{url}",
+    "attach_limit_internal_html": "De volledige exports overschrijden de bijlagelimiet en zijn niet bijgevoegd. Open het volledige verslag via de knop hierboven in de webweergave.",
+    "attach_limit_external": "De volledige exports overschrijden de bijlagelimiet en zijn niet bijgevoegd. Neem zo nodig contact op met de organisator van de vergadering.",
+    "transcript_heading_upper": "TRANSCRIPT",
+    "transcript_heading": "Transcript",
+    "transcript_empty": "Geen gesproken tekstsegmenten gedetecteerd tijdens de opnameperiode.",
+    "pause_from": "vanaf {ts}",
+    "pause_label": "Off-the-record pauze",
+    "transcript_truncated_internal_plain": "… Volledig transcript beschikbaar in het bijgevoegde Markdown-document (.md) en in de webweergave.",
+    "transcript_truncated_external_plain": "… Volledig transcript beschikbaar in het bijgevoegde Markdown-document (.md).",
+    "transcript_truncated_internal_html": "Volledig transcript in het bijgevoegde Markdown-document ({md}) of in de interactieve webweergave.",
+    "transcript_truncated_external_html": "Volledig transcript in het bijgevoegde Markdown-document ({md}).",
+    "summary_and_actions_heading": "Samenvatting & actiepunten",
+    "summary_heading_upper": "SAMENVATTING",
+    "decisions_heading": "Besluiten",
+    "topics_heading": "Onderwerpen & uitkomsten",
+    "due_label": "(Deadline: {due})",
+    "todo_heading": "Actiepunten",
+    "todo_heading_upper": "ACTIEPUNTEN",
+    "todo_empty": "Geen openstaande actiepunten afgesproken.",
+    "speakers_heading": "Spreektijdverdeling",
+    "speakers_heading_upper": "SPREEKTIJDVERDELING",
+    "speech_summary": "{duration} ({count} sprekers)",
+    "speech_summary_empty": "Audio opgenomen (geen spraaksegmenten gedetecteerd)",
+    "plain_header": "VERSLAG · {title}",
+    "label_platform": "Platform:",
+    "label_period": "Planning:",
+    "label_speech": "Spreektijd:",
+    "label_web_view": "Webweergave:",
+    "notices_heading_plain": "Sessieopmerkingen:",
+    "notices_heading_html": "Sessiebericht",
+    "slide_singular": "{count} schermdia",
+    "slide_plural": "{count} schermdia’s",
+    "cta_open_browser": "Verslag in browser openen →"
+  },
+  "chat_intro": {
+    "default_inviter": "een deelnemer",
+    "with_keyframes": "{bot_label} ({who}) transcribeert dit gesprek (+ dia-snapshots, geen camera’s). Chat: \"no\" / \"opt out\" | #pause / #resume. Info: {privacy_url}",
+    "without_keyframes": "{bot_label} ({who}) transcribeert dit gesprek. Chat: \"no\" / \"opt out\" | #pause / #resume. Info: {privacy_url}"
+  },
+  "live_transcript": {
+    "share_audio": "Schermdeling",
+    "participant": "Deelnemer"
+  },
+  "templates": {
+    "default": {
+      "name": "Standaardverslag",
+      "when_to_use": "Algemene vergaderingen zonder speciaal format — vrije onderwerpblokken met besluiten en actiepunten.",
+      "summary_guidance": "",
+      "sections": []
+    },
+    "scrum_daily": {
+      "name": "Scrum Daily",
+      "when_to_use": "Korte dagelijkse stand-ups met voortgang per persoon, blokkades en geparkeerde onderwerpen.",
+      "summary_guidance": "Vat sprintvoortgang, kritieke blokkades en belangrijkste dagdoelen samen in 2–3 bondige zinnen.",
+      "sections": [
+        {
+          "title": "Status & voortgang",
+          "instruction": "Vat per spreker het afgeronde werk en de eerstvolgende focus samen, inclusief genoemde ticket- of PR-nummers."
+        },
+        {
+          "title": "Blokkades & afhankelijkheden",
+          "instruction": "Som alle blokkades, openstaande reviews, omgevingsproblemen of externe afhankelijkheden op met betrokken personen."
+        },
+        {
+          "title": "Parkeerplaats & opvolging",
+          "instruction": "Leg onderwerpen vast die bewust uit de stand-up zijn doorgeschoven voor verdere bespreking."
+        }
+      ]
+    },
+    "architecture_review": {
+      "name": "Architectuurreview",
+      "when_to_use": "Technische ontwerp-, RFC- of architectuurreviews over systeemcontext, afwegingen en risico’s.",
+      "summary_guidance": "Vat het architectuurvraagstuk, de gekozen richting en belangrijkste afwegingen bondig samen.",
+      "sections": [
+        {
+          "title": "Context & doelen",
+          "instruction": "Beschrijf het technische probleem, betrokken services/componenten en belangrijkste randvoorwaarden of eisen."
+        },
+        {
+          "title": "Opties & afwegingen",
+          "instruction": "Vergelijk de besproken ontwerpopties en genoemde voor- en nadelen (prestaties, beheer, kosten, beveiliging)."
+        },
+        {
+          "title": "Risico’s & open vragen",
+          "instruction": "Documenteer onopgeloste technische risico’s, migratie-randgevallen en open vragen voor validatie."
+        }
+      ]
+    },
+    "customer_discovery": {
+      "name": "Klantgesprek",
+      "when_to_use": "Discovery-, vereisten- of productfeedbackgesprekken gericht op behoeften, bezwaren en vervolgstappen.",
+      "summary_guidance": "Vat de klantsituatie, voornaamste vereisten en concrete uitkomst van het gesprek bondig samen.",
+      "sections": [
+        {
+          "title": "Klantcontext & vereisten",
+          "instruction": "Leg de huidige situatie van de klant, belangrijkste use-cases, prioriteiten en gevraagde functies vast."
+        },
+        {
+          "title": "Knelpunten & bezwaren",
+          "instruction": "Noteer frustraties met bestaande oplossingen, zorgen (beveiliging, compliance, integratie, budget) en open vragen."
+        },
+        {
+          "title": "Planning & vervolgstappen",
+          "instruction": "Noteer genoemde tijdslijnen, belanghebbenden en afgesproken demo’s, voorstellen of evaluaties."
+        }
+      ]
+    },
+    "retrospective": {
+      "name": "Retrospectieve",
+      "when_to_use": "Sprint- of projectretrospectieven over successen, knelpunten en concrete procesverbeteringen.",
+      "summary_guidance": "Vat de belangrijkste inzichten, terugkerende knelpunten en belangrijkste verbeterafspraken samen.",
+      "sections": [
+        {
+          "title": "Wat goed ging",
+          "instruction": "Vat positieve resultaten, goed werkende gewoonten en teamsuccessen samen."
+        },
+        {
+          "title": "Wat beter kan",
+          "instruction": "Som feitelijk knelpunten, procesfricties en onderliggende oorzaken op."
+        },
+        {
+          "title": "Experimenten & verbeteringen",
+          "instruction": "Leg afgesproken proceswijzigingen of experimenten voor de volgende cyclus vast."
+        }
+      ]
+    }
+  }
+}

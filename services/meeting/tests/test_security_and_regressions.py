@@ -16,30 +16,30 @@ from test_recordings import API
 
 
 def test_ui_boot_script_escapes_script_breakout_xss(client, monkeypatch):
-    from wortlaut.settings import get_settings
+    from meet.settings import get_settings
 
-    monkeypatch.setenv("WORTLAUT_ASSISTANT_NAME", "</script><script>alert(1)</script>")
-    monkeypatch.setenv("WORTLAUT_PRIVACY_URL", "https://example.org/privacy?a=1&b=</script>")
+    monkeypatch.setenv("MEET_ASSISTANT_NAME", "</script><script>alert(1)</script>")
+    monkeypatch.setenv("MEET_PRIVACY_URL", "https://example.org/privacy?a=1&b=</script>")
     get_settings.cache_clear()
 
     res = client.get("/ui")
     assert res.status_code == 200
     html = res.text
     assert "</script><script>alert(1)" not in html
-    m = re.search(r"window\.__WORTLAUT_BOOT__\s*=\s*(\{.*?\});\s*</script>", html, re.DOTALL)
+    m = re.search(r"window\.__MEET_BOOT__\s*=\s*(\{.*?\});\s*</script>", html, re.DOTALL)
     assert m is not None
     parsed = json.loads(m.group(1))
     assert parsed["instance"]["assistantName"] == "</script><script>alert(1)</script>"
 
 
 def test_oidc_discovery_and_pyjwt_es256_eddsa_verification(client, monkeypatch):
-    import wortlaut.oidc as oidc_mod
-    from wortlaut.settings import get_settings
+    import meet.oidc as oidc_mod
+    from meet.settings import get_settings
 
-    monkeypatch.setenv("WORTLAUT_OIDC_ISSUER", "https://sso.corp.internal/realms/main")
-    monkeypatch.setenv("WORTLAUT_OIDC_INTERNAL_ISSUER", "http://keycloak.svc:8080/realms/main")
-    monkeypatch.setenv("WORTLAUT_OIDC_CLIENT_ID", "wortlaut-web")
-    monkeypatch.setenv("WORTLAUT_OIDC_ALLOWED_DOMAINS", '["acme.example.org"]')
+    monkeypatch.setenv("MEET_OIDC_ISSUER", "https://sso.corp.internal/realms/main")
+    monkeypatch.setenv("MEET_OIDC_INTERNAL_ISSUER", "http://keycloak.svc:8080/realms/main")
+    monkeypatch.setenv("MEET_OIDC_CLIENT_ID", "meet-web")
+    monkeypatch.setenv("MEET_OIDC_ALLOWED_DOMAINS", '["acme.example.org"]')
     get_settings.cache_clear()
 
     ec_priv = ec.generate_private_key(ec.SECP256R1())
@@ -103,7 +103,7 @@ def test_oidc_discovery_and_pyjwt_es256_eddsa_verification(client, monkeypatch):
             {
                 "iss": "https://sso.corp.internal/realms/main/",
                 "sub": f"user-{alg}",
-                "aud": "wortlaut-web",
+                "aud": "meet-web",
                 "iat": now,
                 "exp": now + 600,
                 "nonce": "n-123",
@@ -125,23 +125,23 @@ def test_oidc_discovery_and_pyjwt_es256_eddsa_verification(client, monkeypatch):
 
 
 def test_dedicated_encryption_key_survives_api_token_rotation(monkeypatch):
-    import wortlaut.calendar_oauth as cal_oauth
-    from wortlaut.settings import get_settings
+    import meet.calendar_oauth as cal_oauth
+    from meet.settings import get_settings
 
-    # 1. Legacy ciphertext encrypted before WORTLAUT_ENCRYPTION_KEY was configured
-    monkeypatch.setenv("WORTLAUT_API_TOKEN", "old-operator-api-token")
-    monkeypatch.delenv("WORTLAUT_ENCRYPTION_KEY", raising=False)
+    # 1. Legacy ciphertext encrypted before MEET_ENCRYPTION_KEY was configured
+    monkeypatch.setenv("MEET_API_TOKEN", "old-operator-api-token")
+    monkeypatch.delenv("MEET_ENCRYPTION_KEY", raising=False)
     get_settings.cache_clear()
     legacy_cipher = cal_oauth.encrypt_secret("google-refresh-secret-1")
 
-    # 2. Dedicated WORTLAUT_ENCRYPTION_KEY: legacy cipher still decrypts via MultiFernet
-    monkeypatch.setenv("WORTLAUT_ENCRYPTION_KEY", "dedicated-fernet-master-secret-2026")
+    # 2. Dedicated MEET_ENCRYPTION_KEY: legacy cipher still decrypts via MultiFernet
+    monkeypatch.setenv("MEET_ENCRYPTION_KEY", "dedicated-fernet-master-secret-2026")
     get_settings.cache_clear()
     assert cal_oauth.decrypt_secret(legacy_cipher) == "google-refresh-secret-1"
 
-    # 3. New ciphertexts under WORTLAUT_ENCRYPTION_KEY survive WORTLAUT_API_TOKEN rotation!
+    # 3. New ciphertexts under MEET_ENCRYPTION_KEY survive MEET_API_TOKEN rotation!
     modern_cipher = cal_oauth.encrypt_secret("google-refresh-secret-2")
-    monkeypatch.setenv("WORTLAUT_API_TOKEN", "rotated-brand-new-operator-api-token")
+    monkeypatch.setenv("MEET_API_TOKEN", "rotated-brand-new-operator-api-token")
     get_settings.cache_clear()
     assert cal_oauth.decrypt_secret(modern_cipher) == "google-refresh-secret-2"
 
@@ -149,14 +149,14 @@ def test_dedicated_encryption_key_survives_api_token_rotation(monkeypatch):
 def test_calendar_oauth_pagination_truncation_guard_and_refresh_token_preservation(
     database, monkeypatch
 ):
-    import wortlaut.calendar_oauth as cal_oauth
-    from wortlaut.models import CalendarConnection, CalendarSyncedEvent, Recording
-    from wortlaut.oidc import Principal
-    from wortlaut.settings import get_settings
+    import meet.calendar_oauth as cal_oauth
+    from meet.models import CalendarConnection, CalendarSyncedEvent, Recording
+    from meet.oidc import Principal
+    from meet.settings import get_settings
 
-    monkeypatch.setenv("WORTLAUT_ENABLE_GOOGLE_MEET", "true")
-    monkeypatch.setenv("WORTLAUT_GOOGLE_CALENDAR_CLIENT_ID", "g-client-id")
-    monkeypatch.setenv("WORTLAUT_GOOGLE_CALENDAR_CLIENT_SECRET", "g-client-secret")
+    monkeypatch.setenv("MEET_ENABLE_GOOGLE_MEET", "true")
+    monkeypatch.setenv("MEET_GOOGLE_CALENDAR_CLIENT_ID", "g-client-id")
+    monkeypatch.setenv("MEET_GOOGLE_CALENDAR_CLIENT_SECRET", "g-client-secret")
     get_settings.cache_clear()
     now = datetime.now(UTC).replace(microsecond=0)
 
@@ -295,13 +295,13 @@ def test_calendar_oauth_pagination_truncation_guard_and_refresh_token_preservati
 
 
 def test_ics_duration_import_and_email_boundary_isolation(client, database, monkeypatch):
-    from wortlaut.oidc import issue_user_session_token
-    from wortlaut.recurrence import recurrence_pass
-    from wortlaut.settings import get_settings
+    from meet.oidc import issue_user_session_token
+    from meet.recurrence import recurrence_pass
+    from meet.settings import get_settings
 
     configure_calendar(monkeypatch)
     monkeypatch.setenv(
-        "WORTLAUT_ORGANIZER_PERMISSIONS",
+        "MEET_ORGANIZER_PERMISSIONS",
         '{"alice_1@example.org":["alice_1@example.org"]}',
     )
     get_settings.cache_clear()
@@ -311,12 +311,12 @@ def test_ics_duration_import_and_email_boundary_isolation(client, database, monk
     raw_ics = (
         b"From: alice_1@example.org\r\n"
         b"To: bot@example.org\r\n"
-        b"X-Wortlaut-Authenticated-Sender: alice_1@example.org\r\n"
+        b"X-Meet-Authenticated-Sender: alice_1@example.org\r\n"
         b"MIME-Version: 1.0\r\n"
         b"Content-Type: text/calendar; charset=utf-8; method=REQUEST\r\n\r\n"
         b"BEGIN:VCALENDAR\r\n"
         b"VERSION:2.0\r\n"
-        b"PRODID:-//wortlaut//test//EN\r\n"
+        b"PRODID:-//meet//test//EN\r\n"
         b"METHOD:REQUEST\r\n"
         b"BEGIN:VEVENT\r\n"
         b"UID:duration-series-1@example.org\r\n"
@@ -380,7 +380,7 @@ def test_ics_duration_import_and_email_boundary_isolation(client, database, monk
 def test_shared_sfu_stream_honest_attribution_snippet_opt_out_and_word_boundary_replacements(
     client, database, storage
 ):
-    from wortlaut.models import (
+    from meet.models import (
         AsrJob,
         Attempt,
         AudioChunk,
@@ -639,9 +639,9 @@ def test_shared_sfu_stream_honest_attribution_snippet_opt_out_and_word_boundary_
 
 
 def test_mcp_https_origin_allowlist_and_register_rate_limit(client, monkeypatch):
-    from wortlaut.settings import get_settings
+    from meet.settings import get_settings
 
-    monkeypatch.setenv("WORTLAUT_MCP_ALLOWED_ORIGINS", '["https://claude.ai"]')
+    monkeypatch.setenv("MEET_MCP_ALLOWED_ORIGINS", '["https://claude.ai"]')
     get_settings.cache_clear()
 
     # Arbitrary HTTPS Origin MUST be rejected (F-09)
@@ -669,14 +669,14 @@ def test_docker_runtime_recovers_running_worker_after_process_restart(
 ):
     from test_recordings import create
 
-    from wortlaut import controller as controller_module
-    from wortlaut.controller import controller_pass
-    from wortlaut.models import Attempt
-    from wortlaut.runtime_backends import DockerRuntime
-    from wortlaut.settings import get_settings
+    from meet import controller as controller_module
+    from meet.controller import controller_pass
+    from meet.models import Attempt
+    from meet.runtime_backends import DockerRuntime
+    from meet.settings import get_settings
 
     monkeypatch.setattr(controller_module, "SCHEDULER_LOCK", uuid.uuid4().int >> 65)
-    monkeypatch.setenv("WORTLAUT_WEBEX_SERVICE_TOKEN", "controlled-provider-not-real-webex")
+    monkeypatch.setenv("MEET_WEBEX_SERVICE_TOKEN", "controlled-provider-not-real-webex")
     get_settings.cache_clear()
 
     engine_containers: dict[str, dict] = {}
@@ -744,9 +744,9 @@ def test_docker_runtime_recovers_running_worker_after_process_restart(
 def test_csrc_onset_binding_and_optout_purge_and_calendar_attendee_context(
     client, database, storage
 ):
-    from wortlaut.asr import build_asr_context_prompt
-    from wortlaut.calendar_oauth import _merge_recording_attendees
-    from wortlaut.models import (
+    from meet.asr import build_asr_context_prompt
+    from meet.calendar_oauth import _merge_recording_attendees
+    from meet.models import (
         AsrJob,
         Attempt,
         AudioChunk,
@@ -755,7 +755,7 @@ def test_csrc_onset_binding_and_optout_purge_and_calendar_attendee_context(
         Recording,
         TranscriptSegment,
     )
-    from wortlaut.processing import purge_opted_out_transcript_segments
+    from meet.processing import purge_opted_out_transcript_segments
 
     now = datetime.now(UTC)
     origin_iso = (now - timedelta(minutes=8)).isoformat()
@@ -1100,13 +1100,13 @@ def test_csrc_onset_binding_and_optout_purge_and_calendar_attendee_context(
 
 
 def test_group_calendar_writeback_and_oauth_reconnect_backfill(client, database, monkeypatch):
-    from wortlaut import calendar_oauth as cal_oauth
-    from wortlaut.models import CalendarConnection, CalendarSyncedEvent, Recording
-    from wortlaut.oidc import Principal
-    from wortlaut.settings import get_settings
+    from meet import calendar_oauth as cal_oauth
+    from meet.models import CalendarConnection, CalendarSyncedEvent, Recording
+    from meet.oidc import Principal
+    from meet.settings import get_settings
 
-    monkeypatch.setenv("WORTLAUT_GOOGLE_CALENDAR_CLIENT_ID", "g-client-id")
-    monkeypatch.setenv("WORTLAUT_GOOGLE_CALENDAR_CLIENT_SECRET", "g-client-secret")
+    monkeypatch.setenv("MEET_GOOGLE_CALENDAR_CLIENT_ID", "g-client-id")
+    monkeypatch.setenv("MEET_GOOGLE_CALENDAR_CLIENT_SECRET", "g-client-secret")
     get_settings.cache_clear()
 
     now = datetime.now(UTC)
@@ -1140,7 +1140,7 @@ def test_group_calendar_writeback_and_oauth_reconnect_backfill(client, database,
             export_reader_nonce=uuid.uuid4(),
             protocol_meta={
                 "summary": {
-                    "summary": "Fortschritte bei Wortlaut und Glossar-Editor besprochen.",
+                    "summary": "Fortschritte bei Meet und Glossar-Editor besprochen.",
                     "topics": [],
                     "action_items": [],
                 }
@@ -1250,7 +1250,7 @@ def test_group_calendar_writeback_and_oauth_reconnect_backfill(client, database,
             provider="google",
             code="fresh-consent-code",
             code_verifier="w" * 48,
-            redirect_uri="https://wortlaut.example.org/auth/callback",
+            redirect_uri="https://meet.example.org/auth/callback",
         )
 
     assert len(patched_calls) == 1
@@ -1258,7 +1258,7 @@ def test_group_calendar_writeback_and_oauth_reconnect_backfill(client, database,
     assert "acme.example.org_teamcal1234567890%40group.calendar.google.com" in patched_url
     assert patched_params == {"sendUpdates": "none"}
     assert str(rec_id) in patched_json["description"]
-    assert "Fortschritte bei Wortlaut" in patched_json["description"]
+    assert "Fortschritte bei Meet" in patched_json["description"]
 
     assert len(exch["synced_events"]) == 1
     assert exch["synced_events"][0]["calendar_link_synced_at"] is not None
@@ -1277,9 +1277,9 @@ def test_immediate_opt_out_hides_live_speaker_zeros_s3_chunks_and_syncs_worker(
     """Opt-out hides live active_speakers, zeros prior/in-flight S3 PCM, and syncs worker."""
     import hashlib
 
-    from wortlaut.ingest import accept_chunk, accept_control
-    from wortlaut.models import Attempt, AudioChunk, Recording
-    from wortlaut.storage import get_storage
+    from meet.ingest import accept_chunk, accept_control
+    from meet.models import Attempt, AudioChunk, Recording
+    from meet.storage import get_storage
 
     now = datetime.now(UTC)
     create = client.post(
@@ -1546,26 +1546,24 @@ def test_google_and_entra_id_auth_providers_exchange_and_security(monkeypatch):
     from cryptography.hazmat.primitives.asymmetric import rsa
     from fastapi.testclient import TestClient
 
-    import wortlaut.oidc as oidc_mod
-    from wortlaut.app import app as fastapi_app
-    from wortlaut.settings import get_settings
+    import meet.oidc as oidc_mod
+    from meet.app import app as fastapi_app
+    from meet.settings import get_settings
 
     allowed_tid = "11111111-2222-3333-4444-555555555555"
     other_tid = "99999999-8888-7777-6666-555555555555"
 
-    monkeypatch.setenv("WORTLAUT_DATABASE_URL", "postgresql+psycopg://u:p@127.0.0.1:5432/unused")
-    monkeypatch.setenv("WORTLAUT_API_TOKEN", "test-operator-token-for-auth-providers")
-    monkeypatch.delenv("WORTLAUT_OIDC_ISSUER", raising=False)
-    monkeypatch.setenv("WORTLAUT_OIDC_ALLOWED_DOMAINS", '["acme.example.org"]')
-    monkeypatch.setenv("WORTLAUT_OIDC_ADMIN_EMAILS", '["admin@acme.example.org"]')
-    monkeypatch.setenv(
-        "WORTLAUT_GOOGLE_AUTH_CLIENT_ID", "google-client-123.apps.googleusercontent.com"
-    )
-    monkeypatch.setenv("WORTLAUT_GOOGLE_AUTH_CLIENT_SECRET", "google-secret-xyz")
-    monkeypatch.setenv("WORTLAUT_ENTRA_AUTH_CLIENT_ID", "entra-app-client-456")
-    monkeypatch.setenv("WORTLAUT_ENTRA_AUTH_CLIENT_SECRET", "entra-secret-abc")
-    monkeypatch.setenv("WORTLAUT_ENTRA_AUTH_TENANT_ID", "common")
-    monkeypatch.setenv("WORTLAUT_ENTRA_AUTH_ALLOWED_TENANTS", json.dumps([allowed_tid]))
+    monkeypatch.setenv("MEET_DATABASE_URL", "postgresql+psycopg://u:p@127.0.0.1:5432/unused")
+    monkeypatch.setenv("MEET_API_TOKEN", "test-operator-token-for-auth-providers")
+    monkeypatch.delenv("MEET_OIDC_ISSUER", raising=False)
+    monkeypatch.setenv("MEET_OIDC_ALLOWED_DOMAINS", '["acme.example.org"]')
+    monkeypatch.setenv("MEET_OIDC_ADMIN_EMAILS", '["admin@acme.example.org"]')
+    monkeypatch.setenv("MEET_GOOGLE_AUTH_CLIENT_ID", "google-client-123.apps.googleusercontent.com")
+    monkeypatch.setenv("MEET_GOOGLE_AUTH_CLIENT_SECRET", "google-secret-xyz")
+    monkeypatch.setenv("MEET_ENTRA_AUTH_CLIENT_ID", "entra-app-client-456")
+    monkeypatch.setenv("MEET_ENTRA_AUTH_CLIENT_SECRET", "entra-secret-abc")
+    monkeypatch.setenv("MEET_ENTRA_AUTH_TENANT_ID", "common")
+    monkeypatch.setenv("MEET_ENTRA_AUTH_ALLOWED_TENANTS", json.dumps([allowed_tid]))
     get_settings.cache_clear()
     oidc_mod._DISCOVERY_CACHE.clear()
     oidc_mod._JWKS_CACHE.clear()
@@ -1648,7 +1646,7 @@ def test_google_and_entra_id_auth_providers_exchange_and_security(monkeypatch):
 
     ui_html = tc.get("/ui").text
     boot_match = re.search(
-        r"window\.__WORTLAUT_BOOT__\s*=\s*(\{.*?\});\s*</script>", ui_html, re.DOTALL
+        r"window\.__MEET_BOOT__\s*=\s*(\{.*?\});\s*</script>", ui_html, re.DOTALL
     )
     assert boot_match is not None
     boot_oidc = json.loads(boot_match.group(1))["instance"]["oidc"]
@@ -1679,7 +1677,7 @@ def test_google_and_entra_id_auth_providers_exchange_and_security(monkeypatch):
             "provider": "google",
             "code": "google-auth-code-1",
             "code_verifier": "v" * 48,
-            "redirect_uri": "https://wortlaut.example.org/auth/callback",
+            "redirect_uri": "https://meet.example.org/auth/callback",
             "nonce": "nonce-g1",
         },
     )
@@ -1712,7 +1710,7 @@ def test_google_and_entra_id_auth_providers_exchange_and_security(monkeypatch):
             "provider": "google",
             "code": "code-2",
             "code_verifier": "v" * 48,
-            "redirect_uri": "https://wortlaut.example.org/auth/callback",
+            "redirect_uri": "https://meet.example.org/auth/callback",
         },
     )
     assert g_unverified.status_code == 403
@@ -1742,7 +1740,7 @@ def test_google_and_entra_id_auth_providers_exchange_and_security(monkeypatch):
             "provider": "entra",
             "code": "entra-auth-code-1",
             "code_verifier": "e" * 48,
-            "redirect_uri": "https://wortlaut.example.org/auth/callback",
+            "redirect_uri": "https://meet.example.org/auth/callback",
             "nonce": "nonce-e1",
         },
     )
@@ -1776,7 +1774,7 @@ def test_google_and_entra_id_auth_providers_exchange_and_security(monkeypatch):
             "provider": "entra",
             "code": "code-3",
             "code_verifier": "e" * 48,
-            "redirect_uri": "https://wortlaut.example.org/auth/callback",
+            "redirect_uri": "https://meet.example.org/auth/callback",
         },
     )
     assert e_bad_tid.status_code == 403
@@ -1804,7 +1802,7 @@ def test_google_and_entra_id_auth_providers_exchange_and_security(monkeypatch):
             "provider": "entra",
             "code": "code-4",
             "code_verifier": "e" * 48,
-            "redirect_uri": "https://wortlaut.example.org/auth/callback",
+            "redirect_uri": "https://meet.example.org/auth/callback",
         },
     )
     assert e_unverified_guest.status_code == 403
@@ -1829,13 +1827,13 @@ def test_google_and_entra_id_auth_providers_exchange_and_security(monkeypatch):
     assert bad_redir.status_code == 400
 
     # 6. Google Auth is NOT enabled when client_secret is missing
-    monkeypatch.delenv("WORTLAUT_GOOGLE_AUTH_CLIENT_SECRET", raising=False)
+    monkeypatch.delenv("MEET_GOOGLE_AUTH_CLIENT_SECRET", raising=False)
     get_settings.cache_clear()
     assert [p.id for p in oidc_mod.get_configured_auth_providers()] == ["entra"]
 
     # 7. Entra ID nOAuth defense: unrestricted multi-tenant (common + empty allowlist)
     #    rejects tokens without explicit email_verified=True or xms_edov=1
-    monkeypatch.setenv("WORTLAUT_ENTRA_AUTH_ALLOWED_TENANTS", "[]")
+    monkeypatch.setenv("MEET_ENTRA_AUTH_ALLOWED_TENANTS", "[]")
     get_settings.cache_clear()
     next_id_token["jwt"] = entra_ok  # has no xms_edov / email_verified claim
     e_noauth_blocked = tc.post(
@@ -1844,7 +1842,7 @@ def test_google_and_entra_id_auth_providers_exchange_and_security(monkeypatch):
             "provider": "entra",
             "code": "code-noauth-1",
             "code_verifier": "e" * 48,
-            "redirect_uri": "https://wortlaut.example.org/auth/callback",
+            "redirect_uri": "https://meet.example.org/auth/callback",
             "nonce": "nonce-e1",
         },
     )
@@ -1873,7 +1871,7 @@ def test_google_and_entra_id_auth_providers_exchange_and_security(monkeypatch):
             "provider": "entra",
             "code": "code-noauth-2",
             "code_verifier": "e" * 48,
-            "redirect_uri": "https://wortlaut.example.org/auth/callback",
+            "redirect_uri": "https://meet.example.org/auth/callback",
         },
     )
     assert e_noauth_ok.status_code == 200, e_noauth_ok.text
@@ -1901,7 +1899,7 @@ def test_google_and_entra_id_auth_providers_exchange_and_security(monkeypatch):
         return fake_get(url, **kwargs)
 
     monkeypatch.setattr(oidc_mod.httpx, "get", fake_get_domain_tenant)
-    monkeypatch.setenv("WORTLAUT_ENTRA_AUTH_TENANT_ID", "contoso.onmicrosoft.com")
+    monkeypatch.setenv("MEET_ENTRA_AUTH_TENANT_ID", "contoso.onmicrosoft.com")
     get_settings.cache_clear()
     oidc_mod._DISCOVERY_CACHE.clear()
     oidc_mod._JWKS_CACHE.clear()
@@ -1914,7 +1912,7 @@ def test_google_and_entra_id_auth_providers_exchange_and_security(monkeypatch):
             "provider": "entra",
             "code": "code-dom-ok",
             "code_verifier": "e" * 48,
-            "redirect_uri": "https://wortlaut.example.org/auth/callback",
+            "redirect_uri": "https://meet.example.org/auth/callback",
             "nonce": "nonce-e1",
         },
     )
@@ -1942,21 +1940,21 @@ def test_google_and_entra_id_auth_providers_exchange_and_security(monkeypatch):
             "provider": "entra",
             "code": "code-dom-bad",
             "code_verifier": "e" * 48,
-            "redirect_uri": "https://wortlaut.example.org/auth/callback",
+            "redirect_uri": "https://meet.example.org/auth/callback",
         },
     )
     assert e_domain_bad.status_code == 403
 
 
 def test_llm_summary_and_keyframe_prompts_enforce_anti_injection_delimiters(database, monkeypatch):
-    from wortlaut import llm as llm_module
-    from wortlaut.exports import extract_keyframe_visual_context, generate_protocol_summary
-    from wortlaut.models import AsrJob, Attempt, AudioStream, Recording, TranscriptSegment
-    from wortlaut.settings import get_settings
+    from meet import llm as llm_module
+    from meet.exports import extract_keyframe_visual_context, generate_protocol_summary
+    from meet.models import AsrJob, Attempt, AudioStream, Recording, TranscriptSegment
+    from meet.settings import get_settings
 
-    monkeypatch.setenv("WORTLAUT_ENABLE_LLM_SUMMARY", "true")
-    monkeypatch.setenv("WORTLAUT_OPENAI_BASE_URL", "https://llm.example.test/v1")
-    monkeypatch.setenv("WORTLAUT_OPENAI_MODEL", "gpt-4o-mini")
+    monkeypatch.setenv("MEET_ENABLE_LLM_SUMMARY", "true")
+    monkeypatch.setenv("MEET_OPENAI_BASE_URL", "https://llm.example.test/v1")
+    monkeypatch.setenv("MEET_OPENAI_MODEL", "gpt-4o-mini")
     get_settings.cache_clear()
 
     captured_prompts: list[dict[str, str]] = []
@@ -1964,7 +1962,7 @@ def test_llm_summary_and_keyframe_prompts_enforce_anti_injection_delimiters(data
     def fake_chat_completion_json(*, system_prompt: str, user_prompt: str, **kwargs):
         captured_prompts.append({"system": system_prompt, "user": user_prompt})
         if kwargs.get("image_png_bytes"):
-            return {"view": "Architecture diagram", "items": [], "terms": ["wortlaut"]}
+            return {"view": "Architecture diagram", "items": [], "terms": ["meet"]}
         return {"summary": "Short summary.", "decisions": [], "topics": [], "action_items": []}
 
     monkeypatch.setattr(llm_module, "chat_completion_json", fake_chat_completion_json)
@@ -2079,14 +2077,14 @@ def test_llm_summary_and_keyframe_prompts_enforce_anti_injection_delimiters(data
 def test_hybrid_notes_blending_toggle_sanitization_and_lossless_persistence(
     client, database, monkeypatch
 ):
-    from wortlaut import llm as llm_module
-    from wortlaut.exports import generate_protocol_summary
-    from wortlaut.models import AsrJob, Attempt, AudioStream, Recording, TranscriptSegment
-    from wortlaut.settings import get_settings
+    from meet import llm as llm_module
+    from meet.exports import generate_protocol_summary
+    from meet.models import AsrJob, Attempt, AudioStream, Recording, TranscriptSegment
+    from meet.settings import get_settings
 
-    monkeypatch.setenv("WORTLAUT_ENABLE_LLM_SUMMARY", "true")
-    monkeypatch.setenv("WORTLAUT_OPENAI_BASE_URL", "https://llm.example.test/v1")
-    monkeypatch.setenv("WORTLAUT_OPENAI_MODEL", "gpt-4o-mini")
+    monkeypatch.setenv("MEET_ENABLE_LLM_SUMMARY", "true")
+    monkeypatch.setenv("MEET_OPENAI_BASE_URL", "https://llm.example.test/v1")
+    monkeypatch.setenv("MEET_OPENAI_MODEL", "gpt-4o-mini")
     get_settings.cache_clear()
 
     captured_prompts: list[dict[str, str]] = []

@@ -37,7 +37,7 @@ test('Web-UI renders live Off-the-Record paused banner, inline chat markers & pa
   const bootPayload = {
     failureReasons: {},
     instance: {
-      assistantName: 'wortlaut',
+      assistantName: 'Meet',
       defaultLocale: 'de',
       botEmail: null,
       providers: {
@@ -50,7 +50,7 @@ test('Web-UI renders live Off-the-Record paused banner, inline chat markers & pa
       mail: {imapEnabled: false, smtpEnabled: false, senderAuth: 'gateway', allowedDomains: []},
       limits: {maxActiveMeetings: 15, lobbyTimeoutSeconds: 600, emptyRoomTimeoutSeconds: 300},
       retention: {audioHours: 24, transcriptDays: 30},
-      oidc: {enabled: false, issuer: '', clientId: 'wortlaut', allowedDomains: []},
+      oidc: {enabled: false, issuer: '', clientId: 'meet', allowedDomains: []},
       calendarOAuth: {
         googleEnabled: false,
         microsoftEnabled: false,
@@ -70,12 +70,12 @@ test('Web-UI renders live Off-the-Record paused banner, inline chat markers & pa
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>wortlaut UI Test</title>
+  <title>meet UI Test</title>
   <link rel="stylesheet" href="/sdk/ui/app.css">
 </head>
 <body>
   <div id="root"></div>
-  <script>window.__WORTLAUT_BOOT__ = ${JSON.stringify(bootPayload)};</script>
+  <script>window.__MEET_BOOT__ = ${JSON.stringify(bootPayload)};</script>
   <script type="module" src="/sdk/ui/app.js"></script>
 </body>
 </html>`;
@@ -126,7 +126,7 @@ test('Web-UI renders live Off-the-Record paused banner, inline chat markers & pa
               id: recordingId,
               provider: 'google_meet',
               title: 'Architektur-Runde Q4',
-              guest_name: 'wortlaut',
+              guest_name: 'meet',
               language: recordingLanguage,
               owner_email: 'elena.rostova@example.org',
               starts_at: '2026-11-15T10:00:00Z',
@@ -169,7 +169,7 @@ test('Web-UI renders live Off-the-Record paused banner, inline chat markers & pa
           id: recordingId,
           provider: 'google_meet',
           title: 'Architektur-Runde Q4',
-          guest_name: 'wortlaut',
+          guest_name: 'meet',
           language: recordingLanguage,
           starts_at: '2026-11-15T10:00:00Z',
           ends_at: '2026-11-15T10:30:00Z',
@@ -222,7 +222,7 @@ test('Web-UI renders live Off-the-Record paused banner, inline chat markers & pa
           recording_id: recordingId,
           provider: 'google_meet',
           title: 'Architektur-Runde Q4',
-          guest_name: 'wortlaut',
+          guest_name: 'meet',
           language: recordingLanguage,
           detected_languages: ['German', 'Japanese'],
           participation: 'capturing',
@@ -334,7 +334,7 @@ test('Web-UI renders live Off-the-Record paused banner, inline chat markers & pa
       permissions: ['clipboard-read', 'clipboard-write'],
     });
     const page = await context.newPage();
-    await page.goto(`${baseUrl}/ui#token=wortlaut-read-${recordingId}.readerfixturetoken`);
+    await page.goto(`${baseUrl}/ui#token=meet-read-${recordingId}.readerfixturetoken`);
 
     // 1. Live Off-the-Record paused banner renders in DE and never contradicts with green "Zeichnet live auf" / "Hört aktiv zu"
     const liveBanner = page.locator('#live-status-banner');
@@ -432,7 +432,7 @@ test('Web-UI automatically refetches settled transcript summary and 1-click Goog
   const bootPayload = {
     failureReasons: {},
     instance: {
-      assistantName: 'wortlaut',
+      assistantName: 'Meet',
       defaultLocale: 'de',
       botEmail: null,
       providers: {
@@ -445,7 +445,7 @@ test('Web-UI automatically refetches settled transcript summary and 1-click Goog
       mail: {imapEnabled: false, smtpEnabled: false, senderAuth: 'gateway', allowedDomains: []},
       limits: {maxActiveMeetings: 15, lobbyTimeoutSeconds: 600, emptyRoomTimeoutSeconds: 300},
       retention: {audioHours: 24, transcriptDays: 30},
-      oidc: {enabled: false, issuer: '', clientId: 'wortlaut', allowedDomains: []},
+      oidc: {enabled: false, issuer: '', clientId: 'meet', allowedDomains: []},
       calendarOAuth: {
         googleEnabled: true,
         microsoftEnabled: false,
@@ -465,12 +465,12 @@ test('Web-UI automatically refetches settled transcript summary and 1-click Goog
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>wortlaut UI Completion Race Test</title>
+  <title>meet UI Completion Race Test</title>
   <link rel="stylesheet" href="/sdk/ui/app.css">
 </head>
 <body>
   <div id="root"></div>
-  <script>window.__WORTLAUT_BOOT__ = ${JSON.stringify(bootPayload)};</script>
+  <script>window.__MEET_BOOT__ = ${JSON.stringify(bootPayload)};</script>
   <script type="module" src="/sdk/ui/app.js"></script>
 </body>
 </html>`;
@@ -551,7 +551,7 @@ test('Web-UI automatically refetches settled transcript summary and 1-click Goog
               id: recordingId,
               provider: 'google_meet',
               title: 'Gruppe-DEV Zweekly',
-              guest_name: 'wortlaut',
+              guest_name: 'meet',
               language: 'de',
               owner_email: 'alex@example.org',
               starts_at: '2026-11-18T13:00:00Z',
@@ -583,7 +583,7 @@ test('Web-UI automatically refetches settled transcript summary and 1-click Goog
           provider: 'google_meet',
           meeting_url: 'https://meet.google.com/zweekly-room',
           title: 'Gruppe-DEV Zweekly',
-          guest_name: 'wortlaut',
+          guest_name: 'meet',
           language: 'de',
           owner_email: 'alex@example.org',
           starts_at: '2026-11-18T13:00:00Z',
@@ -749,7 +749,7 @@ test('Web-UI fixes glossary tab/count mismatch (#15), merged multi-ID speaker fi
   const bootPayload = {
     failureReasons: {},
     instance: {
-      assistantName: 'wortlaut',
+      assistantName: 'Meet',
       defaultLocale: 'de',
       botEmail: null,
       providers: {
@@ -762,7 +762,7 @@ test('Web-UI fixes glossary tab/count mismatch (#15), merged multi-ID speaker fi
       mail: {imapEnabled: false, smtpEnabled: false, senderAuth: 'gateway', allowedDomains: []},
       limits: {maxActiveMeetings: 15, lobbyTimeoutSeconds: 600, emptyRoomTimeoutSeconds: 300},
       retention: {audioHours: 24, transcriptDays: 30},
-      oidc: {enabled: false, issuer: '', clientId: 'wortlaut', allowedDomains: []},
+      oidc: {enabled: false, issuer: '', clientId: 'meet', allowedDomains: []},
       calendarOAuth: {
         googleEnabled: false,
         microsoftEnabled: false,
@@ -781,12 +781,12 @@ test('Web-UI fixes glossary tab/count mismatch (#15), merged multi-ID speaker fi
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>wortlaut UI Issues #15 #16 #18 Test</title>
+  <title>meet UI Issues #15 #16 #18 Test</title>
   <link rel="stylesheet" href="/sdk/ui/app.css">
 </head>
 <body>
   <div id="root"></div>
-  <script>window.__WORTLAUT_BOOT__ = ${JSON.stringify(bootPayload)};</script>
+  <script>window.__MEET_BOOT__ = ${JSON.stringify(bootPayload)};</script>
   <script type="module" src="/sdk/ui/app.js"></script>
 </body>
 </html>`;
@@ -841,7 +841,7 @@ test('Web-UI fixes glossary tab/count mismatch (#15), merged multi-ID speaker fi
           oidc_enabled: true,
           providers: {google_meet: true, teams: true, webex: false, zoom: false},
           calendar_oauth: {google: true, microsoft: false},
-          assistant_name: 'wortlaut',
+          assistant_name: 'meet',
           default_locale: 'de',
           features: {llm_summary: false, keyframes: true, email_delivery: false, mcp_oauth: true},
           limits: {
@@ -873,7 +873,7 @@ test('Web-UI fixes glossary tab/count mismatch (#15), merged multi-ID speaker fi
           has_personal_scope: true,
           default_scope: 'personal',
           global_entries: [
-            {term_key: 'wortlaut', term: 'wortlaut', aliases: [], source: 'team', editable: false},
+            {term_key: 'meet', term: 'meet', aliases: [], source: 'team', editable: false},
             {term_key: 'acmepay', term: 'AcmePay', aliases: ['AcmiPay'], source: 'team', editable: false},
           ],
           personal_entries: personalGlossaryEntries,
@@ -906,7 +906,7 @@ test('Web-UI fixes glossary tab/count mismatch (#15), merged multi-ID speaker fi
           has_personal_scope: true,
           default_scope: 'personal',
           global_entries: [
-            {term_key: 'wortlaut', term: 'wortlaut', aliases: [], source: 'team', editable: false},
+            {term_key: 'meet', term: 'meet', aliases: [], source: 'team', editable: false},
             {term_key: 'acmepay', term: 'AcmePay', aliases: ['AcmiPay'], source: 'team', editable: false},
           ],
           personal_entries: personalGlossaryEntries,
@@ -936,7 +936,7 @@ test('Web-UI fixes glossary tab/count mismatch (#15), merged multi-ID speaker fi
               id: recordingId,
               provider: 'google_meet',
               title: 'Live 3-Spur Meeting',
-              guest_name: 'wortlaut',
+              guest_name: 'meet',
               language: 'de',
               owner_email: 'clara@example.org',
               starts_at: '2026-11-19T09:00:00Z',
@@ -977,7 +977,7 @@ test('Web-UI fixes glossary tab/count mismatch (#15), merged multi-ID speaker fi
           id: recordingId,
           provider: 'google_meet',
           title: 'Live 3-Spur Meeting',
-          guest_name: 'wortlaut',
+          guest_name: 'meet',
           language: 'de',
           owner_email: 'clara@example.org',
           starts_at: '2026-11-19T09:00:00Z',
@@ -1037,7 +1037,7 @@ test('Web-UI fixes glossary tab/count mismatch (#15), merged multi-ID speaker fi
           recording_id: recordingId,
           provider: 'google_meet',
           title: 'Live 3-Spur Meeting',
-          guest_name: 'wortlaut',
+          guest_name: 'meet',
           language: 'de',
           participation: 'capturing',
           participation_reason: null,
@@ -1225,7 +1225,7 @@ test('Web-UI renders Microsoft Entra ID and Google sign-in options and sends sel
   const bootPayload = {
     failureReasons: {},
     instance: {
-      assistantName: 'wortlaut',
+      assistantName: 'Meet',
       defaultLocale: 'de',
       botEmail: null,
       providers: {google_meet: true, teams: true, webex: false, zoom: false},
@@ -1265,7 +1265,7 @@ test('Web-UI renders Microsoft Entra ID and Google sign-in options and sends sel
     const url = new URL(req.url || '/', 'http://127.0.0.1');
     if (url.pathname === '/ui' || url.pathname === '/auth/callback') {
       res.writeHead(200, {'Content-Type': 'text/html; charset=utf-8'});
-      res.end(`<!DOCTYPE html><html lang="de"><head><meta charset="utf-8"><link rel="stylesheet" href="/ui-assets/app.css"></head><body><div id="root"></div><script>window.__WORTLAUT_BOOT__=${JSON.stringify(bootPayload)};</script><script type="module" src="/ui-assets/app.js"></script></body></html>`);
+      res.end(`<!DOCTYPE html><html lang="de"><head><meta charset="utf-8"><link rel="stylesheet" href="/ui-assets/app.css"></head><body><div id="root"></div><script>window.__MEET_BOOT__=${JSON.stringify(bootPayload)};</script><script type="module" src="/ui-assets/app.js"></script></body></html>`);
       return;
     }
     if (url.pathname.startsWith('/ui-assets/')) {
@@ -1322,7 +1322,7 @@ test('Web-UI renders Microsoft Entra ID and Google sign-in options and sends sel
         res.writeHead(200, {'Content-Type': 'application/json'});
         res.end(
           JSON.stringify({
-            token: 'wortlaut-user-test.sig',
+            token: 'meet-user-test.sig',
             user: {
               sub: 'google:123',
               email: 'alice@acme.example.org',
@@ -1436,7 +1436,7 @@ test('Web-UI hybrid notes scratchpad autosaves, preserves open state on toggle, 
   const bootPayload = {
     failureReasons: {},
     instance: {
-      assistantName: 'wortlaut',
+      assistantName: 'Meet',
       defaultLocale: 'de',
       botEmail: null,
       providers: {
@@ -1449,7 +1449,7 @@ test('Web-UI hybrid notes scratchpad autosaves, preserves open state on toggle, 
       mail: {imapEnabled: false, smtpEnabled: false, senderAuth: 'gateway', allowedDomains: []},
       limits: {maxActiveMeetings: 15, lobbyTimeoutSeconds: 600, emptyRoomTimeoutSeconds: 300},
       retention: {audioHours: 24, transcriptDays: 30},
-      oidc: {enabled: false, issuer: '', clientId: 'wortlaut', allowedDomains: []},
+      oidc: {enabled: false, issuer: '', clientId: 'meet', allowedDomains: []},
       calendarOAuth: {
         googleEnabled: false,
         microsoftEnabled: false,
@@ -1468,12 +1468,12 @@ test('Web-UI hybrid notes scratchpad autosaves, preserves open state on toggle, 
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>wortlaut Hybrid Notes Test</title>
+  <title>meet Hybrid Notes Test</title>
   <link rel="stylesheet" href="/sdk/ui/app.css">
 </head>
 <body>
   <div id="root"></div>
-  <script>window.__WORTLAUT_BOOT__ = ${JSON.stringify(bootPayload)};</script>
+  <script>window.__MEET_BOOT__ = ${JSON.stringify(bootPayload)};</script>
   <script type="module" src="/sdk/ui/app.js"></script>
 </body>
 </html>`;
@@ -1482,7 +1482,7 @@ test('Web-UI hybrid notes scratchpad autosaves, preserves open state on toggle, 
     recording_id: recordingId,
     provider: 'google_meet',
     title: 'Architektur-Review',
-    guest_name: 'wortlaut',
+    guest_name: 'meet',
     language: 'de',
     participation: 'ended',
     participation_reason: 'normal',
@@ -1573,7 +1573,7 @@ test('Web-UI hybrid notes scratchpad autosaves, preserves open state on toggle, 
           id: recordingId,
           provider: 'google_meet',
           title: 'Architektur-Review',
-          guest_name: 'wortlaut',
+          guest_name: 'meet',
           language: 'de',
           starts_at: '2026-11-28T10:00:00Z',
           ends_at: '2026-11-28T10:30:00Z',
@@ -1734,7 +1734,7 @@ test('Web-UI calendar workspace supports skip-private/1:1 switches and recurring
   const bootPayload = {
     failureReasons: {},
     instance: {
-      assistantName: 'wortlaut',
+      assistantName: 'Meet',
       defaultLocale: 'de',
       botEmail: null,
       providers: {
@@ -1747,7 +1747,7 @@ test('Web-UI calendar workspace supports skip-private/1:1 switches and recurring
       mail: {imapEnabled: false, smtpEnabled: false, senderAuth: 'gateway', allowedDomains: []},
       limits: {maxActiveMeetings: 15, lobbyTimeoutSeconds: 600, emptyRoomTimeoutSeconds: 300},
       retention: {audioHours: 24, transcriptDays: 30},
-      oidc: {enabled: false, issuer: '', clientId: 'wortlaut', allowedDomains: []},
+      oidc: {enabled: false, issuer: '', clientId: 'meet', allowedDomains: []},
       calendarOAuth: {
         googleEnabled: true,
         microsoftEnabled: false,
@@ -1766,12 +1766,12 @@ test('Web-UI calendar workspace supports skip-private/1:1 switches and recurring
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>wortlaut Calendar Series Test</title>
+  <title>meet Calendar Series Test</title>
   <link rel="stylesheet" href="/sdk/ui/app.css">
 </head>
 <body>
   <div id="root"></div>
-  <script>window.__WORTLAUT_BOOT__ = ${JSON.stringify(bootPayload)};</script>
+  <script>window.__MEET_BOOT__ = ${JSON.stringify(bootPayload)};</script>
   <script type="module" src="/sdk/ui/app.js"></script>
 </body>
 </html>`;
@@ -1933,7 +1933,7 @@ test('Web-UI calendar workspace supports skip-private/1:1 switches and recurring
           id: prevRecId,
           provider: 'google_meet',
           title: 'Scrum Daily',
-          guest_name: 'wortlaut',
+          guest_name: 'meet',
           language: 'de',
           starts_at: new Date(Date.now() - 24 * 3600 * 1000).toISOString(),
           ends_at: new Date(Date.now() - 23.5 * 3600 * 1000).toISOString(),
@@ -1966,7 +1966,7 @@ test('Web-UI calendar workspace supports skip-private/1:1 switches and recurring
           recording_id: prevRecId,
           provider: 'google_meet',
           title: 'Scrum Daily',
-          guest_name: 'wortlaut',
+          guest_name: 'meet',
           language: 'de',
           participation: 'ended',
           participation_reason: 'normal',
@@ -2151,7 +2151,7 @@ test('Web-UI templates workspace supports duplicate, dry-run preview, creation, 
   const bootPayload = {
     failureReasons: {},
     instance: {
-      assistantName: 'wortlaut',
+      assistantName: 'Meet',
       defaultLocale: 'de',
       botEmail: null,
       providers: {
@@ -2164,7 +2164,7 @@ test('Web-UI templates workspace supports duplicate, dry-run preview, creation, 
       mail: {imapEnabled: false, smtpEnabled: false, senderAuth: 'gateway', allowedDomains: []},
       limits: {maxActiveMeetings: 15, lobbyTimeoutSeconds: 600, emptyRoomTimeoutSeconds: 300},
       retention: {audioHours: 24, transcriptDays: 30},
-      oidc: {enabled: false, issuer: '', clientId: 'wortlaut', allowedDomains: []},
+      oidc: {enabled: false, issuer: '', clientId: 'meet', allowedDomains: []},
       calendarOAuth: {
         googleEnabled: false,
         microsoftEnabled: false,
@@ -2183,12 +2183,12 @@ test('Web-UI templates workspace supports duplicate, dry-run preview, creation, 
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>wortlaut Templates Test</title>
+  <title>meet Templates Test</title>
   <link rel="stylesheet" href="/sdk/ui/app.css">
 </head>
 <body>
   <div id="root"></div>
-  <script>window.__WORTLAUT_BOOT__ = ${JSON.stringify(bootPayload)};</script>
+  <script>window.__MEET_BOOT__ = ${JSON.stringify(bootPayload)};</script>
   <script type="module" src="/sdk/ui/app.js"></script>
 </body>
 </html>`;
@@ -2197,7 +2197,7 @@ test('Web-UI templates workspace supports duplicate, dry-run preview, creation, 
     id: recId,
     provider: 'google_meet',
     title: 'Team Daily Standup',
-    guest_name: 'wortlaut',
+    guest_name: 'meet',
     language: 'de',
     starts_at: '2026-11-29T09:00:00Z',
     ends_at: '2026-11-29T09:15:00Z',
@@ -2265,7 +2265,7 @@ test('Web-UI templates workspace supports duplicate, dry-run preview, creation, 
           recording_id: recId,
           provider: 'google_meet',
           title: 'Team Daily Standup',
-          guest_name: 'wortlaut',
+          guest_name: 'meet',
           language: 'de',
           participation: 'ended',
           participation_reason: 'normal',
@@ -2504,7 +2504,7 @@ test('Web-UI stateless Ask AI Q&A box (#37): gating, archive/single citation jum
     const bootPayload = {
       failureReasons: {},
       instance: {
-        assistantName: 'wortlaut',
+        assistantName: 'Meet',
         defaultLocale: 'de',
         botEmail: null,
         providers: {
@@ -2517,7 +2517,7 @@ test('Web-UI stateless Ask AI Q&A box (#37): gating, archive/single citation jum
         mail: {imapEnabled: false, smtpEnabled: false, senderAuth: 'gateway', allowedDomains: []},
         limits: {maxActiveMeetings: 15, lobbyTimeoutSeconds: 600, emptyRoomTimeoutSeconds: 300},
         retention: {audioHours: 24, transcriptDays: 30},
-        oidc: {enabled: false, issuer: '', clientId: 'wortlaut', allowedDomains: []},
+        oidc: {enabled: false, issuer: '', clientId: 'meet', allowedDomains: []},
         calendarOAuth: {
           googleEnabled: false,
           microsoftEnabled: false,
@@ -2536,12 +2536,12 @@ test('Web-UI stateless Ask AI Q&A box (#37): gating, archive/single citation jum
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>wortlaut Ask AI E2E (#37)</title>
+  <title>meet Ask AI E2E (#37)</title>
   <link rel="stylesheet" href="/static/ui/app.css">
 </head>
 <body>
   <div id="root"></div>
-  <script>window.__WORTLAUT_BOOT__ = ${JSON.stringify(bootPayload)};</script>
+  <script>window.__MEET_BOOT__ = ${JSON.stringify(bootPayload)};</script>
   <script type="module" src="/static/ui/app.js"></script>
 </body>
 </html>`;
@@ -2770,7 +2770,7 @@ test('Web-UI stateless Ask AI Q&A box (#37): gating, archive/single citation jum
     llmSummaryEnabled = true;
     await page.goto('about:blank');
     await page.goto(
-      `${baseUrl}/ui#view=meetings&id=${recId}&token=wortlaut-read-${recId}.sig123456`,
+      `${baseUrl}/ui#view=meetings&id=${recId}&token=meet-read-${recId}.sig123456`,
     );
     await page
       .getByText('Wir rollen Migration 0034 am Freitag aus.')
@@ -2882,7 +2882,7 @@ test('Web-UI DiagnosticsTab renders suppressed, partial, delivered, and not_conf
   const bootPayload = {
     failureReasons: {},
     instance: {
-      assistantName: 'wortlaut',
+      assistantName: 'Meet',
       defaultLocale: 'de',
       botEmail: null,
       providers: {
@@ -2898,7 +2898,7 @@ test('Web-UI DiagnosticsTab renders suppressed, partial, delivered, and not_conf
       oidc: {
         enabled: true,
         issuer: 'https://idp.example.org',
-        clientId: 'wortlaut',
+        clientId: 'meet',
         allowedDomains: ['acme.example.org'],
       },
       calendarOAuth: {
@@ -2920,12 +2920,12 @@ test('Web-UI DiagnosticsTab renders suppressed, partial, delivered, and not_conf
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>wortlaut Delivery Diagnostics Test</title>
+  <title>meet Delivery Diagnostics Test</title>
   <link rel="stylesheet" href="/sdk/ui/app.css">
 </head>
 <body>
   <div id="root"></div>
-  <script>window.__WORTLAUT_BOOT__ = ${JSON.stringify(bootPayload)};</script>
+  <script>window.__MEET_BOOT__ = ${JSON.stringify(bootPayload)};</script>
   <script type="module" src="/sdk/ui/app.js"></script>
 </body>
 </html>`;
@@ -3015,7 +3015,7 @@ test('Web-UI DiagnosticsTab renders suppressed, partial, delivered, and not_conf
     }
     if (path === '/v1/auth/me') {
       const auth = String(req.headers.authorization ?? '');
-      const isUser = auth.includes('wortlaut-user-');
+      const isUser = auth.includes('meet-user-');
       res.writeHead(200, {'Content-Type': 'application/json'});
       res.end(
         JSON.stringify(
@@ -3095,7 +3095,7 @@ test('Web-UI DiagnosticsTab renders suppressed, partial, delivered, and not_conf
       exp: Math.floor(Date.now() / 1000) + 3600,
     }),
   ).toString('base64url');
-  const nonAdminToken = `wortlaut-user-${nonAdminPayload}.fakesig`;
+  const nonAdminToken = `meet-user-${nonAdminPayload}.fakesig`;
 
   const browser = await chromium.launch({headless: true});
   try {
@@ -3223,7 +3223,7 @@ test('Web-UI 30-language Globe switcher lazy-loads FR/JA/AR chunks, switches dir
   const bootPayload = {
     failureReasons: {},
     instance: {
-      assistantName: 'wortlaut',
+      assistantName: 'Meet',
       defaultLocale: 'de',
       botEmail: null,
       providers: {
@@ -3236,7 +3236,7 @@ test('Web-UI 30-language Globe switcher lazy-loads FR/JA/AR chunks, switches dir
       mail: {imapEnabled: false, smtpEnabled: false, senderAuth: 'gateway', allowedDomains: []},
       limits: {maxActiveMeetings: 15, lobbyTimeoutSeconds: 600, emptyRoomTimeoutSeconds: 300},
       retention: {audioHours: 24, transcriptDays: 30},
-      oidc: {enabled: false, issuer: '', clientId: 'wortlaut', allowedDomains: []},
+      oidc: {enabled: false, issuer: '', clientId: 'meet', allowedDomains: []},
       calendarOAuth: {
         googleEnabled: false,
         microsoftEnabled: false,
@@ -3256,12 +3256,12 @@ test('Web-UI 30-language Globe switcher lazy-loads FR/JA/AR chunks, switches dir
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>wortlaut 30-Language Switcher Test</title>
+  <title>meet 30-Language Switcher Test</title>
   <link rel="stylesheet" href="/sdk/ui/app.css">
 </head>
 <body>
   <div id="root"></div>
-  <script>window.__WORTLAUT_BOOT__ = ${JSON.stringify(bootPayload)};</script>
+  <script>window.__MEET_BOOT__ = ${JSON.stringify(bootPayload)};</script>
   <script type="module" src="/sdk/ui/app.js"></script>
 </body>
 </html>`;

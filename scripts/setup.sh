@@ -2,9 +2,9 @@
 # Prepares local dependencies, git QA hooks, and an isolated project-local
 # .dev/kubeconfig without ever modifying ~/.kube/config.
 #
-# Default target: local kind cluster ("kind-wortlaut-dev").
+# Default target: local kind cluster ("kind-meet-dev").
 # Remote cluster opt-in:
-#   WORTLAUT_KUBE_CONTEXT=<context> WORTLAUT_SOURCE_KUBECONFIG=~/.kube/config make setup
+#   MEET_KUBE_CONTEXT=<context> MEET_SOURCE_KUBECONFIG=~/.kube/config make setup
 set -eu
 cd "$(dirname "$0")/.."
 
@@ -17,8 +17,8 @@ read_dev_env() {
   awk -F= -v k="$key" '$1 == k { sub(/^[^=]*=/, ""); print; exit }' .dev/dev.env
 }
 
-TARGET_CONTEXT="${WORTLAUT_KUBE_CONTEXT:-$(read_dev_env WORTLAUT_KUBE_CONTEXT)}"
-TARGET_CONTEXT="${TARGET_CONTEXT:-kind-wortlaut-dev}"
+TARGET_CONTEXT="${MEET_KUBE_CONTEXT:-$(read_dev_env MEET_KUBE_CONTEXT)}"
+TARGET_CONTEXT="${TARGET_CONTEXT:-kind-meet-dev}"
 
 for tool in kubectl helm tilt docker uv npm; do
   command -v "$tool" >/dev/null || { printf 'Missing tool: %s (hint: run mise install)\n' "$tool" >&2; exit 1; }
@@ -43,10 +43,10 @@ case "$TARGET_CONTEXT" in
     fi
     ;;
   *)
-    SOURCE_CONFIG="${WORTLAUT_SOURCE_KUBECONFIG:-$HOME/.kube/config}"
+    SOURCE_CONFIG="${MEET_SOURCE_KUBECONFIG:-$HOME/.kube/config}"
     if [ "$CURRENT_CTX" != "$TARGET_CONTEXT" ]; then
       if [ ! -f "$SOURCE_CONFIG" ]; then
-        printf 'Set WORTLAUT_SOURCE_KUBECONFIG to a kubeconfig containing context %s.\n' "$TARGET_CONTEXT" >&2
+        printf 'Set MEET_SOURCE_KUBECONFIG to a kubeconfig containing context %s.\n' "$TARGET_CONTEXT" >&2
         exit 1
       fi
       # Flatten only the target context into a project-local file without touching source config.
@@ -61,13 +61,13 @@ esac
 test "$(kubectl --kubeconfig .dev/kubeconfig config current-context)" = "$TARGET_CONTEXT"
 
 if [ ! -f .dev/dev.env ]; then
-  printf 'WORTLAUT_KUBE_CONTEXT=%s\n' "$TARGET_CONTEXT" > .dev/dev.env
+  printf 'MEET_KUBE_CONTEXT=%s\n' "$TARGET_CONTEXT" > .dev/dev.env
   chmod 600 .dev/dev.env
-elif ! grep -q '^WORTLAUT_KUBE_CONTEXT=' .dev/dev.env; then
-  printf 'WORTLAUT_KUBE_CONTEXT=%s\n' "$TARGET_CONTEXT" >> .dev/dev.env
+elif ! grep -q '^MEET_KUBE_CONTEXT=' .dev/dev.env; then
+  printf 'MEET_KUBE_CONTEXT=%s\n' "$TARGET_CONTEXT" >> .dev/dev.env
   chmod 600 .dev/dev.env
-elif [ "$(read_dev_env WORTLAUT_KUBE_CONTEXT)" != "$TARGET_CONTEXT" ]; then
-  awk -F= -v ctx="$TARGET_CONTEXT" '$1 == "WORTLAUT_KUBE_CONTEXT" { print "WORTLAUT_KUBE_CONTEXT=" ctx; next } { print }' .dev/dev.env > .dev/dev.env.tmp
+elif [ "$(read_dev_env MEET_KUBE_CONTEXT)" != "$TARGET_CONTEXT" ]; then
+  awk -F= -v ctx="$TARGET_CONTEXT" '$1 == "MEET_KUBE_CONTEXT" { print "MEET_KUBE_CONTEXT=" ctx; next } { print }' .dev/dev.env > .dev/dev.env.tmp
   chmod 600 .dev/dev.env.tmp
   mv .dev/dev.env.tmp .dev/dev.env
 fi
@@ -77,4 +77,4 @@ npm --prefix worker ci
 npm --prefix worker run build
 ./scripts/install-hooks.sh >/dev/null
 
-printf 'wortlaut ready for make dev (context %s; no workloads started by setup).\n' "$TARGET_CONTEXT"
+printf 'meet ready for make dev (context %s; no workloads started by setup).\n' "$TARGET_CONTEXT"

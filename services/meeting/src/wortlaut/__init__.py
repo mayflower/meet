@@ -1,1 +1,0 @@
-"""wortlaut meeting service."""

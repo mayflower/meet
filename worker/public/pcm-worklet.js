@@ -140,4 +140,4 @@ class PcmCapture extends AudioWorkletProcessor {
     return true;
   }
 }
-registerProcessor('wortlaut-pcm', PcmCapture);
+registerProcessor('meet-pcm', PcmCapture);

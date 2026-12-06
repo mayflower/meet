@@ -196,8 +196,8 @@ async function loadEnvFiles(): Promise<Record<string, string>> {
 }
 
 async function resolveApiToken(apiUrl: string, env: Record<string, string>): Promise<string> {
-  if (env.WORTLAUT_LIVE_API_TOKEN) return env.WORTLAUT_LIVE_API_TOKEN;
-  if (env.WORTLAUT_API_TOKEN) return env.WORTLAUT_API_TOKEN;
+  if (env.MEET_LIVE_API_TOKEN) return env.MEET_LIVE_API_TOKEN;
+  if (env.MEET_API_TOKEN) return env.MEET_API_TOKEN;
 
   const prodTokenPath = resolve(ROOT_DIR, '.dev/data-operator-token.txt');
   const runtimeEnvPath = resolve(ROOT_DIR, '.dev/runtime.env');
@@ -208,7 +208,7 @@ async function resolveApiToken(apiUrl: string, env: Record<string, string>): Pro
   }
   if (await fileExists(runtimeEnvPath)) {
     const runtime = parseDotEnv(await readFile(runtimeEnvPath, 'utf8'));
-    if (runtime.WORTLAUT_API_TOKEN) return runtime.WORTLAUT_API_TOKEN;
+    if (runtime.MEET_API_TOKEN) return runtime.MEET_API_TOKEN;
   }
   if (await fileExists(prodTokenPath)) {
     return (await readFile(prodTokenPath, 'utf8')).trim();
@@ -218,10 +218,10 @@ async function resolveApiToken(apiUrl: string, env: Record<string, string>): Pro
 
 async function loadConfig(): Promise<LiveConfig> {
   const env = await loadEnvFiles();
-  const apiUrl = (env.WORTLAUT_LIVE_API_URL || 'http://127.0.0.1:34601').replace(/\/+$/, '');
+  const apiUrl = (env.MEET_LIVE_API_URL || 'http://127.0.0.1:34601').replace(/\/+$/, '');
   const apiToken = await resolveApiToken(apiUrl, env);
 
-  const rawProviders = (env.PROVIDER || env.WORTLAUT_LIVE_PROVIDERS || 'google_meet,webex,teams,zoom')
+  const rawProviders = (env.PROVIDER || env.MEET_LIVE_PROVIDERS || 'google_meet,webex,teams,zoom')
     .split(',')
     .map(s => s.trim())
     .filter(Boolean);
@@ -235,7 +235,7 @@ async function loadConfig(): Promise<LiveConfig> {
     }
   }
 
-  const rawLocales = (env.WORTLAUT_LIVE_SPEAKER_LOCALES || 'de-DE,en-US')
+  const rawLocales = (env.MEET_LIVE_SPEAKER_LOCALES || 'de-DE,en-US')
     .split(',')
     .map(s => s.trim())
     .filter(Boolean);
@@ -251,44 +251,44 @@ async function loadConfig(): Promise<LiveConfig> {
     apiToken,
     providers: validProviders,
     urls: {
-      google_meet: env.WORTLAUT_LIVE_MEET_URL || '',
-      webex: env.WORTLAUT_LIVE_WEBEX_URL || '',
-      teams: env.WORTLAUT_LIVE_TEAMS_URL || '',
-      zoom: env.WORTLAUT_LIVE_ZOOM_URL || '',
+      google_meet: env.MEET_LIVE_MEET_URL || '',
+      webex: env.MEET_LIVE_WEBEX_URL || '',
+      teams: env.MEET_LIVE_TEAMS_URL || '',
+      zoom: env.MEET_LIVE_ZOOM_URL || '',
     },
     hostStorageState: {
-      google_meet: resolveOptionalPath(env.WORTLAUT_LIVE_MEET_HOST_STORAGE_STATE || '.dev/google_meet-host-state.json'),
-      webex: resolveOptionalPath(env.WORTLAUT_LIVE_WEBEX_HOST_STORAGE_STATE || '.dev/webex-host-state.json'),
-      teams: resolveOptionalPath(env.WORTLAUT_LIVE_TEAMS_HOST_STORAGE_STATE || '.dev/teams-host-state.json'),
-      zoom: resolveOptionalPath(env.WORTLAUT_LIVE_ZOOM_HOST_STORAGE_STATE || '.dev/zoom-host-state.json'),
+      google_meet: resolveOptionalPath(env.MEET_LIVE_MEET_HOST_STORAGE_STATE || '.dev/google_meet-host-state.json'),
+      webex: resolveOptionalPath(env.MEET_LIVE_WEBEX_HOST_STORAGE_STATE || '.dev/webex-host-state.json'),
+      teams: resolveOptionalPath(env.MEET_LIVE_TEAMS_HOST_STORAGE_STATE || '.dev/teams-host-state.json'),
+      zoom: resolveOptionalPath(env.MEET_LIVE_ZOOM_HOST_STORAGE_STATE || '.dev/zoom-host-state.json'),
     },
     guestStorageState: {
-      google_meet: resolveOptionalPath(env.WORTLAUT_LIVE_MEET_GUEST_STORAGE_STATE),
+      google_meet: resolveOptionalPath(env.MEET_LIVE_MEET_GUEST_STORAGE_STATE),
       webex: '',
       teams: '',
-      zoom: resolveOptionalPath(env.WORTLAUT_LIVE_ZOOM_GUEST_STORAGE_STATE),
+      zoom: resolveOptionalPath(env.MEET_LIVE_ZOOM_GUEST_STORAGE_STATE),
     },
     speakerCount:
-      (env.WORTLAUT_LIVE_VIDEO_ONLY || 'false').toLowerCase() === 'true'
+      (env.MEET_LIVE_VIDEO_ONLY || 'false').toLowerCase() === 'true'
         ? 1
-        : Math.max(2, Number(env.WORTLAUT_LIVE_SPEAKER_COUNT || 2)),
-    speakerAName: env.WORTLAUT_LIVE_SPEAKER_A_NAME || 'Alice Test',
-    speakerBName: env.WORTLAUT_LIVE_SPEAKER_B_NAME || 'Bob Test',
-    speakerCName: env.WORTLAUT_LIVE_SPEAKER_C_NAME || 'Clara Test',
-    speakerDName: env.WORTLAUT_LIVE_SPEAKER_D_NAME || 'David Late',
+        : Math.max(2, Number(env.MEET_LIVE_SPEAKER_COUNT || 2)),
+    speakerAName: env.MEET_LIVE_SPEAKER_A_NAME || 'Alice Test',
+    speakerBName: env.MEET_LIVE_SPEAKER_B_NAME || 'Bob Test',
+    speakerCName: env.MEET_LIVE_SPEAKER_C_NAME || 'Clara Test',
+    speakerDName: env.MEET_LIVE_SPEAKER_D_NAME || 'David Late',
     speakerLocales,
-    joinTimeoutSeconds: Number(env.WORTLAUT_LIVE_JOIN_TIMEOUT_SECONDS || 120),
-    lobbyHoldSeconds: Number(env.WORTLAUT_LIVE_LOBBY_HOLD_SECONDS ?? 12),
-    requireLobbyHold: (env.WORTLAUT_LIVE_REQUIRE_LOBBY || 'false').toLowerCase() === 'true',
-    testChatOptOut: (env.WORTLAUT_LIVE_TEST_CHAT_OPTOUT || 'true').toLowerCase() !== 'false',
-    requireChatOptOut: (env.WORTLAUT_LIVE_REQUIRE_CHAT_OPTOUT || 'false').toLowerCase() === 'true',
-    testKeyframes: (env.WORTLAUT_LIVE_TEST_KEYFRAMES || 'true').toLowerCase() !== 'false',
-    testVideoDisplay: (env.WORTLAUT_LIVE_TEST_VIDEO_DISPLAY || 'true').toLowerCase() !== 'false',
-    requireVideoDisplay: (env.WORTLAUT_LIVE_REQUIRE_VIDEO_DISPLAY || 'false').toLowerCase() === 'true',
-    videoOnly: (env.WORTLAUT_LIVE_VIDEO_ONLY || 'false').toLowerCase() === 'true',
-    processingTimeoutSeconds: Number(env.WORTLAUT_LIVE_PROCESSING_TIMEOUT_SECONDS || 90),
-    requireSpeakerBinding: (env.WORTLAUT_LIVE_REQUIRE_SPEAKER_BINDING || 'true').toLowerCase() !== 'false',
-    headed: (env.WORTLAUT_LIVE_HEADED || 'false').toLowerCase() === 'true',
+    joinTimeoutSeconds: Number(env.MEET_LIVE_JOIN_TIMEOUT_SECONDS || 120),
+    lobbyHoldSeconds: Number(env.MEET_LIVE_LOBBY_HOLD_SECONDS ?? 12),
+    requireLobbyHold: (env.MEET_LIVE_REQUIRE_LOBBY || 'false').toLowerCase() === 'true',
+    testChatOptOut: (env.MEET_LIVE_TEST_CHAT_OPTOUT || 'true').toLowerCase() !== 'false',
+    requireChatOptOut: (env.MEET_LIVE_REQUIRE_CHAT_OPTOUT || 'false').toLowerCase() === 'true',
+    testKeyframes: (env.MEET_LIVE_TEST_KEYFRAMES || 'true').toLowerCase() !== 'false',
+    testVideoDisplay: (env.MEET_LIVE_TEST_VIDEO_DISPLAY || 'true').toLowerCase() !== 'false',
+    requireVideoDisplay: (env.MEET_LIVE_REQUIRE_VIDEO_DISPLAY || 'false').toLowerCase() === 'true',
+    videoOnly: (env.MEET_LIVE_VIDEO_ONLY || 'false').toLowerCase() === 'true',
+    processingTimeoutSeconds: Number(env.MEET_LIVE_PROCESSING_TIMEOUT_SECONDS || 90),
+    requireSpeakerBinding: (env.MEET_LIVE_REQUIRE_SPEAKER_BINDING || 'true').toLowerCase() !== 'false',
+    headed: (env.MEET_LIVE_HEADED || 'false').toLowerCase() === 'true',
   };
 }
 
@@ -317,7 +317,7 @@ async function launchSpeakerBrowser(
       ],
     });
   }
-  const profile = await mkdtemp(join(tmpdir(), 'wortlaut-live-speaker-'));
+  const profile = await mkdtemp(join(tmpdir(), 'meet-live-speaker-'));
   let display: ChildProcess | undefined;
   let chromiumProcess: ChildProcess | undefined;
   const cleanup = async () => {
@@ -420,19 +420,19 @@ async function installSenderGate(context: BrowserContext, wavPath?: string): Pro
   );
   await context.addInitScript((b64: string) => {
     const g = window as unknown as {
-      __wortlautPeerConnections?: Set<RTCPeerConnection>;
-      __wortlautMicGateOpen?: boolean;
-      __wortlautSetMicGate?: (open: boolean) => number;
-      __wortlautLastGumTrack?: MediaStreamTrack;
-      __wortlautShareActive?: boolean;
-      __wortlautShareSlideIndex?: number;
-      __wortlautSetShareSlide?: (idx: number) => void;
-      __wortlautSwapMeetShareToSlides?: () => Promise<number>;
-      __wortlautStopShareStream?: () => void;
+      __meetPeerConnections?: Set<RTCPeerConnection>;
+      __meetMicGateOpen?: boolean;
+      __meetSetMicGate?: (open: boolean) => number;
+      __meetLastGumTrack?: MediaStreamTrack;
+      __meetShareActive?: boolean;
+      __meetShareSlideIndex?: number;
+      __meetSetShareSlide?: (idx: number) => void;
+      __meetSwapMeetShareToSlides?: () => Promise<number>;
+      __meetStopShareStream?: () => void;
     };
     const pcs = new Set<RTCPeerConnection>();
-    g.__wortlautPeerConnections = pcs;
-    g.__wortlautMicGateOpen = true;
+    g.__meetPeerConnections = pcs;
+    g.__meetMicGateOpen = true;
     const isTeams = () =>
       typeof location !== 'undefined' &&
       (location.hostname === 'teams.microsoft.com' ||
@@ -460,9 +460,9 @@ async function installSenderGate(context: BrowserContext, wavPath?: string): Pro
         const dest = origCreateDest.call(this);
         if (isTeams()) {
           audioDests.push({ctx: this, dest});
-          if (g.__wortlautLastGumTrack && g.__wortlautLastGumTrack.readyState === 'live') {
+          if (g.__meetLastGumTrack && g.__meetLastGumTrack.readyState === 'live') {
             try {
-              this.createMediaStreamSource(new MediaStream([g.__wortlautLastGumTrack])).connect(dest);
+              this.createMediaStreamSource(new MediaStream([g.__meetLastGumTrack])).connect(dest);
             } catch {
               // ignore
             }
@@ -487,7 +487,7 @@ async function installSenderGate(context: BrowserContext, wavPath?: string): Pro
             void actx.resume().catch(() => {});
             const audioBuf = await actx.decodeAudioData(bytes.buffer.slice(0));
             const gain = actx.createGain();
-            const open = g.__wortlautMicGateOpen !== false;
+            const open = g.__meetMicGateOpen !== false;
             gain.gain.value = open ? 1 : 0;
             const dest = actx.createMediaStreamDestination();
             gain.connect(dest);
@@ -515,7 +515,7 @@ async function installSenderGate(context: BrowserContext, wavPath?: string): Pro
             entry.restart();
             entry.track.enabled = open;
             webexGrants.push(entry);
-            g.__wortlautLastGumTrack = entry.track;
+            g.__meetLastGumTrack = entry.track;
             tracks.push(entry.track);
           }
           if (wantVideo) {
@@ -529,8 +529,8 @@ async function installSenderGate(context: BrowserContext, wavPath?: string): Pro
         const stream = await origGum(constraints);
         if ((isTeams() || isZoom()) && stream.getAudioTracks().length > 0) {
           const track = stream.getAudioTracks()[0];
-          g.__wortlautLastGumTrack = track;
-          track.enabled = g.__wortlautMicGateOpen !== false;
+          g.__meetLastGumTrack = track;
+          track.enabled = g.__meetMicGateOpen !== false;
           for (const item of audioDests) {
             try {
               void item.ctx.resume().catch(() => {});
@@ -549,8 +549,8 @@ async function installSenderGate(context: BrowserContext, wavPath?: string): Pro
     if (navigator.mediaDevices) {
       const origGetDisplayMedia = navigator.mediaDevices.getDisplayMedia?.bind(navigator.mediaDevices);
       let shareTimer: ReturnType<typeof setInterval> | undefined;
-      g.__wortlautShareActive = false;
-      g.__wortlautShareSlideIndex = 0;
+      g.__meetShareActive = false;
+      g.__meetShareSlideIndex = 0;
 
       const renderSlide = (ctx2d: CanvasRenderingContext2D, idx: number, w = 1280, h = 720) => {
         ctx2d.save();
@@ -586,10 +586,10 @@ async function installSenderGate(context: BrowserContext, wavPath?: string): Pro
         ctx2d.restore();
       };
 
-      g.__wortlautSetShareSlide = (idx: number) => {
-        g.__wortlautShareSlideIndex = idx;
+      g.__meetSetShareSlide = (idx: number) => {
+        g.__meetShareSlideIndex = idx;
       };
-      g.__wortlautSwapMeetShareToSlides = async () => {
+      g.__meetSwapMeetShareToSlides = async () => {
         const nativeShareVt = nativeShareStream?.getVideoTracks()[0];
         const slideVt = activeShareStream?.getVideoTracks()[0];
         if (!slideVt) return 0;
@@ -616,7 +616,7 @@ async function installSenderGate(context: BrowserContext, wavPath?: string): Pro
         }
         return swapped;
       };
-      g.__wortlautStopShareStream = () => {
+      g.__meetStopShareStream = () => {
         if (shareTimer !== undefined) {
           clearInterval(shareTimer);
           shareTimer = undefined;
@@ -643,11 +643,11 @@ async function installSenderGate(context: BrowserContext, wavPath?: string): Pro
           }
           nativeShareStream = undefined;
         }
-        g.__wortlautShareActive = false;
+        g.__meetShareActive = false;
       };
 
       navigator.mediaDevices.getDisplayMedia = async (opts?: DisplayMediaStreamOptions) => {
-        g.__wortlautStopShareStream?.();
+        g.__meetStopShareStream?.();
         let targetW = 1280;
         let targetH = 720;
         if (
@@ -670,7 +670,7 @@ async function installSenderGate(context: BrowserContext, wavPath?: string): Pro
         canvas.width = targetW;
         canvas.height = targetH;
         const ctx2d = canvas.getContext('2d');
-        if (ctx2d) renderSlide(ctx2d, g.__wortlautShareSlideIndex ?? 0, targetW, targetH);
+        if (ctx2d) renderSlide(ctx2d, g.__meetShareSlideIndex ?? 0, targetW, targetH);
 
         const TrackGenCtor = (window as unknown as {MediaStreamTrackGenerator?: new (init: {kind: 'video'}) => MediaStreamTrack & {writable: WritableStream<unknown>}}).MediaStreamTrackGenerator;
         const VideoFrameCtor = (window as unknown as {VideoFrame?: new (source: HTMLCanvasElement, init: {timestamp: number}) => {close: () => void}}).VideoFrame;
@@ -679,7 +679,7 @@ async function installSenderGate(context: BrowserContext, wavPath?: string): Pro
           const gen = new TrackGenCtor({kind: 'video'});
           const writer = gen.writable.getWriter();
           const pushFrame = () => {
-            if (ctx2d) renderSlide(ctx2d, g.__wortlautShareSlideIndex ?? 0, targetW, targetH);
+            if (ctx2d) renderSlide(ctx2d, g.__meetShareSlideIndex ?? 0, targetW, targetH);
             try {
               const vf = new VideoFrameCtor(canvas, {timestamp: Math.round(performance.now() * 1000)});
               void writer.write(vf).catch(() => {});
@@ -693,7 +693,7 @@ async function installSenderGate(context: BrowserContext, wavPath?: string): Pro
           stream = new MediaStream([gen]);
         } else {
           shareTimer = setInterval(() => {
-            if (ctx2d) renderSlide(ctx2d, g.__wortlautShareSlideIndex ?? 0, targetW, targetH);
+            if (ctx2d) renderSlide(ctx2d, g.__meetShareSlideIndex ?? 0, targetW, targetH);
           }, 100);
           stream = canvas.captureStream(10);
         }
@@ -716,16 +716,16 @@ async function installSenderGate(context: BrowserContext, wavPath?: string): Pro
           }
         }
         activeShareStream = stream;
-        g.__wortlautShareActive = true;
+        g.__meetShareActive = true;
         return nativeShareStream ?? stream;
       };
     }
 
     const syncSenders = () => {
       let count = 0;
-      const open = g.__wortlautMicGateOpen !== false;
-      if ((isTeams() || isWebex() || isZoom()) && g.__wortlautLastGumTrack) {
-        g.__wortlautLastGumTrack.enabled = open;
+      const open = g.__meetMicGateOpen !== false;
+      if ((isTeams() || isWebex() || isZoom()) && g.__meetLastGumTrack) {
+        g.__meetLastGumTrack.enabled = open;
       }
       for (const wg of webexGrants) {
         void wg.actx.resume().catch(() => {});
@@ -739,11 +739,11 @@ async function installSenderGate(context: BrowserContext, wavPath?: string): Pro
               if (
                 isTeams() &&
                 sender.track.label === 'MediaStreamAudioDestinationNode' &&
-                g.__wortlautLastGumTrack &&
-                g.__wortlautLastGumTrack.readyState === 'live' &&
-                sender.track.id !== g.__wortlautLastGumTrack.id
+                g.__meetLastGumTrack &&
+                g.__meetLastGumTrack.readyState === 'live' &&
+                sender.track.id !== g.__meetLastGumTrack.id
               ) {
-                void sender.replaceTrack(g.__wortlautLastGumTrack).catch(() => {});
+                void sender.replaceTrack(g.__meetLastGumTrack).catch(() => {});
               }
               sender.track.enabled = open;
               count++;
@@ -756,9 +756,9 @@ async function installSenderGate(context: BrowserContext, wavPath?: string): Pro
       return count;
     };
 
-    g.__wortlautSetMicGate = (open: boolean) => {
-      const wasOpen = g.__wortlautMicGateOpen !== false;
-      g.__wortlautMicGateOpen = open;
+    g.__meetSetMicGate = (open: boolean) => {
+      const wasOpen = g.__meetMicGateOpen !== false;
+      g.__meetMicGateOpen = open;
       if (open && !wasOpen) {
         for (const wg of webexGrants) {
           wg.restart();
@@ -791,7 +791,7 @@ async function readOutboundAudioStats(page: Page): Promise<{packetsSent: number;
       let packetsSent = 0;
       let bytesSent = 0;
       let audioLevel = 0;
-      const pcs = (window as unknown as {__wortlautPeerConnections?: Set<RTCPeerConnection>}).__wortlautPeerConnections;
+      const pcs = (window as unknown as {__meetPeerConnections?: Set<RTCPeerConnection>}).__meetPeerConnections;
       for (const pc of pcs ?? []) {
         try {
           const stats = await pc.getStats();
@@ -817,7 +817,7 @@ async function setSpeakerTransmitting(page: Page, open: boolean): Promise<void> 
   for (const target of page.frames()) {
     try {
       await target.evaluate(isOpen => {
-        const fn = (window as unknown as {__wortlautSetMicGate?: (o: boolean) => number}).__wortlautSetMicGate;
+        const fn = (window as unknown as {__meetSetMicGate?: (o: boolean) => number}).__meetSetMicGate;
         if (fn) fn(isOpen);
       }, open);
       if (open && /^https:\/\/web\.webex\.com\/(?:meetings?|guest-join-meeting)(?:[?#]|$)/.test(target.url())) {
@@ -847,7 +847,7 @@ async function setSpeakerTransmitting(page: Page, open: boolean): Promise<void> 
           // Re-apply sender track gate in case Meet replaced the audio track on unmute
           await delay(250);
           await target.evaluate(isOpen => {
-            const fn = (window as unknown as {__wortlautSetMicGate?: (o: boolean) => number}).__wortlautSetMicGate;
+            const fn = (window as unknown as {__meetSetMicGate?: (o: boolean) => number}).__meetSetMicGate;
             if (fn) fn(isOpen);
           }, open);
         }
@@ -1523,7 +1523,7 @@ async function hasPendingLobbyPrompt(page: Page, provider: Provider): Promise<bo
 
 /**
  * Background loop on Speaker A (Host) that automatically clicks "Admit / Zulassen"
- * whenever Speaker B or the wortlaut bot enters the waiting lobby.
+ * whenever Speaker B or the meet bot enters the waiting lobby.
  */
 function startLobbyAdmitWatcher(page: Page, provider?: Provider): () => void {
   let active = true;
@@ -1977,7 +1977,7 @@ async function isSyntheticShareActive(page: Page): Promise<boolean> {
   for (const frame of [page.mainFrame(), ...page.frames()]) {
     try {
       const active = await frame.evaluate(
-        () => Boolean((window as unknown as {__wortlautShareActive?: boolean}).__wortlautShareActive),
+        () => Boolean((window as unknown as {__meetShareActive?: boolean}).__meetShareActive),
       );
       if (active) return true;
     } catch {
@@ -1991,7 +1991,7 @@ async function setSyntheticShareSlide(page: Page, slideIdx: number): Promise<voi
   for (const frame of [page.mainFrame(), ...page.frames()]) {
     try {
       await frame.evaluate(idx => {
-        (window as unknown as {__wortlautSetShareSlide?: (n: number) => void}).__wortlautSetShareSlide?.(idx);
+        (window as unknown as {__meetSetShareSlide?: (n: number) => void}).__meetSetShareSlide?.(idx);
       }, slideIdx);
     } catch {
       // ignore
@@ -2003,7 +2003,7 @@ async function stopSyntheticScreenShare(page: Page, provider: Provider): Promise
   for (const frame of [page.mainFrame(), ...page.frames()]) {
     try {
       await frame.evaluate(() => {
-        (window as unknown as {__wortlautStopShareStream?: () => void}).__wortlautStopShareStream?.();
+        (window as unknown as {__meetStopShareStream?: () => void}).__meetStopShareStream?.();
       });
     } catch {
       // ignore
@@ -2101,8 +2101,8 @@ async function startSyntheticScreenShare(page: Page, provider: Provider): Promis
           }
           await delay(2000);
           await page.evaluate(() => {
-            return (window as unknown as {__wortlautSwapMeetShareToSlides?: () => Promise<number>})
-              .__wortlautSwapMeetShareToSlides?.();
+            return (window as unknown as {__meetSwapMeetShareToSlides?: () => Promise<number>})
+              .__meetSwapMeetShareToSlides?.();
           });
           return true;
         }
@@ -2128,8 +2128,8 @@ async function startSyntheticScreenShare(page: Page, provider: Provider): Promis
         if (await isSyntheticShareActive(page)) {
           await delay(2000);
           await page.evaluate(() => {
-            return (window as unknown as {__wortlautSwapMeetShareToSlides?: () => Promise<number>})
-              .__wortlautSwapMeetShareToSlides?.();
+            return (window as unknown as {__meetSwapMeetShareToSlides?: () => Promise<number>})
+              .__meetSwapMeetShareToSlides?.();
           });
           return true;
         }
@@ -2249,7 +2249,7 @@ async function inspectBotVideoDisplay(
       let inboundFrameWidth = 0;
       let inboundFrameHeight = 0;
 
-      const pcs = (window as unknown as {__wortlautPeerConnections?: Set<RTCPeerConnection>}).__wortlautPeerConnections;
+      const pcs = (window as unknown as {__meetPeerConnections?: Set<RTCPeerConnection>}).__meetPeerConnections;
       for (const pc of pcs ?? []) {
         try {
           const stats = await pc.getStats();
@@ -2321,7 +2321,7 @@ async function inspectBotVideoDisplay(
       let zoomOrCanvasVideoSurfaces = 0;
       const surfaceEls = Array.from(
         document.querySelectorAll(
-          'canvas:not(#wortlaut-share-canvas), video-player, [data-tid*="video-tile"] canvas',
+          'canvas:not(#meet-share-canvas), video-player, [data-tid*="video-tile"] canvas',
         ),
       );
       for (const el of surfaceEls) {
@@ -2333,8 +2333,8 @@ async function inspectBotVideoDisplay(
 
       const bodyText = (document.body?.innerText ?? '').toLowerCase();
       const hasAriaBot =
-        Boolean(document.querySelector('[aria-label*="wortlaut" i], [title*="wortlaut" i]')) ||
-        bodyText.includes('wortlaut');
+        Boolean(document.querySelector('[aria-label*="meet" i], [title*="meet" i]')) ||
+        bodyText.includes('meet');
       const botTileDomVisible =
         hasAriaBot ||
         (prov !== 'zoom' && decodedVideoElements > 0);
@@ -2421,7 +2421,7 @@ async function inspectBotVideoDisplay(
             const b = data[idx + 2];
             const luma = Math.round(0.299 * r + 0.587 * g + 0.114 * b);
             if (luma > 14) nonBlack += 1;
-            // wortlaut slate/blue/emerald palette (#0f172a / #1e293b / #3b82f6 / #34d399) has b > r + 8 or g > r + 12
+            // meet slate/blue/emerald palette (#0f172a / #1e293b / #3b82f6 / #34d399) has b > r + 8 or g > r + 12
             if ((b >= r + 10 && b >= 32) || (g >= r + 14 && g >= 60)) {
               slateAccent += 1;
             }
@@ -2514,17 +2514,17 @@ async function runProviderLiveTest(provider: Provider, config: LiveConfig) {
   if (!meetingUrl) {
     throw new Error(
       `Keine Meeting-URL für Provider "${provider}" konfiguriert. ` +
-        `Bitte trage die URL in .env.live ein (WORTLAUT_LIVE_${provider === 'google_meet' ? 'MEET' : provider.toUpperCase()}_URL).`,
+        `Bitte trage die URL in .env.live ein (MEET_LIVE_${provider === 'google_meet' ? 'MEET' : provider.toUpperCase()}_URL).`,
     );
   }
 
   console.log(`\n======================================================================`);
   console.log(`[LIVE-E2E] Starte echten Provider-Test: ${provider.toUpperCase()}`);
   console.log(`[LIVE-E2E] Meeting-URL: ${redactMeetingUrl(meetingUrl)}`);
-  console.log(`[LIVE-E2E] wortlaut-API: ${config.apiUrl} (Sprecher: ${config.speakerCount}, ChatOptOut: ${config.testChatOptOut})`);
+  console.log(`[LIVE-E2E] meet-API: ${config.apiUrl} (Sprecher: ${config.speakerCount}, ChatOptOut: ${config.testChatOptOut})`);
   console.log(`======================================================================`);
 
-  const wavDir = await mkdtemp(join(tmpdir(), 'wortlaut-live-wav-'));
+  const wavDir = await mkdtemp(join(tmpdir(), 'meet-live-wav-'));
   const wavPathA = join(wavDir, 'speaker-a.wav');
   const wavPathB = join(wavDir, 'speaker-b.wav');
   const durationA = await createLoopedSpeakerWav('german-a.wav', wavPathA);
@@ -2733,17 +2733,17 @@ async function runProviderLiveTest(provider: Provider, config: LiveConfig) {
 
     const admitPage = useSeparateTeamsHost && pageHost ? pageHost : pageA;
 
-    // Pause automatic admission before scheduling wortlaut so we can verify lobby behavior first!
+    // Pause automatic admission before scheduling meet so we can verify lobby behavior first!
     if (config.lobbyHoldSeconds > 0) {
       stopLobbyWatcher?.();
       stopLobbyWatcher = undefined;
     }
 
-    // 2. Schedule immediate recording on wortlaut API
+    // 2. Schedule immediate recording on meet API
     const now = Date.now();
     const startsAt = new Date(now - 5000).toISOString();
     const endsAt = new Date(now + 5 * 60 * 1000).toISOString();
-    console.log(`[2/6] Plane Aufnahme über wortlaut-API (POST /v1/recordings)...`);
+    console.log(`[2/6] Plane Aufnahme über meet-API (POST /v1/recordings)...`);
     const created = await apiRequest<{id: string; participation: string}>(
       config,
       'POST',
@@ -2753,7 +2753,7 @@ async function runProviderLiveTest(provider: Provider, config: LiveConfig) {
         meeting_url: meetingUrl,
         starts_at: startsAt,
         ends_at: endsAt,
-        ...(provider === 'teams' ? {guest_name: 'Wortlaut.cloud (Alice Test)'} : {}),
+        ...(provider === 'teams' ? {guest_name: 'Meet (Alice Test)'} : {}),
       },
       {'Idempotency-Key': randomUUID()},
     );
@@ -2791,7 +2791,7 @@ async function runProviderLiveTest(provider: Provider, config: LiveConfig) {
               );
               if (config.requireLobbyHold) {
                 throw new Error(
-                  `WORTLAUT_LIVE_REQUIRE_LOBBY=true, aber Bot wechselte ohne Host-Zulassung nach participation=${check.participation}.`,
+                  `MEET_LIVE_REQUIRE_LOBBY=true, aber Bot wechselte ohne Host-Zulassung nach participation=${check.participation}.`,
                 );
               }
               console.log(
@@ -2844,7 +2844,7 @@ async function runProviderLiveTest(provider: Provider, config: LiveConfig) {
           );
           if (config.requireLobbyHold) {
             throw new Error(
-              `WORTLAUT_LIVE_REQUIRE_LOBBY=true, aber Bot erreichte direkt participation=${rec.participation} ohne waiting_admission.`,
+              `MEET_LIVE_REQUIRE_LOBBY=true, aber Bot erreichte direkt participation=${rec.participation} ohne waiting_admission.`,
             );
           }
           console.log(`      Kein Warteraum aktiv (Raum ließ Bot direkt zu: participation=${rec.participation}).`);
@@ -2853,7 +2853,7 @@ async function runProviderLiveTest(provider: Provider, config: LiveConfig) {
         }
         if (rec.participation === 'failed' || rec.participation === 'cancelled' || rec.participation === 'ended') {
           throw new Error(
-            `wortlaut-Bot vor Einlass abgebrochen: participation=${rec.participation}, ` +
+            `meet-Bot vor Einlass abgebrochen: participation=${rec.participation}, ` +
               `failure_reason=${rec.failure_reason ?? 'none'}`,
           );
         }
@@ -2862,7 +2862,7 @@ async function runProviderLiveTest(provider: Provider, config: LiveConfig) {
       stopLobbyWatcher = startLobbyAdmitWatcher(admitPage, provider);
     }
 
-    // 3. Wait for wortlaut bot to join and reach participation === 'active'
+    // 3. Wait for meet bot to join and reach participation === 'active'
     if (!activeRecording) {
       console.log(`[3/6] Lasse Bot aus Warteraum zu und warte auf participation=active (max. ${config.joinTimeoutSeconds}s)...`);
       while (Date.now() < joinDeadline) {
@@ -2873,7 +2873,7 @@ async function runProviderLiveTest(provider: Provider, config: LiveConfig) {
         }
         if (rec.participation === 'failed' || rec.participation === 'cancelled' || rec.participation === 'ended') {
           throw new Error(
-            `wortlaut-Bot konnte nicht aktiv teilnehmen: participation=${rec.participation}, ` +
+            `meet-Bot konnte nicht aktiv teilnehmen: participation=${rec.participation}, ` +
               `failure_reason=${rec.failure_reason ?? 'none'}`,
           );
         }
@@ -2894,9 +2894,9 @@ async function runProviderLiveTest(provider: Provider, config: LiveConfig) {
       }
       await writeFile(`${artifact}.json`, JSON.stringify({buttons}, null, 2), 'utf8').catch(() => {});
       console.log(`      Host-Ansicht beim Einlass-Timeout gespeichert: ${artifact}.png/.json`);
-      throw new Error(`Timeout: wortlaut-Bot hat nach ${config.joinTimeoutSeconds}s nicht den Status 'active' erreicht.`);
+      throw new Error(`Timeout: meet-Bot hat nach ${config.joinTimeoutSeconds}s nicht den Status 'active' erreicht.`);
     }
-    console.log(`      wortlaut-Bot ist im Meeting aktiv (participation=active).`);
+    console.log(`      meet-Bot ist im Meeting aktiv (participation=active).`);
     if (config.speakerCount < 4 && provider !== 'teams') {
       stopLobbyWatcher?.();
       stopLobbyWatcher = undefined;
@@ -2908,12 +2908,12 @@ async function runProviderLiveTest(provider: Provider, config: LiveConfig) {
     // Allow WebRTC receivers and initial 5s capture buffer to stabilize
     await delay(5500);
 
-    // 3b. Check incoming wortlaut live-transcript video tile on participant browser(s) before speech
+    // 3b. Check incoming meet live-transcript video tile on participant browser(s) before speech
     const videoObservers = [pageA, ...(pageB ? [pageB] : [])];
     let botVideoInitial: BotVideoDisplayObservation | null = null;
     let botVideoObserverIdx = 0;
     if (config.testVideoDisplay) {
-      console.log(`[3b/6] Prüfe Video-Anzeige der wortlaut-Kachel bei den Teilnehmern (${provider})...`);
+      console.log(`[3b/6] Prüfe Video-Anzeige der meet-Kachel bei den Teilnehmern (${provider})...`);
       const initialShotPath = resolve(ROOT_DIR, `.dev/live-e2e-${provider}-video-initial.png`);
       const initialRes = await waitForBotVideoDisplay(videoObservers, provider, 12000, initialShotPath);
       botVideoObserverIdx = initialRes.observerIndex;
@@ -3098,7 +3098,7 @@ async function runProviderLiveTest(provider: Provider, config: LiveConfig) {
         `(liveA=${liveSegmentsA.length}, liveB=${liveSegmentsB.length}, liveDisjointSpeakers=${liveDisjointSpeakers})`,
     );
 
-    // 5a. Verify that live transcript segments propagate onto wortlaut's incoming video tile
+    // 5a. Verify that live transcript segments propagate onto meet's incoming video tile
     let botVideoLive: BotVideoDisplayObservation | null = null;
     let botVideoDisplayVerified: boolean | null = null;
     let botVideoLiveUpdateVerified: boolean | null = null;
@@ -3134,13 +3134,13 @@ async function runProviderLiveTest(provider: Provider, config: LiveConfig) {
         assert.equal(
           botVideoDisplayVerified,
           true,
-          `wortlaut-Video-Kachel wurde bei den Teilnehmern auf ${provider} nicht empfangen/angezeigt! Siehe ${liveShotPath}`,
+          `meet-Video-Kachel wurde bei den Teilnehmern auf ${provider} nicht empfangen/angezeigt! Siehe ${liveShotPath}`,
         );
         if (liveStreamingVerified) {
           assert.equal(
             botVideoLiveUpdateVerified,
             true,
-            `wortlaut-Video-Kachel hat sich nach Live-Transkript auf ${provider} nicht aktualisiert (changedCells=${botVideoChangedCells})!`,
+            `meet-Video-Kachel hat sich nach Live-Transkript auf ${provider} nicht aktualisiert (changedCells=${botVideoChangedCells})!`,
           );
         }
       }
@@ -3522,7 +3522,7 @@ async function main() {
 
   if (!config.apiToken) {
     throw new Error(
-      'Kein API-Token gefunden. Bitte trage WORTLAUT_LIVE_API_TOKEN in .env.live ein oder führe `make setup` aus.',
+      'Kein API-Token gefunden. Bitte trage MEET_LIVE_API_TOKEN in .env.live ein oder führe `make setup` aus.',
     );
   }
 
@@ -3535,11 +3535,11 @@ async function main() {
   if (configuredProviders.length === 0) {
     console.error(
       '\n[HINWEIS] Es ist noch keine Meeting-URL in `.env.live` eingetragen.\n' +
-        'Bitte öffne `/data/wortlaut/.env.live` und trage mindestens eine URL ein:\n' +
-        '  - WORTLAUT_LIVE_MEET_URL=https://meet.google.com/...\n' +
-        '  - WORTLAUT_LIVE_WEBEX_URL=https://...webex.com/meet/...\n' +
-        '  - WORTLAUT_LIVE_TEAMS_URL=https://teams.microsoft.com/l/meetup-join/...\n' +
-        '  - WORTLAUT_LIVE_ZOOM_URL=https://zoom.us/j/...\n',
+        'Bitte öffne `/data/meet/.env.live` und trage mindestens eine URL ein:\n' +
+        '  - MEET_LIVE_MEET_URL=https://meet.google.com/...\n' +
+        '  - MEET_LIVE_WEBEX_URL=https://...webex.com/meet/...\n' +
+        '  - MEET_LIVE_TEAMS_URL=https://teams.microsoft.com/l/meetup-join/...\n' +
+        '  - MEET_LIVE_ZOOM_URL=https://zoom.us/j/...\n',
     );
     process.exitCode = 1;
     return;

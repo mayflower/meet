@@ -1,0 +1,242 @@
+{
+  "failure_reasons": {
+    "lobby_timeout": "Odotusaulan aikakatkaisu (avustajaa ei päästetty sisään)",
+    "admission_denied": "Järjestäjä tai kokouspalvelu hylkäsi liittymispyynnön",
+    "prejoin_denied": "Palveluntarjoaja esti osallistumisen ennen liittymistä",
+    "human_verification_required": "Google Meet vaatii ihmisen turvallisuus-/CAPTCHA-tarkistuksen",
+    "consent_required": "Kokouksen suostumusikkuna estää automaattisen liittymisen",
+    "teams_auth_required": "Microsoft Teams vaatii tilikirjautumisen (vierasliittyminen ei sallittu)",
+    "teams_verification_required": "Microsoft Teams vaatii vahvistuskoodin",
+    "teams_prejoin_timeout": "Microsoft Teams -liittymissivu ei latautunut ajoissa",
+    "zoom_auth_required": "Zoom vaatii kirjautumisen tai sähköpostirekisteröinnin (anonyymi vierasliittyminen ei sallittu)",
+    "zoom_passcode_required": "Zoom vaatii kokouskoodin (puuttuu tai virheellinen)",
+    "zoom_web_client_disabled": "Järjestäjä on estänyt liittymisen Zoom-selainasiakkaalla",
+    "zoom_prejoin_timeout": "Zoom-liittymissivu ei latautunut ajoissa",
+    "auth_session_missing": "Kirjautumisistunto puuttuu tai on vanhentunut",
+    "join_button_missing": "Liittymispainiketta ei löytynyt kokoussivulta",
+    "guest_name_missing": "Vierasnimikenttä ei ole saatavilla kokoussivulla",
+    "guest_name_input_failed": "Vierasnimeä ei voitu syöttää",
+    "meeting_not_found": "Kokousta ei löytynyt palveluntarjoajalta",
+    "missed": "Ajastettu kokousaika oli jo umpeutunut ennen alkua",
+    "removed": "Konferenssi päätti osallistumisen (puhelu päättyi kaikille tai avustaja poistettiin)",
+    "room_empty": "Kokoushuone oli tyhjä tai hiljainen 5 minuuttia (poistuttiin automaattisesti)",
+    "worker_failed": "Worker-prosessi päättyi odottamatta",
+    "worker_startup_failed": "Selaimen käynnistys workerissa epäonnistui"
+  },
+  "privacy": {
+    "page_title": "Tietosuoja ja läpinäkyvyys – {assistant_name}",
+    "open_ui_btn": "Avaa verkkokäyttöliittymä →",
+    "language_label": "Kieli",
+    "hero_title": "Tietosuoja- ja läpinäkyvyysilmoitus ({assistant_name})",
+    "hero_subtitle": "Tietoa osallistujille automaattisesta kokousten litteroinnista Google Meetissä, Microsoft Teamsissa, Zoomissa ja Cisco Webexissä.",
+    "sec1_heading": "1. Miksi {assistant_name} osallistuu tähän kokoukseen?",
+    "sec1_body": "Avustaja {assistant_name_strong} kutsuttiin kokouksen osallistujan toimesta laatimaan kirjallinen, puhujakohtainen pöytäkirja. Liittyessään se esittäytyy kokouschatissa, kertoo kutsujan ja jakaa linkin tähän ilmoitukseen.",
+    "asr_local_parakeet": "paikallinen Parakeet TDT v3 ONNX -malli",
+    "asr_local_qwen3": "paikallinen Qwen3-ASR-malli",
+    "asr_local_generic": "paikallinen puheentunnistusmalli",
+    "ai_pill_local": "100 % omassa hallinnassa · Ei siirtoa ulkoiseen pilveen",
+    "ai_card_title_local": "Ei ulkoista pilvitekoälyä",
+    "ai_card_body_local": "Äänen tallennus ja puheentunnistus suoritetaan yksinomaan omalla palvelininfrastruktuurilla ({asr_local}). Mitään ääni- tai tekstitietoja ei lähetetä kolmannen osapuolen pilvipalveluihin.",
+    "ai_pill_query": "Oma puheentunnistus · Ulkoinen hakusanojen laajennus",
+    "ai_card_title_query": "Paikallinen puheentunnistus & vain hakukyselyihin rajattu tekoäly",
+    "ai_card_body_query": "Äänen tallennus, puheentunnistus{asr_model} ja pöytäkirjojen säilytys toimivat omassa infrastruktuurissa. Määritettyyn OpenAI-yhteensopivaan päätepisteeseen lähetetään vain lyhyet MCP-hakukyselyt ja sanaston termit (ei koskaan ääntä tai litterointitekstiä).",
+    "ai_pill_external": "Oma puheentunnistus · Määritetty ulkoinen AI-päätepiste käytössä",
+    "ai_card_title_external": "Paikallinen puheentunnistus & määritetty AI-päätepiste",
+    "ai_card_body_external": "Äänen tallennus ja puheentunnistus{asr_model} toimivat omassa infrastruktuurissa. Kokouksen jälkeisiä yhteenvetoja, pöytäkirjakysymyksiä ja diojen tekstinpoimintaa varten lähetetään käyttäjän kysymykset sekä asiaankuuluvat otteet ja vakaat diakuvat (ilman opt-out-puhujia ja #pause-jaksoja) ylläpitäjän määrittämään OpenAI-yhteensopivaan päätepisteeseen.",
+    "ai_card_body_external_with_query": "Äänen tallennus ja puheentunnistus{asr_model} toimivat omassa infrastruktuurissa. Kokouksen jälkeisiä yhteenvetoja, pöytäkirjakysymyksiä, diojen tekstinpoimintaa ja hakukyselyjen laajennusta varten lähetetään käyttäjän kysymykset sekä asiaankuuluvat otteet ja vakaat diakuvat (ilman opt-out-puhujia ja #pause-jaksoja) ylläpitäjän määrittämään OpenAI-yhteensopivaan päätepisteeseen.",
+    "video_title_keyframes": "Ei ääniprofiileja eikä kameravideota",
+    "video_body_keyframes": "Osallistujien kameroita tai jatkuvaa videota ei koskaan tallenneta; aktiivisesta näytönjaosta tallennetaan vain yksittäisiä pysäytyskuvia (keyframe) diojen ja kaavioiden säilyttämiseksi. Puhujatunnistus perustuu yksinomaan eristettyihin WebRTC-raitoihin — ei koskaan biometrisiin ääniprofiileihin.",
+    "video_title_no_keyframes": "Ei ääniprofiileja eikä videota",
+    "video_body_no_keyframes": "Kameravideota tai näytönjakoa ei tallenneta. Puhujatunnistus perustuu yksinomaan eristettyihin WebRTC-raitoihin — ei koskaan biometrisiin ääniprofiileihin.",
+    "sec2_heading": "2. Pääsynhallinta ja automaattinen poisto",
+    "access_label": "Pääsy pöytäkirjoihin:",
+    "access_body": "Oletuksena vain kutsuja ja vahvistetut kalenterivieraat (sekä erikseen jaetun vain luku -linkin haltijat) voivat tarkastella litterointia.",
+    "email_label": "Pöytäkirjan lähetys sähköpostilla:",
+    "email_body": "Kun sähköpostitoimitus on käytössä, kutsujat saavat pöytäkirjan kerran sähköpostitse litteroinnin valmistuttua. Sisäiset vastaanottajat saavat kirjautumisella suojatun linkin verkkokäyttöliittymään (ilman upotettuja tunnuksia); ulkoisissa sähköposteissa ei ole verkkolinkkejä.",
+    "raw_audio_label": "Raaka-ääni:",
+    "raw_audio_body": "Tilapäisiä puhujakohtaisia PCM-katkelmia käytetään vain asynkroniseen litterointiin, ja ne poistetaan automaattisesti {audio_hours_strong} kuluttua.",
+    "audio_hours_unit": "{hours} tunnin",
+    "transcript_days_unit": "{days} päivän",
+    "retention_keyframes_label": "Litteroinnit, näytönkaappaukset ja viennit:",
+    "retention_keyframes_body": "Valmiit litteroinnit ja tallennetut näytönkaappaukset vanhenevat automaattisesti {transcript_days_strong} kuluttua, ja ne voidaan poistaa välittömästi milloin tahansa.",
+    "retention_no_keyframes_label": "Litteroinnit ja viennit:",
+    "retention_no_keyframes_body": "Valmiit litteroinnit vanhenevat automaattisesti {transcript_days_strong} kuluttua, ja ne voidaan poistaa välittömästi milloin tahansa.",
+    "sec3_heading": "3. Yksilöllinen chat-opt-out ja tallennuksen lopetus",
+    "optout_label": "Sulje pois vain omat puheenvuorosi (Chat Opt-out):",
+    "optout_intro": "Kirjoita puhelun aikana kokouschattiin yksinkertaisesti {kbd_no} tai {kbd_opt_out}.",
+    "optout_effect_keyframes": "{assistant_name} hylkää heti ääniraitasi ja näytönjakosi sekä poistaa kaikki sinulta jo tallennetut puheenvuorot ja näytönkaappaukset jatkaen litterointia muille.",
+    "optout_effect_no_keyframes": "{assistant_name} hylkää heti ääniraitasi sekä poistaa kaikki sinulta jo tallennetut puheenvuorot jatkaen litterointia muille.",
+    "pause_label": "Off-the-record-tauko:",
+    "pause_body": "Kirjoita chattiin {kbd_pause} keskeyttääksesi äänen ja näytön tallennuksen heti (videoruudussa näkyy ”OFF THE RECORD” ja data hylätään muistissa), kunnes {kbd_resume} lähetetään.",
+    "stop_label": "Lopeta koko tallennus:",
+    "stop_body": "Poista {assistant_name_strong} osallistujalistalta tai peruuta/poista tallenne osoitteessa {ui_link}.",
+    "ui_link_text": "meet Web-UI"
+  },
+  "oauth": {
+    "consent_title": "Valtuuta MCP-käyttö – {assistant_name}",
+    "consent_heading": "Yhdistetäänkö {client_name} palveluun {assistant_name}?",
+    "consent_subtitle": "Tämä AI- / MCP-asiakas pyytää todennettua pääsyä kokouksiisi.",
+    "signed_in_label": "Kirjautuneena",
+    "callback_label": "Asiakkaan paluuosoite",
+    "read_title": "Lue kokouksia, litterointeja ja kalenteria (mcp:read)",
+    "read_desc": "Hae käytettävissä olevia tallenteita sekä lue sanatarkkoja litterointeja, yhteenvetoja, vientejä ja tulevia tapahtumia.",
+    "write_title": "Ajasta tallennuksia ja muokkaa pöytäkirjoja (mcp:write)",
+    "write_desc": "Aloita tai peruuta tallennuksia, muokkaa puhujanimiä/sanastoa, luo yhteenvetoja ja hallitse kalenterin automaattista tallennusta.",
+    "token_label": "Instanssin API-avain tai istuntotunnus",
+    "token_placeholder": "Liitä MEET_API_TOKEN (OIDC ei ole käytössä tässä instanssissa)",
+    "allow_label": "Valtuuta asiakas",
+    "deny_label": "Peruuta",
+    "revoke_hint": "Voit tarkastella ja peruuttaa yhdistetyt MCP-asiakkaat milloin tahansa meet-verkkokäyttöliittymän kohdassa ”MCP- ja AI-asiakkaat”.",
+    "invalid_token_error": "Virheellinen API-avain tai istuntotunnus.",
+    "chooser_title": "Kirjaudu sisään – {assistant_name}",
+    "chooser_heading": "Kirjaudu yhdistääksesi sovelluksen {client_name}",
+    "chooser_subtitle": "Valitse tunnistuspalvelusi jatkaaksesi.",
+    "sign_in_with": "Kirjaudu palvelulla {provider_label}"
+  },
+  "mail": {
+    "subject_with_title": "meet · Pöytäkirja: {title} ({date_short})",
+    "subject_no_title": "meet · Pöytäkirja ({provider}, {date_short})",
+    "fallback_title": "Kokous ({provider})",
+    "speaker_fallback": "Puhuja",
+    "topic_fallback": "Aihe",
+    "owner_fallback": "Tiimi",
+    "notice_capture_anomaly": "Huoneessa havaittiin osallistujia, mutta aktiivisia puhepaketteja ei vastaanotettu (mahdollinen tallennushäiriö).",
+    "notice_audio_gaps": "Tallennuksen aikana esiintyi lyhyitä äänikatkoksia.",
+    "notice_failed_asr": "Joitakin ääniosuuksia ei voitu litteroida kokonaan.",
+    "provenance_result_recipient": "Saat tämän sähköpostin tämän meet-instanssin määritettynä pöytäkirjan vastaanottajana.",
+    "provenance_inviter": "Saat tämän sähköpostin, koska ajastit Meetin tähän kokoukseen.",
+    "attach_raw_plain": "Liitteet: Markdown (.md), Teksti (.txt), Tekstitys (.vtt), Raakadata (.json)",
+    "attach_raw_html_label": "Liitetiedostot:",
+    "attach_raw_html_body": "Markdown-pöytäkirja ({md}), tekstilitterointi ({txt}), tekstitys ({vtt}) ja jäsennellyt metatiedot ({json}).",
+    "attach_zip_plain": "Liitteet: Kaikki neljä täydellistä vientiä (.md, .txt, .vtt, .json) sisältyvät ZIP-liitteeseen.",
+    "attach_zip_html_body": "Kaikki neljä täydellistä vientiä ({md}, {txt}, {vtt}, {json}) on pakattu ZIP-liitteeseen.",
+    "attach_limit_html_label": "Huomautus liitteistä:",
+    "attach_limit_internal_plain": "Täydelliset viennit ylittävät liitteiden kokorajan. Avaa koko pöytäkirja verkkonäkymässä:\n{url}",
+    "attach_limit_internal_html": "Täydelliset viennit ylittävät liitteiden kokorajan eikä niitä liitetty. Avaa koko pöytäkirja yllä olevasta painikkeesta verkkonäkymässä.",
+    "attach_limit_external": "Täydelliset viennit ylittävät liitteiden kokorajan eikä niitä liitetty. Ota tarvittaessa yhteyttä kokouksen järjestäjään.",
+    "transcript_heading_upper": "LITTEROINTI",
+    "transcript_heading": "Litterointi",
+    "transcript_empty": "Tallennusaikana ei havaittu puhuttuja jaksoja.",
+    "pause_from": "alkaen {ts}",
+    "pause_label": "Off-the-record-tauko",
+    "transcript_truncated_internal_plain": "… Koko litterointi löytyy liitetystä Markdown-asiakirjasta (.md) sekä verkkonäkymästä.",
+    "transcript_truncated_external_plain": "… Koko litterointi löytyy liitetystä Markdown-asiakirjasta (.md).",
+    "transcript_truncated_internal_html": "Koko litterointi liitetyssä Markdown-asiakirjassa ({md}) tai interaktiivisessa verkkonäkymässä.",
+    "transcript_truncated_external_html": "Koko litterointi liitetyssä Markdown-asiakirjassa ({md}).",
+    "summary_and_actions_heading": "Yhteenveto ja tehtävät",
+    "summary_heading_upper": "YHTEENVETO",
+    "decisions_heading": "Päätökset",
+    "topics_heading": "Aiheet ja tulokset",
+    "due_label": "(Määräaika: {due})",
+    "todo_heading": "Tehtävälista",
+    "todo_heading_upper": "TEHTÄVÄLISTA",
+    "todo_empty": "Avoimia tehtäviä ei sovittu.",
+    "speakers_heading": "Puheosuudet",
+    "speakers_heading_upper": "PUHEOSUUDET",
+    "speech_summary": "{duration} ({count} puhujaa)",
+    "speech_summary_empty": "Ääni tallennettu (puhejaksoja ei havaittu)",
+    "plain_header": "PÖYTÄKIRJA · {title}",
+    "label_platform": "Alusta:",
+    "label_period": "Aika:",
+    "label_speech": "Puheaika:",
+    "label_web_view": "Verkkonäkymä:",
+    "notices_heading_plain": "Istunnon huomiot:",
+    "notices_heading_html": "Istuntoilmoitus",
+    "slide_singular": "{count} jaettu dia",
+    "slide_plural": "{count} jaettua diaa",
+    "cta_open_browser": "Avaa pöytäkirja selaimessa →"
+  },
+  "chat_intro": {
+    "default_inviter": "osallistujan",
+    "with_keyframes": "{bot_label} ({who}) litteroi tämän puhelun (+ diakuvat, ei kameroita). Chat: \"no\" / \"opt out\" | #pause / #resume. Lisätiedot: {privacy_url}",
+    "without_keyframes": "{bot_label} ({who}) litteroi tämän puhelun. Chat: \"no\" / \"opt out\" | #pause / #resume. Lisätiedot: {privacy_url}"
+  },
+  "live_transcript": {
+    "share_audio": "Näytönjako",
+    "participant": "Osallistuja"
+  },
+  "templates": {
+    "default": {
+      "name": "Vakiopöytäkirja",
+      "when_to_use": "Yleiset kokoukset ilman erityistä muotoa — vapaat aihekokonaisuudet päätöksineen ja tehtävineen.",
+      "summary_guidance": "",
+      "sections": []
+    },
+    "scrum_daily": {
+      "name": "Scrum Daily",
+      "when_to_use": "Lyhyet päivittäiset standupit, joissa käydään läpi eteneminen henkilöittäin, esteet ja parkkiaiheet.",
+      "summary_guidance": "Tiivistä sprintin eteneminen, kriittiset esteet ja päivän tärkeimmät tavoitteet 2–3 napakkaan lauseeseen.",
+      "sections": [
+        {
+          "title": "Tila ja eteneminen",
+          "instruction": "Tiivistä kunkin puhujan valmistunut työ ja seuraava kohde mainitut tiketti- tai PR-tunnisteet mukaan lukien."
+        },
+        {
+          "title": "Esteet ja riippuvuudet",
+          "instruction": "Listaa kaikki esteet, odottavat katselmoinnit, ympäristöongelmat tai ulkoiset riippuvuudet ja keihin ne vaikuttavat."
+        },
+        {
+          "title": "Parkkipaikka ja jatkokeskustelut",
+          "instruction": "Kirjaa aiheet, jotka siirrettiin tietoisesti dailystä erillisiin keskusteluihin."
+        }
+      ]
+    },
+    "architecture_review": {
+      "name": "Arkkitehtuurikatselmus",
+      "when_to_use": "Tekniset suunnittelu-, RFC- tai arkkitehtuurikatselmukset kontekstista, kompromisseista ja riskeistä.",
+      "summary_guidance": "Tiivistä ytimekkäästi arkkitehtuuriongelma, valittu suunta ja keskeiset kompromissit.",
+      "sections": [
+        {
+          "title": "Konteksti ja tavoitteet",
+          "instruction": "Kuvaa tekninen ongelma, kosketetut palvelut/komponentit sekä keskeiset vaatimukset ja rajoitteet."
+        },
+        {
+          "title": "Vaihtoehdot ja kompromissit",
+          "instruction": "Vertaile käsiteltyjä vaihtoehtoja ja niiden etuja/haittoja (suorituskyky, ylläpito, kustannukset, tietoturva)."
+        },
+        {
+          "title": "Riskit ja avoimet kysymykset",
+          "instruction": "Dokumentoi ratkaisemattomat tekniset riskit, migraation reunatapaukset ja selvitettävät kysymykset."
+        }
+      ]
+    },
+    "customer_discovery": {
+      "name": "Asiakaskartoitus",
+      "when_to_use": "Asiakaskartoitus-, vaatimus- tai tuotepalautekeskustelut tarpeista, vastaväitteistä ja seuraavista askelista.",
+      "summary_guidance": "Tiivistä lyhyesti asiakkaan tilanne, tärkeimmät vaatimukset ja puhelun konkreettinen lopputulos.",
+      "sections": [
+        {
+          "title": "Asiakkaan tilanne ja vaatimukset",
+          "instruction": "Kirjaa asiakkaan nykyinen ympäristö, keskeiset käyttötapaukset, prioriteetit ja toivotut ominaisuudet."
+        },
+        {
+          "title": "Kipupisteet ja vastaväitteet",
+          "instruction": "Kirjaa nykyisten työkalujen haasteet, huolenaiheet (tietoturva, vaatimustenmukaisuus, integraatio, budjetti) ja avoimet kysymykset."
+        },
+        {
+          "title": "Aikataulu ja seuraavat askeleet",
+          "instruction": "Merkitse mainitut aikataulut, päättäjät sekä sovitut demot, tarjoukset tai arvioinnit."
+        }
+      ]
+    },
+    "retrospective": {
+      "name": "Retrospektiivi",
+      "when_to_use": "Sprintti- tai projektiretrospektiivit onnistumisista, kitkakohdista ja konkreettisista parannuksista.",
+      "summary_guidance": "Tiivistä retrospektiivin pääoivallukset, toistuvat kitkakohdat ja tärkeimmät parannustoimet.",
+      "sections": [
+        {
+          "title": "Mikä meni hyvin",
+          "instruction": "Tiivistä positiiviset tulokset, toimivat käytännöt ja tiimin onnistumiset."
+        },
+        {
+          "title": "Mitä voidaan parantaa",
+          "instruction": "Listaa asiallisesti pullonkaulat, prosessikitkat ja juurisyyt."
+        },
+        {
+          "title": "Kokeilut ja parannukset",
+          "instruction": "Kirjaa sovitut prosessimuutokset tai kokeilut seuraavaan sykliin."
+        }
+      ]
+    }
+  }
+}

@@ -108,11 +108,11 @@ export class WebexBrowser {
     if (await enableVideo.first().isVisible().catch(() => false)) {
       await this.click(enableVideo.first()).catch(() => {});
     }
-    if (await frame.evaluate(() => [...(window.wortlautMeetReceivers?.connections ?? [])]
+    if (await frame.evaluate(() => [...(window.meetCaptureReceivers?.connections ?? [])]
       .some(pc => pc.getSenders().some(sender => {
-        const track = sender.track as (MediaStreamTrack & {__wortlautVirtualVideo?: boolean}) | null;
+        const track = sender.track as (MediaStreamTrack & {__meetVirtualVideo?: boolean}) | null;
         if (!track || track.readyState !== 'live' || !track.enabled) return false;
-        return track.kind === 'audio' || !track.__wortlautVirtualVideo;
+        return track.kind === 'audio' || !track.__meetVirtualVideo;
       }))).catch(() => false)) {
       throw new MeetError('webex_sending_device_active');
     }
@@ -149,7 +149,7 @@ export class WebexBrowser {
 
   async inspect() {
     const frame = this.frame();
-    const state = await frame?.evaluate(() => window.wortlautMeet?.inspect()).catch(() => undefined);
+    const state = await frame?.evaluate(() => window.meetCapture?.inspect()).catch(() => undefined);
     if (state?.reason) this.reason = state.reason;
     const sysText = await readSystemScreenText(frame);
     const hasLeave = Boolean(frame && await frame.getByRole('button', {

@@ -21,5 +21,5 @@ export function sanitizeTeamsDisplayName(raw: string): string {
     .replace(/\s*-\s*-\s*/g, ' - ')
     .replace(/\s+/g, ' ')
     .replace(/^[\s-]+|[\s-]+$/g, '');
-  return cleaned.slice(0, 60).replace(/[\s-]+$/g, '') || 'wortlaut';
+  return cleaned.slice(0, 60).replace(/[\s-]+$/g, '') || 'meet';
 }

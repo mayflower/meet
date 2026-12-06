@@ -8,10 +8,10 @@ from sqlalchemy.orm import Session
 from test_ingest import authenticate, begin, frame, source
 from test_recordings import API
 
-from wortlaut.asr import finalize_processing
-from wortlaut.models import AsrJob, Attempt, AudioChunk, AudioStream
-from wortlaut.processing import read_pcm, segmentation_pass, timeline
-from wortlaut.settings import get_settings
+from meet.asr import finalize_processing
+from meet.models import AsrJob, Attempt, AudioChunk, AudioStream
+from meet.processing import read_pcm, segmentation_pass, timeline
+from meet.settings import get_settings
 
 FIXTURES = Path(__file__).resolve().parents[3] / "worker/test/fixtures"
 
@@ -560,7 +560,7 @@ def test_sample_bound_source_change_closes_voice_and_preserves_old_speaker(
 def test_job_capacity_keeps_unsegmented_audio_and_resumes_after_result_commit(
     client, database, storage, monkeypatch
 ):
-    from wortlaut.asr import commit_result
+    from meet.asr import commit_result
 
     attempt, credential, identity = source(client)
     second = {**identity, "stream_id": str(uuid.uuid4()), "epoch": str(uuid.uuid4())}
@@ -582,7 +582,7 @@ def test_job_capacity_keeps_unsegmented_audio_and_resumes_after_result_commit(
                 }
             )
             socket.receive_json()
-    monkeypatch.setenv("WORTLAUT_MAX_OPEN_ASR_JOBS", "1")
+    monkeypatch.setenv("MEET_MAX_OPEN_ASR_JOBS", "1")
     get_settings.cache_clear()
     try:
         for _ in range(5):
@@ -607,7 +607,7 @@ def test_job_capacity_keeps_unsegmented_audio_and_resumes_after_result_commit(
 
 
 def test_coalesce_protocol_segments_merges_broken_sentences_without_lexical_blacklists():
-    from wortlaut.exports import _coalesce_protocol_segments
+    from meet.exports import _coalesce_protocol_segments
 
     # Standalone short answers in any language must never be dropped by lexical blacklists.
     short_dialogue = [
@@ -731,7 +731,7 @@ def test_coalesce_protocol_segments_merges_broken_sentences_without_lexical_blac
 
 
 def test_coalesce_protocol_segments_preserves_distinct_speaker_ids_sharing_display_name():
-    from wortlaut.exports import _coalesce_protocol_segments, group_transcript_turns
+    from meet.exports import _coalesce_protocol_segments, group_transcript_turns
 
     same_name_segments = [
         {
@@ -773,7 +773,7 @@ def test_micro_noise_blips_are_discarded_and_sentence_pauses_stay_intact(client,
 
     import numpy as np
 
-    from wortlaut.processing import POST_ROLL
+    from meet.processing import POST_ROLL
 
     attempt, credential, identity = source(client)
     raw = audio("german-a.wav")
@@ -848,7 +848,7 @@ def test_micro_noise_blips_are_discarded_and_sentence_pauses_stay_intact(client,
 
 
 def test_coalesce_protocol_segments_keeps_intervening_qna_chronological_and_bounds_turns():
-    from wortlaut.exports import _coalesce_protocol_segments, group_transcript_turns
+    from meet.exports import _coalesce_protocol_segments, group_transcript_turns
 
     qna_segments = [
         {
@@ -1018,7 +1018,7 @@ def test_coalesce_protocol_segments_keeps_intervening_qna_chronological_and_boun
 def test_segment_stream_bounds_silence_scan_steps_and_avoids_duplicate_s3_reads(
     client, database, storage, monkeypatch
 ):
-    from wortlaut.processing import FRAME, SILENCE_CHECKPOINT, _is_short_noise_blip
+    from meet.processing import FRAME, SILENCE_CHECKPOINT, _is_short_noise_blip
 
     assert (
         _is_short_noise_blip(
@@ -1084,7 +1084,7 @@ def test_segment_stream_bounds_silence_scan_steps_and_avoids_duplicate_s3_reads(
 
 
 def test_speech_section_cuts_long_monologue_at_breath_pause_before_hard_limit():
-    from wortlaut.processing import RATE, SOFT_MAX_SEGMENT, speech_section
+    from meet.processing import RATE, SOFT_MAX_SEGMENT, speech_section
 
     half_sec_voiced = audio("german-a.wav")[16000:32000]  # 0.5 s voiced PCM
     # 16.0 s continuous speech (> SOFT_MAX_SEGMENT = 14 s), then 420 ms breath pause
@@ -1105,7 +1105,7 @@ def test_speech_section_cuts_long_monologue_at_breath_pause_before_hard_limit():
 def test_timeline_coalesces_same_speaker_chunks_when_participant_name_resolves(
     client, database, storage
 ):
-    from wortlaut.processing import timeline
+    from meet.processing import timeline
 
     attempt, credential, identity = source(client)
     bound_id = {
@@ -1165,7 +1165,7 @@ def test_timeline_coalesces_same_speaker_chunks_when_participant_name_resolves(
 
 
 def test_floor_holding_backchannels_and_multiplexed_sources_summary():
-    from wortlaut.exports import (
+    from meet.exports import (
         _build_sources_summary,
         _coalesce_protocol_segments,
         _format_markdown_source_ids,
@@ -1259,8 +1259,8 @@ def test_floor_holding_backchannels_and_multiplexed_sources_summary():
 def test_shared_sfu_dom_flap_canonicalization_and_multi_speaker_sources_summary(
     client, database, storage
 ):
-    from wortlaut.exports import export_data
-    from wortlaut.models import AsrJob, Attempt, AudioStream, Recording, TranscriptSegment
+    from meet.exports import export_data
+    from meet.models import AsrJob, Attempt, AudioStream, Recording, TranscriptSegment
 
     attempt_id, _, identity = source(client)
     att_uuid = uuid.UUID(attempt_id)
@@ -1505,8 +1505,8 @@ def test_parallel_stream_duration_dedup_screenshare_speaker_and_live_active_spea
 
     from sqlalchemy.orm import Session
 
-    from wortlaut.exports import export_data
-    from wortlaut.models import (
+    from meet.exports import export_data
+    from meet.models import (
         AsrJob,
         Attempt,
         AudioChunk,
@@ -1745,11 +1745,11 @@ def test_finalize_processing_transient_llm_summary_retry_and_permanent_bypass(
 ):
     from test_recordings import create
 
-    from wortlaut import exports as exports_mod
-    from wortlaut.models import Recording
+    from meet import exports as exports_mod
+    from meet.models import Recording
 
-    monkeypatch.setenv("WORTLAUT_ENABLE_LLM_SUMMARY", "true")
-    monkeypatch.setenv("WORTLAUT_OLLAMA_URL", "http://127.0.0.1:11434")
+    monkeypatch.setenv("MEET_ENABLE_LLM_SUMMARY", "true")
+    monkeypatch.setenv("MEET_OLLAMA_URL", "http://127.0.0.1:11434")
     get_settings.cache_clear()
 
     # 1. Transient error retries twice (15s, 45s via summary_claim_until) and succeeds on attempt 2

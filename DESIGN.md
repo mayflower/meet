@@ -1,10 +1,14 @@
 ---
-name: Wortlaut.cloud
-description: Self-hosted, speaker-isolated meeting transcription and protocol workspace
+name: Meet
+description: Self-hosted, speaker-isolated meeting transcription and protocol workspace (mAIstack family)
 colors:
-  emerald-accent: "#059669"
-  emerald-signal-dark: "#10b981"
-  emerald-ink-dark: "#34d399"
+  meet-blue-deep: "#12264A"
+  meet-blue-base: "#112C5C"
+  meet-blue-ink-light: "#1B4183"
+  meet-blue-accent-light: "#205EA5"
+  meet-blue-accent-dark: "#2A7FD6"
+  meet-blue-signal-dark: "#5AB4FF"
+  meet-blue-surface-tint: "#BFE0F7"
   amber-notice: "#d97706"
   amber-signal-dark: "#fbbf24"
   stone-ground-dark: "#111113"
@@ -68,7 +72,7 @@ components:
     rounded: "{rounded.pill}"
     padding: "5px 11px"
   chip-speaker-active:
-    backgroundColor: "{colors.emerald-accent}"
+    backgroundColor: "{colors.meet-blue-accent-light}"
     textColor: "{colors.stone-ink-dark}"
     rounded: "{rounded.pill}"
     padding: "5px 11px"
@@ -84,19 +88,20 @@ components:
     padding: "6px 12px"
 ---
 
-# Design System: Wortlaut.cloud
+# Design System: Meet
 
 <!-- impeccable:design-map -->
-Name: Wortlaut.cloud
-Colors: primary: emerald-accent #059669; secondary: amber-notice #d97706; neutral: stone-ground-dark #111113
+Name: Meet
+Colors: primary: meet-blue-accent-light #205EA5 / meet-blue-accent-dark #2A7FD6 / meet-blue-signal-dark #5AB4FF; secondary: amber-notice #d97706; neutral: stone-ground-dark #111113
 Fonts: Montserrat (display, headline, title); Figtree (body); JetBrains Mono (label)
 Spacing: xs 4px, sm 8px, md 16px, lg 24px, xl 32px
 Radius: sm 6px, md 8px, lg 12px, pill 999px
 North Star: "The Quiet Acoustic Ledger"
 Rules:
-- The State-Only Chroma Rule. Saturated emerald and amber appear only when proving live capture state, active speech, focus, or Off-the-Record pause—never as decorative card fills or per-speaker rainbow stripes.
+- The State-Only Chroma Rule. Saturated Meet Blue (`#205EA5`/`#2A7FD6`/`#5AB4FF`) and amber (`#D97706`/`#FBBF24`) appear only when proving live capture state, active speech, focus, decisions, or Off-the-Record pause—never as decorative card fills or per-speaker rainbow stripes.
 - The Gallery-Distance Rule. On the `1280×720` conference video tile, primary status pills and chat command keycaps never drop below `21px` (`~7px` inside a `3×3` grid cell), and headings carry no uppercase eyebrows or kickers.
 - The No-Nested-Card Rule. Never place a bordered card inside another bordered card; group subsections with spacing and `1px` horizontal rules.
+- Official Logo Mark (M2 "Protokoll"). Use the transparent isometric SVG masters in `docs/assets/brand/` (`meet-icon-small-*.svg` for 16–64px icons, `meet-logo-horizontal-*.svg` for full lockups), preserving proportional scaling and at least 1/8 mark width of clear space.
 Elevation:
 - Dispatch Bar Rest: 0 2px 10px -4px rgba(15, 23, 42, 0.08)
 Don't:

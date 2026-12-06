@@ -83,8 +83,8 @@ ALL_KNOWN_ASR_LANGUAGES: tuple[str, ...] = tuple(
     dict.fromkeys((*QWEN_ASR_LANGUAGES, *PARAKEET_ASR_LANGUAGES))
 )
 _CANONICAL_LANG_BY_LOWER = {lang.lower(): lang for lang in ALL_KNOWN_ASR_LANGUAGES}
-MODEL_REPO = os.environ.get("WORTLAUT_ASR_MODEL_REPO", "").strip() or DEFAULT_MODEL_REPO
-MODEL_REVISION = os.environ.get("WORTLAUT_ASR_MODEL_REVISION", "").strip() or DEFAULT_MODEL_REVISION
+MODEL_REPO = os.environ.get("MEET_ASR_MODEL_REPO", "").strip() or DEFAULT_MODEL_REPO
+MODEL_REVISION = os.environ.get("MEET_ASR_MODEL_REVISION", "").strip() or DEFAULT_MODEL_REVISION
 SENTENCEPIECE_SPACE = "\u2581"
 RATE = 16000
 PAD_SAMPLES = int(0.3 * RATE)
@@ -353,9 +353,7 @@ class QwenASR:
         self.model_revision = model_revision
         self.tokenizer = processor.tokenizer
         raw_langs = (
-            os.environ.get("WORTLAUT_ASR_LANGUAGES")
-            if allowed_languages is ...
-            else allowed_languages
+            os.environ.get("MEET_ASR_LANGUAGES") if allowed_languages is ... else allowed_languages
         )
         self.allowed_languages = parse_allowed_languages(raw_langs, supported=QWEN_ASR_LANGUAGES)
         self.language_token_id = self._language_marker_token_id()
@@ -789,7 +787,7 @@ class ParakeetASR:
 
 
 def resolve_asr_backend() -> str:
-    raw = os.environ.get("WORTLAUT_ASR_BACKEND", DEFAULT_BACKEND).strip().lower()
+    raw = os.environ.get("MEET_ASR_BACKEND", DEFAULT_BACKEND).strip().lower()
     if raw in ("", "qwen3", "qwen3-asr", "qwen"):
         return "qwen3"
     if raw in ("parakeet", "parakeet-tdt", "parakeet-onnx"):
@@ -798,11 +796,11 @@ def resolve_asr_backend() -> str:
 
 
 def _resolve_allow_cpu() -> bool:
-    return os.environ.get("WORTLAUT_ASR_ALLOW_CPU", "").strip().lower() in ("1", "true", "yes")
+    return os.environ.get("MEET_ASR_ALLOW_CPU", "").strip().lower() in ("1", "true", "yes")
 
 
 def _resolve_device_setting() -> str:
-    raw = os.environ.get("WORTLAUT_ASR_DEVICE", "auto").strip().lower()
+    raw = os.environ.get("MEET_ASR_DEVICE", "auto").strip().lower()
     if raw in ("", "auto"):
         return "auto"
     if raw in ("cuda", "gpu"):
@@ -813,7 +811,7 @@ def _resolve_device_setting() -> str:
 
 
 def _resolve_quantization_setting(backend: str, device: str) -> str:
-    raw = os.environ.get("WORTLAUT_ASR_QUANTIZATION", "auto").strip().lower()
+    raw = os.environ.get("MEET_ASR_QUANTIZATION", "auto").strip().lower()
     if raw in ("", "auto"):
         if backend == "parakeet":
             return "int8" if device == "cpu" else "fp32"
@@ -889,8 +887,8 @@ def _load_qwen3_model() -> QwenASR:
     }
     dtype = dtype_map[quant]
 
-    repo = os.environ.get("WORTLAUT_ASR_MODEL_REPO", "").strip() or MODEL_REPO
-    revision = os.environ.get("WORTLAUT_ASR_MODEL_REVISION", "").strip() or MODEL_REVISION
+    repo = os.environ.get("MEET_ASR_MODEL_REPO", "").strip() or MODEL_REPO
+    revision = os.environ.get("MEET_ASR_MODEL_REVISION", "").strip() or MODEL_REVISION
     processor = AutoProcessor.from_pretrained(repo, revision=revision)
     network = AutoModelForMultimodalLM.from_pretrained(repo, revision=revision, dtype=dtype)
     _move_network_to_device(network, device)
@@ -983,14 +981,14 @@ def _load_parakeet_model() -> ParakeetASR:
         providers = ["CPUExecutionProvider"]
     else:
         raise RuntimeError(
-            "Parakeet ASR requires an NVIDIA GPU unless WORTLAUT_ASR_DEVICE=cpu "
-            "or WORTLAUT_ASR_ALLOW_CPU=true"
+            "Parakeet ASR requires an NVIDIA GPU unless MEET_ASR_DEVICE=cpu "
+            "or MEET_ASR_ALLOW_CPU=true"
         )
 
     quant = _resolve_quantization_setting("parakeet", device)
-    repo = os.environ.get("WORTLAUT_ASR_MODEL_REPO", "").strip() or DEFAULT_PARAKEET_MODEL_REPO
+    repo = os.environ.get("MEET_ASR_MODEL_REPO", "").strip() or DEFAULT_PARAKEET_MODEL_REPO
     revision = (
-        os.environ.get("WORTLAUT_ASR_MODEL_REVISION", "").strip() or DEFAULT_PARAKEET_MODEL_REVISION
+        os.environ.get("MEET_ASR_MODEL_REVISION", "").strip() or DEFAULT_PARAKEET_MODEL_REVISION
     )
     target_dir = _parakeet_local_dir(repo, revision)
     local_dir = snapshot_download(
@@ -1027,13 +1025,13 @@ def load_model():
 @asynccontextmanager
 async def lifespan(app):
     global model
-    if not os.environ.get("WORTLAUT_ASR_TOKEN"):
+    if not os.environ.get("MEET_ASR_TOKEN"):
         raise RuntimeError("ASR credential missing")
     model = await run_in_threadpool(load_model)
     yield
 
 
-app = FastAPI(title="wortlaut ASR", lifespan=lifespan)
+app = FastAPI(title="Meet ASR", lifespan=lifespan)
 
 
 @app.get("/health/ready")
@@ -1052,7 +1050,7 @@ def ready():
         "model_revision": getattr(model, "model_revision", MODEL_REVISION),
         "supports_context_prompt": bool(getattr(model, "supports_context_prompt", True)),
         "supported_languages": list(supported_langs),
-        "default_languages": os.environ.get("WORTLAUT_ASR_LANGUAGES", DEFAULT_ASR_LANGUAGES),
+        "default_languages": os.environ.get("MEET_ASR_LANGUAGES", DEFAULT_ASR_LANGUAGES),
     }
 
 
@@ -1182,7 +1180,7 @@ async def transcribe(
     x_primary_language: str | None = Header(default=None, max_length=64),
     x_asr_languages: str | None = Header(default=None, max_length=512),
 ):
-    token = os.environ.get("WORTLAUT_ASR_TOKEN", "")
+    token = os.environ.get("MEET_ASR_TOKEN", "")
     if not token or not secrets.compare_digest(authorization or "", "Bearer " + token):
         raise HTTPException(401, "Invalid ASR credential")
     if any(c not in "0123456789abcdef" for c in x_job_id):

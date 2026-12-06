@@ -8,8 +8,8 @@ RUN npm run build
 FROM python:3.14-slim-trixie
 RUN apt-get update && apt-get upgrade -y --no-install-recommends && rm -rf /var/lib/apt/lists/*
 WORKDIR /app
-ARG WORTLAUT_FETCH_EMBEDDING_MODEL=1
-RUN if [ "$WORTLAUT_FETCH_EMBEDDING_MODEL" = "1" ]; then \
+ARG MEET_FETCH_EMBEDDING_MODEL=1
+RUN if [ "$MEET_FETCH_EMBEDDING_MODEL" = "1" ]; then \
       /usr/local/bin/python3 -c "$(printf '%s\n' \
         'import hashlib, pathlib, shutil, urllib.request' \
         'base = "https://huggingface.co/Snowflake/snowflake-arctic-embed-m-v2.0/resolve/95c2741480856aa9666782eb4afe11959938017f"' \
@@ -21,7 +21,7 @@ RUN if [ "$WORTLAUT_FETCH_EMBEDDING_MODEL" = "1" ]; then \
         ']' \
         'for src, name, expected in files:' \
         '    dst = out / name' \
-        '    req = urllib.request.Request(f"{base}/{src}", headers={"User-Agent": "wortlaut-docker-build/1.0"})' \
+        '    req = urllib.request.Request(f"{base}/{src}", headers={"User-Agent": "meet-docker-build/1.0"})' \
         '    with urllib.request.urlopen(req, timeout=300) as resp, dst.open("wb") as fh:' \
         '        shutil.copyfileobj(resp, fh)' \
         '    with dst.open("rb") as fh:' \
@@ -36,10 +36,10 @@ RUN uv sync --frozen --no-dev --no-install-project --no-cache
 COPY services/meeting/ ./
 RUN uv sync --frozen --no-dev --no-cache \
     && rm -rf /usr/local/bin/uv /usr/local/bin/pip* /usr/local/lib/python3.14/ensurepip /usr/local/lib/python3.14/site-packages/pip* \
-    && useradd --uid 10001 --create-home wortlaut
+    && useradd --uid 10001 --create-home meet
 COPY --from=sdk /worker/dist ./sdk
 COPY site ./site
 ENV PATH="/app/.venv/bin:$PATH" PYTHONDONTWRITEBYTECODE=1 OMP_NUM_THREADS=2
 USER 10001
 EXPOSE 8000
-CMD ["sh", "-c", "alembic upgrade head && uvicorn wortlaut.app:app --host 0.0.0.0 --port 8000 --workers 1"]
+CMD ["sh", "-c", "alembic upgrade head && uvicorn meet.app:app --host 0.0.0.0 --port 8000 --workers 1"]

@@ -9,9 +9,9 @@ from fastapi.testclient import TestClient
 from sqlalchemy import create_engine, text
 from sqlalchemy.engine import make_url
 
-os.environ.setdefault("WORTLAUT_API_TOKEN", "fixture-api-token")
-os.environ.setdefault("WORTLAUT_DATABASE_URL", "postgresql+psycopg://unused@localhost/unused")
-os.environ.setdefault("WORTLAUT_ENABLE_PROCESSING", "false")
+os.environ.setdefault("MEET_API_TOKEN", "fixture-api-token")
+os.environ.setdefault("MEET_DATABASE_URL", "postgresql+psycopg://unused@localhost/unused")
+os.environ.setdefault("MEET_ENABLE_PROCESSING", "false")
 
 
 def _deterministic_test_embedder(texts: list[str], prefix: str):
@@ -20,7 +20,7 @@ def _deterministic_test_embedder(texts: list[str], prefix: str):
 
     import numpy as np
 
-    from wortlaut import rag as rag_module
+    from meet import rag as rag_module
 
     dim = rag_module.EMBEDDING_DIM
     out = np.zeros((len(texts), dim), dtype=np.float32)
@@ -49,12 +49,12 @@ def _deterministic_test_embedder(texts: list[str], prefix: str):
 
 @pytest.fixture(autouse=True)
 def reset_settings_cache():
-    from wortlaut import app as app_module
-    from wortlaut import mcp_oauth as mcp_oauth_module
-    from wortlaut import mcp_server as mcp_server_module
-    from wortlaut import oidc as oidc_module
-    from wortlaut import rag as rag_module
-    from wortlaut.settings import get_settings
+    from meet import app as app_module
+    from meet import mcp_oauth as mcp_oauth_module
+    from meet import mcp_server as mcp_server_module
+    from meet import oidc as oidc_module
+    from meet import rag as rag_module
+    from meet.settings import get_settings
 
     get_settings.cache_clear()
     oidc_module._JWKS_CACHE.clear()
@@ -77,16 +77,16 @@ def reset_settings_cache():
 @pytest.fixture
 def database(monkeypatch):
     """Real PostgreSQL, separate schema; never truncate application tables."""
-    from wortlaut import database as database_module
+    from meet import database as database_module
 
-    configured = os.getenv("WORTLAUT_TEST_DATABASE_URL")
+    configured = os.getenv("MEET_TEST_DATABASE_URL")
     local_file = Path(__file__).resolve().parents[3] / ".dev/runtime.env"
     if not configured and local_file.exists():
         values = dict(line.split("=", 1) for line in local_file.read_text().splitlines())
-        url = make_url(values["WORTLAUT_DATABASE_URL"])
+        url = make_url(values["MEET_DATABASE_URL"])
         configured = url.set(host="127.0.0.1", port=34632).render_as_string(hide_password=False)
     if not configured:
-        pytest.skip("Real PostgreSQL requires make dev or WORTLAUT_TEST_DATABASE_URL")
+        pytest.skip("Real PostgreSQL requires make dev or MEET_TEST_DATABASE_URL")
     admin = create_engine(configured, connect_args={"connect_timeout": 3})
     schema = "test_" + uuid.uuid4().hex
     with admin.begin() as connection:
@@ -106,7 +106,7 @@ def database(monkeypatch):
 
 @pytest.fixture
 def client(database, monkeypatch):
-    from wortlaut import app as app_module
+    from meet import app as app_module
 
     monkeypatch.setattr(app_module, "get_engine", lambda: database)
     with TestClient(app_module.app) as client:
@@ -115,21 +115,21 @@ def client(database, monkeypatch):
 
 @pytest.fixture
 def storage(client, monkeypatch):
-    from wortlaut.settings import get_settings
-    from wortlaut.storage import get_storage
+    from meet.settings import get_settings
+    from meet.storage import get_storage
 
     local = Path(__file__).resolve().parents[3] / ".dev/storage.env"
-    if not os.getenv("WORTLAUT_TEST_S3_ENDPOINT") and local.exists():
+    if not os.getenv("MEET_TEST_S3_ENDPOINT") and local.exists():
         for line in local.read_text().splitlines():
             name, value = line.split("=", 1)
             monkeypatch.setenv(name, value)
-    elif not os.getenv("WORTLAUT_S3_ACCESS_KEY"):
-        pytest.skip("Real S3 requires make dev or configured WORTLAUT_S3 credentials")
+    elif not os.getenv("MEET_S3_ACCESS_KEY"):
+        pytest.skip("Real S3 requires make dev or configured MEET_S3 credentials")
     monkeypatch.setenv(
-        "WORTLAUT_S3_ENDPOINT", os.getenv("WORTLAUT_TEST_S3_ENDPOINT", "http://127.0.0.1:34609")
+        "MEET_S3_ENDPOINT", os.getenv("MEET_TEST_S3_ENDPOINT", "http://127.0.0.1:34609")
     )
-    monkeypatch.setenv("WORTLAUT_S3_BUCKET", "wortlaut-test-" + uuid.uuid4().hex)
-    monkeypatch.setenv("WORTLAUT_S3_CREATE_BUCKET", "true")
+    monkeypatch.setenv("MEET_S3_BUCKET", "meet-test-" + uuid.uuid4().hex)
+    monkeypatch.setenv("MEET_S3_CREATE_BUCKET", "true")
     get_settings.cache_clear()
     get_storage.cache_clear()
     instance = get_storage()
@@ -152,8 +152,8 @@ def signed_invite(monkeypatch, tmp_path):
     import dkim
     from test_calendar import mail
 
-    from wortlaut import calendar as intake
-    from wortlaut.settings import get_settings
+    from meet import calendar as intake
+    from meet.settings import get_settings
 
     key = tmp_path / "signing.pem"
     subprocess.run(
@@ -168,9 +168,9 @@ def signed_invite(monkeypatch, tmp_path):
     ).stdout
     record = b"v=DKIM1; k=rsa; p=" + base64.b64encode(public)
     monkeypatch.setattr(intake, "dkim_dns", lambda name, timeout=5: record)
-    monkeypatch.setenv("WORTLAUT_MAIL_SENDER_AUTH", "dkim")
-    monkeypatch.setenv("WORTLAUT_MAIL_ALLOWED_SENDER_DOMAINS", '["acme.example.org"]')
-    monkeypatch.setenv("WORTLAUT_MAIL_REPLY_TO_SENDER", "true")
+    monkeypatch.setenv("MEET_MAIL_SENDER_AUTH", "dkim")
+    monkeypatch.setenv("MEET_MAIL_ALLOWED_SENDER_DOMAINS", '["acme.example.org"]')
+    monkeypatch.setenv("MEET_MAIL_REPLY_TO_SENDER", "true")
     get_settings.cache_clear()
 
     def sign(raw=None, domain=b"acme.example.org", length=False, headers=None, **kwargs):

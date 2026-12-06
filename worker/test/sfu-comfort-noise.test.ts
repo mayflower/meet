@@ -49,7 +49,7 @@ test('shared SFU receiver ignores silent comfort-noise CSRCs during speech and p
         attempt_id: attemptId,
         meeting_url: meetUrl,
         enable_keyframes: false,
-        bot_display_name: 'wortlaut',
+        bot_display_name: 'meet',
       },
       {
         begin: (m) => {
@@ -148,7 +148,7 @@ test('shared SFU receiver ignores silent comfort-noise CSRCs during speech and p
 
     await page.waitForFunction(
       () =>
-        (window.wortlautMeet.inspect().receiver_sources as Array<Record<string, unknown>>).some(
+        (window.meetCapture.inspect().receiver_sources as Array<Record<string, unknown>>).some(
           (r) => r.signaled_participant_id === 'spaces/r/devices/christian',
         ),
       undefined,
@@ -160,21 +160,21 @@ test('shared SFU receiver ignores silent comfort-noise CSRCs during speech and p
     await page.evaluate(() => (window as unknown as {__enterSilentComfortNoisePause: () => void}).__enterSilentComfortNoisePause());
     await page.waitForTimeout(600);
 
-    const duringPause = await page.evaluate(() => window.wortlautMeet.inspect().receiver_sources);
+    const duringPause = await page.evaluate(() => window.meetCapture.inspect().receiver_sources);
     assert.equal(duringPause[0]?.signaled_participant_id, 'spaces/r/devices/christian');
 
     // Andreas starts speaking (0.11) while Maria's comfort noise (0.0002) continues -> immediate switch!
     await page.evaluate(() => (window as unknown as {__switchToAndreasVoiced: () => void}).__switchToAndreasVoiced());
     await page.waitForFunction(
       () =>
-        (window.wortlautMeet.inspect().receiver_sources as Array<Record<string, unknown>>).some(
+        (window.meetCapture.inspect().receiver_sources as Array<Record<string, unknown>>).some(
           (r) => r.signaled_participant_id === 'spaces/r/devices/andreas',
         ),
       undefined,
       {timeout: 5000},
     );
     await page.waitForTimeout(450);
-    await page.evaluate(() => window.wortlautMeet.stop());
+    await page.evaluate(() => window.meetCapture.stop());
 
     assert.equal(
       binds.filter((b) => b.speaker_id === 'spaces/r/devices/maria').length,
@@ -232,7 +232,7 @@ test('pooled SFU receiver resolves rapid sequential CSRC handoff via rtpTimestam
         attempt_id: attemptId,
         meeting_url: meetUrl,
         enable_keyframes: false,
-        bot_display_name: 'wortlaut',
+        bot_display_name: 'meet',
       },
       {
         begin: () => {},
@@ -321,7 +321,7 @@ test('pooled SFU receiver resolves rapid sequential CSRC handoff via rtpTimestam
     // Must resolve directly to Bob (latest rtpTimestamp) instead of flapping to attribution_unknown.
     await page.waitForFunction(
       () =>
-        (window.wortlautMeet.inspect().receiver_sources as Array<Record<string, unknown>>).some(
+        (window.meetCapture.inspect().receiver_sources as Array<Record<string, unknown>>).some(
           (r) => r.signaled_participant_id === 'spaces/r/devices/bob',
         ),
       undefined,
@@ -332,14 +332,14 @@ test('pooled SFU receiver resolves rapid sequential CSRC handoff via rtpTimestam
     await page.evaluate(() => (window as unknown as {__setMixedSamePacket: () => void}).__setMixedSamePacket());
     await page.waitForFunction(
       () =>
-        (window.wortlautMeet.inspect().receiver_sources as Array<Record<string, unknown>>).some(
+        (window.meetCapture.inspect().receiver_sources as Array<Record<string, unknown>>).some(
           (r) => r.signaled_participant_id === null,
         ),
       undefined,
       {timeout: 5000},
     );
 
-    await page.evaluate(() => window.wortlautMeet.stop());
+    await page.evaluate(() => window.meetCapture.stop());
   } finally {
     await browser.close();
   }

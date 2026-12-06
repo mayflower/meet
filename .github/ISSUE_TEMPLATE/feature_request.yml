@@ -14,6 +14,6 @@ body:
     id: proposal
     attributes:
       label: Proposed Solution
-      description: How should this work in wortlaut while respecting sovereign self-hosting and per-participant attribution?
+      description: How should this work in meet while respecting sovereign self-hosting and per-participant attribution?
     validations:
       required: true

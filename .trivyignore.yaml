@@ -1,7 +1,7 @@
 misconfigurations:
   - id: KSV-0014
     paths:
-      - charts/wortlaut/templates/workloads.yaml
+      - charts/meet/templates/workloads.yaml
       - deploy/dev/asr.yaml
       - deploy/dev/meeting.yaml
       - deploy/dev/postgres.yaml
@@ -12,10 +12,10 @@ misconfigurations:
       non-root UIDs and dropped Linux capabilities remain enforced.
   - id: KSV-0048
     paths:
-      - charts/wortlaut/templates/config-rbac.yaml
+      - charts/meet/templates/config-rbac.yaml
       - deploy/dev/controller-rbac.yaml
     statement: >-
-      The namespace-scoped wortlaut-controller Role must create, inspect, patch, and
+      The namespace-scoped meet-controller Role must create, inspect, patch, and
       delete ephemeral worker batch/v1 Jobs, Pods, and single-attempt bootstrap Secrets
       exclusively within the release namespace.
   - id: KSV-0118

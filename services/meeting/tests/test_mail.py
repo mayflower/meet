@@ -16,16 +16,16 @@ from test_ingest import authenticate, begin, source
 from test_processing import send_pcm
 from test_recordings import API, create
 
-from wortlaut.asr import commit_result, finalize_processing
-from wortlaut.calendar_oauth import apply_synced_events, toggle_synced_event
-from wortlaut.mail import (
+from meet.asr import commit_result, finalize_processing
+from meet.calendar_oauth import apply_synced_events, toggle_synced_event
+from meet.mail import (
     build_recipient_message,
     format_sender_header,
     render_recording_payload,
     resolve_delivery_recipients,
     smtp_pass,
 )
-from wortlaut.models import (
+from meet.models import (
     AsrJob,
     Attempt,
     AudioStream,
@@ -39,9 +39,9 @@ from wortlaut.models import (
     RecordingKeyframe,
     TranscriptSegment,
 )
-from wortlaut.oidc import is_internal_recipient, issue_user_session_token
-from wortlaut.processing import segmentation_pass
-from wortlaut.settings import get_settings
+from meet.oidc import is_internal_recipient, issue_user_session_token
+from meet.processing import segmentation_pass
+from meet.settings import get_settings
 
 
 class Receiver:
@@ -79,12 +79,12 @@ def smtp(monkeypatch):
     receiver = Receiver()
     server = Controller(receiver, hostname="127.0.0.1", port=port)
     server.start()
-    monkeypatch.setenv("WORTLAUT_ENABLE_SMTP", "true")
-    monkeypatch.setenv("WORTLAUT_SMTP_HOST", "127.0.0.1")
-    monkeypatch.setenv("WORTLAUT_SMTP_PORT", str(port))
-    monkeypatch.setenv("WORTLAUT_SMTP_TLS", "none")
-    monkeypatch.setenv("WORTLAUT_SMTP_FROM", "bot@example.org")
-    monkeypatch.setenv("WORTLAUT_RESULT_RECIPIENTS", '{"default":["operator@example.org"]}')
+    monkeypatch.setenv("MEET_ENABLE_SMTP", "true")
+    monkeypatch.setenv("MEET_SMTP_HOST", "127.0.0.1")
+    monkeypatch.setenv("MEET_SMTP_PORT", str(port))
+    monkeypatch.setenv("MEET_SMTP_TLS", "none")
+    monkeypatch.setenv("MEET_SMTP_FROM", "bot@example.org")
+    monkeypatch.setenv("MEET_RESULT_RECIPIENTS", '{"default":["operator@example.org"]}')
     get_settings.cache_clear()
     try:
         yield receiver
@@ -176,16 +176,16 @@ def finished_capture(client, database, *, add_transcript: bool = True, key: str 
 
 
 def _enable_oidc(monkeypatch, domains: list[str] | None = None, admins: list[str] | None = None):
-    monkeypatch.setenv("WORTLAUT_OIDC_ISSUER", "https://idp.example.org")
-    monkeypatch.setenv("WORTLAUT_OIDC_CLIENT_ID", "wortlaut")
+    monkeypatch.setenv("MEET_OIDC_ISSUER", "https://idp.example.org")
+    monkeypatch.setenv("MEET_OIDC_CLIENT_ID", "meet")
     if domains is not None:
         import json
 
-        monkeypatch.setenv("WORTLAUT_OIDC_ALLOWED_DOMAINS", json.dumps(domains))
+        monkeypatch.setenv("MEET_OIDC_ALLOWED_DOMAINS", json.dumps(domains))
     if admins is not None:
         import json
 
-        monkeypatch.setenv("WORTLAUT_OIDC_ADMIN_EMAILS", json.dumps(admins))
+        monkeypatch.setenv("MEET_OIDC_ADMIN_EMAILS", json.dumps(admins))
     get_settings.cache_clear()
 
 
@@ -245,10 +245,8 @@ def test_successful_real_smtp_has_four_exports_and_suppresses_without_transcript
         "json",
     }
     assert smtp.envelopes == [["operator@example.org"]]
-    assert parseaddr(message["From"]) == ("Wortlaut.Cloud Robot", "bot@example.org")
-    assert format_sender_header("robot@wortlaut.cloud") == (
-        '"Wortlaut.Cloud Robot" <robot@wortlaut.cloud>'
-    )
+    assert parseaddr(message["From"]) == ("Meet Robot", "bot@example.org")
+    assert format_sender_header("robot@meet") == "Meet Robot <robot@meet>"
     assert format_sender_header("Custom Name <bot@example.org>") == (
         "Custom Name <bot@example.org>"
     )
@@ -258,8 +256,8 @@ def test_successful_real_smtp_has_four_exports_and_suppresses_without_transcript
     html_body = message.get_body(preferencelist=("html",)).get_content()
     assert "WORTPROTOKOLL" in body
     assert f"/ui#view=meetings&id={recording}" in body
-    assert "wortlaut-read-" not in body
-    assert "wortlaut-read-" not in html_body
+    assert "meet-read-" not in body
+    assert "meet-read-" not in html_body
     assert "Entscheidungen:" in body
     assert "• Release freigegeben. [10:15:00]" in body
     assert "• Architekturfreigabe" in body.splitlines()
@@ -268,7 +266,7 @@ def test_successful_real_smtp_has_four_exports_and_suppresses_without_transcript
     assert "Keine offenen Aufgaben vereinbart." in body
     assert "konfigurierter Protokoll-Empfänger" in body
     assert "<!DOCTYPE html>" in html_body
-    assert "Wortlaut.cloud" in html_body
+    assert "Meet" in html_body
     assert "Protokoll im Browser öffnen" in html_body
     assert "Entscheidungen" in html_body
     assert "Release freigegeben." in html_body
@@ -455,7 +453,7 @@ def test_three_tier_attachment_fallback_internal_and_external_zero_urls(
             recipient_email="alice@acme.example.org",
             recipient_class="internal",
             source="inviter",
-            message_id=f"<wortlaut.{recording.hex}.int@example.org>",
+            message_id=f"<meet.{recording.hex}.int@example.org>",
         )
         ext_row = DeliveryRecipient(
             id=uuid.uuid4(),
@@ -463,7 +461,7 @@ def test_three_tier_attachment_fallback_internal_and_external_zero_urls(
             recipient_email="guest@partner.example.org",
             recipient_class="external",
             source="inviter",
-            message_id=f"<wortlaut.{recording.hex}.ext@example.org>",
+            message_id=f"<meet.{recording.hex}.ext@example.org>",
         )
 
         # Tier 1: raw
@@ -474,9 +472,9 @@ def test_three_tier_attachment_fallback_internal_and_external_zero_urls(
         ext_plain = msg_ext.get_body(preferencelist=("plain",)).get_content()
         ext_html = msg_ext.get_body(preferencelist=("html",)).get_content()
         assert f"/ui#view=meetings&id={recording}" in int_plain
-        assert "wortlaut-read-" not in int_plain
-        assert "wortlaut.example.org" not in ext_plain
-        assert "wortlaut.example.org" not in ext_html
+        assert "meet-read-" not in int_plain
+        assert "meet.example.org" not in ext_plain
+        assert "meet.example.org" not in ext_html
         assert "/ui#view=meetings" not in ext_plain
         assert "/ui#view=meetings" not in ext_html
         assert "Bildschirm-Folie" not in ext_html
@@ -488,11 +486,11 @@ def test_three_tier_attachment_fallback_internal_and_external_zero_urls(
         )
         assert "/ui#view=meetings" in int_md
         assert "/ui#view=meetings" not in ext_md
-        assert "wortlaut.example.org" not in ext_md
+        assert "meet.example.org" not in ext_md
 
         # Tier 3: body_only (sized to reject raw & zip_all, accept body_only)
         body_only_limit = len(msg_ext.as_bytes()) - 500
-        monkeypatch.setenv("WORTLAUT_MAIL_ATTACHMENT_LIMIT_BYTES", str(max(1, body_only_limit)))
+        monkeypatch.setenv("MEET_MAIL_ATTACHMENT_LIMIT_BYTES", str(max(1, body_only_limit)))
         get_settings.cache_clear()
         # Make payload exports larger than limit so zip_all also exceeds
         payload.zip_external = b"x" * (body_only_limit + 1000)
@@ -503,8 +501,7 @@ def test_three_tier_attachment_fallback_internal_and_external_zero_urls(
         assert not list(msg_ext_t3.iter_attachments())
         assert "Meeting-Organisator" in msg_ext_t3.get_body(preferencelist=("plain",)).get_content()
         assert (
-            "wortlaut.example.org"
-            not in msg_ext_t3.get_body(preferencelist=("plain",)).get_content()
+            "meet.example.org" not in msg_ext_t3.get_body(preferencelist=("plain",)).get_content()
         )
         assert (
             f"/ui#view=meetings&id={recording}"
@@ -513,7 +510,7 @@ def test_three_tier_attachment_fallback_internal_and_external_zero_urls(
         assert rec.export_reader_nonce is None
 
     # Tiny limit fails terminal with message_too_large without sending
-    monkeypatch.setenv("WORTLAUT_MAIL_ATTACHMENT_LIMIT_BYTES", "50")
+    monkeypatch.setenv("MEET_MAIL_ATTACHMENT_LIMIT_BYTES", "50")
     get_settings.cache_clear()
     smtp_pass(database)
     assert len(smtp.messages) == 0
@@ -559,7 +556,7 @@ def test_large_repetitive_exports_are_losslessly_zipped_before_real_smtp(
                 "words": [],
             },
         )
-    monkeypatch.setenv("WORTLAUT_MAIL_ATTACHMENT_LIMIT_BYTES", "20000")
+    monkeypatch.setenv("MEET_MAIL_ATTACHMENT_LIMIT_BYTES", "20000")
     get_settings.cache_clear()
     expected_txt = client.get(f"/v1/recordings/{recording}/exports/txt", headers=API).content
     assert len(expected_txt) > 20000
@@ -568,13 +565,13 @@ def test_large_repetitive_exports_are_losslessly_zipped_before_real_smtp(
     message = smtp.messages[0]
     assert len(message.as_bytes()) < 20000
     (attachment,) = message.iter_attachments()
-    assert attachment.get_filename() == f"wortlaut-{recording}.zip"
+    assert attachment.get_filename() == f"meet-{recording}.zip"
     with zipfile.ZipFile(io.BytesIO(attachment.get_payload(decode=True))) as archive:
         assert set(archive.namelist()) == {
-            f"wortlaut-{recording}.{fmt}" for fmt in ("md", "txt", "vtt", "json")
+            f"meet-{recording}.{fmt}" for fmt in ("md", "txt", "vtt", "json")
         }
-        assert archive.read(f"wortlaut-{recording}.txt") == expected_txt
-    assert "wortlaut-read-" not in message.get_body(preferencelist=("plain",)).get_content()
+        assert archive.read(f"meet-{recording}.txt") == expected_txt
+    assert "meet-read-" not in message.get_body(preferencelist=("plain",)).get_content()
     with Session(database) as db:
         assert db.get(Delivery, recording).status == "delivered"
         assert db.get(Recording, recording).export_reader_nonce is None
@@ -684,8 +681,8 @@ def test_failed_join_and_cancelled_suppression_vs_manual_early_stop(
 def test_multi_inviter_oauth_dedup_toggle_off_operator_resolution_and_reactivation(
     client, database, storage, smtp, monkeypatch
 ):
-    from wortlaut.calendar_oauth import encrypt_secret, snapshot_connection
-    from wortlaut.oidc import Principal
+    from meet.calendar_oauth import encrypt_secret, snapshot_connection
+    from meet.oidc import Principal
 
     _enable_oidc(monkeypatch, domains=["acme.example.org"])
     now = datetime.now(UTC)
@@ -794,7 +791,7 @@ def test_multi_inviter_oauth_dedup_toggle_off_operator_resolution_and_reactivati
         db.add(
             Delivery(
                 recording_id=rec_id,
-                message_id=f"<wortlaut.{rec_id.hex}@example.org>",
+                message_id=f"<meet.{rec_id.hex}@example.org>",
                 status="suppressed",
                 error="cancelled",
                 recipients=[],
@@ -820,7 +817,7 @@ def test_pre_deploy_fallback_result_recipients_rules_and_25_recipient_cap(
 
     _enable_oidc(monkeypatch, domains=["acme.example.org"])
     monkeypatch.setenv(
-        "WORTLAUT_RESULT_RECIPIENTS",
+        "MEET_RESULT_RECIPIENTS",
         json.dumps(
             {
                 "default": ["fallback@acme.example.org"],
@@ -861,7 +858,7 @@ def test_pre_deploy_fallback_result_recipients_rules_and_25_recipient_cap(
             "inviter_emails": [f"inv{i:02d}@acme.example.org" for i in range(20)],
         }
         monkeypatch.setenv(
-            "WORTLAUT_RESULT_RECIPIENTS",
+            "MEET_RESULT_RECIPIENTS",
             json.dumps(
                 {"inv00@acme.example.org": [f"cc{i:02d}@acme.example.org" for i in range(10)]}
             ),
@@ -877,13 +874,13 @@ def test_pre_deploy_fallback_result_recipients_rules_and_25_recipient_cap(
 def test_fail_closed_is_internal_recipient_with_empty_allowed_domains_and_revoked_mcp(
     client, database, monkeypatch
 ):
-    from wortlaut.calendar_oauth import encrypt_secret
+    from meet.calendar_oauth import encrypt_secret
 
     with Session(database) as db:
         # 1. No OIDC provider -> always False
-        monkeypatch.delenv("WORTLAUT_OIDC_ISSUER", raising=False)
-        monkeypatch.delenv("WORTLAUT_ENTRA_AUTH_CLIENT_ID", raising=False)
-        monkeypatch.delenv("WORTLAUT_GOOGLE_AUTH_CLIENT_ID", raising=False)
+        monkeypatch.delenv("MEET_OIDC_ISSUER", raising=False)
+        monkeypatch.delenv("MEET_ENTRA_AUTH_CLIENT_ID", raising=False)
+        monkeypatch.delenv("MEET_GOOGLE_AUTH_CLIENT_ID", raising=False)
         get_settings.cache_clear()
         assert is_internal_recipient(db, "alice@acme.example.org") is False
 
@@ -1026,7 +1023,7 @@ def test_partial_5xx_role_scoped_visibility_and_admin_only_retry(
         db.add(
             Delivery(
                 recording_id=legacy_id,
-                message_id=f"<wortlaut.{legacy_id.hex}@example.org>",
+                message_id=f"<meet.{legacy_id.hex}@example.org>",
                 status="failed",
                 error="smtp_550",
                 recipients=["old@acme.example.org"],
@@ -1047,7 +1044,7 @@ def test_stale_lease_freshness_guard_rejoin_metrics_and_pii_free_logs(
         db.add(
             Delivery(
                 recording_id=stale_rec,
-                message_id=f"<wortlaut.{stale_rec.hex}@example.org>",
+                message_id=f"<meet.{stale_rec.hex}@example.org>",
                 status="sending",
                 recipients=[],
                 accepted_recipients=[],
@@ -1061,7 +1058,7 @@ def test_stale_lease_freshness_guard_rejoin_metrics_and_pii_free_logs(
                 recipient_email="stale@example.org",
                 recipient_class="external",
                 source="inviter",
-                message_id=f"<wortlaut.{stale_rec.hex}.stale@example.org>",
+                message_id=f"<meet.{stale_rec.hex}.stale@example.org>",
                 status="sending",
                 sending_started_at=datetime.now(UTC) - timedelta(minutes=5),
             )
@@ -1093,8 +1090,8 @@ def test_stale_lease_freshness_guard_rejoin_metrics_and_pii_free_logs(
         assert db.get(Delivery, old_rec).error == "delivery_window_expired"
         assert db.get(Delivery, fresh_rec).status == "delivered"
 
-    mail_logs = [r.getMessage() for r in caplog.records if r.name == "wortlaut.mail"]
-    audit_logs = [r.getMessage() for r in caplog.records if r.name == "wortlaut.audit"]
+    mail_logs = [r.getMessage() for r in caplog.records if r.name == "meet.mail"]
+    audit_logs = [r.getMessage() for r in caplog.records if r.name == "meet.audit"]
     assert any("mail_delivery_dispatch" in m for m in mail_logs)
     assert any("audit_event=mail.delivery.dispatch" in m for m in audit_logs)
     assert all(secret_email not in m for m in mail_logs + audit_logs)
@@ -1110,20 +1107,20 @@ def test_stale_lease_freshness_guard_rejoin_metrics_and_pii_free_logs(
     # 5. /metrics exposes both delivery gauges
     metrics = client.get("/metrics", headers=API)
     assert metrics.status_code == 200
-    assert "wortlaut_mail_deliveries_total{" in metrics.text
-    assert "wortlaut_mail_delivery_recipients_total{" in metrics.text
+    assert "meet_mail_deliveries_total{" in metrics.text
+    assert "meet_mail_delivery_recipients_total{" in metrics.text
 
 
 def test_rcpt_450_retry_opt_out_before_retry_and_not_configured_without_host(
     client, database, storage, smtp, monkeypatch
 ):
-    from wortlaut.mail import delivery_json
+    from meet.mail import delivery_json
 
     # 1. enable_smtp=True without smtp_host reports not_configured
-    monkeypatch.delenv("WORTLAUT_SMTP_HOST", raising=False)
+    monkeypatch.delenv("MEET_SMTP_HOST", raising=False)
     get_settings.cache_clear()
     assert delivery_json(None) == {"status": "not_configured"}
-    monkeypatch.setenv("WORTLAUT_SMTP_HOST", "127.0.0.1")
+    monkeypatch.setenv("MEET_SMTP_HOST", "127.0.0.1")
     get_settings.cache_clear()
     assert delivery_json(None)["status"] == "pending"
 
@@ -1178,8 +1175,8 @@ def test_rcpt_450_retry_opt_out_before_retry_and_not_configured_without_host(
 
 
 def test_meeting_ended_is_normal_completion_and_removed_label_is_neutral():
-    from wortlaut.mail import FAILURE_REASONS, NORMAL_COMPLETED_REASONS
-    from wortlaut.mcp_server import _NON_FAILURE_END_REASONS, _human_status_label
+    from meet.mail import FAILURE_REASONS, NORMAL_COMPLETED_REASONS
+    from meet.mcp_server import _NON_FAILURE_END_REASONS, _human_status_label
 
     assert "meeting_ended" in NORMAL_COMPLETED_REASONS
     assert "meeting_ended" in _NON_FAILURE_END_REASONS

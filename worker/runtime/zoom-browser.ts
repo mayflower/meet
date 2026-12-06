@@ -108,11 +108,11 @@ export class ZoomBrowser {
       await previewStartVideo.first().click({timeout: 2500}).catch(() => {});
     }
     // Forbid any live outbound audio sender or any non-virtual video sender.
-    if (await this.page.evaluate(() => [...(window.wortlautMeetReceivers?.connections ?? [])]
+    if (await this.page.evaluate(() => [...(window.meetCaptureReceivers?.connections ?? [])]
       .some(pc => pc.getSenders().some(sender => {
-        const track = sender.track as (MediaStreamTrack & {__wortlautVirtualVideo?: boolean}) | null;
+        const track = sender.track as (MediaStreamTrack & {__meetVirtualVideo?: boolean}) | null;
         if (!track || track.readyState !== 'live' || !track.enabled) return false;
-        return track.kind === 'audio' || !track.__wortlautVirtualVideo;
+        return track.kind === 'audio' || !track.__meetVirtualVideo;
       })))) {
       throw new MeetError('zoom_sending_device_active');
     }
@@ -359,7 +359,7 @@ export class ZoomBrowser {
       this.initializedCapture = true;
     }
 
-    const capture = await this.page.evaluate(() => window.wortlautMeet?.inspect()).catch(() => undefined);
+    const capture = await this.page.evaluate(() => window.meetCapture?.inspect()).catch(() => undefined);
     if (!this.reason && capture?.reason) this.reason = capture.reason;
 
     const isWaiting = !inMeetingDom && waitingRoomPattern.test(text);

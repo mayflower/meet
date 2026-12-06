@@ -1,11 +1,14 @@
 # Changelog
 
-All notable changes to `wortlaut` will be documented in this file.
+All notable changes to `Meet` (formerly `wortlaut`) will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
+
+### Changed
+- **Breaking — Rebrand to Meet (`github.com/mayflower/meet`) & mAIstack M2 Brand Identity:** Clean-cut rename from `wortlaut` / `Wortlaut.cloud` to **Meet** (`github.com/mayflower/meet`, `charts/meet`, `ghcr.io/mayflower/meet-*`, `MEET_*` environment variables, `services/meeting/src/meet`, `meet-read-` / `meet-user-` / `meet-mcp-` tokens, `meet_*` Prometheus metrics, `MEETPCM01` audio frame header) with the official **M2 „Protokoll“** isometric logo and **Meet Blue** color palette (`#112C5C`, `#1B4183`, `#205EA5`, `#2A7FD6`, `#5AB4FF`, `#BFE0F7`) across Web-UI, `/privacy`, MCP OAuth consent, emails, 1280×720 virtual camera tile, and landing page.
 
 ### Added
 - **RAG v2 Retrieval Quality (`snowflake-arctic-embed-m-v2.0` 256d MRL):** Upgraded local CPU ONNX embeddings from `multilingual-e5-small-int8` (384d) to `snowflake-arctic-embed-m-v2.0` INT8 with 256-dim Matryoshka truncation, contextual chunk headers, Small-to-Big neighbor expansion, ONNX CPU memory-arena tuning, and length-sorted passage batching.

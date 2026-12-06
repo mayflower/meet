@@ -18,7 +18,7 @@ from test_ingest import authenticate, begin, source
 from test_processing import audio, send_pcm
 from test_recordings import API
 
-from wortlaut.asr import (
+from meet.asr import (
     asr_span,
     claim_job,
     commit_result,
@@ -26,13 +26,13 @@ from wortlaut.asr import (
     inference_pass,
     segment_result,
 )
-from wortlaut.models import AsrJob, AudioStream, TranscriptSegment
-from wortlaut.processing import segmentation_pass
-from wortlaut.settings import get_settings
+from meet.models import AsrJob, AudioStream, TranscriptSegment
+from meet.processing import segmentation_pass
+from meet.settings import get_settings
 
 
 def test_backlog_consumer_immediately_claims_next_work_and_yields_to_stop(monkeypatch):
-    from wortlaut import app as app_module
+    from meet import app as app_module
 
     calls = []
 
@@ -86,17 +86,15 @@ def test_asr_claim_prioritizes_age_over_hash_and_skips_recent_claim(client, data
         assert claim_job(db) is None
 
 
-@pytest.mark.skipif(
-    os.getenv("WORTLAUT_TEST_NATIVE_ASR") != "true", reason="Opt-in: real cluster GPU"
-)
+@pytest.mark.skipif(os.getenv("MEET_TEST_NATIVE_ASR") != "true", reason="Opt-in: real cluster GPU")
 def test_native_gpu_from_two_durable_sources_to_exports(client, database, storage, monkeypatch):
     root = Path(__file__).resolve().parents[3]
     for line in (root / ".dev/asr.env").read_text().splitlines():
         name, value = line.split("=", 1)
         monkeypatch.setenv(name, value)
-    monkeypatch.setenv("WORTLAUT_ASR_URL", "http://127.0.0.1:34602")
+    monkeypatch.setenv("MEET_ASR_URL", "http://127.0.0.1:34602")
     get_settings.cache_clear()
-    restart = os.getenv("WORTLAUT_TEST_RESTART_GPU") == "true"
+    restart = os.getenv("MEET_TEST_RESTART_GPU") == "true"
     core = None
     old_pods = set()
     if restart:
@@ -106,8 +104,8 @@ def test_native_gpu_from_two_durable_sources_to_exports(client, database, storag
         )
         configuration.retries = 0
         core = k8s_client.CoreV1Api(k8s_client.ApiClient(configuration))
-        namespace = "wortlaut-" + getpass.getuser()
-        pods = core.list_namespaced_pod(namespace, label_selector="app=wortlaut-asr").items
+        namespace = "meet-" + getpass.getuser()
+        pods = core.list_namespaced_pod(namespace, label_selector="app=meet-asr").items
         assert len(pods) == 1
         old_pods = {pod.metadata.uid for pod in pods}
     first_result = None
@@ -198,9 +196,7 @@ def test_native_gpu_from_two_durable_sources_to_exports(client, database, storag
     if restart:
         cutoff = time.monotonic() + 240
         while time.monotonic() < cutoff:
-            replacement = core.list_namespaced_pod(
-                namespace, label_selector="app=wortlaut-asr"
-            ).items
+            replacement = core.list_namespaced_pod(namespace, label_selector="app=meet-asr").items
             if any(
                 pod.metadata.uid not in old_pods
                 and any(
@@ -292,7 +288,7 @@ def test_gpu_timeout_reclaim_and_duplicate_result_commit(client, database, stora
         socket.receive_json()
     for _ in range(5):
         segmentation_pass(database)
-    monkeypatch.setenv("WORTLAUT_ASR_TOKEN", "fixture-gpu-token")
+    monkeypatch.setenv("MEET_ASR_TOKEN", "fixture-gpu-token")
     get_settings.cache_clear()
     client_factory = httpx.Client
     responses = []
@@ -422,7 +418,7 @@ def test_long_section_cut_sends_disjoint_audio_and_offsets_words_from_the_core()
 def test_segment_result_drops_truncated_decoder_output_and_rejects_mixed_timing():
     import pytest
 
-    from wortlaut.asr import InvalidResult
+    from meet.asr import InvalidResult
 
     stream = AudioStream(
         stream_id=uuid.uuid4(),
@@ -461,7 +457,7 @@ def test_segment_result_drops_truncated_decoder_output_and_rejects_mixed_timing(
 def test_segment_result_preserves_word_confidence_and_rejects_low_confidence_hallucinations():
     import pytest
 
-    from wortlaut.asr import InvalidResult
+    from meet.asr import InvalidResult
 
     stream = AudioStream(
         stream_id=uuid.uuid4(),
@@ -546,9 +542,9 @@ def test_asr_glossary_and_context_prompt_exclude_opted_out_speakers(
 ):
     import base64
 
-    from wortlaut.asr import build_asr_context_prompt
-    from wortlaut.models import Attempt, AudioControl, Recording, TranscriptSegment
-    from wortlaut.settings import Settings, get_settings
+    from meet.asr import build_asr_context_prompt
+    from meet.models import Attempt, AudioControl, Recording, TranscriptSegment
+    from meet.settings import Settings, get_settings
 
     # Comma-separated and JSON list formats both parse cleanly in Settings.
     s_csv = Settings(
@@ -560,12 +556,12 @@ def test_asr_glossary_and_context_prompt_exclude_opted_out_speakers(
     s_json = Settings(
         database_url="postgresql://u:p@localhost/db",
         api_token="tok",
-        asr_glossary='["Qwen3-ASR", "Wortlaut"]',
+        asr_glossary='["Qwen3-ASR", "Meet"]',
     )
-    assert s_json.asr_glossary == ["Qwen3-ASR", "Wortlaut"]
+    assert s_json.asr_glossary == ["Qwen3-ASR", "Meet"]
 
-    monkeypatch.setenv("WORTLAUT_ASR_GLOSSARY", "AcmeCorp, AcmePay, CloudSync")
-    monkeypatch.setenv("WORTLAUT_ASR_TOKEN", "fixture-gpu-token")
+    monkeypatch.setenv("MEET_ASR_GLOSSARY", "AcmeCorp, AcmePay, CloudSync")
+    monkeypatch.setenv("MEET_ASR_TOKEN", "fixture-gpu-token")
     get_settings.cache_clear()
     try:
         with Session(database) as db:
@@ -698,7 +694,7 @@ def test_asr_glossary_and_context_prompt_exclude_opted_out_speakers(
 def test_per_recording_and_in_call_language_switching_across_30_languages(
     client, database, storage, monkeypatch
 ):
-    from wortlaut.languages import QWEN_ASR_LANGUAGES, normalize_asr_language
+    from meet.languages import QWEN_ASR_LANGUAGES, normalize_asr_language
 
     assert len(QWEN_ASR_LANGUAGES) == 30
     for lang in QWEN_ASR_LANGUAGES:
@@ -714,7 +710,7 @@ def test_per_recording_and_in_call_language_switching_across_30_languages(
     with pytest.raises(ValueError, match="Unsupported Qwen3-ASR language"):
         normalize_asr_language("Klingon")
 
-    monkeypatch.setenv("WORTLAUT_ENABLE_GOOGLE_MEET", "true")
+    monkeypatch.setenv("MEET_ENABLE_GOOGLE_MEET", "true")
     get_settings.cache_clear()
 
     now = datetime.now(UTC).replace(microsecond=0)
@@ -827,9 +823,9 @@ def test_per_recording_and_in_call_language_switching_across_30_languages(
         pending_jobs = db.scalars(select(AsrJob).where(AsrJob.status == "pending")).all()
         assert len(pending_jobs) == 2
 
-    monkeypatch.setenv("WORTLAUT_ASR_TOKEN", "fixture-gpu-token")
-    monkeypatch.setenv("WORTLAUT_ENABLE_LLM_SUMMARY", "true")
-    monkeypatch.setenv("WORTLAUT_OLLAMA_URL", "http://ollama.local:11434")
+    monkeypatch.setenv("MEET_ASR_TOKEN", "fixture-gpu-token")
+    monkeypatch.setenv("MEET_ENABLE_LLM_SUMMARY", "true")
+    monkeypatch.setenv("MEET_OLLAMA_URL", "http://ollama.local:11434")
     get_settings.cache_clear()
     seen_asr_headers: list[dict[str, str]] = []
     client_factory = httpx.Client
@@ -980,7 +976,7 @@ def test_per_recording_and_in_call_language_switching_across_30_languages(
         assert st_es.json()["asr_language"] == "Spanish"
 
         # 5. Ollama summary receives explicit target language ("Spanish") in system prompt
-        from wortlaut import llm as llm_module
+        from meet import llm as llm_module
 
         captured_sys_prompts: list[str] = []
 
@@ -1018,14 +1014,14 @@ def test_per_recording_and_in_call_language_switching_across_30_languages(
 
 
 def test_persistent_glossary_editor_tenancy_asr_and_export_aliases(client, database, monkeypatch):
-    from wortlaut.asr import build_asr_context_prompt
-    from wortlaut.exports import chat_reader_token, export_data
-    from wortlaut.models import Attempt, Recording
-    from wortlaut.oidc import issue_user_session_token
+    from meet.asr import build_asr_context_prompt
+    from meet.exports import chat_reader_token, export_data
+    from meet.models import Attempt, Recording
+    from meet.oidc import issue_user_session_token
 
-    monkeypatch.setenv("WORTLAUT_ASR_GLOSSARY", "Wortlaut, LegacyEnvTerm")
-    monkeypatch.setenv("WORTLAUT_OIDC_ALLOWED_DOMAINS", '["example.org"]')
-    monkeypatch.setenv("WORTLAUT_OIDC_ADMIN_EMAILS", '["admin@example.org"]')
+    monkeypatch.setenv("MEET_ASR_GLOSSARY", "Meet, LegacyEnvTerm")
+    monkeypatch.setenv("MEET_OIDC_ALLOWED_DOMAINS", '["example.org"]')
+    monkeypatch.setenv("MEET_OIDC_ADMIN_EMAILS", '["admin@example.org"]')
     get_settings.cache_clear()
     try:
         alice_token, _ = issue_user_session_token(
@@ -1047,7 +1043,7 @@ def test_persistent_glossary_editor_tenancy_asr_and_export_aliases(client, datab
         assert init_body["has_personal_scope"] is True
         assert init_body["default_scope"] == "personal"
         global_terms = {e["term"]: e for e in init_body["global_entries"]}
-        assert "Wortlaut" in global_terms and global_terms["Wortlaut"]["source"] == "env"
+        assert "Meet" in global_terms and global_terms["Meet"]["source"] == "env"
         assert "LegacyEnvTerm" in global_terms
 
         forbidden = client.post(
@@ -1341,8 +1337,8 @@ def test_segment_result_strips_cjk_filler_and_rejects_short_cjk_hallucination():
 
 
 def test_resolve_primary_language_falls_back_to_recording_majority(database):
-    from wortlaut.asr import _resolve_primary_language
-    from wortlaut.models import Attempt, Recording
+    from meet.asr import _resolve_primary_language
+    from meet.models import Attempt, Recording
 
     now = datetime.now(UTC)
     with Session(database) as db:
@@ -1426,15 +1422,15 @@ def test_resolve_primary_language_falls_back_to_recording_majority(database):
 
 
 def test_calendar_agenda_extraction_and_asr_prompt_injection(database):
-    from wortlaut.asr import build_asr_context_prompt
-    from wortlaut.calendar_oauth import (
+    from meet.asr import build_asr_context_prompt
+    from meet.calendar_oauth import (
         _parse_google_items,
         _parse_microsoft_items,
         apply_synced_events,
         snapshot_connection,
     )
-    from wortlaut.models import Attempt, CalendarConnection, Recording
-    from wortlaut.validation import extract_calendar_agenda
+    from meet.models import Attempt, CalendarConnection, Recording
+    from meet.validation import extract_calendar_agenda
 
     # 1. Google Calendar HTML description strips Meet boilerplate, URLs, and PINs
     google_desc = (
@@ -1617,13 +1613,13 @@ def test_calendar_agenda_extraction_and_asr_prompt_injection(database):
 
 
 def test_prompt_echo_filter_question_title_shaping_and_cjk_filler_hardening(database):
-    from wortlaut.asr import (
+    from meet.asr import (
         _build_prompt_echo_candidates,
         _sanitize_prompt_title,
         build_asr_context_prompt,
         segment_result,
     )
-    from wortlaut.models import Attempt, Recording
+    from meet.models import Attempt, Recording
 
     # 1. Conversational question suffix is stripped from prompt title; normal titles stay intact.
     assert (
@@ -1776,10 +1772,10 @@ def test_prompt_echo_filter_question_title_shaping_and_cjk_filler_hardening(data
 def test_env_glossary_alias_mappings_and_concise_keyframe_visual_terms(
     client, database, monkeypatch
 ):
-    from wortlaut.exports import _normalize_keyframe_context_entry, export_data
-    from wortlaut.models import Attempt, Recording
-    from wortlaut.oidc import issue_user_session_token
-    from wortlaut.settings import Settings, get_settings
+    from meet.exports import _normalize_keyframe_context_entry, export_data
+    from meet.models import Attempt, Recording
+    from meet.oidc import issue_user_session_token
+    from meet.settings import Settings, get_settings
 
     # Env glossary parser preserves arrow alias mappings alongside plain terms.
     s_alias = Settings(
@@ -1807,9 +1803,9 @@ def test_env_glossary_alias_mappings_and_concise_keyframe_visual_terms(
     assert norm_kf["terms"].index("ACME X1") < norm_kf["terms"].index(verbose_term)
     assert norm_kf["terms"].index("REVIO") < norm_kf["terms"].index(verbose_term)
 
-    monkeypatch.setenv("WORTLAUT_ASR_GLOSSARY", "AcmeCorp; AcmiPay | AkmePay -> AcmePay")
-    monkeypatch.setenv("WORTLAUT_OIDC_ALLOWED_DOMAINS", '["example.org"]')
-    monkeypatch.setenv("WORTLAUT_OIDC_ADMIN_EMAILS", '["admin@example.org"]')
+    monkeypatch.setenv("MEET_ASR_GLOSSARY", "AcmeCorp; AcmiPay | AkmePay -> AcmePay")
+    monkeypatch.setenv("MEET_OIDC_ALLOWED_DOMAINS", '["example.org"]')
+    monkeypatch.setenv("MEET_OIDC_ADMIN_EMAILS", '["admin@example.org"]')
     get_settings.cache_clear()
     try:
         admin_token, _ = issue_user_session_token(
@@ -1908,10 +1904,10 @@ def test_env_glossary_alias_mappings_and_concise_keyframe_visual_terms(
 def test_large_glossary_preserved_with_many_participants_and_human_unknown_speaker_label(
     database, monkeypatch
 ):
-    from wortlaut.asr import build_asr_context_prompt
-    from wortlaut.exports import speaker_label
-    from wortlaut.models import AsrJob, Attempt, AudioStream, Recording, TranscriptSegment
-    from wortlaut.settings import get_settings
+    from meet.asr import build_asr_context_prompt
+    from meet.exports import speaker_label
+    from meet.models import AsrJob, Attempt, AudioStream, Recording, TranscriptSegment
+    from meet.settings import get_settings
 
     # Unknown speaker label is human-readable rather than exposing raw receiver UUIDs.
     assert (
@@ -1927,12 +1923,12 @@ def test_large_glossary_preserved_with_many_participants_and_human_unknown_speak
     )
 
     glossary_csv = (
-        "mAIstack, Wortlaut, Synia, Astryx, Mayflower, Azure, OVHcloud, Jitsi, "
+        "mAIstack, Meet, Synia, Astryx, Mayflower, Azure, OVHcloud, Jitsi, "
         "BigBlueButton, Personio, Mainova, Hertener Stadtwerke, Europa-Park, s.Oliver, "
         "Komm.ONE, Databricks, Genie Spaces, Unity Catalog, Ragas, DeepEval, Bucketeer, "
         "OFREP, MkDocs, Diataxis, Langfuse, LangGraph, HubSpot, Vaillant, Jira, SonarQube"
     )
-    monkeypatch.setenv("WORTLAUT_ASR_GLOSSARY", glossary_csv)
+    monkeypatch.setenv("MEET_ASR_GLOSSARY", glossary_csv)
     get_settings.cache_clear()
     try:
         now = datetime.now(UTC)

@@ -1,12 +1,12 @@
 #!/bin/sh
-# Builds a wortlaut component image for Tilt.
+# Builds a meet component image for Tilt.
 # - Local kind contexts (kind-*): native local `docker build` + `kind load docker-image`.
 # - Remote clusters: namespaced Kubernetes BuildKit builder pushing to EXPECTED_REF.
 set -eu
 
 image_component=$1
-namespace=${WORTLAUT_NAMESPACE:?}
-kube_context=${WORTLAUT_KUBE_CONTEXT:-$(kubectl config current-context)}
+namespace=${MEET_NAMESPACE:?}
+kube_context=${MEET_KUBE_CONTEXT:-$(kubectl config current-context)}
 expected_ref=${EXPECTED_REF:?}
 
 case "$image_component" in
@@ -23,7 +23,7 @@ case "$kube_context" in
     exec kind load docker-image "$expected_ref" --name "$kind_cluster"
     ;;
   *)
-    platform="${WORTLAUT_BUILD_PLATFORM:-linux/amd64}"
+    platform="${MEET_BUILD_PLATFORM:-linux/amd64}"
     arch="${platform#linux/}"
     builder="${namespace}-builder"
     if ! docker buildx inspect "$builder" >/dev/null 2>&1; then

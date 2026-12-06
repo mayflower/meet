@@ -1,5 +1,5 @@
 /* ==========================================================================
-   Wortlaut.cloud — Astryx Stone + Acoustic Emerald ("The Quiet Acoustic Ledger")
+   Meet — Astryx Stone + Meet Blue ("The Quiet Acoustic Ledger")
    1:1 token match with @astryxdesign/theme-stone & worker/src/ui/styles.css
    Dark Mode default (matching Web-UI), seamless Light Mode via data-theme="light".
    ========================================================================== */
@@ -26,13 +26,13 @@
   --action-bg-hover: #dcdce8;
   --action-ink: #101018;
 
-  /* Wortlaut Acoustic Emerald (exact worker/src/ui/styles.css) */
-  --wl-accent: #10b981;
-  --wl-accent-text: #34d399;
-  --wl-accent-bg: rgba(16, 185, 129, 0.14);
-  --wl-accent-border: rgba(16, 185, 129, 0.36);
+  /* Meet Blue (exact worker/src/ui/styles.css) */
+  --wl-accent: #2a7fd6;
+  --wl-accent-text: #5ab4ff;
+  --wl-accent-bg: rgba(90, 180, 255, 0.14);
+  --wl-accent-border: rgba(90, 180, 255, 0.36);
 
-  /* Wortlaut Off-the-Record Amber (exact worker/src/ui/styles.css) */
+  /* Meet Off-the-Record Amber (exact worker/src/ui/styles.css) */
   --wl-warn: #f59e0b;
   --wl-warn-text: #fbbf24;
   --wl-warn-bg: rgba(245, 158, 11, 0.12);
@@ -63,10 +63,10 @@
   --tile-ink: #fafaf9;
   --tile-secondary: #b5b0ab;
   --tile-tertiary: #9c9691;
-  --tile-emerald: #10b981;
-  --tile-emerald-ink: #34d399;
-  --tile-emerald-bg: rgba(16, 185, 129, 0.14);
-  --tile-emerald-border: rgba(16, 185, 129, 0.36);
+  --tile-emerald: #2a7fd6;
+  --tile-emerald-ink: #5ab4ff;
+  --tile-emerald-bg: rgba(42, 127, 214, 0.18);
+  --tile-emerald-border: rgba(90, 180, 255, 0.44);
   --tile-amber: #fbbf24;
   --tile-amber-bg: rgba(245, 158, 11, 0.12);
   --tile-amber-border: rgba(245, 158, 11, 0.38);
@@ -107,10 +107,10 @@
   --action-bg-hover: #36363d;
   --action-ink: #f0f0f9;
 
-  --wl-accent: #059669;
-  --wl-accent-text: #047857;
-  --wl-accent-bg: rgba(5, 150, 105, 0.10);
-  --wl-accent-border: rgba(5, 150, 105, 0.30);
+  --wl-accent: #205ea5;
+  --wl-accent-text: #1b4183;
+  --wl-accent-bg: rgba(32, 94, 165, 0.10);
+  --wl-accent-border: rgba(32, 94, 165, 0.30);
 
   --wl-warn: #d97706;
   --wl-warn-text: #b45309;
@@ -246,10 +246,7 @@ pre,
 .brand-mark {
   width: 30px;
   height: 30px;
-  border-radius: var(--radius-md);
-  background: var(--wl-accent-bg);
-  color: var(--wl-accent-text);
-  box-shadow: inset 0 0 0 1px var(--wl-accent-border);
+  background: transparent;
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -259,7 +256,6 @@ pre,
 .brand-mark-sm {
   width: 24px;
   height: 24px;
-  border-radius: var(--radius-sm);
 }
 
 .brand-status-dot {
@@ -1503,20 +1499,14 @@ pre,
 .ht-icon {
   width: 30px;
   height: 30px;
-  border-radius: var(--radius-md);
-  background: var(--tile-emerald-bg);
-  color: var(--tile-emerald-ink);
-  border: 1px solid var(--tile-emerald-border);
+  background: transparent;
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  transition: all 180ms ease;
 }
 
 .horizon-tile.is-paused .ht-icon {
-  background: var(--tile-amber-bg);
-  color: var(--tile-amber);
-  border-color: var(--tile-amber-border);
+  opacity: 0.72;
 }
 
 .ht-brand-name {

@@ -8,10 +8,10 @@ from datetime import UTC, datetime, timedelta
 
 from sqlalchemy.orm import Session
 
-from wortlaut import calendar_oauth, llm, qa, templates
-from wortlaut.models import AsrJob, Attempt, AudioStream, Recording, TranscriptSegment
-from wortlaut.rag import SearchHit, rag_index_pass
-from wortlaut.settings import Settings, get_settings
+from meet import calendar_oauth, llm, qa, templates
+from meet.models import AsrJob, Attempt, AudioStream, Recording, TranscriptSegment
+from meet.rag import SearchHit, rag_index_pass
+from meet.settings import Settings, get_settings
 
 API = {"Authorization": "Bearer fixture-api-token"}
 
@@ -317,8 +317,8 @@ def test_summary_prompt_isolates_malicious_template_notes_and_metadata(
     client, database, monkeypatch, caplog
 ):
     """MAESTRO Chains 3, 6 & 7: template guidance, notes & title never enter system_prompt."""
-    monkeypatch.setenv("WORTLAUT_ENABLE_LLM_SUMMARY", "true")
-    monkeypatch.setenv("WORTLAUT_OPENAI_BASE_URL", "https://llm.example.invalid/v1")
+    monkeypatch.setenv("MEET_ENABLE_LLM_SUMMARY", "true")
+    monkeypatch.setenv("MEET_OPENAI_BASE_URL", "https://llm.example.invalid/v1")
     get_settings.cache_clear()
 
     rec_id = _seed_completed_recording(
@@ -350,7 +350,7 @@ def test_summary_prompt_isolates_malicious_template_notes_and_metadata(
 
     monkeypatch.setattr(llm, "chat_completion_json", fake_chat)
 
-    with caplog.at_level(logging.INFO, logger="wortlaut.audit"):
+    with caplog.at_level(logging.INFO, logger="meet.audit"):
         # Create custom template with stored prompt injection attempt
         create_resp = client.post(
             "/v1/summary-templates",
@@ -412,8 +412,8 @@ def test_summary_prompt_isolates_malicious_template_notes_and_metadata(
     assert usr_p.count("</untrusted_user_notes>") == 1
     assert usr_p.count("</untrusted_transcript>") == 1
 
-    # Structured wortlaut.audit events emitted for template CRUD & summary generation
-    audit_lines = [r.getMessage() for r in caplog.records if r.name == "wortlaut.audit"]
+    # Structured meet.audit events emitted for template CRUD & summary generation
+    audit_lines = [r.getMessage() for r in caplog.records if r.name == "meet.audit"]
     assert any(f"audit_event=template.create template_id={tpl_id}" in m for m in audit_lines)
     assert any(f"audit_event=template.update template_id={tpl_id}" in m for m in audit_lines)
     assert any(f"audit_event=summary.generate recording_id={rec_id}" in m for m in audit_lines)
@@ -426,8 +426,8 @@ def test_ask_endpoint_emits_audit_event_without_leaking_question_or_answer(
     client, database, monkeypatch, caplog
 ):
     """AIVSS Core Risk #10 (L5/L6): /v1/search/ask emits structured audit without PII/plaintext."""
-    monkeypatch.setenv("WORTLAUT_ENABLE_LLM_SUMMARY", "true")
-    monkeypatch.setenv("WORTLAUT_OPENAI_BASE_URL", "https://llm.example.invalid/v1")
+    monkeypatch.setenv("MEET_ENABLE_LLM_SUMMARY", "true")
+    monkeypatch.setenv("MEET_OPENAI_BASE_URL", "https://llm.example.invalid/v1")
     get_settings.cache_clear()
 
     rec_id = _seed_completed_recording(
@@ -450,7 +450,7 @@ def test_ask_endpoint_emits_audit_event_without_leaking_question_or_answer(
         },
     )
 
-    with caplog.at_level(logging.INFO, logger="wortlaut.audit"):
+    with caplog.at_level(logging.INFO, logger="meet.audit"):
         resp = client.post(
             "/v1/search/ask",
             headers=API,
@@ -459,7 +459,7 @@ def test_ask_endpoint_emits_audit_event_without_leaking_question_or_answer(
     assert resp.status_code == 200, resp.text
     assert resp.json()["status"] == "answered"
 
-    audit_lines = [r.getMessage() for r in caplog.records if r.name == "wortlaut.audit"]
+    audit_lines = [r.getMessage() for r in caplog.records if r.name == "meet.audit"]
     assert any(
         f"audit_event=rag.ask status=answered scope=recording recording_id={rec_id} "
         "citation_count=1 principal_kind=operator" in m
@@ -472,8 +472,8 @@ def test_ask_endpoint_emits_audit_event_without_leaking_question_or_answer(
 
 def test_audit_log_sanitizer_neutralizes_crlf_and_control_characters():
     """CodeQL py/log-injection defense: structured audit fields cannot forge log lines."""
-    from wortlaut import app as app_mod
-    from wortlaut import mcp_server as mcp_mod
+    from meet import app as app_mod
+    from meet import mcp_server as mcp_mod
 
     for fn in (app_mod._audit_safe, templates._audit_safe, mcp_mod._audit_safe):
         cleaned = fn("alice@example.org\r\naudit_event=forged\x00\x07\nnext")
@@ -490,10 +490,10 @@ def test_summary_sanitization_strips_urls_across_exports_mail_and_previous_conte
 ):
     from test_recordings import create
 
-    from wortlaut.calendar_oauth import _format_previous_series_context
-    from wortlaut.exports import export_data, render_export
-    from wortlaut.mail import build_recipient_message, render_recording_payload
-    from wortlaut.models import CalendarSyncedEvent, DeliveryRecipient
+    from meet.calendar_oauth import _format_previous_series_context
+    from meet.exports import export_data, render_export
+    from meet.mail import build_recipient_message, render_recording_payload
+    from meet.models import CalendarSyncedEvent, DeliveryRecipient
 
     rec_id = uuid.UUID(create(client, key="ai-sec-summary-sanitization"))
     with Session(database) as db:
@@ -600,7 +600,7 @@ def test_summary_sanitization_strips_urls_across_exports_mail_and_previous_conte
             recipient_email="guest@partner.example.org",
             recipient_class="external",
             source="inviter",
-            message_id=f"<wortlaut.{rec_id.hex}.ext@example.org>",
+            message_id=f"<meet.{rec_id.hex}.ext@example.org>",
         )
         msg, _tier = build_recipient_message(payload, rec, child)
         plain = msg.get_body(preferencelist=("plain",)).get_content()
@@ -633,8 +633,8 @@ def test_summary_sanitization_strips_urls_across_exports_mail_and_previous_conte
 def test_external_delivery_recipient_never_grants_oidc_recording_access(client, database):
     from test_recordings import create
 
-    from wortlaut.models import Delivery, DeliveryRecipient
-    from wortlaut.oidc import Principal, can_access_recording
+    from meet.models import Delivery, DeliveryRecipient
+    from meet.oidc import Principal, can_access_recording
 
     rec_id = uuid.UUID(create(client, key="ai-sec-external-rbac"))
     with Session(database) as db:
@@ -643,7 +643,7 @@ def test_external_delivery_recipient_never_grants_oidc_recording_access(client, 
         db.add(
             Delivery(
                 recording_id=rec_id,
-                message_id=f"<wortlaut.{rec_id.hex}@example.org>",
+                message_id=f"<meet.{rec_id.hex}@example.org>",
                 status="delivered",
                 recipients=[],
                 accepted_recipients=[],
@@ -657,7 +657,7 @@ def test_external_delivery_recipient_never_grants_oidc_recording_access(client, 
                 recipient_email="ext@partner.example.org",
                 recipient_class="external",
                 source="inviter",
-                message_id=f"<wortlaut.{rec_id.hex}.ext@example.org>",
+                message_id=f"<meet.{rec_id.hex}.ext@example.org>",
                 status="delivered",
             )
         )
@@ -667,7 +667,7 @@ def test_external_delivery_recipient_never_grants_oidc_recording_access(client, 
                 recipient_email="int@acme.example.org",
                 recipient_class="internal",
                 source="inviter",
-                message_id=f"<wortlaut.{rec_id.hex}.int@example.org>",
+                message_id=f"<meet.{rec_id.hex}.int@example.org>",
                 status="delivered",
             )
         )

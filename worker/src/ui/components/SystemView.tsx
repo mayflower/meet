@@ -381,7 +381,7 @@ export function SystemView({
                 </Heading>
                 <Text type="supporting" color="secondary" className="max-w-[62ch]">
                   {tr(
-                    'Alle Teilnehmenden können die Aufzeichnung direkt im Meeting-Chat steuern — ohne Anmeldung in Wortlaut.',
+                    'Alle Teilnehmenden können die Aufzeichnung direkt im Meeting-Chat steuern — ohne Anmeldung in Meet.',
                     'Any meeting participant can control capture directly via the conference chat without signing in.'
                   )}
                 </Text>

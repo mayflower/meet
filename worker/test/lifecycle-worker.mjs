@@ -3,9 +3,9 @@ import {randomUUID} from 'node:crypto';
 import {serviceRequest} from '../dist-worker/runtime/http.js';
 
 const workerId = randomUUID();
-const api = process.env.WORTLAUT_API_URL;
-const attempt = process.env.WORTLAUT_ATTEMPT_ID;
-const headers = {Authorization: `Bearer ${process.env.WORTLAUT_BOOTSTRAP_CREDENTIAL}`,
+const api = process.env.MEET_API_URL;
+const attempt = process.env.MEET_ATTEMPT_ID;
+const headers = {Authorization: `Bearer ${process.env.MEET_BOOTSTRAP_CREDENTIAL}`,
   'X-Worker-ID': workerId, 'Content-Type': 'application/json'};
 const post = async (suffix, body) => {
   return serviceRequest(new URL(`/v1/attempts/${attempt}/${suffix}`, api), {

@@ -11,11 +11,11 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 from test_recordings import API
 
-import wortlaut.calendar_oauth as cal_oauth
-import wortlaut.llm as llm_mod
-import wortlaut.templates as tpl_mod
-from wortlaut.exports import export_data, generate_protocol_summary, render_export
-from wortlaut.models import (
+import meet.calendar_oauth as cal_oauth
+import meet.llm as llm_mod
+import meet.templates as tpl_mod
+from meet.exports import export_data, generate_protocol_summary, render_export
+from meet.models import (
     AsrJob,
     Attempt,
     AudioStream,
@@ -25,8 +25,8 @@ from wortlaut.models import (
     Recording,
     TranscriptSegment,
 )
-from wortlaut.oidc import Principal
-from wortlaut.settings import get_settings
+from meet.oidc import Principal
+from meet.settings import get_settings
 
 
 def _seed_completed_recording_with_transcript(
@@ -236,9 +236,9 @@ def test_summary_templates_crud_permissions_and_builtins(client, database):
 def test_summary_template_preview_regeneration_autoselect_series_pin_and_exports(
     client, database, monkeypatch
 ):
-    monkeypatch.setenv("WORTLAUT_ENABLE_LLM_SUMMARY", "true")
-    monkeypatch.setenv("WORTLAUT_OPENAI_API_KEY", "test-key")
-    monkeypatch.setenv("WORTLAUT_OPENAI_MODEL", "gpt-4o-mini")
+    monkeypatch.setenv("MEET_ENABLE_LLM_SUMMARY", "true")
+    monkeypatch.setenv("MEET_OPENAI_API_KEY", "test-key")
+    monkeypatch.setenv("MEET_OPENAI_MODEL", "gpt-4o-mini")
     get_settings.cache_clear()
 
     with Session(database) as db:
@@ -338,7 +338,7 @@ def test_summary_template_preview_regeneration_autoselect_series_pin_and_exports
         assert '"template_id": "scrum_daily"' in json_text
 
         # MCP summary edits preserve template attribution & model metadata
-        from wortlaut.mcp_server import _merge_mcp_summary_fields
+        from meet.mcp_server import _merge_mcp_summary_fields
 
         touched, merged_mcp = _merge_mcp_summary_fields(
             exported["summary"],

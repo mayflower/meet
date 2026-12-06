@@ -65,7 +65,7 @@ export async function installMeetCapture(
   const bundle = await readFile(new URL('capture.js', assets), 'utf8');
   const active = new Set<string>();
   let captureFrame: Frame | undefined = provider !== 'webex' ? page.mainFrame() : undefined;
-  await page.exposeBinding('wortlautMeetBridge', (source, raw: MeetBridgeMessage) => {
+  await page.exposeBinding('meetCaptureBridge', (source, raw: MeetBridgeMessage) => {
     const url = new URL(source.frame.url());
     if (source.page !== page || source.frame !== captureFrame ||
         (provider === 'webex' ? url.origin !== 'https://web.webex.com' || !/^\/(?:meeting|guest-join-meeting)$/.test(url.pathname) ||
@@ -199,13 +199,13 @@ export async function installMeetCapture(
       // same-origin child frame, which the top-window capture never sees.
       if (config.provider === 'google_meet' && window !== window.top) {
         try {
-          const top = window.top as unknown as {wortlautMeetReceivers?: {frameConnections?: Set<RTCPeerConnection>}};
+          const top = window.top as unknown as {meetCaptureReceivers?: {frameConnections?: Set<RTCPeerConnection>}};
           const Native = window.RTCPeerConnection;
-          if (top.wortlautMeetReceivers && typeof Native === 'function') {
-            top.wortlautMeetReceivers.frameConnections ??= new Set();
+          if (top.meetCaptureReceivers && typeof Native === 'function') {
+            top.meetCaptureReceivers.frameConnections ??= new Set();
             window.RTCPeerConnection = new Proxy(Native, {construct(target, args, newTarget) {
               const pc = Reflect.construct(target, args, newTarget) as RTCPeerConnection;
-              top.wortlautMeetReceivers?.frameConnections?.add(pc);
+              top.meetCaptureReceivers?.frameConnections?.add(pc);
               return pc;
             }});
           }
@@ -213,7 +213,7 @@ export async function installMeetCapture(
       }
       return;
     }
-    window.wortlautMeetConfig = config;
+    window.meetCaptureConfig = config;
     const connections = new Set<RTCPeerConnection>(), received = new WeakSet<RTCRtpReceiver>();
     const encodedReserved = new WeakSet<RTCPeerConnection>();
     const receiverStreams = new WeakMap<RTCRtpReceiver, string[]>();
@@ -225,8 +225,8 @@ export async function installMeetCapture(
     const dataSends: {channel: RTCDataChannel; data: unknown}[] = [];
     const remoteDescriptions: string[] = [];
     const pushDataMessage = (wrapped: unknown) => {
-      if (window.wortlautMeetReceivers.onDataMessage) {
-        window.wortlautMeetReceivers.onDataMessage(wrapped);
+      if (window.meetCaptureReceivers.onDataMessage) {
+        window.meetCaptureReceivers.onDataMessage(wrapped);
       } else if (dataMessages.length < 256) {
         dataMessages.push(wrapped);
       }
@@ -236,14 +236,14 @@ export async function installMeetCapture(
       if (hookedChannels.has(channel)) return;
       hookedChannels.add(channel);
       channel.addEventListener('message', (event) => {
-        pushDataMessage({__wortlautChannel: channel.label || 'default',
+        pushDataMessage({__meetChannel: channel.label || 'default',
           readyState: channel.readyState || 'open', data: event.data});
       });
       if (typeof channel.send === 'function') {
         channel.send = new Proxy(channel.send, {apply(sendFn, sendThis, sendArgs) {
           let payload = sendArgs[0];
-          if (window.wortlautMeetReceivers.transformDataSend) {
-            payload = window.wortlautMeetReceivers.transformDataSend(channel, payload);
+          if (window.meetCaptureReceivers.transformDataSend) {
+            payload = window.meetCaptureReceivers.transformDataSend(channel, payload);
           } else if (dataSends.length < 64) {
             dataSends.push({channel, data: payload});
           }
@@ -251,7 +251,7 @@ export async function installMeetCapture(
         }});
       }
     };
-    window.wortlautMeetReceivers = {connections, received, encodedReserved, receiverStreams,
+    window.meetCaptureReceivers = {connections, received, encodedReserved, receiverStreams,
       receiverMediaStreams, encodedFrameMeta, dataChannels, dataMessages, dataSends, remoteDescriptions};
     if (config.provider === 'google_meet') {
       // Unbranded Chromium lacks Google Chrome's Finch trial for Opus DRED/LACE
@@ -412,7 +412,7 @@ export async function installMeetCapture(
         if (typeof sdp === 'string' && sdp.length > 0 && sdp.length <= 524288 && sdp !== lastRemoteSdp) {
           lastRemoteSdp = sdp;
           if (remoteDescriptions.length < 64) remoteDescriptions.push(sdp);
-          window.wortlautMeetReceivers.onRemoteDescription?.(sdp);
+          window.meetCaptureReceivers.onRemoteDescription?.(sdp);
         }
       };
       pc.setRemoteDescription = new Proxy(pc.setRemoteDescription, {apply(fn, thisArg, sdpArgs) {
@@ -434,7 +434,7 @@ export async function installMeetCapture(
         received.add(event.receiver);
         receiverStreams.set(event.receiver, event.streams.map((stream) => stream.id));
         if (event.streams[0]) receiverMediaStreams.set(event.receiver, event.streams[0]);
-        window.wortlautMeetReceivers.observe?.(event.receiver, pc);
+        window.meetCaptureReceivers.observe?.(event.receiver, pc);
       });
       pc.addEventListener('connectionstatechange', () => {
         if (pc.connectionState === 'closed') connections.delete(pc);
@@ -453,7 +453,7 @@ export async function installMeetCapture(
               /sync|roster|participant|locus|meeting|space/i.test(reqUrl)) {
             res.clone().arrayBuffer().then((buf) => {
               if (buf.byteLength > 0 && buf.byteLength <= 262144) {
-                pushDataMessage({__wortlautChannel: 'http:fetch', readyState: 'open', data: buf});
+                pushDataMessage({__meetChannel: 'http:fetch', readyState: 'open', data: buf});
               }
             }).catch(() => {});
           }
@@ -469,7 +469,7 @@ export async function installMeetCapture(
           if ((typeof d === 'string' && d.length > 0 && d.length <= 262144) ||
               ((d instanceof ArrayBuffer || ArrayBuffer.isView(d)) &&
                 d.byteLength > 0 && d.byteLength <= 262144)) {
-            pushDataMessage({__wortlautChannel: 'ws:signaling', readyState: 'open', data: d});
+            pushDataMessage({__meetChannel: 'ws:signaling', readyState: 'open', data: d});
           }
         });
         return ws;
@@ -484,16 +484,16 @@ export async function installMeetCapture(
               if (rt === '' || rt === 'text') {
                 const txt = thisArg.responseText;
                 if (typeof txt === 'string' && txt.length > 0 && txt.length <= 262144) {
-                  pushDataMessage({__wortlautChannel: 'http:xhr', readyState: 'open', data: txt});
+                  pushDataMessage({__meetChannel: 'http:xhr', readyState: 'open', data: txt});
                 }
               } else if (rt === 'json' && thisArg.response && typeof thisArg.response === 'object') {
                 const txt = JSON.stringify(thisArg.response);
                 if (txt.length > 0 && txt.length <= 262144) {
-                  pushDataMessage({__wortlautChannel: 'http:xhr', readyState: 'open', data: txt});
+                  pushDataMessage({__meetChannel: 'http:xhr', readyState: 'open', data: txt});
                 }
               } else if (rt === 'arraybuffer' && thisArg.response instanceof ArrayBuffer &&
                   thisArg.response.byteLength > 0 && thisArg.response.byteLength <= 262144) {
-                pushDataMessage({__wortlautChannel: 'http:xhr',
+                pushDataMessage({__meetChannel: 'http:xhr',
                   readyState: 'open', data: thisArg.response});
               }
             } catch {}
@@ -509,12 +509,12 @@ export async function installMeetCapture(
           const d = event.data;
           if (!d) return;
           if (typeof d === 'string' && d.length > 0 && d.length <= 262144) {
-            pushDataMessage({__wortlautChannel: 'worker:zoom', readyState: 'open', data: d});
+            pushDataMessage({__meetChannel: 'worker:zoom', readyState: 'open', data: d});
           } else if (typeof d === 'object' && !(d instanceof ArrayBuffer) && !ArrayBuffer.isView(d)) {
             try {
               const txt = JSON.stringify(d);
               if (txt.length > 2 && txt.length <= 262144) {
-                pushDataMessage({__wortlautChannel: 'worker:zoom', readyState: 'open', data: txt});
+                pushDataMessage({__meetChannel: 'worker:zoom', readyState: 'open', data: txt});
               }
             } catch {}
           }
@@ -542,9 +542,9 @@ export async function installMeetCapture(
     }
     if (!captureFrame) throw new MeetError('webex_frame_missing');
     await captureFrame.evaluate(bundle);
-    await captureFrame.waitForFunction(() => window.wortlautMeet?.inspect().capture_ready ||
-      window.wortlautMeet?.inspect().reason, undefined, {timeout: 10000});
-    const state = await captureFrame.evaluate(() => window.wortlautMeet.inspect());
+    await captureFrame.waitForFunction(() => window.meetCapture?.inspect().capture_ready ||
+      window.meetCapture?.inspect().reason, undefined, {timeout: 10000});
+    const state = await captureFrame.evaluate(() => window.meetCapture.inspect());
     if (state.reason) throw new MeetError(state.reason);
   };
 }
@@ -760,11 +760,11 @@ export class MeetBrowser {
           await this.dismissWithoutMedia().catch(() => {});
         }
       }
-      if (await this.page.evaluate(() => [...(window.wortlautMeetReceivers?.connections ?? [])]
+      if (await this.page.evaluate(() => [...(window.meetCaptureReceivers?.connections ?? [])]
         .some(pc => pc.getSenders().some(sender => {
-          const track = sender.track as (MediaStreamTrack & {__wortlautVirtualVideo?: boolean}) | null;
+          const track = sender.track as (MediaStreamTrack & {__meetVirtualVideo?: boolean}) | null;
           if (!track || track.readyState !== 'live' || !track.enabled) return false;
-          return track.kind === 'audio' || !track.__wortlautVirtualVideo;
+          return track.kind === 'audio' || !track.__meetVirtualVideo;
         }))).catch(() => false)) {
         throw new MeetError('meet_sending_device_active');
       }
@@ -878,8 +878,8 @@ export class MeetBrowser {
   }
 
   async inspect() {
-    let state: ReturnType<NonNullable<typeof window.wortlautMeet>['inspect']> | undefined;
-    try { state = await this.page.evaluate(() => window.wortlautMeet?.inspect()); }
+    let state: ReturnType<NonNullable<typeof window.meetCapture>['inspect']> | undefined;
+    try { state = await this.page.evaluate(() => window.meetCapture?.inspect()); }
     catch { /* navigation may be in progress; classify its origin below */ }
     const url = new URL(this.page.url());
     if (url.origin === 'https://accounts.google.com') this.reason = 'auth_session_missing';
@@ -985,7 +985,7 @@ export class MeetBrowser {
       }
       if (matchedExitText && !this.exitLogged) {
         this.exitLogged = true;
-        console.log('[wortlaut-exit] ' + JSON.stringify({reason: this.reason, matched: matchedExitText}));
+        console.log('[meet-exit] ' + JSON.stringify({reason: this.reason, matched: matchedExitText}));
       }
     }
     return this.session.mergeInspectState(state, {

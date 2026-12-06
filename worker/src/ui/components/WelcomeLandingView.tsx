@@ -197,8 +197,8 @@ export function WelcomeLandingView({
                         value={tokenInput}
                         onChange={setTokenInput}
                         placeholder={tr(
-                          'wortlaut-read-… oder API-Schlüssel',
-                          'wortlaut-read-… or API key'
+                          'meet-read-… oder API-Schlüssel',
+                          'meet-read-… or API key'
                         )}
                       />
                     </div>

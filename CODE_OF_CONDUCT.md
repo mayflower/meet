@@ -39,7 +39,7 @@ Examples of unacceptable behavior include:
 ## Enforcement
 
 Instances of abusive, harassing, or otherwise unacceptable behavior may be
-reported to the project maintainers via [GitHub Security Advisories](https://github.com/mayflower/wortlaut/security/advisories/new) or organization contact channels.
+reported to the project maintainers via [GitHub Security Advisories](https://github.com/mayflower/meet/security/advisories/new) or organization contact channels.
 All complaints will be reviewed and investigated promptly and fairly.
 
 ## Attribution

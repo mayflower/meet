@@ -13,10 +13,10 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 from test_recordings import API, create, request_body
 
-from wortlaut import controller as controller_module
-from wortlaut.controller import POD_FINALIZER, controller_pass, job_body
-from wortlaut.models import Attempt, Recording
-from wortlaut.settings import get_settings
+from meet import controller as controller_module
+from meet.controller import POD_FINALIZER, controller_pass, job_body
+from meet.models import Attempt, Recording
+from meet.settings import get_settings
 
 
 @pytest.fixture
@@ -25,7 +25,7 @@ def cluster(monkeypatch):
     # database-wide, so isolate this fixture from its live scheduler while
     # retaining one shared real lock for concurrent controllers in the test.
     monkeypatch.setattr(controller_module, "SCHEDULER_LOCK", uuid.uuid4().int >> 65)
-    monkeypatch.setenv("WORTLAUT_WEBEX_SERVICE_TOKEN", "controlled-provider-not-real-webex")
+    monkeypatch.setenv("MEET_WEBEX_SERVICE_TOKEN", "controlled-provider-not-real-webex")
     get_settings.cache_clear()
     jobs, pods, secrets = {}, [], {}
     batch, core = Mock(), Mock()
@@ -121,10 +121,10 @@ def pod(job, phase="Running"):
 def test_three_providers_start_parallel_with_their_own_configuration(
     client, database, cluster, monkeypatch
 ):
-    monkeypatch.setenv("WORTLAUT_MAX_ACTIVE_MEETINGS", "3")
-    monkeypatch.setenv("WORTLAUT_ENABLE_GOOGLE_MEET", "true")
-    monkeypatch.setenv("WORTLAUT_MEET_STORAGE_STATE_SECRET", "wortlaut-meet-browser")
-    monkeypatch.setenv("WORTLAUT_ENABLE_TEAMS", "true")
+    monkeypatch.setenv("MEET_MAX_ACTIVE_MEETINGS", "3")
+    monkeypatch.setenv("MEET_ENABLE_GOOGLE_MEET", "true")
+    monkeypatch.setenv("MEET_MEET_STORAGE_STATE_SECRET", "meet-meet-browser")
+    monkeypatch.setenv("MEET_ENABLE_TEAMS", "true")
     get_settings.cache_clear()
     webex = create(client, "webex")
     meet = create(
@@ -147,7 +147,7 @@ def test_three_providers_start_parallel_with_their_own_configuration(
             assert worker["env"][-1]["valueFrom"]["secretKeyRef"]["name"] == attempt.job_name
             volumes = body["spec"]["template"]["spec"]["volumes"]
             secrets = [v["secret"]["secretName"] for v in volumes if "secret" in v]
-            assert secrets == (["wortlaut-meet-browser"] if provider == "google_meet" else [])
+            assert secrets == (["meet-meet-browser"] if provider == "google_meet" else [])
             assert worker.get("envFrom", []) == []
     waiting = create(
         client,
@@ -181,9 +181,9 @@ def test_scheduler_lock_defers_start_until_the_other_controller_releases_it(
 
 
 def test_missing_webex_access_does_not_block_meet(client, database, cluster, monkeypatch):
-    monkeypatch.delenv("WORTLAUT_WEBEX_SERVICE_TOKEN")
-    monkeypatch.setenv("WORTLAUT_ENABLE_WEBEX_BROWSER", "false")
-    monkeypatch.setenv("WORTLAUT_ENABLE_GOOGLE_MEET", "true")
+    monkeypatch.delenv("MEET_WEBEX_SERVICE_TOKEN")
+    monkeypatch.setenv("MEET_ENABLE_WEBEX_BROWSER", "false")
+    monkeypatch.setenv("MEET_ENABLE_GOOGLE_MEET", "true")
     get_settings.cache_clear()
     webex = create(client, "webex")
     # More unavailable Webex meetings than the controller's bounded start page.
@@ -526,7 +526,7 @@ def test_unobserved_job_with_pod_evidence_does_not_retry_create(client, database
 def test_secret_creation_failure_does_not_roll_back_other_provider_starts(
     client, database, cluster, monkeypatch
 ):
-    monkeypatch.setenv("WORTLAUT_ENABLE_GOOGLE_MEET", "true")
+    monkeypatch.setenv("MEET_ENABLE_GOOGLE_MEET", "true")
     get_settings.cache_clear()
     webex = create(client, "failed-secret")
     meet = create(
@@ -560,7 +560,7 @@ def test_secret_creation_failure_does_not_roll_back_other_provider_starts(
     assert failed["attempts"][0]["process_ended_at"] is not None
     assert len(cluster.jobs) == len(cluster.secrets) == 1
     assert healthy["active_attempt_id"] == str(
-        next(iter(cluster.jobs.values())).metadata.labels["wortlaut/attempt-id"]
+        next(iter(cluster.jobs.values())).metadata.labels["meet/attempt-id"]
     )
 
 
@@ -595,8 +595,8 @@ def test_lost_secret_create_response_keeps_attempt_and_adopts_its_credential(
 def test_concurrent_secret_creation_reserves_shared_capacity_before_network_call(
     client, database, cluster, monkeypatch
 ):
-    monkeypatch.setenv("WORTLAUT_MAX_ACTIVE_MEETINGS", "2")
-    monkeypatch.setenv("WORTLAUT_ENABLE_GOOGLE_MEET", "true")
+    monkeypatch.setenv("MEET_MAX_ACTIVE_MEETINGS", "2")
+    monkeypatch.setenv("MEET_ENABLE_GOOGLE_MEET", "true")
     get_settings.cache_clear()
     first = create(client, "pending-secret")
     second = create(
@@ -641,10 +641,10 @@ def test_concurrent_secret_creation_reserves_shared_capacity_before_network_call
 def test_local_process_runtime_reconciles_attempt_and_cleans_up_secret(
     client, database, tmp_path, monkeypatch
 ):
-    from wortlaut.runtime_backends import LocalProcessRuntime
+    from meet.runtime_backends import LocalProcessRuntime
 
     monkeypatch.setattr(controller_module, "SCHEDULER_LOCK", uuid.uuid4().int >> 65)
-    monkeypatch.setenv("WORTLAUT_WEBEX_SERVICE_TOKEN", "controlled-provider-not-real-webex")
+    monkeypatch.setenv("MEET_WEBEX_SERVICE_TOKEN", "controlled-provider-not-real-webex")
     get_settings.cache_clear()
 
     worker_dir = tmp_path / "worker"
@@ -682,10 +682,10 @@ def test_docker_runtime_reconciles_container_lifecycle_via_engine_api(
 ):
     import json
 
-    from wortlaut.runtime_backends import DockerRuntime
+    from meet.runtime_backends import DockerRuntime
 
     monkeypatch.setattr(controller_module, "SCHEDULER_LOCK", uuid.uuid4().int >> 65)
-    monkeypatch.setenv("WORTLAUT_WEBEX_SERVICE_TOKEN", "controlled-provider-not-real-webex")
+    monkeypatch.setenv("MEET_WEBEX_SERVICE_TOKEN", "controlled-provider-not-real-webex")
     get_settings.cache_clear()
 
     containers = {}
@@ -732,7 +732,7 @@ def test_docker_runtime_reconciles_container_lifecycle_via_engine_api(
         attempt = db.scalar(select(Attempt).where(Attempt.recording_id == uuid.UUID(recording_id)))
         assert attempt.secret_deleted_at is not None
 
-    # Verify real TCP docker-socket-proxy transport via WORTLAUT_DOCKER_HOST
+    # Verify real TCP docker-socket-proxy transport via MEET_DOCKER_HOST
     import http.server
     import threading
 
@@ -771,7 +771,7 @@ def test_docker_runtime_reconciles_container_lifecycle_via_engine_api(
     thread = threading.Thread(target=server.serve_forever, daemon=True)
     thread.start()
     try:
-        monkeypatch.setenv("WORTLAUT_DOCKER_HOST", f"tcp://127.0.0.1:{server.server_port}")
+        monkeypatch.setenv("MEET_DOCKER_HOST", f"tcp://127.0.0.1:{server.server_port}")
         get_settings.cache_clear()
         tcp_runtime = DockerRuntime(root=tmp_path / "docker-tcp-state")
         tcp_rec_id = create(client, "docker-tcp-proxy-recording")
@@ -796,7 +796,7 @@ def test_docker_runtime_reconciles_container_lifecycle_via_engine_api(
 def test_active_capturing_overtime_extends_deadline_and_k8s_job_up_to_cap(
     client, database, cluster, monkeypatch
 ):
-    monkeypatch.setenv("WORTLAUT_MAX_OVERTIME_SECONDS", "3600")
+    monkeypatch.setenv("MEET_MAX_OVERTIME_SECONDS", "3600")
     get_settings.cache_clear()
     try:
         now = datetime.now(UTC)

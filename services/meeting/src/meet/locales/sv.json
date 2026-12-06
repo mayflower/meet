@@ -1,0 +1,242 @@
+{
+  "failure_reasons": {
+    "lobby_timeout": "Tidsgränsen i väntrummet överskreds (assistenten släpptes inte in)",
+    "admission_denied": "Anslutningsbegäran nekades av värden eller mötesleverantören",
+    "prejoin_denied": "Mötesdeltagande nekades av leverantören före anslutning",
+    "human_verification_required": "Google Meet kräver mänsklig säkerhets-/CAPTCHA-kontroll",
+    "consent_required": "En samtyckesdialog i mötet blockerar automatisk anslutning",
+    "teams_auth_required": "Microsoft Teams kräver kontoinloggning (gästdeltagande inte tillåtet)",
+    "teams_verification_required": "Microsoft Teams kräver en verifieringskod",
+    "teams_prejoin_timeout": "Microsoft Teams anslutningssida laddades inte i tid",
+    "zoom_auth_required": "Zoom kräver kontoinloggning eller e-postregistrering (anonymt gästdeltagande inte tillåtet)",
+    "zoom_passcode_required": "Zoom kräver en möteskod (saknas eller ogiltig)",
+    "zoom_web_client_disabled": "Anslutning via Zooms webbklient är inaktiverad av värden",
+    "zoom_prejoin_timeout": "Zooms anslutningssida laddades inte i tid",
+    "auth_session_missing": "Inloggningssession saknas eller har gått ut",
+    "join_button_missing": "Anslutningsknappen hittades inte på mötessidan",
+    "guest_name_missing": "Fältet för gästnamn finns inte på mötessidan",
+    "guest_name_input_failed": "Kunde inte ange gästens visningsnamn",
+    "meeting_not_found": "Mötet hittades inte hos leverantören",
+    "missed": "Den planerade mötestiden hade redan passerat före start",
+    "removed": "Deltagandet avslutades av konferensen (samtalet avslutades för alla eller assistenten togs bort)",
+    "room_empty": "Mötesrummet var tomt eller tyst i 5 minuter (lämnade automatiskt)",
+    "worker_failed": "Worker-processen avslutades oväntat",
+    "worker_startup_failed": "Webbläsarstarten i workern misslyckades"
+  },
+  "privacy": {
+    "page_title": "Integritet & transparens – {assistant_name}",
+    "open_ui_btn": "Öppna webbgränssnitt →",
+    "language_label": "Språk",
+    "hero_title": "Integritets- & transparensinformation ({assistant_name})",
+    "hero_subtitle": "Deltagarinformation om automatiserad mötestranskribering i Google Meet, Microsoft Teams, Zoom och Cisco Webex.",
+    "sec1_heading": "1. Varför deltar {assistant_name} i detta möte?",
+    "sec1_body": "Assistenten {assistant_name_strong} bjöds in av en mötesdeltagare för att skapa ett skriftligt protokoll med talaridentifiering. Vid anslutning presenterar den sig i möteschatten, anger vem som bjöd in den och delar en länk till denna information.",
+    "asr_local_parakeet": "en lokal Parakeet TDT v3 ONNX-modell",
+    "asr_local_qwen3": "en lokal Qwen3-ASR-modell",
+    "asr_local_generic": "en lokal tal-till-text-modell",
+    "ai_pill_local": "100 % egen drift · Ingen överföring till extern molntjänst",
+    "ai_card_title_local": "Ingen extern moln-AI",
+    "ai_card_body_local": "Ljudinspelning och tal-till-text körs uteslutande på egen infrastruktur med {asr_local}. Inga ljud- eller transkriptionsdata skickas till externa moln.",
+    "ai_pill_query": "Egen ASR · Extern sökordsutvidgning",
+    "ai_card_title_query": "Lokal tal-till-text & AI endast för sökfrågor",
+    "ai_card_body_query": "Ljudinspelning, tal-till-text{asr_model} och lagring av protokoll körs på egen infrastruktur. Endast korta MCP-sökfrågor och aktiva ordlistetermer (aldrig ljud eller protokolltext) skickas till den konfigurerade OpenAI-kompatibla slutpunkten.",
+    "ai_pill_external": "Egen ASR · Konfigurerad extern AI-slutpunkt aktiv",
+    "ai_card_title_external": "Lokal tal-till-text & konfigurerad AI-slutpunkt",
+    "ai_card_body_external": "Ljudinspelning och tal-till-text{asr_model} körs på egen infrastruktur. För sammanfattningar efter mötet, interaktiva protokollfrågor och textutdrag från bilder skickas användarfrågor samt relevanta protokolldelar och stillbilder av delade presentationer (exkl. avböjda talare och #pause-intervall) till den OpenAI-kompatibla slutpunkt som konfigurerats av operatören.",
+    "ai_card_body_external_with_query": "Ljudinspelning och tal-till-text{asr_model} körs på egen infrastruktur. För sammanfattningar efter mötet, interaktiva protokollfrågor, textutdrag från bilder och sökordsutvidgning skickas användarfrågor samt relevanta protokolldelar och stillbilder av delade presentationer (exkl. avböjda talare och #pause-intervall) till den OpenAI-kompatibla slutpunkt som konfigurerats av operatören.",
+    "video_title_keyframes": "Inga röstprofiler & ingen kameravideo",
+    "video_body_keyframes": "Deltagarkameror och löpande video spelas aldrig in; endast stabila stillbilder (keyframes) av aktiv skärmdelning fångas för att bevara bilder och diagram. Talaridentifiering bygger helt på isolerade WebRTC-spår — aldrig på biometriska röstprofiler.",
+    "video_title_no_keyframes": "Inga röstprofiler & ingen video",
+    "video_body_no_keyframes": "Varken kameravideo eller skärmdelning spelas in. Talaridentifiering bygger helt på isolerade WebRTC-spår — aldrig på biometriska röstprofiler.",
+    "sec2_heading": "2. Åtkomstkontroll & automatisk radering",
+    "access_label": "Åtkomst till protokoll:",
+    "access_body": "Som standard kan bara den som bjöd in assistenten och bekräftade kalendergäster (samt mottagare av en uttrycklig skrivskyddad delningslänk) läsa transkriberingen.",
+    "email_label": "E-postutskick av protokoll:",
+    "email_body": "När e-postleverans är aktiverad på denna instans får inbjudarna protokollet en gång via e-mail när transkriberingen är klar. Interna mottagare får en inloggningsskyddad länk till webbgränssnittet (utan inbäddade tokens); externa e-postmeddelanden innehåller inga webblänkar.",
+    "raw_audio_label": "Råljud:",
+    "raw_audio_body": "Tillfälliga PCM-segment per talare används enbart för asynkron transkribering och raderas automatiskt efter {audio_hours_strong}.",
+    "audio_hours_unit": "{hours} timmar",
+    "transcript_days_unit": "{days} dagar",
+    "retention_keyframes_label": "Transkriberingar, skärmdumpar & exporter:",
+    "retention_keyframes_body": "Färdiga transkriberingar och sparade skärmdumpar löper ut automatiskt efter {transcript_days_strong} och kan raderas omedelbart när som helst.",
+    "retention_no_keyframes_label": "Transkriberingar & exporter:",
+    "retention_no_keyframes_body": "Färdiga transkriberingar löper ut automatiskt efter {transcript_days_strong} och kan raderas omedelbart när som helst.",
+    "sec3_heading": "3. Individuellt chat-opt-out & stoppa inspelning",
+    "optout_label": "Uteslut endast dina egna uttalanden (Chat Opt-out):",
+    "optout_intro": "Skriv helt enkelt {kbd_no} eller {kbd_opt_out} i möteschatten när som helst under samtalet.",
+    "optout_effect_keyframes": "{assistant_name} kasserar genast ditt ljudspår och din skärmdelning samt raderar alla tidigare fångade uttalanden och skärmdumpar från dig, medan transkriberingen fortsätter för övriga.",
+    "optout_effect_no_keyframes": "{assistant_name} kasserar genast ditt ljudspår och raderar alla tidigare fångade uttalanden från dig, medan transkriberingen fortsätter för övriga.",
+    "pause_label": "Off-the-record-paus:",
+    "pause_body": "Skriv {kbd_pause} i möteschatten för att omedelbart pausa ljud- och skärminspelning (videorutan visar ”OFF THE RECORD” och media kasseras i minnet) tills {kbd_resume} skickas.",
+    "stop_label": "Stoppa hela inspelningen:",
+    "stop_body": "Ta bort {assistant_name_strong} från deltagarlistan eller avbryt/radera inspelningen i {ui_link}.",
+    "ui_link_text": "meet Web-UI"
+  },
+  "oauth": {
+    "consent_title": "Godkänn MCP-åtkomst – {assistant_name}",
+    "consent_heading": "Anslut {client_name} till {assistant_name}?",
+    "consent_subtitle": "Denna AI- / MCP-klient begär autentiserad åtkomst till dina möten.",
+    "signed_in_label": "Inloggad som",
+    "callback_label": "Klient-callback",
+    "read_title": "Läs möten, transkriberingar & kalender (mcp:read)",
+    "read_desc": "Sök i tillgängliga inspelningar och läs ordagranna transkriberingar, sammanfattningar, exporter och kommande kalenderhändelser.",
+    "write_title": "Schemalägg inspelningar & redigera protokoll (mcp:write)",
+    "write_desc": "Starta eller avbryt inspelningar, uppdatera talarnamn/ordlista, generera sammanfattningar och växla automatisk kalenderinspelning.",
+    "token_label": "Instansens API-nyckel eller sessionstoken",
+    "token_placeholder": "Klistra in MEET_API_TOKEN (OIDC är inte aktiverat på denna instans)",
+    "allow_label": "Godkänn klient",
+    "deny_label": "Avbryt",
+    "revoke_hint": "Du kan när som helst granska och återkalla anslutna MCP-klienter i meet Web-UI under ”MCP & AI-klienter”.",
+    "invalid_token_error": "Ogiltig API-nyckel eller sessionstoken.",
+    "chooser_title": "Logga in – {assistant_name}",
+    "chooser_heading": "Logga in för att ansluta {client_name}",
+    "chooser_subtitle": "Välj din identitetsleverantör för att fortsätta.",
+    "sign_in_with": "Logga in med {provider_label}"
+  },
+  "mail": {
+    "subject_with_title": "meet · Protokoll: {title} ({date_short})",
+    "subject_no_title": "meet · Protokoll ({provider}, {date_short})",
+    "fallback_title": "Möte ({provider})",
+    "speaker_fallback": "Talare",
+    "topic_fallback": "Ämne",
+    "owner_fallback": "Team",
+    "notice_capture_anomaly": "Deltagare signalerades i rummet, men inga aktiva röstpaket togs emot (möjligt inspelningsproblem).",
+    "notice_audio_gaps": "Korta ljudavbrott uppstod under inspelningen.",
+    "notice_failed_asr": "Vissa ljudavsnitt kunde inte transkriberas fullständigt.",
+    "provenance_result_recipient": "Du får detta e-postmeddelande som konfigurerad protokollmottagare för denna meet-instans.",
+    "provenance_inviter": "Du får detta e-postmeddelande eftersom du schemalade meet för detta möte.",
+    "attach_raw_plain": "Bilagor: Markdown (.md), Text (.txt), Undertexter (.vtt), Rådata (.json)",
+    "attach_raw_html_label": "Bifogade filer:",
+    "attach_raw_html_body": "Markdown-protokoll ({md}), texttranskribering ({txt}), undertexter ({vtt}) och strukturerad metadata ({json}).",
+    "attach_zip_plain": "Bilagor: Alla fyra fullständiga exporter (.md, .txt, .vtt, .json) finns i ZIP-bilagan.",
+    "attach_zip_html_body": "Alla fyra fullständiga exporter ({md}, {txt}, {vtt}, {json}) ligger samlade i ZIP-bilagan.",
+    "attach_limit_html_label": "Information om bilagor:",
+    "attach_limit_internal_plain": "De fullständiga exporterna överskrider storleksgränsen för bilagor. Öppna hela protokollet i webbvyn:\n{url}",
+    "attach_limit_internal_html": "De fullständiga exporterna överskrider storleksgränsen för bilagor och bifogades inte. Öppna hela protokollet via knappen ovan i webbvyn.",
+    "attach_limit_external": "De fullständiga exporterna överskrider storleksgränsen för bilagor och bifogades inte. Kontakta mötesorganisatören vid behov.",
+    "transcript_heading_upper": "TRANSKRIBERING",
+    "transcript_heading": "Transkribering",
+    "transcript_empty": "Inga talade textsegment upptäcktes under inspelningsperioden.",
+    "pause_from": "från {ts}",
+    "pause_label": "Off-the-record-paus",
+    "transcript_truncated_internal_plain": "… Fullständig transkribering finns i det bifogade Markdown-dokumentet (.md) samt i webbvyn.",
+    "transcript_truncated_external_plain": "… Fullständig transkribering finns i det bifogade Markdown-dokumentet (.md).",
+    "transcript_truncated_internal_html": "Fullständig transkribering i det bifogade Markdown-dokumentet ({md}) eller i den interaktiva webbvyn.",
+    "transcript_truncated_external_html": "Fullständig transkribering i det bifogade Markdown-dokumentet ({md}).",
+    "summary_and_actions_heading": "Sammanfattning & uppgifter",
+    "summary_heading_upper": "SAMMANFATTNING",
+    "decisions_heading": "Beslut",
+    "topics_heading": "Ämnen & resultat",
+    "due_label": "(Förfaller: {due})",
+    "todo_heading": "Att göra",
+    "todo_heading_upper": "ATT GÖRA",
+    "todo_empty": "Inga öppna uppgifter överenskomna.",
+    "speakers_heading": "Talarandelar",
+    "speakers_heading_upper": "TALARANDELAR",
+    "speech_summary": "{duration} ({count} talare)",
+    "speech_summary_empty": "Ljud inspelat (inga talsegment upptäckta)",
+    "plain_header": "PROTOKOLL · {title}",
+    "label_platform": "Plattform:",
+    "label_period": "Tid:",
+    "label_speech": "Taltid:",
+    "label_web_view": "Webbvy:",
+    "notices_heading_plain": "Sessionsanteckningar:",
+    "notices_heading_html": "Sessionsmeddelande",
+    "slide_singular": "{count} delad bild",
+    "slide_plural": "{count} delade bilder",
+    "cta_open_browser": "Öppna protokoll i webbläsaren →"
+  },
+  "chat_intro": {
+    "default_inviter": "en deltagare",
+    "with_keyframes": "{bot_label} ({who}) transkriberar detta samtal (+ presentationsbilder, inga kameror). Chatt: \"no\" / \"opt out\" | #pause / #resume. Info: {privacy_url}",
+    "without_keyframes": "{bot_label} ({who}) transkriberar detta samtal. Chatt: \"no\" / \"opt out\" | #pause / #resume. Info: {privacy_url}"
+  },
+  "live_transcript": {
+    "share_audio": "Skärmdelning",
+    "participant": "Deltagare"
+  },
+  "templates": {
+    "default": {
+      "name": "Standardprotokoll",
+      "when_to_use": "Allmänna möten utan särskilt format — fria ämnesblock med beslut och uppgifter.",
+      "summary_guidance": "",
+      "sections": []
+    },
+    "scrum_daily": {
+      "name": "Scrum Daily",
+      "when_to_use": "Korta dagliga standups med status per person, hinder och parkerade ämnen.",
+      "summary_guidance": "Sammanfatta sprintens framsteg, kritiska hinder och dagens viktigaste prioriteringar i 2–3 korta meningar.",
+      "sections": [
+        {
+          "title": "Status & framsteg",
+          "instruction": "Sammanfatta varje talares slutförda arbete och nästa fokus inklusive nämnda ärende- eller PR-nummer."
+        },
+        {
+          "title": "Hinder & beroenden",
+          "instruction": "Lista alla hinder, väntande granskningar, miljöproblem eller externa beroenden och vem som berörs."
+        },
+        {
+          "title": "Parkering & uppföljning",
+          "instruction": "Fånga ämnen som medvetet skjutits upp från daily till separata diskussioner."
+        }
+      ]
+    },
+    "architecture_review": {
+      "name": "Arkitekturgranskning",
+      "when_to_use": "Tekniska design-, RFC- eller arkitekturgranskningar om kontext, avvägningar och risker.",
+      "summary_guidance": "Sammanfatta kort arkitekturproblemet, vald riktning och de viktigaste avvägningarna.",
+      "sections": [
+        {
+          "title": "Kontext & mål",
+          "instruction": "Beskriv det tekniska problemet, berörda tjänster/komponenter och centrala krav eller begränsningar."
+        },
+        {
+          "title": "Alternativ & avvägningar",
+          "instruction": "Jämför diskuterade lösningar och deras för- och nackdelar (prestanda, drift, kostnad, säkerhet)."
+        },
+        {
+          "title": "Risker & öppna frågor",
+          "instruction": "Dokumentera olösta tekniska risker, migrationsfall och öppna frågor som behöver valideras."
+        }
+      ]
+    },
+    "customer_discovery": {
+      "name": "Kundsamtal",
+      "when_to_use": "Kund-discovery, kravinsamling eller produktfeedback med fokus på behov, invändningar och nästa steg.",
+      "summary_guidance": "Sammanfatta kort kundens läge, viktigaste krav och samtalets konkreta utfall.",
+      "sections": [
+        {
+          "title": "Kundkontext & krav",
+          "instruction": "Fånga kundens nuvarande upplägg, centrala användningsfall, prioriteringar och önskade funktioner."
+        },
+        {
+          "title": "Utmaningar & invändningar",
+          "instruction": "Anteckna frustrationer med nuvarande verktyg, farhågor (säkerhet, regelefterlevnad, integration, budget) och öppna frågor."
+        },
+        {
+          "title": "Tidplan & nästa steg",
+          "instruction": "Notera angivna tidsramar, intressenter och avtalade demos, offerter eller utvärderingar."
+        }
+      ]
+    },
+    "retrospective": {
+      "name": "Retrospektiv",
+      "when_to_use": "Sprint- eller projektretrospektiver över framgångar, friktionspunkter och konkreta förbättringar.",
+      "summary_guidance": "Sammanfatta huvudinsikter, återkommande friktion och prioriterade förbättringsåtaganden.",
+      "sections": [
+        {
+          "title": "Vad som gick bra",
+          "instruction": "Sammanfatta positiva resultat, effektiva arbetssätt och teamets framgångar."
+        },
+        {
+          "title": "Vad som kan förbättras",
+          "instruction": "Lista sakligt flaskhalsar, processfriktion och grundorsaker."
+        },
+        {
+          "title": "Experiment & förbättringar",
+          "instruction": "Dokumentera avtalade processändringar eller experiment för nästa cykel."
+        }
+      ]
+    }
+  }
+}

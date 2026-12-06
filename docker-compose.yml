@@ -1,8 +1,8 @@
-name: wortlaut
+name: meet
 
 networks:
-  wortlaut:
-    name: wortlaut
+  meet:
+    name: meet
   docker-control:
     internal: true
 
@@ -15,15 +15,15 @@ services:
   postgres:
     image: postgres:17.12-bookworm
     restart: unless-stopped
-    networks: [wortlaut]
+    networks: [meet]
     environment:
-      POSTGRES_USER: wortlaut
-      POSTGRES_PASSWORD: ${WORTLAUT_POSTGRES_PASSWORD:-wortlaut-local-db}
-      POSTGRES_DB: wortlaut
+      POSTGRES_USER: meet
+      POSTGRES_PASSWORD: ${MEET_POSTGRES_PASSWORD:-meet-local-db}
+      POSTGRES_DB: meet
     volumes:
       - postgres-data:/var/lib/postgresql/data
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U wortlaut -d wortlaut"]
+      test: ["CMD-SHELL", "pg_isready -U meet -d meet"]
       interval: 5s
       timeout: 3s
       retries: 10
@@ -31,36 +31,36 @@ services:
   rustfs:
     image: rustfs/rustfs:1.0.6
     restart: unless-stopped
-    networks: [wortlaut]
+    networks: [meet]
     command: ["/data"]
     environment:
-      RUSTFS_ACCESS_KEY: ${WORTLAUT_S3_ACCESS_KEY:-wortlaut-s3}
-      RUSTFS_SECRET_KEY: ${WORTLAUT_S3_SECRET_KEY:-wortlaut-s3-secret}
+      RUSTFS_ACCESS_KEY: ${MEET_S3_ACCESS_KEY:-meet-s3}
+      RUSTFS_SECRET_KEY: ${MEET_S3_SECRET_KEY:-meet-s3-secret}
       RUSTFS_OBS_LOG_DIRECTORY: ""
     volumes:
       - rustfs-data:/data
 
   asr:
-    image: ${WORTLAUT_ASR_IMAGE:-ghcr.io/mayflower/wortlaut-asr-cpu:${WORTLAUT_IMAGE_TAG:-latest}}
+    image: ${MEET_ASR_IMAGE:-ghcr.io/mayflower/meet-asr-cpu:${MEET_IMAGE_TAG:-latest}}
     build:
       context: .
-      dockerfile: ${WORTLAUT_ASR_DOCKERFILE:-services/asr/Dockerfile.cpu}
+      dockerfile: ${MEET_ASR_DOCKERFILE:-services/asr/Dockerfile.cpu}
     restart: unless-stopped
-    networks: [wortlaut]
+    networks: [meet]
     environment:
-      WORTLAUT_ASR_TOKEN: ${WORTLAUT_ASR_TOKEN:-wortlaut-local-asr-token}
-      WORTLAUT_ASR_BACKEND: ${WORTLAUT_ASR_BACKEND:-parakeet}
-      WORTLAUT_ASR_DEVICE: ${WORTLAUT_ASR_DEVICE:-cpu}
-      WORTLAUT_ASR_QUANTIZATION: ${WORTLAUT_ASR_QUANTIZATION:-auto}
-      WORTLAUT_ASR_ALLOW_CPU: ${WORTLAUT_ASR_ALLOW_CPU:-true}
-      WORTLAUT_ASR_MODEL_REPO: ${WORTLAUT_ASR_MODEL_REPO:-}
-      WORTLAUT_ASR_MODEL_REVISION: ${WORTLAUT_ASR_MODEL_REVISION:-}
-      WORTLAUT_ASR_LANGUAGES: ${WORTLAUT_ASR_LANGUAGES:-*}
+      MEET_ASR_TOKEN: ${MEET_ASR_TOKEN:-meet-local-asr-token}
+      MEET_ASR_BACKEND: ${MEET_ASR_BACKEND:-parakeet}
+      MEET_ASR_DEVICE: ${MEET_ASR_DEVICE:-cpu}
+      MEET_ASR_QUANTIZATION: ${MEET_ASR_QUANTIZATION:-auto}
+      MEET_ASR_ALLOW_CPU: ${MEET_ASR_ALLOW_CPU:-true}
+      MEET_ASR_MODEL_REPO: ${MEET_ASR_MODEL_REPO:-}
+      MEET_ASR_MODEL_REVISION: ${MEET_ASR_MODEL_REVISION:-}
+      MEET_ASR_LANGUAGES: ${MEET_ASR_LANGUAGES:-*}
     volumes:
       - model-cache:/model-cache
 
   worker-image:
-    image: ghcr.io/mayflower/wortlaut-worker:${WORTLAUT_IMAGE_TAG:-latest}
+    image: ghcr.io/mayflower/meet-worker:${MEET_IMAGE_TAG:-latest}
     build:
       context: .
       dockerfile: services/worker/Dockerfile
@@ -90,12 +90,12 @@ services:
       NETWORKS: "0"
 
   meeting:
-    image: ghcr.io/mayflower/wortlaut-meeting:${WORTLAUT_IMAGE_TAG:-latest}
+    image: ghcr.io/mayflower/meet-meeting:${MEET_IMAGE_TAG:-latest}
     build:
       context: .
       dockerfile: services/meeting/Dockerfile
     restart: unless-stopped
-    networks: [wortlaut, docker-control]
+    networks: [meet, docker-control]
     security_opt:
       - no-new-privileges:true
     cap_drop:
@@ -110,55 +110,55 @@ services:
       worker-image:
         condition: service_completed_successfully
     ports:
-      - "${WORTLAUT_PORT:-34601}:8000"
+      - "${MEET_PORT:-34601}:8000"
     environment:
-      WORTLAUT_DATABASE_URL: postgresql+psycopg://wortlaut:${WORTLAUT_POSTGRES_PASSWORD:-wortlaut-local-db}@postgres:5432/wortlaut
-      WORTLAUT_API_TOKEN: ${WORTLAUT_API_TOKEN:-wortlaut-local-admin-token}
-      WORTLAUT_ENCRYPTION_KEY: ${WORTLAUT_ENCRYPTION_KEY:-}
-      WORTLAUT_API_URL: ${WORTLAUT_API_URL:-http://meeting:8000/}
-      WORTLAUT_PUBLIC_URL: ${WORTLAUT_PUBLIC_URL:-http://localhost:${WORTLAUT_PORT:-34601}/}
-      WORTLAUT_SDK_PAGE_URL: ${WORTLAUT_SDK_PAGE_URL:-http://meeting:8000/sdk/}
-      WORTLAUT_S3_ENDPOINT: http://rustfs:9000
-      WORTLAUT_S3_ACCESS_KEY: ${WORTLAUT_S3_ACCESS_KEY:-wortlaut-s3}
-      WORTLAUT_S3_SECRET_KEY: ${WORTLAUT_S3_SECRET_KEY:-wortlaut-s3-secret}
-      WORTLAUT_S3_CREATE_BUCKET: "true"
-      WORTLAUT_ASR_URL: http://asr:8000
-      WORTLAUT_ASR_TOKEN: ${WORTLAUT_ASR_TOKEN:-wortlaut-local-asr-token}
-      WORTLAUT_ENABLE_CONTROLLER: "true"
-      WORTLAUT_CONTROLLER_BACKEND: "docker"
-      WORTLAUT_DOCKER_HOST: "tcp://docker-proxy:2375"
-      WORTLAUT_DOCKER_NETWORK: "wortlaut"
-      WORTLAUT_WORKER_IMAGE: "ghcr.io/mayflower/wortlaut-worker:${WORTLAUT_IMAGE_TAG:-latest}"
-      WORTLAUT_ENABLE_GOOGLE_MEET: ${WORTLAUT_ENABLE_GOOGLE_MEET:-true}
-      WORTLAUT_ENABLE_TEAMS: ${WORTLAUT_ENABLE_TEAMS:-true}
-      WORTLAUT_ENABLE_ZOOM: ${WORTLAUT_ENABLE_ZOOM:-true}
-      WORTLAUT_ZOOM_LOCALE: ${WORTLAUT_ZOOM_LOCALE:-en-US}
-      WORTLAUT_ENABLE_WEBEX_BROWSER: ${WORTLAUT_ENABLE_WEBEX_BROWSER:-true}
-      WORTLAUT_ENABLE_KEYFRAMES: ${WORTLAUT_ENABLE_KEYFRAMES:-true}
-      WORTLAUT_ASR_LANGUAGES: ${WORTLAUT_ASR_LANGUAGES:-*}
-      WORTLAUT_ASR_GLOSSARY: ${WORTLAUT_ASR_GLOSSARY:-}
-      WORTLAUT_DEFAULT_LOCALE: ${WORTLAUT_DEFAULT_LOCALE:-en}
-      WORTLAUT_OIDC_ISSUER: ${WORTLAUT_OIDC_ISSUER:-}
-      WORTLAUT_OIDC_CLIENT_ID: ${WORTLAUT_OIDC_CLIENT_ID:-wortlaut}
-      WORTLAUT_OIDC_CLIENT_SECRET: ${WORTLAUT_OIDC_CLIENT_SECRET:-}
-      WORTLAUT_OIDC_DISPLAY_NAME: ${WORTLAUT_OIDC_DISPLAY_NAME:-}
-      WORTLAUT_ENTRA_AUTH_CLIENT_ID: ${WORTLAUT_ENTRA_AUTH_CLIENT_ID:-}
-      WORTLAUT_ENTRA_AUTH_CLIENT_SECRET: ${WORTLAUT_ENTRA_AUTH_CLIENT_SECRET:-}
-      WORTLAUT_ENTRA_AUTH_TENANT_ID: ${WORTLAUT_ENTRA_AUTH_TENANT_ID:-}
-      WORTLAUT_ENTRA_AUTH_ALLOWED_TENANTS: ${WORTLAUT_ENTRA_AUTH_ALLOWED_TENANTS:-[]}
-      WORTLAUT_GOOGLE_AUTH_CLIENT_ID: ${WORTLAUT_GOOGLE_AUTH_CLIENT_ID:-}
-      WORTLAUT_GOOGLE_AUTH_CLIENT_SECRET: ${WORTLAUT_GOOGLE_AUTH_CLIENT_SECRET:-}
-      WORTLAUT_OIDC_ALLOWED_DOMAINS: ${WORTLAUT_OIDC_ALLOWED_DOMAINS:-[]}
-      WORTLAUT_OIDC_ADMIN_EMAILS: ${WORTLAUT_OIDC_ADMIN_EMAILS:-[]}
-      WORTLAUT_GOOGLE_CALENDAR_CLIENT_ID: ${WORTLAUT_GOOGLE_CALENDAR_CLIENT_ID:-}
-      WORTLAUT_GOOGLE_CALENDAR_CLIENT_SECRET: ${WORTLAUT_GOOGLE_CALENDAR_CLIENT_SECRET:-}
-      WORTLAUT_MICROSOFT_CALENDAR_CLIENT_ID: ${WORTLAUT_MICROSOFT_CALENDAR_CLIENT_ID:-}
-      WORTLAUT_MICROSOFT_CALENDAR_CLIENT_SECRET: ${WORTLAUT_MICROSOFT_CALENDAR_CLIENT_SECRET:-}
-      WORTLAUT_MICROSOFT_CALENDAR_TENANT_ID: ${WORTLAUT_MICROSOFT_CALENDAR_TENANT_ID:-common}
-      WORTLAUT_ENABLE_LLM_SUMMARY: ${WORTLAUT_ENABLE_LLM_SUMMARY:-false}
-      WORTLAUT_OLLAMA_URL: ${WORTLAUT_OLLAMA_URL:-}
-      WORTLAUT_OLLAMA_MODEL: ${WORTLAUT_OLLAMA_MODEL:-qwen3.8:latest}
-      WORTLAUT_OPENAI_BASE_URL: ${WORTLAUT_OPENAI_BASE_URL:-}
-      WORTLAUT_OPENAI_API_KEY: ${WORTLAUT_OPENAI_API_KEY:-}
-      WORTLAUT_OPENAI_MODEL: ${WORTLAUT_OPENAI_MODEL:-gpt-4o-mini}
-      WORTLAUT_OPENAI_TIMEOUT_SECONDS: ${WORTLAUT_OPENAI_TIMEOUT_SECONDS:-120}
+      MEET_DATABASE_URL: postgresql+psycopg://meet:${MEET_POSTGRES_PASSWORD:-meet-local-db}@postgres:5432/meet
+      MEET_API_TOKEN: ${MEET_API_TOKEN:-meet-local-admin-token}
+      MEET_ENCRYPTION_KEY: ${MEET_ENCRYPTION_KEY:-}
+      MEET_API_URL: ${MEET_API_URL:-http://meeting:8000/}
+      MEET_PUBLIC_URL: ${MEET_PUBLIC_URL:-http://localhost:${MEET_PORT:-34601}/}
+      MEET_SDK_PAGE_URL: ${MEET_SDK_PAGE_URL:-http://meeting:8000/sdk/}
+      MEET_S3_ENDPOINT: http://rustfs:9000
+      MEET_S3_ACCESS_KEY: ${MEET_S3_ACCESS_KEY:-meet-s3}
+      MEET_S3_SECRET_KEY: ${MEET_S3_SECRET_KEY:-meet-s3-secret}
+      MEET_S3_CREATE_BUCKET: "true"
+      MEET_ASR_URL: http://asr:8000
+      MEET_ASR_TOKEN: ${MEET_ASR_TOKEN:-meet-local-asr-token}
+      MEET_ENABLE_CONTROLLER: "true"
+      MEET_CONTROLLER_BACKEND: "docker"
+      MEET_DOCKER_HOST: "tcp://docker-proxy:2375"
+      MEET_DOCKER_NETWORK: "meet"
+      MEET_WORKER_IMAGE: "ghcr.io/mayflower/meet-worker:${MEET_IMAGE_TAG:-latest}"
+      MEET_ENABLE_GOOGLE_MEET: ${MEET_ENABLE_GOOGLE_MEET:-true}
+      MEET_ENABLE_TEAMS: ${MEET_ENABLE_TEAMS:-true}
+      MEET_ENABLE_ZOOM: ${MEET_ENABLE_ZOOM:-true}
+      MEET_ZOOM_LOCALE: ${MEET_ZOOM_LOCALE:-en-US}
+      MEET_ENABLE_WEBEX_BROWSER: ${MEET_ENABLE_WEBEX_BROWSER:-true}
+      MEET_ENABLE_KEYFRAMES: ${MEET_ENABLE_KEYFRAMES:-true}
+      MEET_ASR_LANGUAGES: ${MEET_ASR_LANGUAGES:-*}
+      MEET_ASR_GLOSSARY: ${MEET_ASR_GLOSSARY:-}
+      MEET_DEFAULT_LOCALE: ${MEET_DEFAULT_LOCALE:-en}
+      MEET_OIDC_ISSUER: ${MEET_OIDC_ISSUER:-}
+      MEET_OIDC_CLIENT_ID: ${MEET_OIDC_CLIENT_ID:-meet}
+      MEET_OIDC_CLIENT_SECRET: ${MEET_OIDC_CLIENT_SECRET:-}
+      MEET_OIDC_DISPLAY_NAME: ${MEET_OIDC_DISPLAY_NAME:-}
+      MEET_ENTRA_AUTH_CLIENT_ID: ${MEET_ENTRA_AUTH_CLIENT_ID:-}
+      MEET_ENTRA_AUTH_CLIENT_SECRET: ${MEET_ENTRA_AUTH_CLIENT_SECRET:-}
+      MEET_ENTRA_AUTH_TENANT_ID: ${MEET_ENTRA_AUTH_TENANT_ID:-}
+      MEET_ENTRA_AUTH_ALLOWED_TENANTS: ${MEET_ENTRA_AUTH_ALLOWED_TENANTS:-[]}
+      MEET_GOOGLE_AUTH_CLIENT_ID: ${MEET_GOOGLE_AUTH_CLIENT_ID:-}
+      MEET_GOOGLE_AUTH_CLIENT_SECRET: ${MEET_GOOGLE_AUTH_CLIENT_SECRET:-}
+      MEET_OIDC_ALLOWED_DOMAINS: ${MEET_OIDC_ALLOWED_DOMAINS:-[]}
+      MEET_OIDC_ADMIN_EMAILS: ${MEET_OIDC_ADMIN_EMAILS:-[]}
+      MEET_GOOGLE_CALENDAR_CLIENT_ID: ${MEET_GOOGLE_CALENDAR_CLIENT_ID:-}
+      MEET_GOOGLE_CALENDAR_CLIENT_SECRET: ${MEET_GOOGLE_CALENDAR_CLIENT_SECRET:-}
+      MEET_MICROSOFT_CALENDAR_CLIENT_ID: ${MEET_MICROSOFT_CALENDAR_CLIENT_ID:-}
+      MEET_MICROSOFT_CALENDAR_CLIENT_SECRET: ${MEET_MICROSOFT_CALENDAR_CLIENT_SECRET:-}
+      MEET_MICROSOFT_CALENDAR_TENANT_ID: ${MEET_MICROSOFT_CALENDAR_TENANT_ID:-common}
+      MEET_ENABLE_LLM_SUMMARY: ${MEET_ENABLE_LLM_SUMMARY:-false}
+      MEET_OLLAMA_URL: ${MEET_OLLAMA_URL:-}
+      MEET_OLLAMA_MODEL: ${MEET_OLLAMA_MODEL:-qwen3.8:latest}
+      MEET_OPENAI_BASE_URL: ${MEET_OPENAI_BASE_URL:-}
+      MEET_OPENAI_API_KEY: ${MEET_OPENAI_API_KEY:-}
+      MEET_OPENAI_MODEL: ${MEET_OPENAI_MODEL:-gpt-4o-mini}
+      MEET_OPENAI_TIMEOUT_SECONDS: ${MEET_OPENAI_TIMEOUT_SECONDS:-120}

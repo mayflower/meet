@@ -89,14 +89,14 @@ export function writeNavStateToHash(
 export function getFailureReasons(lang?: UiLang): Record<string, string> {
   return localizeFailureReasonsMap(
     lang ?? getCurrentLang(),
-    window.__WORTLAUT_BOOT__?.failureReasons
+    window.__MEET_BOOT__?.failureReasons
   );
 }
 
 export function getInstanceInfo(): InstanceInfo {
   return (
-    window.__WORTLAUT_BOOT__?.instance || {
-      assistantName: 'wortlaut',
+    window.__MEET_BOOT__?.instance || {
+      assistantName: 'Meet',
       botEmail: null,
       providers: {
         google_meet: true,

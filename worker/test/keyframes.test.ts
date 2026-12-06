@@ -221,7 +221,7 @@ test('KeyframeTransport retries 503, halts without retry on 409 limit, and bound
     assert.equal(lastHeaders.authorization, 'Bearer secret-cred');
     assert.equal(lastHeaders['x-worker-id'], 'worker-1');
     const decodedHeader = JSON.parse(
-      Buffer.from(String(lastHeaders['x-wortlaut-keyframe']), 'base64url').toString('utf8'),
+      Buffer.from(String(lastHeaders['x-meet-keyframe']), 'base64url').toString('utf8'),
     );
     assert.equal(decodedHeader.participant_id, 'spaces/m1/devices/1');
 
@@ -329,7 +329,7 @@ test('browser sampler: settle window, 1.5s transient rejection, 5s cooldown, and
       // Set up a real loopback WebRTC connection with:
       //  - 1 audio track (so AudioCapture is actively running)
       //  - 1 participant camera video track (NO a=content:slides, attached to regular tile)
-      //  - 1 wortlaut virtual video track (__wortlautVirtualVideo = true)
+      //  - 1 meet virtual video track (__meetVirtualVideo = true)
       const sender = new RTCPeerConnection({iceServers: []});
       const receiver = new RTCPeerConnection({iceServers: []});
       sender.onicecandidate = (e) => {
@@ -402,7 +402,7 @@ test('browser sampler: settle window, 1.5s transient rejection, 5s cooldown, and
 
       // Wait 3.3s across >= 3 sampler ticks: camera track MUST emit 0 keyframes and increment dropped_unverified!
       await new Promise((r) => setTimeout(r, 3300));
-      const afterCameraInspect = window.wortlautMeet.inspect();
+      const afterCameraInspect = window.meetCapture.inspect();
 
       // Now add a 4K (3840x2160) screencast track negotiated with a=content:slides!
       const slideCanvas = document.createElement('canvas');
@@ -474,10 +474,10 @@ test('browser sampler: settle window, 1.5s transient rejection, 5s cooldown, and
         await new Promise((r) => setTimeout(r, 50));
       }
 
-      const beforeClock = window.wortlautMeet.inspect().audio_clock;
+      const beforeClock = window.meetCapture.inspect().audio_clock;
 
       await new Promise((r) => setTimeout(r, 3800));
-      const afterSlide1 = window.wortlautMeet.inspect();
+      const afterSlide1 = window.meetCapture.inspect();
 
       // Simulate a 1.2s transient window switch (1 tick), then revert to Slide 1: must NOT emit!
       currentSlideDraw = drawTransientWindow;
@@ -486,19 +486,19 @@ test('browser sampler: settle window, 1.5s transient rejection, 5s cooldown, and
       currentSlideDraw = drawSlide1;
       currentSlideDraw();
       await new Promise((r) => setTimeout(r, 2200));
-      const afterTransient = window.wortlautMeet.inspect();
+      const afterTransient = window.meetCapture.inspect();
 
       // Switch to Slide 2 and hold steady until both 4-tick subsequent settle AND 5s cooldown complete
       currentSlideDraw = drawSlide2;
       currentSlideDraw();
       await new Promise((r) => setTimeout(r, 5800));
-      const afterSlide2 = window.wortlautMeet.inspect();
+      const afterSlide2 = window.meetCapture.inspect();
 
       // Closing a modal back to already-captured Slide 1 must NOT emit a duplicate board screenshot!
       currentSlideDraw = drawSlide1;
       currentSlideDraw();
       await new Promise((r) => setTimeout(r, 5200));
-      const afterReturnSlide1 = window.wortlautMeet.inspect();
+      const afterReturnSlide1 = window.meetCapture.inspect();
 
       // Google Meet viewport transition regression: a data-requested-participant-id slot pointing to
       // Maria while its inner nameplate still shows Alice must never overwrite Maria's participant_name.
@@ -507,7 +507,7 @@ test('browser sampler: settle window, 1.5s transient rejection, 5s cooldown, and
       mariaTile.setAttribute('data-participant-name', 'Maren Keller');
       mariaTile.setAttribute('data-ssrc', '537001');
       document.body.append(mariaTile);
-      window.wortlautMeet.inspect();
+      window.meetCapture.inspect();
 
       const viewportSlot = document.createElement('div');
       viewportSlot.setAttribute('data-requested-participant-id', 'spaces/meet/devices/maria');
@@ -516,14 +516,14 @@ test('browser sampler: settle window, 1.5s transient rejection, 5s cooldown, and
       staleLabel.textContent = 'Alice';
       viewportSlot.append(staleLabel);
       document.body.append(viewportSlot);
-      const afterViewportFlap = window.wortlautMeet.inspect();
+      const afterViewportFlap = window.meetCapture.inspect();
       const mariaEntry = afterViewportFlap.participant_sources.sources.find(
         (s: {participant_id: string}) => s.participant_id === 'spaces/meet/devices/maria',
       );
 
       clearInterval(keepCamPushing);
       clearInterval(keepPushing);
-      await window.wortlautMeet.stop();
+      await window.meetCapture.stop();
       sender.close();
       receiver.close();
       await audioCtx.close();
@@ -632,7 +632,7 @@ test('browser sampler: settle window, 1.5s transient rejection, 5s cooldown, and
 
       // Wait 3.2s: bare #sv-active-video canvas must NEVER be admitted!
       await new Promise((r) => setTimeout(r, 3200));
-      const afterBareSpeaker = window.wortlautMeet.inspect().keyframes;
+      const afterBareSpeaker = window.meetCapture.inspect().keyframes;
 
       // Now mount .sharing-layout-container with banner "You are viewing Alice's screen" (ambiguous!)
       const shareWrap = document.createElement('div');
@@ -650,12 +650,12 @@ test('browser sampler: settle window, 1.5s transient rejection, 5s cooldown, and
       shCtx.fillRect(80, 80, 800, 380);
 
       await new Promise((r) => setTimeout(r, 3200));
-      const afterDuplicateAlice = window.wortlautMeet.inspect().keyframes;
+      const afterDuplicateAlice = window.meetCapture.inspect().keyframes;
 
       // Switch banner to unique roster presenter "Bob" -> should settle & emit 1 keyframe!
       shareWrap.querySelector('.share-info-banner')!.textContent = "You are viewing Bob's screen";
       await new Promise((r) => setTimeout(r, 3500));
-      const afterUniqueBob = window.wortlautMeet.inspect().keyframes;
+      const afterUniqueBob = window.meetCapture.inspect().keyframes;
 
       // Bob posts "nein" in chat -> opted out! Change slide and wait: 0 new frames, dropped_opted_out increments!
       const chatMsg = document.createElement('div');
@@ -667,9 +667,9 @@ test('browser sampler: settle window, 1.5s transient rejection, 5s cooldown, and
       shCtx.fillStyle = '#f43f5e';
       shCtx.fillRect(0, 0, 960, 270);
       await new Promise((r) => setTimeout(r, 2500));
-      const afterBobOptOut = window.wortlautMeet.inspect().keyframes;
+      const afterBobOptOut = window.meetCapture.inspect().keyframes;
 
-      await window.wortlautMeet.stop();
+      await window.meetCapture.stop();
       return {afterBareSpeaker, afterDuplicateAlice, afterUniqueBob, afterBobOptOut};
     });
 

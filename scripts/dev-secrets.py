@@ -41,8 +41,8 @@ def ensure_secret(base: list[str], name: str, data: dict[str, str]) -> None:
     subprocess.run([*base, "apply", "-f", "-"], input=json.dumps(manifest).encode(), check=True)
 
 
-namespace = os.environ["WORTLAUT_NAMESPACE"]
-kube_context = os.environ.get("WORTLAUT_KUBE_CONTEXT", "").strip()
+namespace = os.environ["MEET_NAMESPACE"]
+kube_context = os.environ.get("MEET_KUBE_CONTEXT", "").strip()
 if not kube_context:
     kube_context = subprocess.run(
         ["kubectl", "config", "current-context"],
@@ -57,23 +57,23 @@ base = ["kubectl", "--context", kube_context, "--namespace", namespace, "--reque
 # directly into Kubernetes Secrets (never writing cleartext passwords to disk).
 runtime_vals = parse_env_file(Path(".dev/runtime.env"))
 pg_password = runtime_vals.get("POSTGRES_PASSWORD") or secrets.token_urlsafe(32)
-db_url = runtime_vals.get("WORTLAUT_DATABASE_URL", "")
+db_url = runtime_vals.get("MEET_DATABASE_URL", "")
 if "@postgres:" in db_url:
-    db_url = db_url.replace("@postgres:", "@wortlaut-postgres:", 1)
+    db_url = db_url.replace("@postgres:", "@meet-postgres:", 1)
 if not db_url:
-    db_url = f"postgresql+psycopg://wortlaut:{pg_password}@wortlaut-postgres:5432/wortlaut"
+    db_url = f"postgresql+psycopg://meet:{pg_password}@meet-postgres:5432/meet"
 ensure_secret(
     base,
-    "wortlaut-bundled-postgres",
-    {"POSTGRES_USER": "wortlaut", "POSTGRES_DB": "wortlaut", "POSTGRES_PASSWORD": pg_password},
+    "meet-bundled-postgres",
+    {"POSTGRES_USER": "meet", "POSTGRES_DB": "meet", "POSTGRES_PASSWORD": pg_password},
 )
 ensure_secret(
     base,
-    "wortlaut-runtime",
+    "meet-runtime",
     {
-        "WORTLAUT_DATABASE_URL": db_url,
-        "WORTLAUT_API_TOKEN": runtime_vals.get("WORTLAUT_API_TOKEN") or secrets.token_urlsafe(32),
-        "WORTLAUT_ENCRYPTION_KEY": runtime_vals.get("WORTLAUT_ENCRYPTION_KEY")
+        "MEET_DATABASE_URL": db_url,
+        "MEET_API_TOKEN": runtime_vals.get("MEET_API_TOKEN") or secrets.token_urlsafe(32),
+        "MEET_ENCRYPTION_KEY": runtime_vals.get("MEET_ENCRYPTION_KEY")
         or secrets.token_urlsafe(32),
     },
 )
@@ -81,38 +81,38 @@ ensure_secret(
 asr_vals = parse_env_file(Path(".dev/asr.env"))
 ensure_secret(
     base,
-    "wortlaut-asr",
+    "meet-asr",
     {
-        "WORTLAUT_ASR_URL": asr_vals.get("WORTLAUT_ASR_URL") or "http://wortlaut-asr:8000",
-        "WORTLAUT_ASR_TOKEN": asr_vals.get("WORTLAUT_ASR_TOKEN") or secrets.token_urlsafe(32),
+        "MEET_ASR_URL": asr_vals.get("MEET_ASR_URL") or "http://meet-asr:8000",
+        "MEET_ASR_TOKEN": asr_vals.get("MEET_ASR_TOKEN") or secrets.token_urlsafe(32),
     },
 )
 
 storage_vals = parse_env_file(Path(".dev/storage.env"))
 ensure_secret(
     base,
-    "wortlaut-storage",
+    "meet-storage",
     {
-        "WORTLAUT_S3_ENDPOINT": storage_vals.get("WORTLAUT_S3_ENDPOINT")
-        or "http://wortlaut-rustfs:9000",
-        "WORTLAUT_S3_ACCESS_KEY": storage_vals.get("WORTLAUT_S3_ACCESS_KEY") or "wortlaut-dev",
-        "WORTLAUT_S3_SECRET_KEY": storage_vals.get("WORTLAUT_S3_SECRET_KEY")
+        "MEET_S3_ENDPOINT": storage_vals.get("MEET_S3_ENDPOINT")
+        or "http://meet-rustfs:9000",
+        "MEET_S3_ACCESS_KEY": storage_vals.get("MEET_S3_ACCESS_KEY") or "meet-dev",
+        "MEET_S3_SECRET_KEY": storage_vals.get("MEET_S3_SECRET_KEY")
         or secrets.token_urlsafe(32),
     },
 )
 
 # Optional provider & mail secrets (always synced from ignored .dev/*.env when present).
 for supplied_file, secret_name in (
-    (Path(".dev/webex.env"), "wortlaut-webex"),
-    (Path(".dev/mail.env"), "wortlaut-mail"),
-    (Path(".dev/meet.env"), "wortlaut-meet"),
-    (Path(".dev/teams.env"), "wortlaut-teams"),
-    (Path(".dev/zoom.env"), "wortlaut-zoom"),
+    (Path(".dev/webex.env"), "meet-webex"),
+    (Path(".dev/mail.env"), "meet-mail"),
+    (Path(".dev/meet.env"), "meet-google-meet"),
+    (Path(".dev/teams.env"), "meet-teams"),
+    (Path(".dev/zoom.env"), "meet-zoom"),
 ):
     if not supplied_file.exists():
         continue
     file_digest = hashlib.sha256(supplied_file.read_bytes()).hexdigest()
-    if secret_name == "wortlaut-webex":
+    if secret_name == "meet-webex":
         existing_webex = subprocess.run(
             [*base, "get", "secret", secret_name, "--ignore-not-found", "-o", "json"],
             check=True,
@@ -123,7 +123,7 @@ for supplied_file, secret_name in (
             existing_webex.stdout.strip()
             and (
                 json.loads(existing_webex.stdout).get("metadata", {}).get("annotations") or {}
-            ).get("wortlaut/credential-file-sha256")
+            ).get("meet/credential-file-sha256")
             == file_digest
         ):
             continue  # Preserve token rotation when the seed file is unchanged.
@@ -143,17 +143,17 @@ for supplied_file, secret_name in (
         capture_output=True,
     )
     body = json.loads(generated.stdout)
-    if secret_name == "wortlaut-webex":
+    if secret_name == "meet-webex":
         body["metadata"]["annotations"] = {
-            "wortlaut/credential-file-sha256": file_digest,
-            "wortlaut/refresh-state": None,
+            "meet/credential-file-sha256": file_digest,
+            "meet/refresh-state": None,
         }
     subprocess.run([*base, "apply", "-f", "-"], input=json.dumps(body).encode(), check=True)
 
 browser_state = Path(".dev/meet-storage-state.json")
 if browser_state.exists():
     meet_vals = parse_env_file(Path(".dev/meet.env"))
-    meet_secret_name = meet_vals.get("WORTLAUT_MEET_STORAGE_STATE_SECRET") or "wortlaut-meet-browser"
+    meet_secret_name = meet_vals.get("MEET_MEET_STORAGE_STATE_SECRET") or "meet-google-meet-browser"
     generated = subprocess.run(
         [
             *base,

@@ -1,0 +1,242 @@
+{
+  "failure_reasons": {
+    "lobby_timeout": "等候室等待超时（助手未被允许加入）",
+    "admission_denied": "加入请求被主持人或会议服务商拒绝",
+    "prejoin_denied": "会议服务商在加入前拒绝了参会请求",
+    "human_verification_required": "Google Meet 需要人工安全 / CAPTCHA 验证",
+    "consent_required": "会议中的同意弹窗阻止了自动加入",
+    "teams_auth_required": "Microsoft Teams 需要账号登录（不允许访客加入）",
+    "teams_verification_required": "Microsoft Teams 需要验证码",
+    "teams_prejoin_timeout": "Microsoft Teams 入会页面未及时加载",
+    "zoom_auth_required": "Zoom 需要账号登录或邮箱注册（不允许匿名访客加入）",
+    "zoom_passcode_required": "Zoom 需要会议密码（缺失或无效）",
+    "zoom_web_client_disabled": "主持人已禁用通过 Zoom 网页端加入",
+    "zoom_prejoin_timeout": "Zoom 入会页面未及时加载",
+    "auth_session_missing": "登录会话缺失或已过期",
+    "join_button_missing": "在会议页面上未找到加入按钮",
+    "guest_name_missing": "会议页面上未提供访客姓名输入框",
+    "guest_name_input_failed": "无法输入访客显示名称",
+    "meeting_not_found": "在会议服务商处未找到该会议",
+    "missed": "预定的会议时间窗口在启动前已过期",
+    "removed": "会议结束了参会状态（通话对所有人结束或助手被移出）",
+    "room_empty": "会议室持续 5 分钟无人或无语音活动（已自动离开）",
+    "worker_failed": "Worker 进程意外退出",
+    "worker_startup_failed": "Worker 中启动浏览器失败"
+  },
+  "privacy": {
+    "page_title": "隐私与透明声明 – {assistant_name}",
+    "open_ui_btn": "打开 Web 界面 →",
+    "language_label": "语言",
+    "hero_title": "隐私与透明声明（{assistant_name}）",
+    "hero_subtitle": "关于 Google Meet、Microsoft Teams、Zoom 与 Cisco Webex 会议自动转录的参会者说明。",
+    "sec1_heading": "1. 为什么 {assistant_name} 会加入本次会议？",
+    "sec1_body": "助手 {assistant_name_strong} 由本次会议的参会者受邀加入，用于生成带发言人标注的书面文字记录。加入时会在会议聊天中自我介绍、说明邀请人并附上本声明链接。",
+    "asr_local_parakeet": "本地 Parakeet TDT v3 ONNX 模型",
+    "asr_local_qwen3": "本地 Qwen3-ASR 模型",
+    "asr_local_generic": "本地语音识别模型",
+    "ai_pill_local": "100% 自托管 · 零外部云传输",
+    "ai_card_title_local": "无外部云端 AI",
+    "ai_card_body_local": "音频采集与语音识别完全运行在自托管基础设施上（{asr_local}），不会向第三方云端发送任何音频或文字记录。",
+    "ai_pill_query": "自托管语音识别 · 外部检索词扩展",
+    "ai_card_title_query": "本地语音识别与仅限检索词的 AI",
+    "ai_card_body_query": "音频采集、语音识别{asr_model}与会议纪要存储均在自托管基础设施运行。仅将简短的 MCP 搜索词和启用中的术语表（绝不含音频或会议记录原文）发送到配置的 OpenAI 兼容端点。",
+    "ai_pill_external": "自托管语音识别 · 已启用配置的外部 AI 端点",
+    "ai_card_title_external": "本地语音识别与配置的 AI 端点",
+    "ai_card_body_external": "音频采集与语音识别{asr_model}运行在自托管基础设施上。用于会后摘要、交互式纪要问答和幻灯片文字提取时，系统会将用户问题连同匹配的纪要片段和静态幻灯片截图（排除已退出发言人和 #pause 时段）发送到运营方配置的 OpenAI 兼容端点。",
+    "ai_card_body_external_with_query": "音频采集与语音识别{asr_model}运行在自托管基础设施上。用于会后摘要、交互式纪要问答、幻灯片文字提取及检索词扩展时，系统会将用户问题连同匹配的纪要片段和静态幻灯片截图（排除已退出发言人和 #pause 时段）发送到运营方配置的 OpenAI 兼容端点。",
+    "video_title_keyframes": "无声纹且不录制摄像头画面",
+    "video_body_keyframes": "绝不录制参会者摄像头或连续视频；仅在屏幕共享激活时捕获静态关键帧以保留幻灯片和图表内容。发言人归属完全基于独立的 WebRTC 音轨，绝不使用生物识别声纹。",
+    "video_title_no_keyframes": "无声纹且不录制视频",
+    "video_body_no_keyframes": "既不录制摄像头视频，也不录制屏幕共享。发言人归属完全基于独立的 WebRTC 音轨，绝不使用生物识别声纹。",
+    "sec2_heading": "2. 访问控制与自动保留期限",
+    "access_label": "纪要访问权限：",
+    "access_body": "默认仅邀请人、已确认的日历参会者（以及获得显式只读分享链接的用户）可查看转录记录。",
+    "email_label": "邮件发送纪要：",
+    "email_body": "若本实例启用了邮件发送，邀请人在转录完成后会收到一次纪要邮件。内部收件人会获得需登录访问的 Web 界面链接（不含嵌入令牌）；外部邮件不包含 Web 界面链接。",
+    "raw_audio_label": "原始音频：",
+    "raw_audio_body": "按发言人拆分的临时 PCM 音频片段仅用于异步转录，并在 {audio_hours_strong} 后自动删除。",
+    "audio_hours_unit": "{hours} 小时",
+    "transcript_days_unit": "{days} 天",
+    "retention_keyframes_label": "转录记录、屏幕截图与导出文件：",
+    "retention_keyframes_body": "完成的转录记录和捕获的屏幕截图将在 {transcript_days_strong} 后自动过期，也可随时手动立即删除。",
+    "retention_no_keyframes_label": "转录记录与导出文件：",
+    "retention_no_keyframes_body": "完成的转录记录将在 {transcript_days_strong} 后自动过期，也可随时手动立即删除。",
+    "sec3_heading": "3. 个人聊天退出与停止录制",
+    "optout_label": "仅排除您本人的发言（Chat Opt-out）：",
+    "optout_intro": "通话期间随时在会议聊天中输入 {kbd_no} 或 {kbd_opt_out} 即可。",
+    "optout_effect_keyframes": "{assistant_name} 会立即丢弃您的音轨与屏幕共享，并清除本次通话中已记录的您的所有发言和屏幕截图，同时继续为其他参会者记录。",
+    "optout_effect_no_keyframes": "{assistant_name} 会立即丢弃您的音轨，并清除本次通话中已记录的您的所有发言，同时继续为其他参会者记录。",
+    "pause_label": "非正式讨论暂停（Off the record）：",
+    "pause_body": "在会议聊天中输入 {kbd_pause} 可立即暂停音频与屏幕采集（视频画面显示“OFF THE RECORD”并在内存中丢弃媒体），直至发送 {kbd_resume}。",
+    "stop_label": "停止整场录制：",
+    "stop_body": "从参会者列表中移出 {assistant_name_strong}，或在 {ui_link} 中取消/删除本次录制。",
+    "ui_link_text": "meet Web 界面"
+  },
+  "oauth": {
+    "consent_title": "授权 MCP 访问 – {assistant_name}",
+    "consent_heading": "将 {client_name} 连接到 {assistant_name}？",
+    "consent_subtitle": "此 AI / MCP 客户端正在请求经身份验证的会议访问权限。",
+    "signed_in_label": "当前登录",
+    "callback_label": "客户端回调地址",
+    "read_title": "读取会议、发言人转录与日历 (mcp:read)",
+    "read_desc": "搜索您可访问的录音，读取逐字稿、摘要、导出内容及即将到来的日历事件。",
+    "write_title": "安排录制与编辑纪要 (mcp:write)",
+    "write_desc": "启动或取消录制、更新发言人姓名/术语表、生成摘要并切换日历自动录制。",
+    "token_label": "实例 API 密钥或会话令牌",
+    "token_placeholder": "粘贴 MEET_API_TOKEN（本实例未启用 OIDC）",
+    "allow_label": "授权客户端",
+    "deny_label": "取消",
+    "revoke_hint": "您随时可在 meet Web 界面的“MCP 与 AI 客户端”中查看和撤销已连接的 MCP 客户端。",
+    "invalid_token_error": "API 密钥或会话令牌无效。",
+    "chooser_title": "登录 – {assistant_name}",
+    "chooser_heading": "登录以连接 {client_name}",
+    "chooser_subtitle": "请选择您的身份提供方以继续。",
+    "sign_in_with": "使用 {provider_label} 登录"
+  },
+  "mail": {
+    "subject_with_title": "meet · 会议纪要：{title}（{date_short}）",
+    "subject_no_title": "meet · 会议纪要（{provider}，{date_short}）",
+    "fallback_title": "会议（{provider}）",
+    "speaker_fallback": "发言人",
+    "topic_fallback": "议题",
+    "owner_fallback": "团队",
+    "notice_capture_anomaly": "房间内检测到参会者，但未收到有效语音包（可能存在采集异常）。",
+    "notice_audio_gaps": "录制期间出现了短暂的音频中断。",
+    "notice_failed_asr": "部分音频片段未能完整转录。",
+    "provenance_result_recipient": "您收到此邮件是因为您被配置为本 meet 实例的会议纪要接收人。",
+    "provenance_inviter": "您收到此邮件是因为您为本次会议安排了 meet。",
+    "attach_raw_plain": "附件：Markdown (.md)、文本 (.txt)、字幕 (.vtt)、原始数据 (.json)",
+    "attach_raw_html_label": "附件文件：",
+    "attach_raw_html_body": "Markdown 纪要（{md}）、纯文本逐字稿（{txt}）、字幕（{vtt}）及结构化元数据（{json}）。",
+    "attach_zip_plain": "附件：全部四份完整导出文件（.md、.txt、.vtt、.json）已打包在 ZIP 附件中。",
+    "attach_zip_html_body": "全部四份完整导出文件（{md}、{txt}、{vtt}、{json}）已打包在 ZIP 附件中。",
+    "attach_limit_html_label": "附件说明：",
+    "attach_limit_internal_plain": "完整导出文件超出附件大小限制。请在网页端查看完整纪要：\n{url}",
+    "attach_limit_internal_html": "完整导出文件超出附件大小限制，因此未附带。请点击上方按钮在网页端查看完整纪要。",
+    "attach_limit_external": "完整导出文件超出附件大小限制，因此未附带。如有需要请联系会议组织者。",
+    "transcript_heading_upper": "逐字稿",
+    "transcript_heading": "逐字稿",
+    "transcript_empty": "录制期间未检测到语音片段。",
+    "pause_from": "自 {ts} 起",
+    "pause_label": "非正式讨论暂停",
+    "transcript_truncated_internal_plain": "… 完整逐字稿请见附件 Markdown 文档 (.md) 或网页端。",
+    "transcript_truncated_external_plain": "… 完整逐字稿请见附件 Markdown 文档 (.md)。",
+    "transcript_truncated_internal_html": "完整逐字稿位于附件 Markdown 文档（{md}）或交互式网页端中。",
+    "transcript_truncated_external_html": "完整逐字稿位于附件 Markdown 文档（{md}）中。",
+    "summary_and_actions_heading": "摘要与行动项",
+    "summary_heading_upper": "摘要",
+    "decisions_heading": "决议",
+    "topics_heading": "讨论议题与结果",
+    "due_label": "（截止：{due}）",
+    "todo_heading": "行动项",
+    "todo_heading_upper": "行动项",
+    "todo_empty": "未约定待办事项。",
+    "speakers_heading": "发言占比",
+    "speakers_heading_upper": "发言占比",
+    "speech_summary": "{duration}（{count} 位发言人）",
+    "speech_summary_empty": "已采集音频（未检测到语音片段）",
+    "plain_header": "会议纪要 · {title}",
+    "label_platform": "平台：",
+    "label_period": "时间：",
+    "label_speech": "发言时长：",
+    "label_web_view": "网页端：",
+    "notices_heading_plain": "会议提示：",
+    "notices_heading_html": "会议提示",
+    "slide_singular": "{count} 张共享幻灯片",
+    "slide_plural": "{count} 张共享幻灯片",
+    "cta_open_browser": "在浏览器中打开纪要 →"
+  },
+  "chat_intro": {
+    "default_inviter": "一名参会者",
+    "with_keyframes": "{bot_label}（{who}）正在转录本场会议（含幻灯片截图，不录摄像头）。聊天指令：\"no\" / \"opt out\" | #pause / #resume。详情：{privacy_url}",
+    "without_keyframes": "{bot_label}（{who}）正在转录本场会议。聊天指令：\"no\" / \"opt out\" | #pause / #resume。详情：{privacy_url}"
+  },
+  "live_transcript": {
+    "share_audio": "屏幕共享",
+    "participant": "参会者"
+  },
+  "templates": {
+    "default": {
+      "name": "标准纪要",
+      "when_to_use": "无特定格式的常规会议——自由议题模块配决议与行动项。",
+      "summary_guidance": "",
+      "sections": []
+    },
+    "scrum_daily": {
+      "name": "Scrum 每日站会",
+      "when_to_use": "简短的每日站会或团队同步，涵盖个人进展、阻塞项和延后议题。",
+      "summary_guidance": "用 2–3 句简洁概括当前迭代进展、关键阻塞与今日首要目标。",
+      "sections": [
+        {
+          "title": "状态与进展",
+          "instruction": "按发言人总结已完成的工作和下一步计划，包含提及的工单或 PR 编号。"
+        },
+        {
+          "title": "阻塞与依赖",
+          "instruction": "列出所有阻塞项、待评审任务、环境问题或外部依赖及受影响人员。"
+        },
+        {
+          "title": "延后议题与跟进",
+          "instruction": "记录明确从站会移出以便会后深入讨论的议题。"
+        }
+      ]
+    },
+    "architecture_review": {
+      "name": "架构评审",
+      "when_to_use": "聚焦系统背景、方案权衡与技术风险的技术设计、RFC 或架构评审。",
+      "summary_guidance": "简明概括架构问题、首选设计方向及主要权衡。",
+      "sections": [
+        {
+          "title": "背景与目标",
+          "instruction": "描述技术问题、涉及的服务/组件以及关键约束与需求。"
+        },
+        {
+          "title": "方案与权衡",
+          "instruction": "对比讨论的设计选项及其优缺点（性能、运维、成本、安全）。"
+        },
+        {
+          "title": "风险与待决问题",
+          "instruction": "记录未解决的技术风险、迁移边界情况及需验证的开放问题。"
+        }
+      ]
+    },
+    "customer_discovery": {
+      "name": "客户需求访谈",
+      "when_to_use": "聚焦需求、异议与后续步骤的客户探索、需求调研或产品反馈会议。",
+      "summary_guidance": "简明总结客户现状、核心需求与本次沟通的具体结果。",
+      "sections": [
+        {
+          "title": "客户背景与需求",
+          "instruction": "记录客户当前架构、核心使用场景、优先级与期望功能。"
+        },
+        {
+          "title": "痛点与顾虑",
+          "instruction": "记录现有工具的痛点、关切（安全、合规、集成、预算）与未决问题。"
+        },
+        {
+          "title": "时间表与下一步",
+          "instruction": "记录提及的时间节点、关键决策人以及约定的演示、方案或试用安排。"
+        }
+      ]
+    },
+    "retrospective": {
+      "name": "复盘会",
+      "when_to_use": "回顾成果、痛点与具体流程改进的迭代或项目复盘会议。",
+      "summary_guidance": "总结本次复盘的核心收获、重复出现的阻碍及重点改进承诺。",
+      "sections": [
+        {
+          "title": "做得好的地方",
+          "instruction": "总结会议中提到的积极成果、有效实践与团队亮点。"
+        },
+        {
+          "title": "可改进之处",
+          "instruction": "客观列出流程瓶颈、摩擦点及根本原因。"
+        },
+        {
+          "title": "实验与改进措施",
+          "instruction": "记录下一周期约定尝试的流程调整或改进实验。"
+        }
+      ]
+    }
+  }
+}

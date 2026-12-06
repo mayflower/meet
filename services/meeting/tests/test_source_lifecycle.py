@@ -8,7 +8,7 @@ from sqlalchemy.orm import Session
 from test_ingest import authenticate, begin, frame, source
 from test_recordings import API
 
-from wortlaut.models import AudioChunk, AudioControl
+from meet.models import AudioChunk, AudioControl
 
 
 def test_seventy_binding_changes_preserve_pcm_and_identities_across_reconnect(

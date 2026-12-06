@@ -122,7 +122,7 @@ test('default multi-stream buffer headroom retains 150 source-seconds without wo
 });
 
 test('90-second ingest outage retains bounded PCM across source changes and replays lost EOS',
-  {skip: process.env.WORTLAUT_TEST_LONG_TRANSPORT !== 'true', timeout: 120000}, async () => {
+  {skip: process.env.MEET_TEST_LONG_TRANSPORT !== 'true', timeout: 120000}, async () => {
   const server = createServer(), ws = new WebSocketServer({server});
   const audio = new Map<string, {metadata: Chunk; pcm: Buffer}>();
   const controls = new Map<string, any>(), deliveries = new Map<string, number>();

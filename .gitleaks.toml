@@ -1,4 +1,4 @@
-title = "wortlaut gitleaks configuration"
+title = "meet gitleaks configuration"
 
 [extend]
 useDefault = true
@@ -13,6 +13,7 @@ paths = [
 ]
 regexTarget = "line"
 regexes = [
-  # Kubernetes secretKeyRef env key name (references a Secret key, not a secret value)
-  '''^\s*key:\s*WORTLAUT_[A-Z0-9_]+_KEY\s*$''',
+  # Kubernetes secretKeyRef env key name (references a Secret key, not a secret value;
+  # keeps historical prefix so commit-history scans pass)
+  '''^\s*key:\s*(?:MEET|WORTLAUT)_[A-Z0-9_]+_KEY\s*$''',
 ]

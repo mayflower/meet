@@ -220,8 +220,8 @@ export function AuthGateDialog({
                     <TextInput
                       type="password"
                       label={tr(
-                        'Alternativ: Lese-Token (wortlaut-read-…) oder API-Schlüssel',
-                        'Alternative: Read-only token (wortlaut-read-…) or API key'
+                        'Alternativ: Lese-Token (meet-read-…) oder API-Schlüssel',
+                        'Alternative: Read-only token (meet-read-…) or API key'
                       )}
                       description={tr(
                         'Wird ausschließlich lokal in Ihrem Browser gespeichert.',

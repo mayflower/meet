@@ -71,9 +71,9 @@ jobs:
 
       - name: Set up Docker Buildx
         run: |
-          docker buildx create --name wortlaut-ci --driver docker-container --use
+          docker buildx create --name meet-ci --driver docker-container --use
 
-      - name: Build and push ghcr.io/${{ github.repository_owner }}/wortlaut-${{ matrix.component }}
+      - name: Build and push ghcr.io/${{ github.repository_owner }}/meet-${{ matrix.component }}
         id: push
         env:
           REPO_OWNER: ${{ github.repository_owner }}
@@ -85,7 +85,7 @@ jobs:
           DOCKERFILE: ${{ matrix.dockerfile }}
         run: |
           OWNER="$(printf '%s' "${REPO_OWNER}" | tr '[:upper:]' '[:lower:]')"
-          IMAGE="ghcr.io/${OWNER}/wortlaut-${COMPONENT}"
+          IMAGE="ghcr.io/${OWNER}/meet-${COMPONENT}"
           SHORT_SHA="${GIT_SHA:0:7}"
           TAG_ARGS=(--tag "${IMAGE}:sha-${SHORT_SHA}")
           if [[ "${GIT_REF}" == refs/tags/v* ]]; then
@@ -160,5 +160,5 @@ jobs:
           gh release view "${GITHUB_REF_NAME}" --repo "${GITHUB_REPOSITORY}" >/dev/null 2>&1 || \
             gh release create "${GITHUB_REF_NAME}" \
               --repo "${GITHUB_REPOSITORY}" \
-              --title "wortlaut ${GITHUB_REF_NAME}" \
+              --title "meet ${GITHUB_REF_NAME}" \
               --generate-notes

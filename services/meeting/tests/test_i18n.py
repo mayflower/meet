@@ -11,8 +11,8 @@ from sqlalchemy.orm import Session
 from test_mail import finished_capture
 from test_recordings import API
 
-from wortlaut.i18n import FAILURE_REASON_KEYS, load_catalog, localized_failure_reasons, text_dir
-from wortlaut.languages import (
+from meet.i18n import FAILURE_REASON_KEYS, load_catalog, localized_failure_reasons, text_dir
+from meet.languages import (
     ASR_LANGUAGE_TO_UI_LOCALE,
     RTL_LOCALES,
     UI_LOCALE_BCP47,
@@ -24,13 +24,13 @@ from wortlaut.languages import (
     parse_accept_language,
     ui_locale_to_asr_language,
 )
-from wortlaut.mail import build_recipient_message, render_recording_payload
-from wortlaut.mcp_oauth import _render_consent_html, _render_provider_chooser_html
-from wortlaut.models import DeliveryRecipient, Recording
-from wortlaut.oidc import OidcProviderConfig
-from wortlaut.routes.attempts import build_chat_intro
-from wortlaut.settings import Settings, get_settings
-from wortlaut.templates import BUILTIN_TEMPLATE_SLUGS, get_builtin_template
+from meet.mail import build_recipient_message, render_recording_payload
+from meet.mcp_oauth import _render_consent_html, _render_provider_chooser_html
+from meet.models import DeliveryRecipient, Recording
+from meet.oidc import OidcProviderConfig
+from meet.routes.attempts import build_chat_intro
+from meet.settings import Settings, get_settings
+from meet.templates import BUILTIN_TEMPLATE_SLUGS, get_builtin_template
 
 PLACEHOLDER_RE = re.compile(r"\{([a-zA-Z0-9_]+)\}")
 
@@ -123,10 +123,10 @@ def test_chat_intro_under_500_chars_and_includes_commands_across_all_30_locales(
                 enable_chat_intro=True,
                 enable_keyframes=enable_keyframes,
                 default_locale=code,
-                privacy_url="https://wortlaut.example.org/privacy",
-                public_base_url="https://wortlaut.example.org",
+                privacy_url="https://meet.example.org/privacy",
+                public_base_url="https://meet.example.org",
             )
-            msg = build_chat_intro("wortlaut", "Alex Rivera", None, cfg)
+            msg = build_chat_intro("meet", "Alex Rivera", None, cfg)
             assert msg is not None
             assert len(msg) < 500, f"chat_intro too long ({len(msg)}) for {code}"
             assert "no" in msg
@@ -244,7 +244,7 @@ def test_mail_payload_localizes_html_and_plain_including_rtl(
         ("ja", "ltr", "文字起こし"),
         ("ar", "rtl", "النص الحرفي"),
     ):
-        monkeypatch.setenv("WORTLAUT_DEFAULT_LOCALE", code)
+        monkeypatch.setenv("MEET_DEFAULT_LOCALE", code)
         get_settings.cache_clear()
         with Session(database) as s:
             row = s.get(Recording, rec_id)

@@ -27,13 +27,13 @@ def _extract_hidden_input(html_text: str, name: str) -> str:
 
 
 def _setup_mock_dex(monkeypatch):
-    import wortlaut.oidc as oidc_mod
-    from wortlaut.settings import get_settings
+    import meet.oidc as oidc_mod
+    from meet.settings import get_settings
 
-    monkeypatch.setenv("WORTLAUT_OIDC_ISSUER", "https://id.example.org")
-    monkeypatch.setenv("WORTLAUT_OIDC_CLIENT_ID", "wortlaut")
-    monkeypatch.setenv("WORTLAUT_OIDC_ALLOWED_DOMAINS", '["acme.example.org"]')
-    monkeypatch.setenv("WORTLAUT_OIDC_ADMIN_EMAILS", '["admin@acme.example.org"]')
+    monkeypatch.setenv("MEET_OIDC_ISSUER", "https://id.example.org")
+    monkeypatch.setenv("MEET_OIDC_CLIENT_ID", "meet")
+    monkeypatch.setenv("MEET_OIDC_ALLOWED_DOMAINS", '["acme.example.org"]')
+    monkeypatch.setenv("MEET_OIDC_ADMIN_EMAILS", '["admin@acme.example.org"]')
     get_settings.cache_clear()
 
     private_key = rsa.generate_private_key(public_exponent=65537, key_size=2048)
@@ -70,7 +70,7 @@ def _setup_mock_dex(monkeypatch):
         payload = {
             "iss": "https://id.example.org",
             "sub": sub,
-            "aud": "wortlaut",
+            "aud": "meet",
             "exp": now_ts + 3600,
             "iat": now_ts,
             "nonce": nonce,
@@ -221,8 +221,8 @@ def _authorize_mcp_user_via_oidc(
 
 
 def test_mcp_discovery_registration_and_oauth_security(client, database, monkeypatch):
-    from wortlaut.models import McpOAuthAuthorization, McpOAuthClient, McpOAuthGrant
-    from wortlaut.retention import mcp_oauth_retention
+    from meet.models import McpOAuthAuthorization, McpOAuthClient, McpOAuthGrant
+    from meet.retention import mcp_oauth_retention
 
     active_user = _setup_mock_dex(monkeypatch)
 
@@ -260,7 +260,7 @@ def test_mcp_discovery_registration_and_oauth_security(client, database, monkeyp
     # Normal SPA /auth/callback must remain untouched when state does not start with "mcp."
     spa_cb = client.get("/auth/callback", params={"code": "spa-code", "state": "random-spa"})
     assert spa_cb.status_code == 200
-    assert "__WORTLAUT_BOOT__" in spa_cb.text
+    assert "__MEET_BOOT__" in spa_cb.text
 
     # 3. Dynamic Client Registration validation
     for bad_uri in [
@@ -286,7 +286,7 @@ def test_mcp_discovery_registration_and_oauth_security(client, database, monkeyp
     )
     assert conf_reg.status_code == 201
     conf_data = conf_reg.json()
-    assert conf_data["client_secret"].startswith("wortlaut-mcp-cs-")
+    assert conf_data["client_secret"].startswith("meet-mcp-cs-")
     with Session(database) as db:
         stored_conf = db.get(McpOAuthClient, conf_data["client_id"])
         assert stored_conf is not None
@@ -320,8 +320,8 @@ def test_mcp_discovery_registration_and_oauth_security(client, database, monkeyp
         }
     )
 
-    # Without the browser-bound wortlaut_mcp_consent cookie, callback MUST fail
-    saved_cookie = client.cookies.get("wortlaut_mcp_consent")
+    # Without the browser-bound meet_mcp_consent cookie, callback MUST fail
+    saved_cookie = client.cookies.get("meet_mcp_consent")
     client.cookies.clear()
     no_cookie_cb = client.get(
         "/auth/callback",
@@ -330,7 +330,7 @@ def test_mcp_discovery_registration_and_oauth_security(client, database, monkeyp
     assert no_cookie_cb.status_code == 400
 
     # Restore cookie, complete OIDC callback, then test tampered CSRF token on POST /oauth/consent
-    client.cookies.set("wortlaut_mcp_consent", saved_cookie)
+    client.cookies.set("meet_mcp_consent", saved_cookie)
     ok_cb = client.get(
         "/auth/callback",
         params={"code": "dex-code", "state": upstream_state},
@@ -363,8 +363,8 @@ def test_mcp_discovery_registration_and_oauth_security(client, database, monkeyp
     )
     access_1 = flow["tokens"]["access_token"]
     refresh_1 = flow["tokens"]["refresh_token"]
-    assert access_1.startswith("wortlaut-mcp-at-")
-    assert refresh_1.startswith("wortlaut-mcp-rt-")
+    assert access_1.startswith("meet-mcp-at-")
+    assert refresh_1.startswith("meet-mcp-rt-")
     assert flow["tokens"]["scope"] == "mcp:read mcp:write"
 
     # Refresh token rotation + scope narrowing to mcp:read
@@ -522,9 +522,9 @@ def test_mcp_discovery_registration_and_oauth_security(client, database, monkeyp
 
 
 def test_mcp_non_oidc_local_token_fallback(client, monkeypatch):
-    from wortlaut.settings import get_settings
+    from meet.settings import get_settings
 
-    monkeypatch.setenv("WORTLAUT_OIDC_ISSUER", "")
+    monkeypatch.setenv("MEET_OIDC_ISSUER", "")
     get_settings.cache_clear()
 
     reg = client.post(
@@ -611,7 +611,7 @@ def test_mcp_non_oidc_local_token_fallback(client, monkeypatch):
 def test_mcp_tools_resources_multi_user_isolation_and_ui_revocation(
     client, database, storage, monkeypatch
 ):
-    from wortlaut.models import (
+    from meet.models import (
         AsrJob,
         Attempt,
         AudioChunk,
@@ -619,7 +619,7 @@ def test_mcp_tools_resources_multi_user_isolation_and_ui_revocation(
         Recording,
         TranscriptSegment,
     )
-    from wortlaut.oidc import issue_user_session_token
+    from meet.oidc import issue_user_session_token
 
     active_user = _setup_mock_dex(monkeypatch)
     now = datetime.now(UTC)
@@ -901,7 +901,7 @@ def test_mcp_tools_resources_multi_user_isolation_and_ui_revocation(
     assert "duration_minutes must be an integer" in bad_int["content"][0]["text"]
 
     # Index Alice's completed recording (Bob's is scheduled/pending; enable_processing=false)
-    from wortlaut.rag import rag_index_batch
+    from meet.rag import rag_index_batch
 
     assert rag_index_batch(database) == 1
 
@@ -1043,7 +1043,7 @@ def test_mcp_tools_resources_multi_user_isolation_and_ui_revocation(
     bob_res_err = _rpc(
         ro_headers,
         "resources/read",
-        {"uri": f"wortlaut://recordings/{bob_rec_id}/protocol.md"},
+        {"uri": f"meet://recordings/{bob_rec_id}/protocol.md"},
     ).json()
     assert bob_res_err["error"]["code"] == -32002
 
@@ -1156,11 +1156,11 @@ def test_mcp_tools_resources_multi_user_isolation_and_ui_revocation(
 
     # Resources (protocol.md + keyframes PNG template; redundant transcript.json & prompts removed)
     res_list = _rpc(ro_headers, "resources/list").json()["result"]["resources"]
-    assert [r["uri"] for r in res_list] == [f"wortlaut://recordings/{alice_rec_id}/protocol.md"]
+    assert [r["uri"] for r in res_list] == [f"meet://recordings/{alice_rec_id}/protocol.md"]
     res_read = _rpc(
         ro_headers,
         "resources/read",
-        {"uri": f"wortlaut://recordings/{alice_rec_id}/protocol.md"},
+        {"uri": f"meet://recordings/{alice_rec_id}/protocol.md"},
     ).json()["result"]
     assert "Prof. Dr. Martin Weber" in res_read["contents"][0]["text"]
     assert _rpc(ro_headers, "prompts/list").json()["error"]["code"] == -32601
@@ -1257,8 +1257,8 @@ def test_mcp_tools_resources_multi_user_isolation_and_ui_revocation(
 
 
 def test_mcp_status_classification_for_failed_join_and_room_empty(database):
-    from wortlaut.mcp_server import _human_status_label
-    from wortlaut.models import Recording
+    from meet.mcp_server import _human_status_label
+    from meet.models import Recording
 
     now = datetime.now(UTC)
     failed_join = Recording(
@@ -1313,16 +1313,16 @@ def test_mcp_oauth_multi_provider_chooser_and_google_callback(client, database, 
     import jwt
     from cryptography.hazmat.primitives.asymmetric import rsa
 
-    import wortlaut.oidc as oidc_mod
-    from wortlaut.settings import get_settings
+    import meet.oidc as oidc_mod
+    from meet.settings import get_settings
 
     tid = "11111111-2222-3333-4444-555555555555"
-    monkeypatch.delenv("WORTLAUT_OIDC_ISSUER", raising=False)
-    monkeypatch.setenv("WORTLAUT_OIDC_ALLOWED_DOMAINS", '["acme.example.org"]')
-    monkeypatch.setenv("WORTLAUT_ENTRA_AUTH_CLIENT_ID", "entra-mcp-cid")
-    monkeypatch.setenv("WORTLAUT_ENTRA_AUTH_TENANT_ID", tid)
-    monkeypatch.setenv("WORTLAUT_GOOGLE_AUTH_CLIENT_ID", "google-mcp-cid")
-    monkeypatch.setenv("WORTLAUT_GOOGLE_AUTH_CLIENT_SECRET", "google-mcp-secret")
+    monkeypatch.delenv("MEET_OIDC_ISSUER", raising=False)
+    monkeypatch.setenv("MEET_OIDC_ALLOWED_DOMAINS", '["acme.example.org"]')
+    monkeypatch.setenv("MEET_ENTRA_AUTH_CLIENT_ID", "entra-mcp-cid")
+    monkeypatch.setenv("MEET_ENTRA_AUTH_TENANT_ID", tid)
+    monkeypatch.setenv("MEET_GOOGLE_AUTH_CLIENT_ID", "google-mcp-cid")
+    monkeypatch.setenv("MEET_GOOGLE_AUTH_CLIENT_SECRET", "google-mcp-secret")
     get_settings.cache_clear()
     oidc_mod._DISCOVERY_CACHE.clear()
     oidc_mod._JWKS_CACHE.clear()
@@ -1449,9 +1449,9 @@ def test_mcp_oauth_multi_provider_chooser_and_google_callback(client, database, 
 def test_mcp_maestro_hardening_controls(client, database, monkeypatch, caplog):
     import logging
 
-    from wortlaut import mcp_oauth, mcp_server
-    from wortlaut.models import Recording
-    from wortlaut.settings import get_settings
+    from meet import mcp_oauth, mcp_server
+    from meet.models import Recording
+    from meet.settings import get_settings
 
     active_user = _setup_mock_dex(monkeypatch)
     mcp_server._MCP_WRITE_RATE_LIMITER.reset()
@@ -1511,8 +1511,8 @@ def test_mcp_maestro_hardening_controls(client, database, monkeypatch, caplog):
     client.cookies.clear()
 
     # 3. Origin check: production HTTPS rejects http://localhost unless explicitly allowlisted
-    monkeypatch.setenv("WORTLAUT_PUBLIC_URL", "https://wortlaut.prod.example.org")
-    monkeypatch.setenv("WORTLAUT_MCP_ALLOWED_ORIGINS", "[]")
+    monkeypatch.setenv("MEET_PUBLIC_URL", "https://meet.prod.example.org")
+    monkeypatch.setenv("MEET_MCP_ALLOWED_ORIGINS", "[]")
     get_settings.cache_clear()
 
     class _DummyReq:
@@ -1520,21 +1520,19 @@ def test_mcp_maestro_hardening_controls(client, database, monkeypatch, caplog):
             "_U",
             (),
             {
-                "hostname": "wortlaut.prod.example.org",
-                "netloc": "wortlaut.prod.example.org",
+                "hostname": "meet.prod.example.org",
+                "netloc": "meet.prod.example.org",
                 "scheme": "https",
             },
         )()
         headers = {}
         client = type("_C", (), {"host": "10.0.0.5"})()
 
-    assert (
-        mcp_server._is_allowed_mcp_origin(_DummyReq(), "https://wortlaut.prod.example.org") is True
-    )
+    assert mcp_server._is_allowed_mcp_origin(_DummyReq(), "https://meet.prod.example.org") is True
     assert mcp_server._is_allowed_mcp_origin(_DummyReq(), "http://localhost:3000") is False
     assert mcp_server._is_allowed_mcp_origin(_DummyReq(), "http://127.0.0.1:5173") is False
 
-    monkeypatch.setenv("WORTLAUT_MCP_ALLOWED_ORIGINS", '["http://localhost:3000"]')
+    monkeypatch.setenv("MEET_MCP_ALLOWED_ORIGINS", '["http://localhost:3000"]')
     get_settings.cache_clear()
     assert mcp_server._is_allowed_mcp_origin(_DummyReq(), "http://localhost:3000") is True
 
@@ -1544,11 +1542,11 @@ def test_mcp_maestro_hardening_controls(client, database, monkeypatch, caplog):
             self.client = type("_C", (), {"host": peer})()
             self.headers = {"x-forwarded-for": xff}
 
-    monkeypatch.setenv("WORTLAUT_TRUSTED_PROXY_IPS", "[]")
+    monkeypatch.setenv("MEET_TRUSTED_PROXY_IPS", "[]")
     get_settings.cache_clear()
     assert mcp_oauth.extract_client_ip(_ProxyReq("198.51.100.9", "203.0.113.7")) == "198.51.100.9"
 
-    monkeypatch.setenv("WORTLAUT_TRUSTED_PROXY_IPS", '["10.42.0.0/16"]')
+    monkeypatch.setenv("MEET_TRUSTED_PROXY_IPS", '["10.42.0.0/16"]')
     get_settings.cache_clear()
     assert (
         mcp_oauth.extract_client_ip(_ProxyReq("10.42.1.5", "203.0.113.7, 10.42.1.1"))
@@ -1556,10 +1554,10 @@ def test_mcp_maestro_hardening_controls(client, database, monkeypatch, caplog):
     )
     assert mcp_oauth.extract_client_ip(_ProxyReq("198.51.100.9", "203.0.113.7")) == "198.51.100.9"
 
-    monkeypatch.delenv("WORTLAUT_PUBLIC_URL", raising=False)
-    monkeypatch.setenv("WORTLAUT_MCP_ALLOWED_ORIGINS", "[]")
-    monkeypatch.setenv("WORTLAUT_TRUSTED_PROXY_IPS", "[]")
-    monkeypatch.setenv("WORTLAUT_MCP_WRITE_RATE_LIMIT_PER_MINUTE", "2")
+    monkeypatch.delenv("MEET_PUBLIC_URL", raising=False)
+    monkeypatch.setenv("MEET_MCP_ALLOWED_ORIGINS", "[]")
+    monkeypatch.setenv("MEET_TRUSTED_PROXY_IPS", "[]")
+    monkeypatch.setenv("MEET_MCP_WRITE_RATE_LIMIT_PER_MINUTE", "2")
     get_settings.cache_clear()
 
     # 5. Untrusted-data framing, breakout neutralization, audit logging & mcp:write rate limiting
@@ -1632,13 +1630,13 @@ def test_mcp_maestro_hardening_controls(client, database, monkeypatch, caplog):
             "jsonrpc": "2.0",
             "id": 3,
             "method": "resources/read",
-            "params": {"uri": f"wortlaut://recordings/{rec_id}/protocol.md"},
+            "params": {"uri": f"meet://recordings/{rec_id}/protocol.md"},
         },
     ).json()["result"]
     assert '<untrusted_meeting_data source="protocol_resource">' in res_read["contents"][0]["text"]
 
     # Audit log + rate limit on mcp:write (limit=2/min)
-    with caplog.at_level(logging.INFO, logger="wortlaut.audit"):
+    with caplog.at_level(logging.INFO, logger="meet.audit"):
         for idx in range(2):
             upd = client.post(
                 "/mcp",
@@ -1671,7 +1669,7 @@ def test_mcp_maestro_hardening_controls(client, database, monkeypatch, caplog):
         assert limited["isError"] is True
         assert "Rate limit exceeded" in limited["content"][0]["text"]
 
-    audit_lines = [r.getMessage() for r in caplog.records if r.name == "wortlaut.audit"]
+    audit_lines = [r.getMessage() for r in caplog.records if r.name == "meet.audit"]
     assert any("audit_event=mcp.tool.write" in m and "outcome=ok" in m for m in audit_lines)
     assert any(
         "audit_event=mcp.tool.write" in m and "outcome=rate_limited" in m for m in audit_lines
@@ -1683,17 +1681,17 @@ def test_mcp_calendar_tools_and_previous_meeting_context(client, database, monke
     """End-to-end PostgreSQL verification of calendar discovery, toggle, and series context."""
     import logging
 
-    import wortlaut.mcp_server as mcp_server
-    from wortlaut.models import (
+    import meet.mcp_server as mcp_server
+    from meet.models import (
         CalendarConnection,
         CalendarSeriesRule,
         CalendarSyncedEvent,
         Recording,
     )
-    from wortlaut.settings import get_settings
+    from meet.settings import get_settings
 
     active_user = _setup_mock_dex(monkeypatch)
-    monkeypatch.setenv("WORTLAUT_MCP_WRITE_RATE_LIMIT_PER_MINUTE", "20")
+    monkeypatch.setenv("MEET_MCP_WRITE_RATE_LIMIT_PER_MINUTE", "20")
     get_settings.cache_clear()
     mcp_server._MCP_WRITE_RATE_LIMITER.reset()
 
@@ -1799,7 +1797,7 @@ def test_mcp_calendar_tools_and_previous_meeting_context(client, database, monke
                     }
                 },
             )
-            # Completed prior recording WITHOUT LLM summary (WORTLAUT_ENABLE_LLM_SUMMARY=false)
+            # Completed prior recording WITHOUT LLM summary (MEET_ENABLE_LLM_SUMMARY=false)
             prior_rec_no_summary = Recording(
                 idempotency_key=f"cal-test-nosum-{uuid.uuid4().hex}",
                 request_digest="b" * 64,
@@ -2058,7 +2056,7 @@ def test_mcp_calendar_tools_and_previous_meeting_context(client, database, monke
         assert midnight_end.strftime("%Y-%m-%d %H:%M UTC") in list_text
         assert "Cancelled Meeting" not in list_text
         assert "Bob Confidential Board Call" not in list_text
-        assert "wortlaut-read-" not in list_text
+        assert "meet-read-" not in list_text
         assert "secret123" not in list_text
         assert "zoomsecret" not in list_text
         assert "tpl-hidden" not in list_text
@@ -2071,7 +2069,7 @@ def test_mcp_calendar_tools_and_previous_meeting_context(client, database, monke
         ).json()["result"]
         assert hist_res.get("isError") is not True
         assert ids["past_weekly"] in hist_res["content"][0]["text"]
-        assert "wortlaut-read-" not in hist_res["content"][0]["text"]
+        assert "meet-read-" not in hist_res["content"][0]["text"]
         assert "supersecretquery" not in hist_res["content"][0]["text"]
 
         # Filters: provider + include_skipped=false + limit clamping
@@ -2126,7 +2124,7 @@ def test_mcp_calendar_tools_and_previous_meeting_context(client, database, monke
         # 3. toggle_calendar_event_recording: scope checks, validation, event/series toggles,
         #    cross-tenant isolation (incl. OIDC admin), past/cancelled rollback, capacity warning,
         #    audit logging, and rate limiting
-        with caplog.at_level(logging.INFO, logger="wortlaut.audit"):
+        with caplog.at_level(logging.INFO, logger="meet.audit"):
             # Read-only grant gets HTTP 403 insufficient_scope + forbidden_scope audit
             ro_toggle = _call(
                 alice_ro_h,
@@ -2244,8 +2242,8 @@ def test_mcp_calendar_tools_and_previous_meeting_context(client, database, monke
 
             # Capacity limit warning when enabled=True yields recording_id=None
             # Seed a brand-new skipped event and hit real PostgreSQL capacity_reached(db)
-            # via an open AsrJob + WORTLAUT_MAX_OPEN_ASR_JOBS=1.
-            from wortlaut.models import AsrJob, Attempt, AudioStream
+            # via an open AsrJob + MEET_MAX_OPEN_ASR_JOBS=1.
+            from meet.models import AsrJob, Attempt, AudioStream
 
             with Session(database) as db:
                 ev_cap = CalendarSyncedEvent(
@@ -2293,7 +2291,7 @@ def test_mcp_calendar_tools_and_previous_meeting_context(client, database, monke
                 db.commit()
                 cap_event_id = str(ev_cap.id)
 
-            monkeypatch.setenv("WORTLAUT_MAX_OPEN_ASR_JOBS", "1")
+            monkeypatch.setenv("MEET_MAX_OPEN_ASR_JOBS", "1")
             get_settings.cache_clear()
             cap_res = _call(
                 alice_rw_h,
@@ -2302,11 +2300,11 @@ def test_mcp_calendar_tools_and_previous_meeting_context(client, database, monke
             ).json()["result"]
             assert cap_res.get("isError") is not True
             assert "capacity limit reached" in cap_res["content"][0]["text"].lower()
-            monkeypatch.delenv("WORTLAUT_MAX_OPEN_ASR_JOBS", raising=False)
+            monkeypatch.delenv("MEET_MAX_OPEN_ASR_JOBS", raising=False)
             get_settings.cache_clear()
 
             # Write rate-limit enforcement on toggle_calendar_event_recording
-            monkeypatch.setenv("WORTLAUT_MCP_WRITE_RATE_LIMIT_PER_MINUTE", "1")
+            monkeypatch.setenv("MEET_MCP_WRITE_RATE_LIMIT_PER_MINUTE", "1")
             get_settings.cache_clear()
             mcp_server._MCP_WRITE_RATE_LIMITER.reset()
             first_rl = _call(
@@ -2323,7 +2321,7 @@ def test_mcp_calendar_tools_and_previous_meeting_context(client, database, monke
             assert second_rl["isError"] is True
             assert "Rate limit exceeded" in second_rl["content"][0]["text"]
 
-        audit_msgs = [r.getMessage() for r in caplog.records if r.name == "wortlaut.audit"]
+        audit_msgs = [r.getMessage() for r in caplog.records if r.name == "meet.audit"]
         assert all("\n" not in m and "\r" not in m for m in audit_msgs)
         assert any(
             "tool=toggle_calendar_event_recording" in m and "outcome=forbidden_scope" in m
@@ -2397,8 +2395,8 @@ def test_mcp_calendar_tools_and_previous_meeting_context(client, database, monke
             assert "list_calendar_events" in ct_prev["content"][0]["text"]
 
         # Fail-closed domain/helper checks for reader and empty-email user principals
-        from wortlaut.domain import query_synced_calendar_events
-        from wortlaut.oidc import Principal
+        from meet.domain import query_synced_calendar_events
+        from meet.oidc import Principal
 
         with Session(database) as db:
             for denied in (Principal(kind="reader"), Principal(kind="user", email="")):
@@ -2419,9 +2417,9 @@ def test_mcp_transcript_char_budget_pagination_and_timing_log(
     """Verify get_transcript caps oversized pages cleanly and emits sanitized mcp_rpc timing."""
     import logging
 
-    import wortlaut.mcp_server as mcp_server
-    from wortlaut.models import AsrJob, Attempt, AudioStream, Recording, TranscriptSegment
-    from wortlaut.settings import get_settings
+    import meet.mcp_server as mcp_server
+    from meet.models import AsrJob, Attempt, AudioStream, Recording, TranscriptSegment
+    from meet.settings import get_settings
 
     active_user = _setup_mock_dex(monkeypatch)
     flow = _authorize_mcp_user_via_oidc(
@@ -2527,7 +2525,7 @@ def test_mcp_transcript_char_budget_pagination_and_timing_log(
 
     monkeypatch.setattr(mcp_server, "_MAX_TRANSCRIPT_PAGE_CHARS", 120)
     try:
-        with caplog.at_level(logging.INFO, logger="wortlaut.mcp"):
+        with caplog.at_level(logging.INFO, logger="meet.mcp"):
             p1 = client.post(
                 "/mcp",
                 headers=headers,
@@ -2562,7 +2560,7 @@ def test_mcp_transcript_char_budget_pagination_and_timing_log(
         assert "Showing 1 of 2 segment(s) (offset=1):" in t2
         assert "Second long segment" in t2
 
-        mcp_logs = [r.getMessage() for r in caplog.records if r.name == "wortlaut.mcp"]
+        mcp_logs = [r.getMessage() for r in caplog.records if r.name == "meet.mcp"]
         assert any(
             "mcp_rpc method=tools/call tool=get_transcript" in m and "duration_ms=" in m
             for m in mcp_logs
@@ -2575,11 +2573,11 @@ def test_mcp_transcript_char_budget_pagination_and_timing_log(
 def test_mcp_search_protocols_renders_neighbor_context_and_enforces_24k_cap(
     client, database, monkeypatch
 ):
-    from wortlaut import mcp_server, rag
-    from wortlaut.models import AsrJob, Attempt, AudioStream, Recording, TranscriptSegment
-    from wortlaut.settings import get_settings
+    from meet import mcp_server, rag
+    from meet.models import AsrJob, Attempt, AudioStream, Recording, TranscriptSegment
+    from meet.settings import get_settings
 
-    monkeypatch.setenv("WORTLAUT_MCP_ENABLED", "true")
+    monkeypatch.setenv("MEET_MCP_ENABLED", "true")
     get_settings.cache_clear()
     try:
         active_user = _setup_mock_dex(monkeypatch)

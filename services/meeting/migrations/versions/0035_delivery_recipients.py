@@ -91,7 +91,7 @@ def upgrade():
             ") "
             "SELECT "
             "  r.id, "
-            "  '<wortlaut.cutoff.' || replace(r.id::text, '-', '') || '@local>', "
+            "  '<meet.cutoff.' || replace(r.id::text, '-', '') || '@local>', "
             "  'suppressed', "
             "  '[]'::jsonb, "
             "  '[]'::jsonb, "

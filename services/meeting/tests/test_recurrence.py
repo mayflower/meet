@@ -5,8 +5,8 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 from test_calendar import configure, imported, mail
 
-from wortlaut.models import CalendarEntry, Recording
-from wortlaut.recurrence import recurrence_pass
+from meet.models import CalendarEntry, Recording
+from meet.recurrence import recurrence_pass
 
 NOW = datetime(2026, 10, 23, tzinfo=UTC)
 

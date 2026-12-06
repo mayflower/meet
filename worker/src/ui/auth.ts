@@ -10,11 +10,11 @@ import type {
   InstanceInfo,
 } from './types';
 
-const STORAGE_KEY = 'wortlaut_api_token';
-const READER_SESSION_KEY = 'wortlaut_reader_token';
-const OIDC_PKCE_STORAGE_KEY = 'wortlaut_oidc_pkce';
-const CALENDAR_OAUTH_PKCE_STORAGE_KEY = 'wortlaut_cal_oauth_pkce';
-const USER_TOKEN_RE = /^wortlaut-user-([A-Za-z0-9_-]+)\.([A-Za-z0-9_-]+)$/;
+const STORAGE_KEY = 'meet_api_token';
+const READER_SESSION_KEY = 'meet_reader_token';
+const OIDC_PKCE_STORAGE_KEY = 'meet_oidc_pkce';
+const CALENDAR_OAUTH_PKCE_STORAGE_KEY = 'meet_cal_oauth_pkce';
+const USER_TOKEN_RE = /^meet-user-([A-Za-z0-9_-]+)\.([A-Za-z0-9_-]+)$/;
 
 function decodeBase64UrlJson(b64url: string): Record<string, unknown> | null {
   try {
@@ -55,7 +55,7 @@ export function parseTokenAuthMode(rawToken: string): AuthMode {
   if (match) {
     return {
       kind: 'reader',
-      token: `wortlaut-read-${match[2]}`,
+      token: `meet-read-${match[2]}`,
       recordingId: match[1].toLowerCase(),
     };
   }
@@ -471,7 +471,7 @@ export async function completeOidcCallbackIfPresent(): Promise<{
       await claimRecordingAccess(
         res.token,
         readerMatch[1].toLowerCase(),
-        `wortlaut-read-${readerMatch[2]}`
+        `meet-read-${readerMatch[2]}`
       ).catch(() => {});
     }
     saveTokenToStorage(res.token);

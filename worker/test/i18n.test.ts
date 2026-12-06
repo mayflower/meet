@@ -123,7 +123,7 @@ test('UI_LANGUAGES, VIDEO_TILE_LOCALES, and backend languages.py share the exact
   assert.deepEqual([...VIDEO_TILE_LOCALES].sort(), [...uiCodes].sort());
 
   const backendPy = readFileSync(
-    join(repoRoot, 'services', 'meeting', 'src', 'wortlaut', 'languages.py'),
+    join(repoRoot, 'services', 'meeting', 'src', 'meet', 'languages.py'),
     'utf-8',
   );
   const blockMatch = backendPy.match(/UI_LOCALES:\s*tuple\[UiLocale,\s*\.\.\.\]\s*=\s*\(([\s\S]*?)\)/);

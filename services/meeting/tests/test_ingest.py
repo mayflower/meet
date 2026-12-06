@@ -11,10 +11,10 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 from test_recordings import create, prepare
 
-from wortlaut.ingest import ChunkContract
-from wortlaut.models import AudioChunk, AudioControl
-from wortlaut.settings import get_settings
-from wortlaut.storage import ObjectConflict, canonical
+from meet.ingest import ChunkContract
+from meet.models import AudioChunk, AudioControl
+from meet.settings import get_settings
+from meet.storage import ObjectConflict, canonical
 
 
 def source(client, key="one"):
@@ -291,15 +291,15 @@ def test_capacity_preserves_committed_audio_replays_and_rejects_new_work(
 ):
     from test_recordings import API, request_body
 
-    from wortlaut.ingest import pending_samples
+    from meet.ingest import pending_samples
 
     attempt, credential, identity = source(client)
     first = {**identity, "sequence": 0, "start_sample": 0, "sample_count": 100}
     if limit == "samples":
-        monkeypatch.setenv("WORTLAUT_MAX_PENDING_SAMPLES_TOTAL", "100")
+        monkeypatch.setenv("MEET_MAX_PENDING_SAMPLES_TOTAL", "100")
     else:
         contract = ChunkContract.model_validate(first).model_dump(mode="json")
-        monkeypatch.setenv("WORTLAUT_MAX_STORED_AUDIO_BYTES", str(213 + len(canonical(contract))))
+        monkeypatch.setenv("MEET_MAX_STORED_AUDIO_BYTES", str(213 + len(canonical(contract))))
     get_settings.cache_clear()
     try:
         with client.websocket_connect(f"/v1/attempts/{attempt}/audio") as socket:
@@ -360,8 +360,8 @@ def test_gap_boundaries_cannot_overlap_audio_or_be_excluded_by_end(client, datab
             authenticate(socket, credential)
             socket.send_json(invalid)
             assert socket.receive_json() == {"type": "error", "reason": "ingest_rejected"}
-    from wortlaut.models import AudioStream
-    from wortlaut.processing import timeline
+    from meet.models import AudioStream
+    from meet.processing import timeline
 
     with Session(database) as db:
         stream = db.scalar(select(AudioStream))
@@ -374,7 +374,7 @@ def test_metadata_density_keeps_replays_end_and_later_audio_windows(
 ):
     from test_recordings import API
 
-    from wortlaut import ingest
+    from meet import ingest
 
     monkeypatch.setattr(ingest, "MAX_WINDOW_RECORDS", 3)
     attempt, credential, identity = source(client)
@@ -458,7 +458,7 @@ def test_metadata_density_keeps_replays_end_and_later_audio_windows(
 def test_ingest_rate_survives_reconnect_and_preserves_replay_and_end(
     client, database, storage, monkeypatch
 ):
-    from wortlaut import ingest
+    from meet import ingest
 
     clock = datetime.now(UTC)
     monkeypatch.setattr(ingest, "datetime", SimpleNamespace(now=lambda _: clock))

@@ -25,8 +25,8 @@ test('extractGlossarySuggestions detects localized term fixes and ignores noise'
     [{from: 'Fire Hall', to: 'FireHOL'}],
   );
   assert.deepEqual(
-    extractGlossarySuggestions('Wort laut', 'wortlaut'),
-    [{from: 'Wort laut', to: 'wortlaut'}],
+    extractGlossarySuggestions('Wort laut', 'meet'),
+    [{from: 'Wort laut', to: 'meet'}],
   );
   // Punctuation-only changes produce no suggestion
   assert.deepEqual(
@@ -57,14 +57,14 @@ test('teams URL validation and display name sanitization handle calendar invites
     false,
   );
   assert.equal(
-    sanitizeTeamsDisplayName('Wortlaut.cloud (Alex Weber)'),
-    'Wortlaut.cloud - Alex Weber',
+    sanitizeTeamsDisplayName('Meet (Alex Weber)'),
+    'Meet - Alex Weber',
   );
   assert.equal(
-    sanitizeTeamsDisplayName('wortlaut (Björn Müller / R&D)'),
-    'wortlaut - Björn Müller R D',
+    sanitizeTeamsDisplayName('meet (Björn Müller / R&D)'),
+    'meet - Björn Müller R D',
   );
-  assert.equal(sanitizeTeamsDisplayName('() / :'), 'wortlaut');
+  assert.equal(sanitizeTeamsDisplayName('() / :'), 'meet');
 });
 
 test('claimed startup failure reports terminal status; rejected claim never bootstraps', async () => {
@@ -81,9 +81,9 @@ test('claimed startup failure reports terminal status; rejected claim never boot
     });
     server.listen(0, '127.0.0.1'); await once(server, 'listening');
     const child = spawn(process.execPath, ['--import', 'tsx', 'runtime/main.ts'], {
-      env: {...process.env, WORTLAUT_API_URL: `http://127.0.0.1:${(server.address() as any).port}`,
-        WORTLAUT_ATTEMPT_ID: '22222222-2222-4222-8222-222222222222',
-        WORTLAUT_BOOTSTRAP_CREDENTIAL: 'fixture-runtime-secret'}, stdio: 'pipe',
+      env: {...process.env, MEET_API_URL: `http://127.0.0.1:${(server.address() as any).port}`,
+        MEET_ATTEMPT_ID: '22222222-2222-4222-8222-222222222222',
+        MEET_BOOTSTRAP_CREDENTIAL: 'fixture-runtime-secret'}, stdio: 'pipe',
     });
     const timer = setTimeout(() => child.kill('SIGKILL'), 10000);
     let output = '';

@@ -276,7 +276,7 @@ export function MeetingStatusBanners({
               'Protocol link could not be written back to your calendar automatically'
             )}
             description={tr(
-              'Ihre Kalender-Verbindung nutzt noch eine ältere Nur-Lesen-Berechtigung. Nach einmaligem Neuverbinden trägt Wortlaut den Protokoll-Link automatisch nach.',
+              'Ihre Kalender-Verbindung nutzt noch eine ältere Nur-Lesen-Berechtigung. Nach einmaligem Neuverbinden trägt Meet den Protokoll-Link automatisch nach.',
               'Your calendar connection still uses read-only permissions. Reconnecting once automatically writes the protocol link back into the event.'
             )}
             endContent={

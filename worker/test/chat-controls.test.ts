@@ -8,6 +8,11 @@ import {build} from 'vite';
 import {readSystemScreenText, visibleSystemText, visibleSystemTextMatch} from '../runtime/browser';
 import {installMeetCapture, MeetBrowser} from '../runtime/meet';
 import {installVideoTile} from '../runtime/video-tile';
+import {
+  isChatOptOutMessage,
+  isIgnoredParticipantNameForBot,
+  parseChatPauseCommand,
+} from '../src/meet/chat-commands';
 
 function maxAbsPcmSample(buf: Buffer): number {
   let max = 0;
@@ -42,7 +47,7 @@ test('in-call #pause / #resume chat commands zero PCM audio, block slides, and d
     const attemptId = randomUUID();
     const meetUrl = 'https://meet.google.com/chat-ctrl-tst';
     const chatIntro =
-      'wortlaut zeichnet dieses Treffen auf. Chat-Befehle: "no" / "opt out" | #pause / #resume. Info: https://wortlaut.example/privacy';
+      'meet zeichnet dieses Treffen auf. Chat-Befehle: "no" / "opt out" | #pause / #resume. Info: https://meet.example/privacy';
 
     const chunks: Array<{
       sequence: number;
@@ -75,7 +80,7 @@ test('in-call #pause / #resume chat commands zero PCM audio, block slides, and d
         meeting_url: meetUrl,
         enable_keyframes: true,
         chat_intro: chatIntro,
-        bot_display_name: 'wortlaut',
+        bot_display_name: 'meet',
       },
       {
         begin: () => {},
@@ -107,9 +112,9 @@ test('in-call #pause / #resume chat commands zero PCM audio, block slides, and d
     // Start live 440 Hz WebRTC audio + presenter screen-share video + JSON data channel + DOM roster
     await page.evaluate(
       async ({intro}) => {
-        window.wortlautVideoTile?.update({participation: 'capturing', segments: []});
+        window.meetVideoTile?.update({participation: 'capturing', segments: []});
 
-        // Mount remote participant Alice + wortlaut's own chat_intro bubble (must NOT self-trigger!)
+        // Mount remote participant Alice + meet's own chat_intro bubble (must NOT self-trigger!)
         const aliceTile = document.createElement('div');
         aliceTile.setAttribute('data-participant-id', 'spaces/room/devices/alice');
         aliceTile.setAttribute('data-participant-name', 'Alice Lead');
@@ -118,7 +123,7 @@ test('in-call #pause / #resume chat commands zero PCM audio, block slides, and d
         aliceTile.append(aliceName);
 
         const selfIntroMsg = document.createElement('div');
-        selfIntroMsg.setAttribute('data-sender-name', 'wortlaut');
+        selfIntroMsg.setAttribute('data-sender-name', 'meet');
         selfIntroMsg.setAttribute('data-message-text', intro);
 
         const selfEchoCommand = document.createElement('div');
@@ -236,8 +241,8 @@ test('in-call #pause / #resume chat commands zero PCM audio, block slides, and d
     assert.equal(keyframes.length, 1, 'Expected 1 screen-share keyframe before #pause');
 
     const preState = await page.evaluate(() => ({
-      meet: window.wortlautMeet.inspect(),
-      tile: window.wortlautVideoTile!.getSnapshot(),
+      meet: window.meetCapture.inspect(),
+      tile: window.meetVideoTile!.getSnapshot(),
     }));
     // Self chat_intro & self "You: #pause" must NOT have paused or opted out!
     assert.equal(preState.meet.participant_sources.paused ?? false, false);
@@ -258,14 +263,14 @@ test('in-call #pause / #resume chat commands zero PCM audio, block slides, and d
     });
 
     const pausedState = await page.evaluate(() => ({
-      meet: window.wortlautMeet.inspect(),
-      tile: window.wortlautVideoTile!.getSnapshot(),
+      meet: window.meetCapture.inspect(),
+      tile: window.meetVideoTile!.getSnapshot(),
     }));
     assert.equal(pausedState.meet.participant_sources.paused, true);
     assert.equal(pausedState.meet.participant_sources.pause_windows?.length, 1);
     assert.equal(pausedState.meet.participant_sources.pause_windows?.[0]?.ended_at, null);
     assert.equal(pausedState.meet.participant_sources.pause_windows?.[0]?.by, 'Alice Lead');
-    // Instant syncVideoTileFromChat updated wortlautVideoTile immediately without waiting for main.ts poll!
+    // Instant syncVideoTileFromChat updated meetVideoTile immediately without waiting for main.ts poll!
     assert.equal(pausedState.tile.paused, true);
     assert.equal(pausedState.tile.audioActive, false, 'Expected #pause to suppress audioActive immediately');
     assert.ok(pausedState.tile.lastRenderedText.startsWith('OFF THE RECORD'));
@@ -304,8 +309,8 @@ test('in-call #pause / #resume chat commands zero PCM audio, block slides, and d
     });
 
     const resumedState = await page.evaluate(() => ({
-      meet: window.wortlautMeet.inspect(),
-      tile: window.wortlautVideoTile!.getSnapshot(),
+      meet: window.meetCapture.inspect(),
+      tile: window.meetVideoTile!.getSnapshot(),
     }));
     assert.equal(resumedState.meet.participant_sources.paused ?? false, false);
     assert.equal(resumedState.meet.participant_sources.pause_windows?.length, 1);
@@ -338,8 +343,8 @@ test('in-call #pause / #resume chat commands zero PCM audio, block slides, and d
 
     await page.evaluate(async () => {
       clearInterval((window as unknown as {__slideInterval: number}).__slideInterval);
-      await window.wortlautMeet.stop();
-      window.wortlautVideoTile?.stop();
+      await window.meetCapture.stop();
+      window.meetVideoTile?.stop();
       ((window as unknown as {__senderPc: RTCPeerConnection}).__senderPc).close();
       ((window as unknown as {__receiverPc: RTCPeerConnection}).__receiverPc).close();
       await ((window as unknown as {__audioCtx: AudioContext}).__audioCtx).close();
@@ -431,11 +436,11 @@ test('provider-specific chat DOM & gzipped protobuf commands across Meet, Teams,
         }
       });
 
-      const afterNegatives = await page.evaluate(() => window.wortlautMeet.inspect());
+      const afterNegatives = await page.evaluate(() => window.meetCapture.inspect());
       assert.equal(afterNegatives.participant_sources.paused ?? false, false);
       assert.equal(afterNegatives.participant_sources.pause_windows ?? undefined, undefined);
 
-      // Gzipped protobuf data-channel frame carrying participant ID + sibling name + "@wortlaut pause"
+      // Gzipped protobuf data-channel frame carrying participant ID + sibling name + "@meet pause"
       await page.evaluate(async () => {
         const offerer = new RTCPeerConnection({iceServers: []});
         const answerer = new RTCPeerConnection({iceServers: []});
@@ -493,15 +498,15 @@ test('provider-specific chat DOM & gzipped protobuf commands across Meet, Teams,
           dc.send(await new Response(cs.readable).arrayBuffer());
         };
 
-        await sendGzipProto(['spaces/meet/devices/clara', 'Clara Host', '@wortlaut pause']);
+        await sendGzipProto(['spaces/meet/devices/clara', 'Clara Host', '@meet pause']);
       });
 
       await page.waitForFunction(
-        () => window.wortlautMeet.inspect().participant_sources.paused === true,
+        () => window.meetCapture.inspect().participant_sources.paused === true,
         undefined,
         {timeout: 5000},
       );
-      const afterProto = await page.evaluate(() => window.wortlautMeet.inspect());
+      const afterProto = await page.evaluate(() => window.meetCapture.inspect());
       assert.equal(afterProto.participant_sources.paused, true);
       assert.equal(afterProto.participant_sources.pause_windows?.length, 1);
       assert.equal(afterProto.participant_sources.pause_windows?.[0]?.by, 'Clara Host');
@@ -519,13 +524,13 @@ test('provider-specific chat DOM & gzipped protobuf commands across Meet, Teams,
         pair.append(s, m);
         toast.append(pair);
         document.body.append(toast);
-        window.wortlautMeet.inspect();
+        window.meetCapture.inspect();
 
         const daveOpt = document.createElement('div');
         daveOpt.setAttribute('data-sender-name', 'Dave Guest');
         daveOpt.setAttribute('data-message-text', 'opt out');
         document.body.append(daveOpt);
-        window.wortlautMeet.inspect();
+        window.meetCapture.inspect();
 
         // Second pause cycle via 2026 Meet chat group ([data-message-id])
         const group = document.createElement('div');
@@ -546,9 +551,9 @@ test('provider-specific chat DOM & gzipped protobuf commands across Meet, Teams,
         group.append(header, wrap);
         document.body.append(group);
 
-        const mid = structuredClone(window.wortlautMeet.inspect().participant_sources);
-        await window.wortlautMeet.stop();
-        const afterStop = structuredClone(window.wortlautMeet.inspect().participant_sources);
+        const mid = structuredClone(window.meetCapture.inspect().participant_sources);
+        await window.meetCapture.stop();
+        const afterStop = structuredClone(window.meetCapture.inspect().participant_sources);
         for (const pc of (window as unknown as {__pcs: RTCPeerConnection[]}).__pcs) pc.close();
         return {mid, afterStop};
       });
@@ -664,7 +669,7 @@ test('provider-specific chat DOM & gzipped protobuf commands across Meet, Teams,
       // For Webex, installMeetCapture binds captureFrame on /meeting frame navigation
       await init();
       await page.evaluate(pc.injectChat);
-      const st = await page.evaluate(() => window.wortlautMeet.inspect().participant_sources);
+      const st = await page.evaluate(() => window.meetCapture.inspect().participant_sources);
       assert.equal(st.pause_windows?.length, 1, `Expected 1 pause window on ${pc.provider}`);
       if (pc.provider === 'zoom') {
         // Zoom injected #pause followed by #on-the-record -> resumed!
@@ -690,11 +695,11 @@ test('provider-specific chat DOM & gzipped protobuf commands across Meet, Teams,
           item.append(body);
           document.body.append(item);
         });
-        const afterOptOut = await page.evaluate(() => window.wortlautMeet.inspect().participant_sources);
+        const afterOptOut = await page.evaluate(() => window.meetCapture.inspect().participant_sources);
         assert.equal(afterOptOut.pause_windows?.[0]?.by, undefined);
         assert.ok(afterOptOut.opted_out?.includes('Marco Webex'));
       }
-      await page.evaluate(() => window.wortlautMeet.stop());
+      await page.evaluate(() => window.meetCapture.stop());
       await ctx.close();
     }
   } finally {
@@ -777,7 +782,7 @@ test('MeetBrowser classifies host-ended meetings as meeting_ended before removed
           invited_by_name: null,
           meeting_title: 'End vs Removed',
           default_locale: 'de',
-          meet: {display_name: 'wortlaut', locale: 'de-DE', auth_mode: 'guest'},
+          meet: {display_name: 'meet', locale: 'de-DE', auth_mode: 'guest'},
         },
         'http://127.0.0.1:1',
         'unused-token',
@@ -790,4 +795,29 @@ test('MeetBrowser classifies host-ended meetings as meeting_ended before removed
   } finally {
     await browser.close();
   }
+});
+
+test('Meet chat mention parser avoids English verb false positives while honoring explicit mentions', () => {
+  // Explicit bot mentions must work
+  assert.equal(parseChatPauseCommand('@meet pause'), 'pause');
+  assert.equal(parseChatPauseCommand('Meet: pause'), 'pause');
+  assert.equal(parseChatPauseCommand('meet pause bitte'), 'pause');
+  assert.equal(parseChatPauseCommand('@meet resume'), 'resume');
+  assert.equal(parseChatPauseCommand('Meet: weiter'), 'resume');
+  assert.equal(isChatOptOutMessage('@meet no', false), true);
+  assert.equal(isChatOptOutMessage('Meet: opt out', false), true);
+  assert.equal(isChatOptOutMessage('meet stop', false), true);
+
+  // Ordinary English sentences starting with or containing "meet" must NOT trigger commands
+  assert.equal(parseChatPauseCommand("Let's meet tomorrow to pause and review"), null);
+  assert.equal(parseChatPauseCommand('Meet tomorrow at 10am'), null);
+  assert.equal(parseChatPauseCommand('Nice to meet you'), null);
+  assert.equal(isChatOptOutMessage('Meet no later than Friday', false), false);
+  assert.equal(isChatOptOutMessage("Let's meet up next week", false), false);
+  assert.equal(isChatOptOutMessage('Meet you in the lobby', true), false);
+
+  // Self-name ignore must match "Meet" / "Meet (Bot)" without ignoring human names containing "meet"
+  assert.equal(isIgnoredParticipantNameForBot('Meet'), true);
+  assert.equal(isIgnoredParticipantNameForBot('Meet (Protokoll)'), true);
+  assert.equal(isIgnoredParticipantNameForBot('Meet Patel'), false);
 });

@@ -1,4 +1,4 @@
-name: Deploy wortlaut.cloud to GitHub Pages
+name: Deploy Meet landing page to GitHub Pages
 
 on:
   push:
@@ -20,7 +20,7 @@ concurrency:
 
 jobs:
   deploy:
-    name: Publish static site/ to wortlaut.cloud
+    name: Publish static site/ to GitHub Pages
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     environment:

@@ -890,6 +890,73 @@ wheels = [
 ]
 
 [[package]]
+name = "meet-meeting"
+version = "0.2.0"
+source = { editable = "." }
+dependencies = [
+    { name = "alembic" },
+    { name = "boto3" },
+    { name = "cryptography" },
+    { name = "dkimpy" },
+    { name = "fastapi" },
+    { name = "httpx" },
+    { name = "icalendar" },
+    { name = "kubernetes" },
+    { name = "mcp" },
+    { name = "numpy" },
+    { name = "onnxruntime" },
+    { name = "psycopg", extra = ["binary"] },
+    { name = "pydantic-settings" },
+    { name = "pyjwt" },
+    { name = "recurring-ical-events" },
+    { name = "sqlalchemy" },
+    { name = "tokenizers" },
+    { name = "uvicorn", extra = ["standard"] },
+]
+
+[package.dev-dependencies]
+dev = [
+    { name = "aiosmtpd" },
+    { name = "basedpyright" },
+    { name = "pytest" },
+    { name = "pytest-cov" },
+    { name = "ruff" },
+    { name = "vulture" },
+]
+
+[package.metadata]
+requires-dist = [
+    { name = "alembic", specifier = ">=1.15,<2" },
+    { name = "boto3", specifier = ">=1.40,<2" },
+    { name = "cryptography", specifier = ">=44,<51" },
+    { name = "dkimpy", specifier = "==1.1.8" },
+    { name = "fastapi", specifier = ">=0.115,<1" },
+    { name = "httpx", specifier = ">=0.28,<1" },
+    { name = "icalendar", specifier = "==7.3.2" },
+    { name = "kubernetes", specifier = "==37.0.3" },
+    { name = "mcp", specifier = ">=2.3,<3" },
+    { name = "numpy", specifier = ">=1.26,<3" },
+    { name = "onnxruntime", specifier = ">=1.20,<2" },
+    { name = "psycopg", extras = ["binary"], specifier = ">=3.2,<4" },
+    { name = "pydantic-settings", specifier = ">=2.8,<3" },
+    { name = "pyjwt", specifier = ">=2.9,<3" },
+    { name = "recurring-ical-events", specifier = "==3.8.2" },
+    { name = "sqlalchemy", specifier = ">=2.0,<2.2" },
+    { name = "tokenizers", specifier = ">=0.21,<1" },
+    { name = "uvicorn", extras = ["standard"], specifier = ">=0.34,<1" },
+]
+
+[package.metadata.requires-dev]
+dev = [
+    { name = "aiosmtpd", specifier = "==1.4.6" },
+    { name = "basedpyright", specifier = ">=1.29,<2" },
+    { name = "pytest", specifier = ">=8,<10" },
+    { name = "pytest-cov", specifier = ">=6,<8" },
+    { name = "ruff", specifier = ">=0.11,<1" },
+    { name = "vulture", specifier = ">=2.14,<3" },
+]
+
+[[package]]
 name = "multidict"
 version = "7.2.1"
 source = { registry = "https://pypi.org/simple" }
@@ -1775,73 +1842,6 @@ wheels = [
     { url = "https://files.pythonhosted.org/packages/11/56/b0b07917f9c85a4d24a37300f4ae888bfa7c20f08902dd6a5c61a0d1b26f/websockets-17.4-cp314-cp314t-win_amd64.whl", hash = "sha256:5ec906bb21b35e66cfdcc2ea0133f249f52b7d89e3e45ec8d2bd2d84a0255d7d", size = 219260, upload-time = "2026-10-30T15:09:10.832Z" },
     { url = "https://files.pythonhosted.org/packages/19/a6/a63113909ea602d3d22b0f32a7a9950d8d18b725cfdce735eab9b5f5d198/websockets-17.4-cp314-cp314t-win_arm64.whl", hash = "sha256:c00f0c45851a2c61efffd03dde8fb4d594026b5cc18196c94e15460f1225f2ed", size = 219176, upload-time = "2026-10-30T15:09:12.444Z" },
     { url = "https://files.pythonhosted.org/packages/eb/27/9db924cb0dbf22eade78d98fbae77790f9bf6bc729e6ab29aef9d68e4156/websockets-17.4-py3-none-any.whl", hash = "sha256:c6bd2c9781915592b209160d0f017d4c7c82ad53075e6b0c24d2a89299e7f9e9", size = 212900, upload-time = "2026-10-30T15:10:34.482Z" },
-]
-
-[[package]]
-name = "wortlaut-meeting"
-version = "0.2.0"
-source = { editable = "." }
-dependencies = [
-    { name = "alembic" },
-    { name = "boto3" },
-    { name = "cryptography" },
-    { name = "dkimpy" },
-    { name = "fastapi" },
-    { name = "httpx" },
-    { name = "icalendar" },
-    { name = "kubernetes" },
-    { name = "mcp" },
-    { name = "numpy" },
-    { name = "onnxruntime" },
-    { name = "psycopg", extra = ["binary"] },
-    { name = "pydantic-settings" },
-    { name = "pyjwt" },
-    { name = "recurring-ical-events" },
-    { name = "sqlalchemy" },
-    { name = "tokenizers" },
-    { name = "uvicorn", extra = ["standard"] },
-]
-
-[package.dev-dependencies]
-dev = [
-    { name = "aiosmtpd" },
-    { name = "basedpyright" },
-    { name = "pytest" },
-    { name = "pytest-cov" },
-    { name = "ruff" },
-    { name = "vulture" },
-]
-
-[package.metadata]
-requires-dist = [
-    { name = "alembic", specifier = ">=1.15,<2" },
-    { name = "boto3", specifier = ">=1.40,<2" },
-    { name = "cryptography", specifier = ">=44,<51" },
-    { name = "dkimpy", specifier = "==1.1.8" },
-    { name = "fastapi", specifier = ">=0.115,<1" },
-    { name = "httpx", specifier = ">=0.28,<1" },
-    { name = "icalendar", specifier = "==7.3.2" },
-    { name = "kubernetes", specifier = "==37.0.3" },
-    { name = "mcp", specifier = ">=2.3,<3" },
-    { name = "numpy", specifier = ">=1.26,<3" },
-    { name = "onnxruntime", specifier = ">=1.20,<2" },
-    { name = "psycopg", extras = ["binary"], specifier = ">=3.2,<4" },
-    { name = "pydantic-settings", specifier = ">=2.8,<3" },
-    { name = "pyjwt", specifier = ">=2.9,<3" },
-    { name = "recurring-ical-events", specifier = "==3.8.2" },
-    { name = "sqlalchemy", specifier = ">=2.0,<2.2" },
-    { name = "tokenizers", specifier = ">=0.21,<1" },
-    { name = "uvicorn", extras = ["standard"], specifier = ">=0.34,<1" },
-]
-
-[package.metadata.requires-dev]
-dev = [
-    { name = "aiosmtpd", specifier = "==1.4.6" },
-    { name = "basedpyright", specifier = ">=1.29,<2" },
-    { name = "pytest", specifier = ">=8,<10" },
-    { name = "pytest-cov", specifier = ">=6,<8" },
-    { name = "ruff", specifier = ">=0.11,<1" },
-    { name = "vulture", specifier = ">=2.14,<3" },
 ]
 
 [[package]]

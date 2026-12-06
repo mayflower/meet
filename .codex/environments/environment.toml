@@ -1,5 +1,5 @@
 version = 1
-name = "wortlaut · Local Kubernetes (kind)"
+name = "meet · Local Kubernetes (kind)"
 
 [setup]
 script = "make setup"

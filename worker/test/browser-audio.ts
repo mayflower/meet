@@ -24,7 +24,7 @@ try {
   let ready = false;
   let receiverPort = 0;
   for (let i = 0; i < 40; i++) {
-    const match = receiverLog.match(/WORTLAUT_RECEIVER_PORT=(\d+)/);
+    const match = receiverLog.match(/MEET_RECEIVER_PORT=(\d+)/);
     if (match) {
       receiverPort = Number(match[1]);
       try { ready = (await fetch(`http://127.0.0.1:${receiverPort}/docs`)).ok; } catch { /* starting */ }
@@ -39,7 +39,7 @@ try {
   const pageErrors: string[] = [];
   page.on('pageerror', (error) => { pageErrors.push(error.message); });
   await page.goto(`${previewOrigin}/sdk/`);
-  const results = await page.evaluate(() => window.wortlautAudioTest(0.5));
+  const results = await page.evaluate(() => window.meetAudioTest(0.5));
   assert.equal(results.length, 2);
   const identities = results.map((result) => result.parts[0].metadata.stream_id);
   assert.notEqual(identities[0], identities[1]);
@@ -213,37 +213,37 @@ try {
         repeat: () => {
           for (const listener of mediaEvents.get('sourceUpdate') ?? []) listener({csi: 20, memberId: 'bob'});
         }};
-      await window.wortlaut.start({bootstrap: {meeting_id: meetingId, attempt_id: attemptId,
+      await window.meetSdk.start({bootstrap: {meeting_id: meetingId, attempt_id: attemptId,
         meeting_url: 'https://fixture.webex.com/meet/test', deadline: new Date(Date.now() + 60000).toISOString(),
         guest: {access_token: 'fixture-only', expires_in: 3600}}, credential: 'fixture-only', worker_id: 'fixture'});
     }, {meetingId: randomUUID(), attemptId: randomUUID(), lobby: providerReason === 'SELF_REMOVED'});
-    assert.equal((await lifecyclePage.evaluate(() => window.wortlaut.state)).participation,
+    assert.equal((await lifecyclePage.evaluate(() => window.meetSdk.state)).participation,
       providerReason === 'SELF_REMOVED' ? 'waiting_admission' : 'capturing');
     if (providerReason === 'SELF_REMOVED') {
       await lifecyclePage.evaluate(() => (window as any).providerFixture.emit('media:ready'));
-      assert.equal((await lifecyclePage.evaluate(() => window.wortlaut.state)).participation, 'waiting_admission');
+      assert.equal((await lifecyclePage.evaluate(() => window.meetSdk.state)).participation, 'waiting_admission');
       await lifecyclePage.evaluate(() => (window as any).providerFixture.emit('meeting:self:guestAdmitted'));
-      assert.equal((await lifecyclePage.evaluate(() => window.wortlaut.state)).participation, 'capturing');
+      assert.equal((await lifecyclePage.evaluate(() => window.meetSdk.state)).participation, 'capturing');
     }
     // Fixed durations intentionally produce short synthetic capture sections.
     await delay(200);
     await lifecyclePage.evaluate(async () => {
       const fixture = (window as any).providerFixture;
       fixture.emit('meeting:removed', {meetingId: 'another-meeting', reason: 'SELF_REMOVED'});
-      if (window.wortlaut.state.stopped) throw new Error('Stopped for another meeting');
-      fixture.change(); await window.wortlaut.inspectReceivers();
+      if (window.meetSdk.state.stopped) throw new Error('Stopped for another meeting');
+      fixture.change(); await window.meetSdk.inspectReceivers();
     });
     await delay(200);
     await lifecyclePage.evaluate(async (reason) => {
       const fixture = (window as any).providerFixture;
-      fixture.repeat(); await window.wortlaut.inspectReceivers();
+      fixture.repeat(); await window.meetSdk.inspectReceivers();
       fixture.emit('meeting:removed', {meetingId: 'fixture-meeting', reason});
     }, providerReason);
-    await lifecyclePage.waitForFunction(() => window.wortlaut.state.stopped);
+    await lifecyclePage.waitForFunction(() => window.meetSdk.state.stopped);
     const final = await lifecyclePage.evaluate(async () => {
       const fixture = (window as any).providerFixture;
       await fixture.producer.close();
-      return {state: window.wortlaut.state, ...fixture.counts()};
+      return {state: window.meetSdk.state, ...fixture.counts()};
     });
     assert.equal(final.state.reason, expectedReason);
     assert.equal(final.state.participation, 'ended');
@@ -259,7 +259,7 @@ try {
     assert.ok(chunks.every((chunk) => chunk.speaker_id === null && chunk.attribution_unknown === true));
     await lifecyclePage.close();
   }
-  const restarted = await page.evaluate(() => window.wortlautAudioTest(0.15, true));
+  const restarted = await page.evaluate(() => window.meetAudioTest(0.15, true));
   for (const source of restarted) {
     assert.equal(source.begins, 2);
     assert.equal(source.ends, 2);
@@ -289,7 +289,7 @@ try {
       return created;
     }});
     try {
-      const capturing = window.wortlautAudioTest(1.2);
+      const capturing = window.meetAudioTest(1.2);
       while (links.length < 2) await new Promise((resolve) => setTimeout(resolve, 5));
       await new Promise((resolve) => setTimeout(resolve, 250));
       const start = context.currentTime;
@@ -336,7 +336,7 @@ try {
       return created;
     }});
     try {
-      const capturing = window.wortlautAudioTest(1.5);
+      const capturing = window.meetAudioTest(1.5);
       while (!context) await new Promise((resolve) => setTimeout(resolve, 5));
       await new Promise((resolve) => setTimeout(resolve, 300));
       delayResume = true;

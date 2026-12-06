@@ -9,9 +9,9 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 from test_recordings import API, prepare
 
-from wortlaut.calendar import consume_imap_message, meeting_link
-from wortlaut.models import CalendarEntry, MailCursor, MailImport, Recording
-from wortlaut.settings import get_settings
+from meet.calendar import consume_imap_message, meeting_link
+from meet.models import CalendarEntry, MailCursor, MailImport, Recording
+from meet.settings import get_settings
 
 
 def mail(
@@ -27,7 +27,7 @@ def mail(
     ends="DTEND;TZID=Europe/Berlin:20261024T103000",
 ):
     event = (
-        "BEGIN:VCALENDAR\r\nVERSION:2.0\r\nPRODID:-//wortlaut fixture//EN\r\n"
+        "BEGIN:VCALENDAR\r\nVERSION:2.0\r\nPRODID:-//meet fixture//EN\r\n"
         f"METHOD:{method}\r\nBEGIN:VEVENT\r\nUID:{uid}\r\nSEQUENCE:{sequence}\r\n"
         f"DTSTAMP:{stamp}\r\nORGANIZER:mailto:{organizer}\r\n"
         f"{starts}\r\n{ends}\r\n"
@@ -36,17 +36,15 @@ def mail(
     message = EmailMessage()
     message["From"] = sender
     message["To"] = "bot@example.org"
-    message["X-Wortlaut-Authenticated-Sender"] = sender
+    message["X-Meet-Authenticated-Sender"] = sender
     message.set_content("Einladung")
     message.add_attachment(event, subtype="calendar", params={"method": method})
     return message.as_bytes()
 
 
 def configure(monkeypatch):
-    monkeypatch.setenv("WORTLAUT_TRUSTED_SENDER_HEADER", "X-Wortlaut-Authenticated-Sender")
-    monkeypatch.setenv(
-        "WORTLAUT_ORGANIZER_PERMISSIONS", '{"owner@example.org":["owner@example.org"]}'
-    )
+    monkeypatch.setenv("MEET_TRUSTED_SENDER_HEADER", "X-Meet-Authenticated-Sender")
+    monkeypatch.setenv("MEET_ORGANIZER_PERMISSIONS", '{"owner@example.org":["owner@example.org"]}')
     get_settings.cache_clear()
 
 
@@ -141,7 +139,7 @@ def test_only_gateway_authorized_organizer_and_webex_link_create_meetings(
         mail(sender="attacker@example.org"),
         mail(organizer="someone@example.org"),
         mail(link="https://example.org/meet/forbidden"),
-        mail().replace(b"X-Wortlaut-Authenticated-Sender:", b"Authentication-Results:"),
+        mail().replace(b"X-Meet-Authenticated-Sender:", b"Authentication-Results:"),
     ):
         assert imported(client, raw)["status"] == "rejected"
     with Session(database) as db:
@@ -173,7 +171,7 @@ def test_uidvalidity_replay_and_committed_mail_progress(client, database, monkey
         again = consume_imap_message(db, 200, 1, mail())
         db.commit()
         assert again[0]["recording_id"] == first[0]["recording_id"]
-        cursor = db.get(MailCursor, "wortlaut")
+        cursor = db.get(MailCursor, "meet")
         assert (cursor.uidvalidity, cursor.last_uid) == (200, 1)
         assert len(db.scalars(select(MailImport)).all()) == 2
         assert len(db.scalars(select(Recording)).all()) == 1
@@ -289,7 +287,7 @@ def test_dkim_invitation_authentication(client, database, signed_invite):
 def test_dkim_dns_outage_does_not_consume_invitation(database, monkeypatch, signed_invite):
     import dns.exception
 
-    from wortlaut import calendar as intake
+    from meet import calendar as intake
 
     raw = signed_invite()
 
@@ -446,11 +444,11 @@ def test_oauth_calendar_to_asr_summary_mail_and_writeback_end_to_end(
     from test_mail import Receiver
     from test_processing import audio, send_pcm
 
-    import wortlaut.calendar_oauth as cal_oauth
-    from wortlaut.asr import finalize_processing, inference_pass
-    from wortlaut.mail import smtp_pass
-    from wortlaut.models import CalendarConnection, CalendarSyncedEvent
-    from wortlaut.processing import segmentation_pass
+    import meet.calendar_oauth as cal_oauth
+    from meet.asr import finalize_processing, inference_pass
+    from meet.mail import smtp_pass
+    from meet.models import CalendarConnection, CalendarSyncedEvent
+    from meet.processing import segmentation_pass
 
     now = datetime.now(UTC).replace(microsecond=0)
     starts_iso = (now + timedelta(minutes=2)).isoformat()
@@ -606,18 +604,18 @@ def test_oauth_calendar_to_asr_summary_mail_and_writeback_end_to_end(
     monkeypatch.setattr(cal_oauth, "GOOGLE_CALENDAR_EVENTS_URL", f"{base}/google/events")
     monkeypatch.setattr(cal_oauth, "MICROSOFT_CALENDAR_VIEW_URL", f"{base}/ms/calendarView")
     monkeypatch.setattr(cal_oauth, "MICROSOFT_EVENTS_URL", f"{base}/ms/events")
-    monkeypatch.setenv("WORTLAUT_ENABLE_GOOGLE_MEET", "true")
-    monkeypatch.setenv("WORTLAUT_ENABLE_TEAMS", "true")
-    monkeypatch.setenv("WORTLAUT_API_URL", "https://wortlaut.example.org")
-    monkeypatch.setenv("WORTLAUT_ASR_URL", base)
-    monkeypatch.setenv("WORTLAUT_ASR_TOKEN", "fixture-asr-token")
-    monkeypatch.setenv("WORTLAUT_ENABLE_LLM_SUMMARY", "true")
-    monkeypatch.setenv("WORTLAUT_OLLAMA_URL", base)
-    monkeypatch.setenv("WORTLAUT_SMTP_HOST", "127.0.0.1")
-    monkeypatch.setenv("WORTLAUT_SMTP_PORT", str(smtp_port))
-    monkeypatch.setenv("WORTLAUT_SMTP_TLS", "none")
-    monkeypatch.setenv("WORTLAUT_SMTP_FROM", "wortlaut@acme.example.org")
-    monkeypatch.setenv("WORTLAUT_RESULT_RECIPIENTS", '{"default":["owner@acme.example.org"]}')
+    monkeypatch.setenv("MEET_ENABLE_GOOGLE_MEET", "true")
+    monkeypatch.setenv("MEET_ENABLE_TEAMS", "true")
+    monkeypatch.setenv("MEET_API_URL", "https://meet.example.org")
+    monkeypatch.setenv("MEET_ASR_URL", base)
+    monkeypatch.setenv("MEET_ASR_TOKEN", "fixture-asr-token")
+    monkeypatch.setenv("MEET_ENABLE_LLM_SUMMARY", "true")
+    monkeypatch.setenv("MEET_OLLAMA_URL", base)
+    monkeypatch.setenv("MEET_SMTP_HOST", "127.0.0.1")
+    monkeypatch.setenv("MEET_SMTP_PORT", str(smtp_port))
+    monkeypatch.setenv("MEET_SMTP_TLS", "none")
+    monkeypatch.setenv("MEET_SMTP_FROM", "meet@acme.example.org")
+    monkeypatch.setenv("MEET_RESULT_RECIPIENTS", '{"default":["owner@acme.example.org"]}')
     get_settings.cache_clear()
 
     try:
@@ -799,12 +797,12 @@ def test_oauth_calendar_to_asr_summary_mail_and_writeback_end_to_end(
         assert patched_ids == {("google", "g-evt-active"), ("microsoft", "ms-evt-active")}
         from html import unescape
 
-        token_prefix = "https://wortlaut.example.org/ui#view=meetings&id="
+        token_prefix = "https://meet.example.org/ui#view=meetings&id="
         g_desc = google_events["g-evt-active"]["description"]
         ms_body = unescape(ms_events["ms-evt-active"]["body"]["content"])
-        assert token_prefix in g_desc and "token=wortlaut-read-" in g_desc
+        assert token_prefix in g_desc and "token=meet-read-" in g_desc
         assert "Release verbindlich für Freitag beschlossen" in g_desc
-        assert token_prefix in ms_body and "token=wortlaut-read-" in ms_body
+        assert token_prefix in ms_body and "token=meet-read-" in ms_body
         assert (
             google_events["g-evt-lobby-timeout"]["description"]
             == "Nur bei echtem Transkript verlinken"
@@ -816,7 +814,7 @@ def test_oauth_calendar_to_asr_summary_mail_and_writeback_end_to_end(
 
         assert len(smtp_receiver.messages) == 2
         with Session(database) as db:
-            from wortlaut.models import Delivery
+            from meet.models import Delivery
 
             neg_del = db.get(Delivery, lobby_rec_id)
             assert neg_del is not None
@@ -869,8 +867,8 @@ def test_calendar_status_orders_upcoming_first_and_prevents_past_crowding(
 ):
     from datetime import timedelta
 
-    import wortlaut.calendar_oauth as cal_oauth
-    from wortlaut.models import CalendarConnection, CalendarSyncedEvent
+    import meet.calendar_oauth as cal_oauth
+    from meet.models import CalendarConnection, CalendarSyncedEvent
 
     configure(monkeypatch)
     now = datetime.now(UTC).replace(microsecond=0)
@@ -965,13 +963,13 @@ def test_calendar_toggle_concurrent_with_sync_no_postgres_deadlock(database, mon
     import time
     from datetime import timedelta
 
-    import wortlaut.calendar_oauth as cal_oauth
-    from wortlaut.models import CalendarConnection, CalendarSyncedEvent
-    from wortlaut.oidc import Principal
+    import meet.calendar_oauth as cal_oauth
+    from meet.models import CalendarConnection, CalendarSyncedEvent
+    from meet.oidc import Principal
 
     now = datetime.now(UTC)
-    monkeypatch.setenv("WORTLAUT_ENABLE_GOOGLE_MEET", "true")
-    monkeypatch.setenv("WORTLAUT_ENABLE_CALENDAR_OAUTH_SYNC", "true")
+    monkeypatch.setenv("MEET_ENABLE_GOOGLE_MEET", "true")
+    monkeypatch.setenv("MEET_ENABLE_CALENDAR_OAUTH_SYNC", "true")
     get_settings.cache_clear()
 
     with Session(database) as db:
@@ -1117,12 +1115,12 @@ def test_calendar_toggle_concurrent_with_sync_no_postgres_deadlock(database, mon
 
 
 def test_calendar_writeback_sanitizes_injected_urls_and_controls():
-    from wortlaut.calendar_oauth import (
+    from meet.calendar_oauth import (
         _inject_protocol_block_html,
         _inject_protocol_block_plain,
     )
 
-    protocol_url = "https://wortlaut.example.org/r/wortlaut-read-abc123"
+    protocol_url = "https://meet.example.org/r/meet-read-abc123"
     injected_summary = (
         "Team agreed on Q4 roadmap.\x00\x07 "
         "Click https://evil.example.test/login or www.phish.example/reset "
@@ -1152,8 +1150,8 @@ def test_calendar_oauth_series_toggle_skip_defaults_and_multi_attendee_safety(cl
 
     from test_recordings import API
 
-    import wortlaut.calendar_oauth as cal_oauth
-    from wortlaut.models import (
+    import meet.calendar_oauth as cal_oauth
+    from meet.models import (
         CalendarConnection,
         CalendarSeriesRule,
         CalendarSyncedEvent,
@@ -1249,7 +1247,7 @@ def test_calendar_oauth_series_toggle_skip_defaults_and_multi_attendee_safety(cl
                     "attendees": [
                         {"email": "alice@example.org", "self": True, "responseStatus": "accepted"},
                         {"email": "bob@example.org", "responseStatus": "accepted"},
-                        {"email": "bot@wortlaut.cloud", "displayName": "wortlaut"},
+                        {"email": "bot@meet", "displayName": "meet"},
                     ],
                 },
             ],
@@ -1478,9 +1476,9 @@ def test_calendar_series_effective_from_ms_guest_count_unconfirmed_and_authz(cli
     from fastapi import HTTPException
     from test_recordings import API
 
-    import wortlaut.calendar_oauth as cal_oauth
-    from wortlaut.models import CalendarConnection, CalendarSeriesRule, CalendarSyncedEvent
-    from wortlaut.oidc import Principal
+    import meet.calendar_oauth as cal_oauth
+    from meet.models import CalendarConnection, CalendarSeriesRule, CalendarSyncedEvent
+    from meet.oidc import Principal
 
     now = datetime.now(UTC)
     s1 = now + timedelta(hours=2)
@@ -1820,9 +1818,9 @@ def test_calendar_previous_series_context_lookup_filtering_and_access_control(
 
     from fastapi import HTTPException
 
-    import wortlaut.calendar_oauth as cal_oauth
-    from wortlaut.models import CalendarConnection, CalendarSyncedEvent
-    from wortlaut.oidc import Principal
+    import meet.calendar_oauth as cal_oauth
+    from meet.models import CalendarConnection, CalendarSyncedEvent
+    from meet.oidc import Principal
 
     now = datetime.now(UTC)
 

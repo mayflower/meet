@@ -1,0 +1,242 @@
+{
+  "failure_reasons": {
+    "lobby_timeout": "待機室でのタイムアウト（アシスタントが入室許可されませんでした）",
+    "admission_denied": "主催者またはプロバイダーにより参加リクエストが拒否されました",
+    "prejoin_denied": "参加前にプロバイダーから会議への参加が拒否されました",
+    "human_verification_required": "Google Meet で人間によるセキュリティ / CAPTCHA 認証が必要です",
+    "consent_required": "会議内の同意ダイアログにより自動参加がブロックされました",
+    "teams_auth_required": "Microsoft Teams でアカウントサインインが必要です（ゲスト参加不可）",
+    "teams_verification_required": "Microsoft Teams で確認コードが必要です",
+    "teams_prejoin_timeout": "Microsoft Teams の参加ページが時間内に読み込まれませんでした",
+    "zoom_auth_required": "Zoom でアカウントサインインまたはメール登録が必要です（匿名ゲスト不可）",
+    "zoom_passcode_required": "Zoom の会議パスコードが必要です（未入力または無効）",
+    "zoom_web_client_disabled": "Zoom Web クライアントからの参加が主催者により無効化されています",
+    "zoom_prejoin_timeout": "Zoom の参加ページが時間内に読み込まれませんでした",
+    "auth_session_missing": "サインインセッションが存在しないか期限切れです",
+    "join_button_missing": "会議ページに参加ボタンが見つかりませんでした",
+    "guest_name_missing": "会議ページにゲスト名入力欄がありません",
+    "guest_name_input_failed": "ゲスト表示名を入力できませんでした",
+    "meeting_not_found": "プロバイダー上に会議が見つかりませんでした",
+    "missed": "開始前に予定の会議時間枠が終了していました",
+    "removed": "会議側で参加が終了されました（全員の通話終了またはアシスタントの削除）",
+    "room_empty": "会議室が5分間無人または無音だったため自動退出しました",
+    "worker_failed": "ワーカープロセスが予期せず終了しました",
+    "worker_startup_failed": "ワーカーでのブラウザ起動に失敗しました"
+  },
+  "privacy": {
+    "page_title": "プライバシーと透明性 – {assistant_name}",
+    "open_ui_btn": "Web UI を開く →",
+    "language_label": "言語",
+    "hero_title": "プライバシーと透明性に関するご案内（{assistant_name}）",
+    "hero_subtitle": "Google Meet、Microsoft Teams、Zoom、Cisco Webex における自動会議文字起こしについての参加者向け説明。",
+    "sec1_heading": "1. {assistant_name} がこの会議に参加している理由",
+    "sec1_body": "アシスタント {assistant_name_strong} は、話者別の文字起こし議事録を作成するため参加者によって招待されました。入室時に会議チャットで自己紹介し、招待者名とこのプライバシー案内へのリンクを共有します。",
+    "asr_local_parakeet": "ローカルの Parakeet TDT v3 ONNX モデル",
+    "asr_local_qwen3": "ローカルの Qwen3-ASR モデル",
+    "asr_local_generic": "ローカルの音声認識モデル",
+    "ai_pill_local": "100% セルフホスト · 外部クラウド転送なし",
+    "ai_card_title_local": "外部クラウド AI 不使用",
+    "ai_card_body_local": "音声取得と音声認識はすべてセルフホスト基盤上で {asr_local} により実行されます。音声や文字起こしデータが第三者クラウドへ送信されることはありません。",
+    "ai_pill_query": "セルフホスト ASR · 検索クエリ拡張のみ外部送信",
+    "ai_card_title_query": "ローカル音声認識 & 検索クエリ限定 AI",
+    "ai_card_body_query": "音声取得・音声認識{asr_model}・議事録保存はすべてセルフホスト基盤で稼働します。設定済みの OpenAI 互換エンドポイントへ送信されるのは短い MCP 検索クエリと有効な用語集のみです（音声や議事録本文は送信しません）。",
+    "ai_pill_external": "セルフホスト ASR · 設定済み外部 AI エンドポイント有効",
+    "ai_card_title_external": "ローカル音声認識 & 設定済み AI エンドポイント",
+    "ai_card_body_external": "音声取得と音声認識{asr_model}はセルフホスト基盤で実行されます。会議後の要約、議事録への対話型質問、スライド文字抽出のため、質問と該当する議事録抜粋および静止スライド画像（オプトアウト話者と #pause 区間を除外）が運用者の設定した OpenAI 互換エンドポイントへ送信されます。",
+    "ai_card_body_external_with_query": "音声取得と音声認識{asr_model}はセルフホスト基盤で実行されます。会議後の要約、議事録への対話型質問、スライド文字抽出、および検索クエリ拡張のため、質問と該当する議事録抜粋および静止スライド画像（オプトアウト話者と #pause 区間を除外）が運用者の設定した OpenAI 互換エンドポイントへ送信されます。",
+    "video_title_keyframes": "声紋なし・カメラ映像なし",
+    "video_body_keyframes": "参加者のカメラ映像や連続動画は一切録画されません。画面共有中のみ、スライドや図解の文脈を残すための静止スナップショット（キーフレーム）を取得します。話者特定は分離された WebRTC トラックのみに基づき、生体声紋は使用しません。",
+    "video_title_no_keyframes": "声紋なし・映像記録なし",
+    "video_body_no_keyframes": "カメラ映像も画面共有も一切録画されません。話者特定は分離された WebRTC トラックのみに基づき、生体声紋は使用しません。",
+    "sec2_heading": "2. アクセス制御と自動削除期限",
+    "access_label": "議事録へのアクセス：",
+    "access_body": "既定では、招待したユーザーと確定済みのカレンダー招待者（および明示的に共有された閲覧専用リンクの保持者）のみが文字起こしを閲覧できます。",
+    "email_label": "メールによる議事録配信：",
+    "email_body": "このインスタンスでメール配信が有効な場合、文字起こし完了後に招待者へ一度だけ議事録メールが届きます。社内宛てにはログイン保護された Web UI リンク（トークン埋め込みなし）が含まれ、社外メールには Web UI リンクは含まれません。",
+    "raw_audio_label": "生音声データ：",
+    "raw_audio_body": "話者ごとの一時 PCM 音声は非同期文字起こしのみに使用され、{audio_hours_strong} 後に自動削除されます。",
+    "audio_hours_unit": "{hours}時間",
+    "transcript_days_unit": "{days}日",
+    "retention_keyframes_label": "文字起こし・画面スナップショット・エクスポート：",
+    "retention_keyframes_body": "完了した文字起こしと取得済み画面スナップショットは {transcript_days_strong} 後に自動で期限切れとなり、いつでも即座に削除できます。",
+    "retention_no_keyframes_label": "文字起こし・エクスポート：",
+    "retention_no_keyframes_body": "完了した文字起こしは {transcript_days_strong} 後に自動で期限切れとなり、いつでも即座に削除できます。",
+    "sec3_heading": "3. チャットでの個別オプトアウトと録画停止",
+    "optout_label": "ご自身の発言のみを除外する（Chat Opt-out）：",
+    "optout_intro": "通話中いつでも会議チャットに {kbd_no} または {kbd_opt_out} と入力してください。",
+    "optout_effect_keyframes": "{assistant_name} は直ちにあなたの音声トラックと画面共有を破棄し、すでに記録された発言と画面スナップショットを議事録から完全に削除します（他の参加者の記録は継続されます）。",
+    "optout_effect_no_keyframes": "{assistant_name} は直ちにあなたの音声トラックを破棄し、すでに記録された発言を議事録から完全に削除します（他の参加者の記録は継続されます）。",
+    "pause_label": "オフレコ一時停止（Off the record）：",
+    "pause_body": "会議チャットに {kbd_pause} と入力すると音声・画面取得が即座に一時停止し（ビデオタイルに「OFF THE RECORD」と表示されメモリ上で破棄）、{kbd_resume} が送信されるまで記録されません。",
+    "stop_label": "録画全体を停止する：",
+    "stop_body": "参加者リストから {assistant_name_strong} を退出させるか、{ui_link} から録画をキャンセル・削除してください。",
+    "ui_link_text": "meet Web UI"
+  },
+  "oauth": {
+    "consent_title": "MCP アクセスの認可 – {assistant_name}",
+    "consent_heading": "{client_name} を {assistant_name} に接続しますか？",
+    "consent_subtitle": "この AI / MCP クライアントが会議への認証済みアクセスを要求しています。",
+    "signed_in_label": "サインイン中",
+    "callback_label": "クライアントコールバック",
+    "read_title": "会議・話者文字起こし・カレンダーの閲覧 (mcp:read)",
+    "read_desc": "アクセス可能な録画を検索し、全文文字起こし・要約・エクスポート・今後のカレンダー予定を読み取ります。",
+    "write_title": "録画の予約と議事録の編集 (mcp:write)",
+    "write_desc": "録画の開始・キャンセル、話者名や用語集の更新、要約生成、カレンダー自動録画の切り替えを行います。",
+    "token_label": "インスタンス API キーまたはセッショントークン",
+    "token_placeholder": "MEET_API_TOKEN を貼り付け（このインスタンスでは OIDC が無効です）",
+    "allow_label": "クライアントを認可",
+    "deny_label": "キャンセル",
+    "revoke_hint": "接続済みの MCP クライアントはいつでも meet Web UI の「MCP & AI クライアント」から確認・取り消しできます。",
+    "invalid_token_error": "API キーまたはセッショントークンが無効です。",
+    "chooser_title": "サインイン – {assistant_name}",
+    "chooser_heading": "{client_name} を接続するにはサインインしてください",
+    "chooser_subtitle": "続行する ID プロバイダーを選択してください。",
+    "sign_in_with": "{provider_label} でサインイン"
+  },
+  "mail": {
+    "subject_with_title": "meet · 議事録：{title}（{date_short}）",
+    "subject_no_title": "meet · 議事録（{provider}、{date_short}）",
+    "fallback_title": "会議（{provider}）",
+    "speaker_fallback": "話者",
+    "topic_fallback": "トピック",
+    "owner_fallback": "チーム",
+    "notice_capture_anomaly": "会議室に参加者が検出されましたが、有効な音声パケットが受信されませんでした（収録異常の可能性）。",
+    "notice_audio_gaps": "収録中に短い音声途切れが発生しました。",
+    "notice_failed_asr": "一部の音声区間を完全に文字起こしできませんでした。",
+    "provenance_result_recipient": "この meet インスタンスで議事録の受信者に設定されているため送信されています。",
+    "provenance_inviter": "この会議に meet を予約したため送信されています。",
+    "attach_raw_plain": "添付：Markdown (.md)、テキスト (.txt)、字幕 (.vtt)、生データ (.json)",
+    "attach_raw_html_label": "添付ファイル：",
+    "attach_raw_html_body": "Markdown 議事録（{md}）、テキスト文字起こし（{txt}）、字幕（{vtt}）、構造化メタデータ（{json}）。",
+    "attach_zip_plain": "添付：完全な4種類のエクスポート（.md, .txt, .vtt, .json）が ZIP に含まれています。",
+    "attach_zip_html_body": "完全な4種類のエクスポート（{md}, {txt}, {vtt}, {json}）を ZIP 添付にまとめています。",
+    "attach_limit_html_label": "添付に関する注記：",
+    "attach_limit_internal_plain": "完全なエクスポートは添付サイズ上限を超えています。Web ビューで完全な議事録を開いてください：\n{url}",
+    "attach_limit_internal_html": "完全なエクスポートは添付サイズ上限を超えたため添付されませんでした。上部のボタンから Web ビューで開いてください。",
+    "attach_limit_external": "完全なエクスポートは添付サイズ上限を超えたため添付されませんでした。必要に応じて会議主催者へお問い合わせください。",
+    "transcript_heading_upper": "文字起こし",
+    "transcript_heading": "文字起こし",
+    "transcript_empty": "収録期間中に発話区間は検出されませんでした。",
+    "pause_from": "{ts} から",
+    "pause_label": "オフレコ一時停止",
+    "transcript_truncated_internal_plain": "… 全文は添付の Markdown ファイル (.md) または Web ビューでご確認ください。",
+    "transcript_truncated_external_plain": "… 全文は添付の Markdown ファイル (.md) でご確認ください。",
+    "transcript_truncated_internal_html": "全文は添付の Markdown ファイル（{md}）またはインタラクティブ Web ビューでご覧いただけます。",
+    "transcript_truncated_external_html": "全文は添付の Markdown ファイル（{md}）でご覧いただけます。",
+    "summary_and_actions_heading": "要約とアクションアイテム",
+    "summary_heading_upper": "要約",
+    "decisions_heading": "決定事項",
+    "topics_heading": "議題と結果",
+    "due_label": "（期限：{due}）",
+    "todo_heading": "アクションアイテム",
+    "todo_heading_upper": "アクションアイテム",
+    "todo_empty": "合意された未完了タスクはありません。",
+    "speakers_heading": "話者別発言割合",
+    "speakers_heading_upper": "話者別発言割合",
+    "speech_summary": "{duration}（{count} 名）",
+    "speech_summary_empty": "音声取得済み（発話区間未検出）",
+    "plain_header": "議事録 · {title}",
+    "label_platform": "プラットフォーム：",
+    "label_period": "日時：",
+    "label_speech": "発話時間：",
+    "label_web_view": "Web ビュー：",
+    "notices_heading_plain": "セッション注記：",
+    "notices_heading_html": "セッションのお知らせ",
+    "slide_singular": "共有スライド {count} 枚",
+    "slide_plural": "共有スライド {count} 枚",
+    "cta_open_browser": "ブラウザで議事録を開く →"
+  },
+  "chat_intro": {
+    "default_inviter": "参加者",
+    "with_keyframes": "{bot_label}（{who}）がこの通話を文字起こししています（スライド画像あり・カメラなし）。チャット：\"no\" / \"opt out\" | #pause / #resume 詳細：{privacy_url}",
+    "without_keyframes": "{bot_label}（{who}）がこの通話を文字起こししています。チャット：\"no\" / \"opt out\" | #pause / #resume 詳細：{privacy_url}"
+  },
+  "live_transcript": {
+    "share_audio": "画面共有",
+    "participant": "参加者"
+  },
+  "templates": {
+    "default": {
+      "name": "標準議事録",
+      "when_to_use": "特別な形式のない一般的な会議向け — 自由な議題ブロックと決定事項・タスク。",
+      "summary_guidance": "",
+      "sections": []
+    },
+    "scrum_daily": {
+      "name": "スクラムデイリー",
+      "when_to_use": "メンバー別の進捗、ブロッカー、持ち越し議題を扱う短いデイリースタンドアップ。",
+      "summary_guidance": "スプリント進捗、重大なブロッカー、本日の最優先事項を2〜3文で簡潔に要約してください。",
+      "sections": [
+        {
+          "title": "状況と進捗",
+          "instruction": "各話者の完了作業と直近の予定を、言及されたチケット番号や PR 番号を含めて簡潔にまとめてください。"
+        },
+        {
+          "title": "ブロッカーと依存関係",
+          "instruction": "すべてのブロッカー、待ちレビュー、環境問題、外部依存関係と影響を受ける担当者を列挙してください。"
+        },
+        {
+          "title": "パーキングロットとフォローアップ",
+          "instruction": "デイリーから意図的に切り離し、別途協議することになった議題を記録してください。"
+        }
+      ]
+    },
+    "architecture_review": {
+      "name": "アーキテクチャレビュー",
+      "when_to_use": "システム背景・トレードオフ・技術リスクを議論する技術設計、RFC、アーキテクチャレビュー。",
+      "summary_guidance": "アーキテクチャ上の課題、選定した方針、主なトレードオフを簡潔に要約してください。",
+      "sections": [
+        {
+          "title": "背景と目標",
+          "instruction": "技術課題、対象サービス／コンポーネント、主要な制約や要件を記述してください。"
+        },
+        {
+          "title": "選択肢とトレードオフ",
+          "instruction": "議論された設計案とそれぞれの長所・短所（性能、運用、コスト、セキュリティ）を比較してください。"
+        },
+        {
+          "title": "リスクと未解決の疑問",
+          "instruction": "未解決の技術リスク、移行時のエッジケース、検証が必要な未決事項を記録してください。"
+        }
+      ]
+    },
+    "customer_discovery": {
+      "name": "顧客ヒアリング",
+      "when_to_use": "ニーズ・懸念点・次のステップに焦点を当てた顧客ディスカバリー、要件確認、フィードバック会議。",
+      "summary_guidance": "顧客の状況、主要要件、通話の具体的な成果を簡潔に要約してください。",
+      "sections": [
+        {
+          "title": "顧客背景と要件",
+          "instruction": "顧客の現行環境、主なユースケース、優先度、要望機能を整理してください。"
+        },
+        {
+          "title": "課題と懸念点",
+          "instruction": "既存ツールへの不満、懸念事項（セキュリティ、コンプライアンス、連携、予算）および未解決の質問を記録してください。"
+        },
+        {
+          "title": "スケジュールと次のステップ",
+          "instruction": "言及された時期、関係者、合意したデモ・提案・評価内容を記録してください。"
+        }
+      ]
+    },
+    "retrospective": {
+      "name": "振り返り（レトロスペクティブ）",
+      "when_to_use": "成果・課題点・具体的なプロセス改善を振り返るスプリントやプロジェクトのレトロスペクティブ。",
+      "summary_guidance": "振り返りの主な学び、繰り返される摩擦点、優先的な改善アクションを要約してください。",
+      "sections": [
+        {
+          "title": "うまくいったこと",
+          "instruction": "良い成果、効果的だったプラクティス、チームの成功事例をまとめてください。"
+        },
+        {
+          "title": "改善できること",
+          "instruction": "ワークフローのボトルネック、摩擦点、根本原因を客観的に列挙してください。"
+        },
+        {
+          "title": "実験と改善策",
+          "instruction": "次のサイクルで試す合意済みのプロセス変更や実験を記録してください。"
+        }
+      ]
+    }
+  }
+}

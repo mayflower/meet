@@ -52,16 +52,16 @@ jobs:
           test "${heads}" -eq 1 || { echo "Expected exactly 1 Alembic head, found ${heads}"; exit 1; }
       - name: Validate Helm & Compose schemas
         run: |
-          helm lint charts/wortlaut
-          helm lint charts/wortlaut --set bundled.enabled=true
-          helm lint charts/wortlaut --set asr.backend=parakeet --set asr.device=cpu
-          helm template wortlaut charts/wortlaut --namespace wortlaut | \
+          helm lint charts/meet
+          helm lint charts/meet --set bundled.enabled=true
+          helm lint charts/meet --set asr.backend=parakeet --set asr.device=cpu
+          helm template meet charts/meet --namespace meet | \
             docker run --rm -i ghcr.io/yannh/kubeconform:v0.8.0@sha256:faffaf43f95aa6425306e1ab8d6fcad72acb9049158f38e574c085ea1ec0f64e \
               -strict -summary
-          helm template wortlaut charts/wortlaut --namespace wortlaut --set bundled.enabled=true | \
+          helm template meet charts/meet --namespace meet --set bundled.enabled=true | \
             docker run --rm -i ghcr.io/yannh/kubeconform:v0.8.0@sha256:faffaf43f95aa6425306e1ab8d6fcad72acb9049158f38e574c085ea1ec0f64e \
               -strict -summary
-          helm template wortlaut charts/wortlaut --namespace wortlaut --set asr.backend=parakeet --set asr.device=cpu | \
+          helm template meet charts/meet --namespace meet --set asr.backend=parakeet --set asr.device=cpu | \
             docker run --rm -i ghcr.io/yannh/kubeconform:v0.8.0@sha256:faffaf43f95aa6425306e1ab8d6fcad72acb9049158f38e574c085ea1ec0f64e \
               -strict -summary
           docker compose config --quiet
@@ -74,22 +74,22 @@ jobs:
       postgres:
         image: postgres:17.12-bookworm@sha256:837bed18782820fe967067cb5328b02b0d9992c1be9a37ee0c9c492cfc03af3b
         env:
-          POSTGRES_USER: wortlaut_test
+          POSTGRES_USER: meet_test
           POSTGRES_PASSWORD: fixture-postgres-password
-          POSTGRES_DB: wortlaut_test
+          POSTGRES_DB: meet_test
         ports:
           - 5432:5432
         options: >-
-          --health-cmd "pg_isready -U wortlaut_test -d wortlaut_test"
+          --health-cmd "pg_isready -U meet_test -d meet_test"
           --health-interval 5s --health-timeout 3s --health-retries 10
     env:
       # Disposable fixture services only. Provider, native GPU and live-cluster
       # tests remain opt-in; no production credentials enter PR workflows.
-      WORTLAUT_TEST_DATABASE_URL: postgresql+psycopg://wortlaut_test:fixture-postgres-password@127.0.0.1:5432/wortlaut_test
-      WORTLAUT_TEST_S3_ENDPOINT: http://127.0.0.1:24609
-      WORTLAUT_S3_ACCESS_KEY: fixture-s3-user
-      WORTLAUT_S3_SECRET_KEY: fixture-s3-password
-      PYTEST_ADDOPTS: --tb=line -ra --cov=wortlaut --cov-branch --cov-fail-under=78 --cov-report=term-missing:skip-covered --cov-report=markdown:/tmp/pytest-coverage.md
+      MEET_TEST_DATABASE_URL: postgresql+psycopg://meet_test:fixture-postgres-password@127.0.0.1:5432/meet_test
+      MEET_TEST_S3_ENDPOINT: http://127.0.0.1:24609
+      MEET_S3_ACCESS_KEY: fixture-s3-user
+      MEET_S3_SECRET_KEY: fixture-s3-password
+      PYTEST_ADDOPTS: --tb=line -ra --cov=meet --cov-branch --cov-fail-under=78 --cov-report=term-missing:skip-covered --cov-report=markdown:/tmp/pytest-coverage.md
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -115,7 +115,7 @@ jobs:
           npx playwright install --with-deps chromium
       - name: Start disposable S3 fixture
         run: |
-          docker run --detach --name wortlaut-test-s3 \
+          docker run --detach --name meet-test-s3 \
             --publish 127.0.0.1:24609:9000 \
             --env RUSTFS_ACCESS_KEY=fixture-s3-user \
             --env RUSTFS_SECRET_KEY=fixture-s3-password \
@@ -125,8 +125,8 @@ jobs:
             http://127.0.0.1:24609/health/ready
       - name: Verify Alembic migrations against PostgreSQL 17
         env:
-          WORTLAUT_DATABASE_URL: postgresql+psycopg://wortlaut_test:fixture-postgres-password@127.0.0.1:5432/wortlaut_test
-          WORTLAUT_API_TOKEN: fixture-migration-check-token
+          MEET_DATABASE_URL: postgresql+psycopg://meet_test:fixture-postgres-password@127.0.0.1:5432/meet_test
+          MEET_API_TOKEN: fixture-migration-check-token
         run: |
           uv run --directory services/meeting alembic upgrade head
           uv run --directory services/meeting alembic current

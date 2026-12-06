@@ -13,7 +13,7 @@ import numpy as np
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
-from wortlaut.models import (
+from meet.models import (
     AsrJob,
     Attempt,
     AudioStream,
@@ -23,8 +23,8 @@ from wortlaut.models import (
     RecordingKeyframe,
     TranscriptSegment,
 )
-from wortlaut.oidc import Principal
-from wortlaut.settings import get_settings
+from meet.oidc import Principal
+from meet.settings import get_settings
 
 API = {"Authorization": "Bearer fixture-api-token"}
 
@@ -352,13 +352,13 @@ def _seed_completed_recording(
 
 
 def test_real_onnx_tokenizer_pooling_float16_and_lexical_fallback(tmp_path, monkeypatch):
-    from wortlaut import rag
+    from meet import rag
 
     rag._reset_embedder_for_tests()
 
     # Missing model directory -> lexical-only mode with no network call
     missing_dir = tmp_path / "does-not-exist"
-    monkeypatch.setenv("WORTLAUT_EMBEDDING_MODEL_DIR", str(missing_dir))
+    monkeypatch.setenv("MEET_EMBEDDING_MODEL_DIR", str(missing_dir))
     get_settings.cache_clear()
     assert rag.embedder_is_available() is False
     assert rag.active_embedding_model_id() == rag.LEXICAL_ONLY_MODEL_ID
@@ -370,7 +370,7 @@ def test_real_onnx_tokenizer_pooling_float16_and_lexical_fallback(tmp_path, monk
     # Real tokenizers.Tokenizer + onnxruntime.InferenceSession with (B, T, 768) CLS + 256d MRL
     model_dir = tmp_path / "synth-arctic"
     _write_synthetic_onnx_fixture(model_dir, hidden_dim=768)
-    monkeypatch.setenv("WORTLAUT_EMBEDDING_MODEL_DIR", str(model_dir))
+    monkeypatch.setenv("MEET_EMBEDDING_MODEL_DIR", str(model_dir))
     get_settings.cache_clear()
     rag._reset_embedder_for_tests()
 
@@ -420,7 +420,7 @@ def test_real_onnx_tokenizer_pooling_float16_and_lexical_fallback(tmp_path, monk
     # Missing `<pad>` token in tokenizer fails fast instead of silently falling back to ID 0
     bad_dir = tmp_path / "no-pad"
     _write_synthetic_onnx_fixture(bad_dir, hidden_dim=768, include_pad=False)
-    monkeypatch.setenv("WORTLAUT_EMBEDDING_MODEL_DIR", str(bad_dir))
+    monkeypatch.setenv("MEET_EMBEDDING_MODEL_DIR", str(bad_dir))
     get_settings.cache_clear()
     rag._reset_embedder_for_tests()
     import pytest
@@ -435,7 +435,7 @@ def test_real_onnx_tokenizer_pooling_float16_and_lexical_fallback(tmp_path, monk
 
 
 def test_hybrid_tsvector_punctuation_rrf_noise_floor_diversity_and_scan_cap(database, monkeypatch):
-    from wortlaut import rag
+    from meet import rag
 
     alice = Principal(kind="user", sub="sub-alice@example.org", email="alice@example.org")
     bob = Principal(kind="user", sub="sub-bob@example.org", email="bob@example.org")
@@ -603,7 +603,7 @@ def test_hybrid_tsvector_punctuation_rrf_noise_floor_diversity_and_scan_cap(data
 
     # Lexical-only mode must not report scanned_capped=True (no vector scan performed)
     rag._reset_embedder_for_tests()
-    monkeypatch.setenv("WORTLAUT_EMBEDDING_MODEL_DIR", "/nonexistent/model/dir")
+    monkeypatch.setenv("MEET_EMBEDDING_MODEL_DIR", "/nonexistent/model/dir")
     get_settings.cache_clear()
     with Session(database) as db:
         lex_only = rag.search_protocol_chunks(db, alice, query="PROJ-270", limit=5)
@@ -618,9 +618,9 @@ def test_hybrid_tsvector_punctuation_rrf_noise_floor_diversity_and_scan_cap(data
 
 
 def test_glossary_tenancy_and_openai_query_expansion_guards(database, monkeypatch):
-    from wortlaut import llm as llm_module
-    from wortlaut import rag
-    from wortlaut.glossary import (
+    from meet import llm as llm_module
+    from meet import rag
+    from meet.glossary import (
         expand_query_with_local_glossary,
         resolve_principal_search_glossary,
     )
@@ -687,9 +687,9 @@ def test_glossary_tenancy_and_openai_query_expansion_guards(database, monkeypatc
 
     # External OpenAI query-only expansion: verifies zero transcript egress, follow_redirects=False,
     # reasoning-model max_completion_tokens, DB transaction closed before HTTP, and 503 fallback.
-    monkeypatch.setenv("WORTLAUT_OPENAI_BASE_URL", "https://openai.example.test/v1")
-    monkeypatch.setenv("WORTLAUT_OPENAI_API_KEY", "sk-test-secret")
-    monkeypatch.setenv("WORTLAUT_OPENAI_MODEL", "o4-mini")
+    monkeypatch.setenv("MEET_OPENAI_BASE_URL", "https://openai.example.test/v1")
+    monkeypatch.setenv("MEET_OPENAI_API_KEY", "sk-test-secret")
+    monkeypatch.setenv("MEET_OPENAI_MODEL", "o4-mini")
     get_settings.cache_clear()
 
     seen_calls: list[dict] = []
@@ -744,8 +744,8 @@ def test_glossary_tenancy_and_openai_query_expansion_guards(database, monkeypatc
         for _ in acquired:
             llm_module._EXPANSION_SEMAPHORE.release()
 
-    # Explicit opt-out WORTLAUT_ENABLE_RAG_QUERY_EXPANSION=false skips outbound HTTP
-    monkeypatch.setenv("WORTLAUT_ENABLE_RAG_QUERY_EXPANSION", "false")
+    # Explicit opt-out MEET_ENABLE_RAG_QUERY_EXPANSION=false skips outbound HTTP
+    monkeypatch.setenv("MEET_ENABLE_RAG_QUERY_EXPANSION", "false")
     get_settings.cache_clear()
     called_when_disabled = []
 
@@ -756,17 +756,17 @@ def test_glossary_tenancy_and_openai_query_expansion_guards(database, monkeypatc
     monkeypatch.setattr(llm_module.httpx, "post", fail_if_called)
     assert llm_module.expand_search_query("MyAcme", ["AcmeStack"]) == []
     assert called_when_disabled == []
-    monkeypatch.setenv("WORTLAUT_ENABLE_RAG_QUERY_EXPANSION", "true")
+    monkeypatch.setenv("MEET_ENABLE_RAG_QUERY_EXPANSION", "true")
     get_settings.cache_clear()
 
 
 # ---------------------------------------------------------------------------
-# 4. WORTLAUT_ENABLE_LLM_SUMMARY privacy gate + dynamic /privacy disclosure
+# 4. MEET_ENABLE_LLM_SUMMARY privacy gate + dynamic /privacy disclosure
 # ---------------------------------------------------------------------------
 
 
 def test_openai_summary_privacy_gate_and_dynamic_privacy_page(client, database, monkeypatch):
-    from wortlaut import llm as llm_module
+    from meet import llm as llm_module
 
     # State 1: default local-only privacy notice
     de1 = client.get("/privacy?lang=de").text
@@ -775,11 +775,11 @@ def test_openai_summary_privacy_gate_and_dynamic_privacy_page(client, database, 
     assert "100% Self-Hosted" in en1
     assert "nein" not in de1.lower()
 
-    # State 2: WORTLAUT_OPENAI_BASE_URL set, WORTLAUT_ENABLE_LLM_SUMMARY=false
-    monkeypatch.setenv("WORTLAUT_OPENAI_BASE_URL", "https://openai.example.test/v1")
-    monkeypatch.setenv("WORTLAUT_OPENAI_API_KEY", "")
-    monkeypatch.setenv("WORTLAUT_OPENAI_MODEL", "gpt-4o-mini")
-    monkeypatch.setenv("WORTLAUT_ENABLE_LLM_SUMMARY", "false")
+    # State 2: MEET_OPENAI_BASE_URL set, MEET_ENABLE_LLM_SUMMARY=false
+    monkeypatch.setenv("MEET_OPENAI_BASE_URL", "https://openai.example.test/v1")
+    monkeypatch.setenv("MEET_OPENAI_API_KEY", "")
+    monkeypatch.setenv("MEET_OPENAI_MODEL", "gpt-4o-mini")
+    monkeypatch.setenv("MEET_ENABLE_LLM_SUMMARY", "false")
     get_settings.cache_clear()
 
     with Session(database) as db:
@@ -790,10 +790,10 @@ def test_openai_summary_privacy_gate_and_dynamic_privacy_page(client, database, 
             segments=[{"speaker": "Alice", "start": 0.0, "end": 4.0, "text": "Hallo Team."}],
         )
 
-    # Summary endpoint and internal helpers stay blocked when WORTLAUT_ENABLE_LLM_SUMMARY=false
+    # Summary endpoint and internal helpers stay blocked when MEET_ENABLE_LLM_SUMMARY=false
     blocked = client.post(f"/v1/recordings/{rec_id}/summary", headers=API)
     assert blocked.status_code == 503
-    from wortlaut.exports import extract_keyframe_visual_context, generate_protocol_summary
+    from meet.exports import extract_keyframe_visual_context, generate_protocol_summary
 
     assert extract_keyframe_visual_context(b"\x89PNG\r\n\x1a\nfake") is None
     with Session(database) as db:
@@ -812,8 +812,8 @@ def test_openai_summary_privacy_gate_and_dynamic_privacy_page(client, database, 
     assert "nein" not in de2.lower()
 
     # State 2b: opting out of query expansion restores 100% self-hosted notice + Parakeet label
-    monkeypatch.setenv("WORTLAUT_ENABLE_RAG_QUERY_EXPANSION", "false")
-    monkeypatch.setenv("WORTLAUT_ASR_BACKEND", "parakeet")
+    monkeypatch.setenv("MEET_ENABLE_RAG_QUERY_EXPANSION", "false")
+    monkeypatch.setenv("MEET_ASR_BACKEND", "parakeet")
     get_settings.cache_clear()
     de2b = client.get("/privacy?lang=de").text
     en2b = client.get("/privacy?lang=en").text
@@ -822,12 +822,12 @@ def test_openai_summary_privacy_gate_and_dynamic_privacy_page(client, database, 
     assert "Parakeet TDT v3 ONNX" in en2b
     assert "Qwen3-ASR" not in de2b
     assert "Qwen3-ASR" not in en2b
-    monkeypatch.setenv("WORTLAUT_ENABLE_RAG_QUERY_EXPANSION", "true")
-    monkeypatch.setenv("WORTLAUT_ASR_BACKEND", "")
+    monkeypatch.setenv("MEET_ENABLE_RAG_QUERY_EXPANSION", "true")
+    monkeypatch.setenv("MEET_ASR_BACKEND", "")
     get_settings.cache_clear()
 
-    # State 3: WORTLAUT_ENABLE_LLM_SUMMARY=true activates OpenAI summary + transparent notice
-    monkeypatch.setenv("WORTLAUT_ENABLE_LLM_SUMMARY", "true")
+    # State 3: MEET_ENABLE_LLM_SUMMARY=true activates OpenAI summary + transparent notice
+    monkeypatch.setenv("MEET_ENABLE_LLM_SUMMARY", "true")
     get_settings.cache_clear()
 
     de3 = client.get("/privacy?lang=de").text
@@ -883,7 +883,7 @@ def test_openai_summary_privacy_gate_and_dynamic_privacy_page(client, database, 
 
 
 def test_pause_exclusion_slide_chunking_and_empty_completed_recordings(database):
-    from wortlaut import rag
+    from meet import rag
 
     alice = Principal(kind="user", sub="sub-alice@example.org", email="alice@example.org")
     t0 = datetime(2026, 11, 18, 10, 0, 0, tzinfo=UTC)
@@ -1006,8 +1006,8 @@ def test_pause_exclusion_slide_chunking_and_empty_completed_recordings(database)
 
 
 def test_sync_purge_on_opt_out_keyframe_delete_rejoin_and_retention(client, database, storage):
-    from wortlaut import rag
-    from wortlaut.retention import retention_pass
+    from meet import rag
+    from meet.retention import retention_pass
 
     t0 = datetime.now(UTC) - timedelta(days=40)
     kf_id = uuid.uuid4()
@@ -1150,7 +1150,7 @@ def test_sync_purge_on_opt_out_keyframe_delete_rejoin_and_retention(client, data
 def test_mcp_search_protocols_open_world_hint_toggles_without_mutating_registry(
     client, monkeypatch
 ):
-    from wortlaut import mcp_server
+    from meet import mcp_server
 
     def _list_tools():
         resp = client.post(
@@ -1161,12 +1161,12 @@ def test_mcp_search_protocols_open_world_hint_toggles_without_mutating_registry(
         assert resp.status_code == 200
         return {t["name"]: t for t in resp.json()["result"]["tools"]}
 
-    monkeypatch.delenv("WORTLAUT_OPENAI_BASE_URL", raising=False)
+    monkeypatch.delenv("MEET_OPENAI_BASE_URL", raising=False)
     get_settings.cache_clear()
     tools_local = _list_tools()
     assert tools_local["search_protocols"]["annotations"]["openWorldHint"] is False
 
-    monkeypatch.setenv("WORTLAUT_OPENAI_BASE_URL", "https://openai.example.test/v1")
+    monkeypatch.setenv("MEET_OPENAI_BASE_URL", "https://openai.example.test/v1")
     get_settings.cache_clear()
     tools_oai = _list_tools()
     assert tools_oai["search_protocols"]["annotations"]["openWorldHint"] is True
@@ -1192,7 +1192,7 @@ def test_mcp_search_protocols_open_world_hint_toggles_without_mutating_registry(
 
 
 def test_rag_index_batch_isolates_poison_pill_recording(database, monkeypatch):
-    from wortlaut import rag
+    from meet import rag
 
     t0 = datetime(2026, 11, 18, 12, 0, 0, tzinfo=UTC)
     with Session(database) as db:
@@ -1238,8 +1238,8 @@ def test_rag_index_batch_isolates_poison_pill_recording(database, monkeypatch):
 
 
 def test_llm_ollama_num_predict_reasoning_headroom_and_rate_limiter(monkeypatch):
-    from wortlaut import llm
-    from wortlaut.rate_limit import SlidingWindowRateLimiter, principal_rate_key
+    from meet import llm
+    from meet.rate_limit import SlidingWindowRateLimiter, principal_rate_key
 
     # 1. Cross-tag untrusted delimiter stripping
     wrapped = llm.wrap_untrusted_data(
@@ -1271,9 +1271,9 @@ def test_llm_ollama_num_predict_reasoning_headroom_and_rate_limiter(monkeypatch)
 
         return Resp()
 
-    monkeypatch.delenv("WORTLAUT_OPENAI_BASE_URL", raising=False)
-    monkeypatch.setenv("WORTLAUT_OLLAMA_URL", "http://ollama.local:11434")
-    monkeypatch.setenv("WORTLAUT_ENABLE_LLM_SUMMARY", "true")
+    monkeypatch.delenv("MEET_OPENAI_BASE_URL", raising=False)
+    monkeypatch.setenv("MEET_OLLAMA_URL", "http://ollama.local:11434")
+    monkeypatch.setenv("MEET_ENABLE_LLM_SUMMARY", "true")
     get_settings.cache_clear()
     monkeypatch.setattr(llm.httpx, "post", fake_ollama_post)
     llm.chat_completion_json(
@@ -1302,9 +1302,9 @@ def test_llm_ollama_num_predict_reasoning_headroom_and_rate_limiter(monkeypatch)
 
         return Resp()
 
-    monkeypatch.setenv("WORTLAUT_OPENAI_BASE_URL", "https://openai.example.test/v1")
-    monkeypatch.setenv("WORTLAUT_OPENAI_MODEL", "o3-mini")
-    monkeypatch.setenv("WORTLAUT_ENABLE_LLM_SUMMARY", "true")
+    monkeypatch.setenv("MEET_OPENAI_BASE_URL", "https://openai.example.test/v1")
+    monkeypatch.setenv("MEET_OPENAI_MODEL", "o3-mini")
+    monkeypatch.setenv("MEET_ENABLE_LLM_SUMMARY", "true")
     get_settings.cache_clear()
     monkeypatch.setattr(llm.httpx, "post", fake_oai_post)
     llm.chat_completion_json(
@@ -1338,13 +1338,13 @@ def test_llm_ollama_num_predict_reasoning_headroom_and_rate_limiter(monkeypatch)
 def test_protocol_ask_archive_single_recording_and_fail_closed_citations(
     client, database, monkeypatch
 ):
-    from wortlaut import app as app_module
-    from wortlaut import llm, rag
+    from meet import app as app_module
+    from meet import llm, rag
 
-    monkeypatch.setenv("WORTLAUT_ENABLE_LLM_SUMMARY", "true")
-    monkeypatch.setenv("WORTLAUT_OPENAI_BASE_URL", "https://openai.example.test/v1")
-    monkeypatch.setenv("WORTLAUT_OPENAI_MODEL", "gpt-4o-mini")
-    monkeypatch.setenv("WORTLAUT_ENABLE_RAG_QUERY_EXPANSION", "false")
+    monkeypatch.setenv("MEET_ENABLE_LLM_SUMMARY", "true")
+    monkeypatch.setenv("MEET_OPENAI_BASE_URL", "https://openai.example.test/v1")
+    monkeypatch.setenv("MEET_OPENAI_MODEL", "gpt-4o-mini")
+    monkeypatch.setenv("MEET_ENABLE_RAG_QUERY_EXPANSION", "false")
     get_settings.cache_clear()
 
     t0 = datetime(2026, 11, 28, 10, 0, 0, tzinfo=UTC)
@@ -1532,15 +1532,15 @@ def test_protocol_ask_archive_single_recording_and_fail_closed_citations(
 def test_protocol_ask_security_rbac_opt_out_injection_and_error_gates(
     client, database, monkeypatch
 ):
-    from wortlaut import app as app_module
-    from wortlaut import llm, rag
-    from wortlaut.oidc import issue_user_session_token
+    from meet import app as app_module
+    from meet import llm, rag
+    from meet.oidc import issue_user_session_token
 
-    monkeypatch.setenv("WORTLAUT_ENABLE_LLM_SUMMARY", "true")
-    monkeypatch.setenv("WORTLAUT_OPENAI_BASE_URL", "https://openai.example.test/v1")
-    monkeypatch.setenv("WORTLAUT_OPENAI_MODEL", "gpt-4o-mini")
-    monkeypatch.setenv("WORTLAUT_ENABLE_RAG_QUERY_EXPANSION", "false")
-    monkeypatch.setenv("WORTLAUT_OIDC_ALLOWED_DOMAINS", '["example.org"]')
+    monkeypatch.setenv("MEET_ENABLE_LLM_SUMMARY", "true")
+    monkeypatch.setenv("MEET_OPENAI_BASE_URL", "https://openai.example.test/v1")
+    monkeypatch.setenv("MEET_OPENAI_MODEL", "gpt-4o-mini")
+    monkeypatch.setenv("MEET_ENABLE_RAG_QUERY_EXPANSION", "false")
+    monkeypatch.setenv("MEET_OIDC_ALLOWED_DOMAINS", '["example.org"]')
     get_settings.cache_clear()
 
     t0 = datetime(2026, 11, 28, 11, 0, 0, tzinfo=UTC)
@@ -1759,8 +1759,8 @@ def test_protocol_ask_security_rbac_opt_out_injection_and_error_gates(
     assert r_429.status_code == 429
     assert int(r_429.headers["retry-after"]) >= 1
 
-    # 8. 503 when WORTLAUT_ENABLE_LLM_SUMMARY=false
-    monkeypatch.setenv("WORTLAUT_ENABLE_LLM_SUMMARY", "false")
+    # 8. 503 when MEET_ENABLE_LLM_SUMMARY=false
+    monkeypatch.setenv("MEET_ENABLE_LLM_SUMMARY", "false")
     get_settings.cache_clear()
     r_disabled = client.post(
         "/v1/search/ask",
@@ -1837,7 +1837,7 @@ def test_eval_rag_score_query_hits_graded_dedup_and_negative():
 
     import pytest
 
-    from wortlaut import rag
+    from meet import rag
 
     script_path = Path(__file__).resolve().parents[1] / "scripts" / "eval_rag.py"
     spec = importlib.util.spec_from_file_location("eval_rag_mod", script_path)
@@ -1888,7 +1888,7 @@ def test_eval_rag_score_query_hits_graded_dedup_and_negative():
 
 
 def test_phase1_topic_headers_pause_gap_and_600c_windowing():
-    from wortlaut import rag
+    from meet import rag
 
     long_topic = "Architektur " + "X" * 100
     payload = {
@@ -1969,8 +1969,8 @@ def test_phase1_topic_headers_pause_gap_and_600c_windowing():
 
 
 def test_phase1_glossary_split_and_canonical_only_dense_query(database):
-    from wortlaut import glossary, rag
-    from wortlaut.models import GlossaryEntry
+    from meet import glossary, rag
+    from meet.models import GlossaryEntry
 
     canonical, aliases = glossary.expand_query_with_local_glossary_split(
         "Castrol Gate status",
@@ -2030,7 +2030,7 @@ def test_phase1_glossary_split_and_canonical_only_dense_query(database):
 
 
 def test_phase1_stopword_filtering_independent_cosine_floor_and_kind_weights(database):
-    from wortlaut import rag
+    from meet import rag
 
     or_q = rag._build_or_disjunction_query("Wie verhindern wir the rate limit?", [])
     assert '"wie"' not in or_q.lower()
@@ -2112,8 +2112,8 @@ def test_phase1_stopword_filtering_independent_cosine_floor_and_kind_weights(dat
 def test_phase1_small_to_big_neighbors_pause_isolation_and_advisory_lock(database):
     from sqlalchemy import text as sa_text
 
-    from wortlaut import rag
-    from wortlaut.models import ProtocolChunk
+    from meet import rag
+    from meet.models import ProtocolChunk
 
     alice = Principal(
         kind="user", sub="sub-alice@example.org", email="alice@example.org", is_admin=False
@@ -2253,8 +2253,8 @@ def test_phase1_small_to_big_neighbors_pause_isolation_and_advisory_lock(databas
 
 
 def test_phase2_mixed_model_backfill_from_legacy_384d_to_256d(database):
-    from wortlaut import rag
-    from wortlaut.models import ProtocolChunk
+    from meet import rag
+    from meet.models import ProtocolChunk
 
     alice = Principal(
         kind="user", sub="sub-alice@example.org", email="alice@example.org", is_admin=False

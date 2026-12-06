@@ -15,13 +15,13 @@ from sqlalchemy import create_engine
 from sqlalchemy.engine import make_url
 from sqlalchemy.orm import Session
 
-from wortlaut.controller import LABEL, POD_FINALIZER, job_body
-from wortlaut.models import Attempt, Recording
-from wortlaut.settings import get_settings
+from meet.controller import LABEL, POD_FINALIZER, job_body
+from meet.models import Attempt, Recording
+from meet.settings import get_settings
 
 
 @pytest.mark.skipif(
-    os.getenv("WORTLAUT_TEST_CLUSTER") != "true", reason="Requires explicit live cluster test"
+    os.getenv("MEET_TEST_CLUSTER") != "true", reason="Requires explicit live cluster test"
 )
 def test_real_job_claim_cancel_exit_and_secret_cleanup(monkeypatch):
     root = Path(__file__).resolve().parents[3]
@@ -39,14 +39,14 @@ def test_real_job_claim_cancel_exit_and_secret_cleanup(monkeypatch):
         else {}
     )
     dev_domain = os.getenv(
-        "WORTLAUT_DEV_DOMAIN", dev_env.get("WORTLAUT_DEV_DOMAIN", "wortlaut-dev.example.org")
+        "MEET_DEV_DOMAIN", dev_env.get("MEET_DEV_DOMAIN", "meet-dev.example.org")
     )
-    namespace = "wortlaut-" + getpass.getuser()
+    namespace = "meet-" + getpass.getuser()
     origin = f"https://{namespace}.{dev_domain}/"
     for name, value in values.items():
         monkeypatch.setenv(name, value)
-    monkeypatch.setenv("WORTLAUT_API_URL", origin)
-    monkeypatch.setenv("WORTLAUT_NAMESPACE", namespace)
+    monkeypatch.setenv("MEET_API_URL", origin)
+    monkeypatch.setenv("MEET_NAMESPACE", namespace)
     configuration = client.Configuration()
     config.load_kube_config(
         str(root / ".dev/kubeconfig"), context="data", client_configuration=configuration
@@ -58,17 +58,17 @@ def test_real_job_claim_cancel_exit_and_secret_cleanup(monkeypatch):
         client.CoreV1Api(kubernetes),
         client.AppsV1Api(kubernetes),
     )
-    deployment = apps.read_namespaced_deployment("wortlaut-meeting", namespace)
+    deployment = apps.read_namespaced_deployment("meet-meeting", namespace)
     worker_image = next(
         e.value
         for e in deployment.spec.template.spec.containers[0].env
-        if e.name == "WORTLAUT_WORKER_IMAGE"
+        if e.name == "MEET_WORKER_IMAGE"
     )
-    monkeypatch.setenv("WORTLAUT_WORKER_IMAGE", worker_image)
+    monkeypatch.setenv("MEET_WORKER_IMAGE", worker_image)
     get_settings.cache_clear()
-    url = make_url(values["WORTLAUT_DATABASE_URL"]).set(host="127.0.0.1", port=34632)
+    url = make_url(values["MEET_DATABASE_URL"]).set(host="127.0.0.1", port=34632)
     engine = create_engine(url)
-    headers = {"Authorization": "Bearer " + values["WORTLAUT_API_TOKEN"]}
+    headers = {"Authorization": "Bearer " + values["MEET_API_TOKEN"]}
     recording_id = None
     try:
         with httpx.Client(base_url=origin, headers=headers, timeout=15) as api:
@@ -88,7 +88,7 @@ def test_real_job_claim_cancel_exit_and_secret_cleanup(monkeypatch):
             response.raise_for_status()
             prepared = response.json()
             identifier = uuid.UUID(prepared["attempt_id"])
-            name = "wortlaut-worker-" + identifier.hex
+            name = "meet-worker-" + identifier.hex
             core.create_namespaced_secret(
                 namespace,
                 {
@@ -122,25 +122,25 @@ def test_real_job_claim_cancel_exit_and_secret_cleanup(monkeypatch):
                 time.sleep(1)
             else:
                 raise AssertionError("Real fixture did not claim before its startup timeout")
-            if os.getenv("WORTLAUT_TEST_RESTART_CONTROLLER") == "true":
+            if os.getenv("MEET_TEST_RESTART_CONTROLLER") == "true":
                 old_uid = job.metadata.uid
                 old_owner = status["attempts"][0]["id"]
                 old_pods = {
                     p.metadata.uid
                     for p in core.list_namespaced_pod(
                         namespace,
-                        label_selector="app=wortlaut-meeting",
+                        label_selector="app=meet-meeting",
                     ).items
                 }
                 apps.patch_namespaced_deployment(
-                    "wortlaut-meeting",
+                    "meet-meeting",
                     namespace,
                     {
                         "spec": {
                             "template": {
                                 "metadata": {
                                     "annotations": {
-                                        "wortlaut/lifecycle-restart": uuid.uuid4().hex,
+                                        "meet/lifecycle-restart": uuid.uuid4().hex,
                                     }
                                 }
                             }
@@ -151,7 +151,7 @@ def test_real_job_claim_cancel_exit_and_secret_cleanup(monkeypatch):
                 restarted = False
                 while time.monotonic() < cutoff:
                     pods = core.list_namespaced_pod(
-                        namespace, label_selector="app=wortlaut-meeting"
+                        namespace, label_selector="app=meet-meeting"
                     ).items
                     if any(
                         p.metadata.uid not in old_pods
@@ -215,7 +215,7 @@ def test_real_job_claim_cancel_exit_and_secret_cleanup(monkeypatch):
                 for pod in core.list_namespaced_pod(
                     namespace, label_selector=f"{LABEL}={identifier}"
                 ).items
-            ), "Reconciled Pods still retain wortlaut's termination finalizer"
+            ), "Reconciled Pods still retain meet's termination finalizer"
     finally:
         if recording_id:
             with httpx.Client(base_url=origin, headers=headers, timeout=15) as api:
