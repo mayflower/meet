@@ -1666,7 +1666,7 @@ try {
       };
     });
     assert.deepEqual(mediaCheck.deviceKinds, ['videoinput']);
-    assert.equal(mediaCheck.deviceLabel, 'meet Live-Protokoll');
+    assert.equal(mediaCheck.deviceLabel, 'mAIstack meet Live-Protokoll');
     assert.equal(mediaCheck.audioRejected, true);
     assert.equal(mediaCheck.previewStateAfterStop, 'ended');
     assert.equal(mediaCheck.callStateAfterPreviewStop, 'live');
