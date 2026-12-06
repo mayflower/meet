@@ -4,7 +4,7 @@ MEET_NAMESPACE ?= meet-$(shell id -un)
 KUBECONFIG := $(CURDIR)/.dev/kubeconfig
 export KUBECONFIG MEET_NAMESPACE
 
-.PHONY: help setup setup-local hooks qa format lint dev render test test-local test-e2e-kind test-live test-live-video test-live-sfu4 test-canary test-live-login
+.PHONY: help setup setup-local hooks qa preflight sonar format lint dev render test test-local test-e2e-kind test-live test-live-video test-live-sfu4 test-canary test-live-login
 
 help: ## Show available development & QA targets
 	@awk 'BEGIN {FS = ":.*## "} /^[a-zA-Z0-9_-]+:.*## / {printf "  \033[36m%-18s\033[0m %s\n", $$1, $$2}' $(MAKEFILE_LIST)
@@ -21,7 +21,7 @@ setup-local: ## Install Python/Node deps, build bundles & install hooks (no K8s)
 hooks: ## Install pre-commit, commit-msg & pre-push git QA hooks
 	./scripts/install-hooks.sh
 
-qa: ## Run all pre-commit & pre-push QA checks (secrets, lint, Helm, Trivy)
+qa: ## Run all pre-commit & pre-push QA checks (secrets, lint, Helm, Trivy, Semgrep)
 	@if command -v pre-commit >/dev/null 2>&1 && pre-commit --version >/dev/null 2>&1; then \
 		pre-commit run --all-files && pre-commit run --hook-stage pre-push --all-files; \
 	elif command -v mise >/dev/null 2>&1 && mise x pre-commit@latest -- pre-commit --version >/dev/null 2>&1; then \
@@ -29,6 +29,14 @@ qa: ## Run all pre-commit & pre-push QA checks (secrets, lint, Helm, Trivy)
 	else \
 		uvx pre-commit run --all-files && uvx pre-commit run --hook-stage pre-push --all-files; \
 	fi
+
+sonar: ## Run local SonarQube analysis & Quality Gate check (uses SONARQUBE_URL/TOKEN)
+	./scripts/sonar-check.sh
+
+preflight: ## Full pre-push gate: static QA + Postgres/S3/worker tests + SonarQube
+	@$(MAKE) --no-print-directory qa
+	@$(MAKE) --no-print-directory test-local
+	@./scripts/sonar-check.sh
 
 format: ## Auto-format Python code (meeting & asr)
 	uv run --directory services/meeting ruff format src tests scripts ../../services/asr

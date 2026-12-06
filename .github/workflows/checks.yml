@@ -1,10 +1,9 @@
 name: Checks
 
 on:
-  push:
-    branches:
-      - main
   pull_request:
+  workflow_call:
+  workflow_dispatch:
 
 concurrency:
   group: checks-${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}

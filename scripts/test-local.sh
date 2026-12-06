@@ -1,8 +1,15 @@
 #!/bin/sh
 # Runs the full lint + PostgreSQL/S3 integration + worker test suite locally
 # using disposable Docker containers — no Kubernetes cluster required.
+# Pass --python-only to run only the Python pytest suite (used by pre-push when
+# backend files changed).
 set -eu
 cd "$(dirname "$0")/.."
+
+PYTHON_ONLY=0
+if [ "${1:-}" = "--python-only" ]; then
+  PYTHON_ONLY=1
+fi
 
 PG_CONTAINER="meet-test-pg-$$"
 S3_CONTAINER="meet-test-s3-$$"
@@ -44,5 +51,10 @@ export MEET_TEST_S3_ENDPOINT="http://127.0.0.1:${S3_PORT}"
 export MEET_S3_ACCESS_KEY="fixture-s3-user"
 export MEET_S3_SECRET_KEY="fixture-s3-password"
 
-make lint
-make test
+if [ "${PYTHON_ONLY}" -eq 1 ]; then
+  uv run --directory services/meeting pytest --cov=meet --cov-report=xml:coverage.xml
+else
+  make lint
+  uv run --directory services/meeting pytest --cov=meet --cov-report=xml:coverage.xml
+  npm --prefix worker test
+fi

@@ -225,7 +225,7 @@ export function GlossaryWorkspace({
       !isCurrentScopeEditable ||
       addLockRef.current ||
       multiTermAliasConflict ||
-      Boolean(invalidAddAlias)
+      invalidAddAlias
     ) {
       return;
     }
@@ -292,7 +292,7 @@ export function GlossaryWorkspace({
     if (
       !isCurrentScopeEditable ||
       editLockRef.current ||
-      Boolean(invalidEditAlias)
+      invalidEditAlias
     ) {
       return;
     }

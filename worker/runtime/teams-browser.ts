@@ -296,7 +296,7 @@ export class TeamsBrowser {
           if (await toggle.isVisible().catch(() => false)) {
             await toggle.click({timeout: 2000}).catch(() => {});
           }
-        } else if (this.rosterOpened && this.chatSent && Boolean(this.bootstrap.chat_intro?.trim()) && !this.chatRestored) {
+        } else if (this.rosterOpened && this.chatSent && this.bootstrap.chat_intro?.trim() && !this.chatRestored) {
           this.chatRestored = true;
           const chatToggle = this.page.getByRole('button', {
             name: /^(?:Chat|Show conversation|Unterhaltung anzeigen)(?:\b|\s|$)/i,

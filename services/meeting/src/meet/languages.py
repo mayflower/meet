@@ -504,6 +504,9 @@ def ui_locale_to_bcp47(locale: str | None) -> str:
     return UI_LOCALE_BCP47[normalize_ui_locale(locale)]
 
 
+_CANONICAL_UI_LOCALE: dict[str, UiLocale] = {loc: loc for loc in UI_LOCALES}
+
+
 def normalize_ui_locale(
     raw: str | None,
     *,
@@ -517,15 +520,11 @@ def normalize_ui_locale(
     if not cleaned:
         return default
     key = cleaned.lower().replace("_", "-")
-    if key in UI_LOCALE_TO_ASR_LANGUAGE:
-        return key
+    direct = _CANONICAL_UI_LOCALE.get(key)
+    if direct is not None:
+        return direct
     # Check Cantonese / Chinese tags before splitting primary subtag
-    if (
-        key.startswith("zh-hk")
-        or key.startswith("zh-yue")
-        or key == "yue"
-        or key.startswith("yue-")
-    ):
+    if key.startswith(("zh-hk", "zh-yue", "yue-")) or key == "yue":
         return "yue"
     canon = LANGUAGE_ALIASES.get(key)
     if canon is None and "-" in key:

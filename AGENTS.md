@@ -30,7 +30,7 @@ Für spezialisierte Workflows im Repository liegen fokussierte Skills bereit:
 
 - Vorhandene Bibliotheken und Infrastruktur verwenden, kleinste passende Änderung. Keine zusätzlichen Frameworks, Dienste pro Modul, Queue-Systeme oder spekulative Skalierung.
 - Unabhängige Änderungen erhalten. Selbst verursachte Ausführungsfehler untersuchen, korrigieren und den autorisierten Auftrag fortsetzen.
-- `make lint`, `make qa` und `make test-local` für betroffene Implementierung verwenden. Tests schützen Verhalten und tatsächliche Fehlerpfade. PostgreSQL-/S3-Semantik durch echte Integrationsgrenzen prüfen; Quelltextassertionen und Mocks beweisen diese Semantik nicht.
+- `make lint`, `make qa`, `make test-local` und vor Push/Release `make preflight` (inkl. Semgrep, PostgreSQL-/S3-Suite und optional `make sonar` gegen SonarQube) verwenden. Tests schützen Verhalten und tatsächliche Fehlerpfade. PostgreSQL-/S3-Semantik durch echte Integrationsgrenzen prüfen; Quelltextassertionen und Mocks beweisen diese Semantik nicht. Nach einem Push stets alle Workflows (`Checks`/`Release` & `Security & Continuous Inspection`) grün prüfen.
 - Echte Meet-/Teams-/Webex-/Zoom-Tests jeweils getrennt von synthetischen Audio-/Lifecycle-Tests berichten. Teilnahme und verständliches Mixaudio allein erfüllen die Sprecheranforderung nicht.
 - Entwicklungsumgebung nach normaler Arbeit laufen lassen. Kein automatisches `tilt down`, Prune oder Löschen persistierter Daten.
 - Keine Subagenten ohne ausdrücklichen Nutzerauftrag. Keine Commits oder Pushes ohne entsprechenden Auftrag; bei einem Commit nur die vorgesehenen Dateien stagen und Conventional Commits verwenden.

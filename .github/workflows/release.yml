@@ -16,8 +16,13 @@ permissions:
   contents: read
 
 jobs:
+  verify:
+    name: Verify QA, tests & browser fixtures
+    uses: ./.github/workflows/checks.yml # zizmor: ignore[self-repository]
+
   publish-images:
     name: Build & publish GHCR images (${{ matrix.component }})
+    needs: verify
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     permissions:

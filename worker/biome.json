@@ -30,12 +30,19 @@
     "rules": {
       "correctness": {
         "useExhaustiveDependencies": "warn",
-        "useHookAtTopLevel": "error"
+        "useHookAtTopLevel": "error",
+        "noUnusedVariables": "error"
+      },
+      "security": {
+        "noDangerouslySetInnerHtml": "error",
+        "noGlobalEval": "error"
       },
       "suspicious": {
         "noExplicitAny": "off",
         "noAssignInExpressions": "off",
-        "noArrayIndexKey": "off"
+        "noArrayIndexKey": "off",
+        "noDoubleEquals": "error",
+        "noGlobalIsNan": "error"
       },
       "performance": {
         "useDomNodeTextContent": "off"
@@ -55,8 +62,8 @@
       },
       "complexity": {
         "noForEach": "off",
-        "noExtraBooleanCast": "off",
-        "noUselessEscapeInRegex": "off",
+        "noExtraBooleanCast": "error",
+        "noUselessEscapeInRegex": "error",
         "useOptionalChain": "off",
         "useMathMinMax": "off"
       }

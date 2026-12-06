@@ -15,6 +15,9 @@ from meet.languages import (
 )
 
 _LOCALES_DIR = Path(__file__).resolve().parent / "locales"
+_LOCALE_FILES: dict[UiLocale, Path] = {
+    locale: _LOCALES_DIR / f"{locale}.json" for locale in UI_LOCALES
+}
 
 FAILURE_REASON_KEYS: tuple[str, ...] = (
     "lobby_timeout",
@@ -50,8 +53,8 @@ def locales_dir() -> Path:
 def load_catalog(lang: str | None) -> dict[str, Any]:
     """Load the JSON catalog for a normalized `UiLocale` (cached in memory)."""
     code: UiLocale = normalize_ui_locale(lang)
-    path = _LOCALES_DIR / f"{code}.json"
-    if not path.is_file():
+    path = _LOCALE_FILES.get(code)
+    if path is None or not path.is_file():
         if code != "en":
             return load_catalog("en")
         return {}

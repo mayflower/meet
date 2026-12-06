@@ -266,7 +266,7 @@ def test_successful_real_smtp_has_four_exports_and_suppresses_without_transcript
     assert "Keine offenen Aufgaben vereinbart." in body
     assert "konfigurierter Protokoll-Empfänger" in body
     assert "<!DOCTYPE html>" in html_body
-    assert "Meet" in html_body
+    assert "mAIstack meet" in html_body
     assert "Protokoll im Browser öffnen" in html_body
     assert "Entscheidungen" in html_body
     assert "Release freigegeben." in html_body

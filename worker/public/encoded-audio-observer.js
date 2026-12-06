@@ -29,7 +29,10 @@ self.onrtctransform = ({transformer}) => {
     .catch(() => self.postMessage({type: 'failed', id}))
     .finally(() => sources.delete(id));
 };
-self.onmessage = ({data}) => {
+self.onmessage = (event) => {
+  if (event.origin && event.origin !== self.location.origin) return;
+  const {data} = event;
+  if (!data || typeof data !== 'object') return;
   if (data.type === 'forget') sources.delete(data.id);
   if (data.type === 'snapshot') self.postMessage({type: 'snapshot', id: data.id,
     evidence: sources.get(data.id) ?? {state: 'waiting_frames', frame_count: 0, last_frame: null}});

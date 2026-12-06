@@ -64,6 +64,12 @@ select = [
     "RUF",
     "T20",
     "C90",
+    "C4",
+    "PIE",
+    "G",
+    "LOG",
+    "TRY203",
+    "TRY401",
 ]
 ignore = [
     "RUF001", # Ambiguous Unicode characters in German UI/protocol strings (en-dash, quotes)

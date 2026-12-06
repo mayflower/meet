@@ -15,5 +15,8 @@ dist-worker/
 dist/
 test-results/
 playwright-report/
+.scannerwork/
+.coverage
+coverage.xml
 *.wav
 !worker/test/fixtures/*.wav

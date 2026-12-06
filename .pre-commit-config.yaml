@@ -180,10 +180,26 @@ repos:
         always_run: true
         stages: [pre-push]
 
+      - id: pre-push-semgrep
+        name: Custom security guardrails (Semgrep)
+        language: system
+        entry: sh -c 'if command -v semgrep >/dev/null 2>&1 && semgrep --version >/dev/null 2>&1; then exec semgrep scan --config .semgrep/meet.yml --metrics=off --error services/meeting/src services/asr worker/src/ui; else exec docker run --rm -v "$PWD:/src:ro" -w /src docker.io/semgrep/semgrep:1.187.0@sha256:0c8dfa7aa1ca8c50233ec9110e8cd88d139dedd603d56507493f74c6f4b3e062 semgrep scan --config /src/.semgrep/meet.yml --metrics=off --error /src/services/meeting/src /src/services/asr /src/worker/src/ui; fi'
+        pass_filenames: false
+        always_run: true
+        stages: [pre-push]
+
       - id: pre-push-fast-qa
         name: Pre-push lint & fast worker unit tests
         language: system
-        entry: sh -c 'make lint && (cd worker && node --import tsx --test --test-concurrency=1 test/chunks.test.ts test/runtime.test.ts test/transport.test.ts test/webex.test.ts)'
+        entry: sh -c 'make lint && (cd worker && node --import tsx --test --test-concurrency=1 test/chunks.test.ts test/runtime.test.ts test/transport.test.ts test/webex.test.ts test/i18n.test.ts)'
+        pass_filenames: false
+        always_run: true
+        stages: [pre-push]
+
+      - id: pre-push-pytest
+        name: Pre-push PostgreSQL/RustFS pytest (when backend changed)
+        language: system
+        entry: ./scripts/pre-push-pytest.sh
         pass_filenames: false
         always_run: true
         stages: [pre-push]

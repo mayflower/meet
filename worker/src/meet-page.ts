@@ -2925,7 +2925,7 @@ function install(config: MeetCaptureConfig) {
             v.id === 'sharer-client-sharing-canvas' ||
             v.id === 'sharer-client-sharing-video' ||
             v.id === '__ZOOM_SDK_SHARING_VIDEO__' ||
-            Boolean(v.closest(excludedCameraSelector))
+            v.closest(excludedCameraSelector)
           ) {
             return false;
           }

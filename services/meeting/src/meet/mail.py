@@ -108,7 +108,7 @@ def delivery_json(
     }
     if not include_recipients or principal is None:
         return result
-    child_list = sorted(list(recipients or ()), key=lambda r: r.recipient_email)
+    child_list = sorted(recipients or (), key=lambda r: r.recipient_email)
     if principal.is_admin or principal.kind == "operator":
         result["recipient_counts"] = {
             "total": len(child_list),

@@ -61,7 +61,7 @@ export function parseChatPauseCommand(rawText: unknown): 'pause' | 'resume' | nu
     .trim();
   if (!core) return null;
   if (
-    /^(?:[#\/!](?:pause|pausieren|off[-_\s]*the[-_\s]*record|otr)|off\s+the\s+record)(?:[\s.!?,;:]+(?:bitte|please|jetzt|now))?$/i.test(
+    /^(?:[#/!](?:pause|pausieren|off[-_\s]*the[-_\s]*record|otr)|off\s+the\s+record)(?:[\s.!?,;:]+(?:bitte|please|jetzt|now))?$/i.test(
       core,
     ) ||
     (norm.hasMention && /^(?:pause|pausieren)(?:[\s.!?,;:]+(?:bitte|please|jetzt|now))?$/i.test(core))
@@ -69,7 +69,7 @@ export function parseChatPauseCommand(rawText: unknown): 'pause' | 'resume' | nu
     return 'pause';
   }
   if (
-    /^(?:[#\/!](?:resume|weiter|continue|fortsetzen|on[-_\s]*the[-_\s]*record)|back\s+on\s+(?:the\s+)?record)(?:[\s.!?,;:]+(?:bitte|please|jetzt|now))?$/i.test(
+    /^(?:[#/!](?:resume|weiter|continue|fortsetzen|on[-_\s]*the[-_\s]*record)|back\s+on\s+(?:the\s+)?record)(?:[\s.!?,;:]+(?:bitte|please|jetzt|now))?$/i.test(
       core,
     ) ||
     (norm.hasMention &&

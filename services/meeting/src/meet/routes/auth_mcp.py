@@ -218,8 +218,8 @@ async def oauth_consent_endpoint(request: Request, db: Db):
 async def oauth_token_endpoint(request: Request, db: Db):
     try:
         multi = await _read_oauth_params(request)
-    except (UnicodeDecodeError, ValueError) as exc:
-        return oauth_error_json("invalid_request", str(exc))
+    except UnicodeDecodeError, ValueError:
+        return oauth_error_json("invalid_request", "Malformed token request payload")
     flat = {k: vals[0] for k, vals in multi.items() if vals}
     return await run_in_threadpool(exchange_oauth_token, request, db, flat)
 

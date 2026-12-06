@@ -968,7 +968,7 @@ export class MeetBrowser {
               if (await visible(toggle)) {
                 await this.input.click(toggle).catch(() => {});
               }
-            } else if (this.rosterOpened && this.chatSent && Boolean(this.bootstrap.chat_intro?.trim()) && !this.chatRestored) {
+            } else if (this.rosterOpened && this.chatSent && this.bootstrap.chat_intro?.trim() && !this.chatRestored) {
               this.chatRestored = true;
               const chatToggle = this.page.getByRole('button', {
                 name: /^(?:Chat with everyone|Mit allen chatten|Chat|Nachricht an alle|In-call messages|Nachrichten im Anruf)(?:\b|\s|\d|$)/i,
