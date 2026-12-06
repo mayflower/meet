@@ -656,7 +656,9 @@ def _resolve_summary_language(segments: list[dict], prior_meta: dict, settings) 
             lang_weights[s_lang] = lang_weights.get(s_lang, 0) + len(s_txt)
     if lang_weights:
         return max(lang_weights.items(), key=lambda kv: kv[1])[0]
-    return "German" if settings.default_locale == "de" else "English"
+    from wortlaut.languages import ui_locale_to_asr_language
+
+    return ui_locale_to_asr_language(settings.default_locale)
 
 
 def _build_summary_user_prompt(

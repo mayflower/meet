@@ -13,7 +13,7 @@ import { Banner } from '@astryxdesign/core/Banner';
 import { Divider } from '@astryxdesign/core/Divider';
 import { Avatar } from '@astryxdesign/core/Avatar';
 import { getConfiguredAuthProviders, getInstanceInfo } from '../api';
-import { useI18n } from '../i18n';
+import { formatPercent, useI18n } from '../i18n';
 import type { AuthProviderId } from '../types';
 import {
   AuthProviderIcon,
@@ -38,48 +38,6 @@ function extractTokenInput(raw: string): string {
   return trimmed;
 }
 
-const EXAMPLE_LINES_DE = [
-  {
-    time: '00:00:14',
-    speaker: 'Anna Lindner',
-    share: '46 %',
-    text: 'Lass uns kurz die offenen Punkte für das Release am Donnerstag durchgehen.',
-  },
-  {
-    time: '00:00:23',
-    speaker: 'Markus Berg',
-    share: '34 %',
-    text: 'Die Migration auf dem Datenbank-Cluster ist abgeschlossen, es fehlt nur noch der gemeinsame Abnahmetest.',
-  },
-  {
-    time: '00:00:35',
-    speaker: 'Julia Vogt',
-    share: '20 %',
-    text: 'Perfekt, dann planen wir den Testlauf für morgen um zehn Uhr ein und teilen danach direkt das Protokoll.',
-  },
-];
-
-const EXAMPLE_LINES_EN = [
-  {
-    time: '00:00:14',
-    speaker: 'Anna Lindner',
-    share: '46%',
-    text: 'Let us walk through the open items for Thursday’s release.',
-  },
-  {
-    time: '00:00:23',
-    speaker: 'Markus Berg',
-    share: '34%',
-    text: 'The database cluster migration is complete—we only need the joint acceptance test.',
-  },
-  {
-    time: '00:00:35',
-    speaker: 'Julia Vogt',
-    share: '20%',
-    text: 'Great, let us schedule the test run for tomorrow at 10:00 and share the meeting protocol right after.',
-  },
-];
-
 export function WelcomeLandingView({
   authError,
   onConnectToken,
@@ -93,7 +51,35 @@ export function WelcomeLandingView({
   const [showTokenForm, setShowTokenForm] = useState(!oidcEnabled);
   const [copiedMail, setCopiedMail] = useState(false);
 
-  const exampleLines = lang === 'en' ? EXAMPLE_LINES_EN : EXAMPLE_LINES_DE;
+  const exampleLines = [
+    {
+      time: '00:00:14',
+      speaker: 'Anna Lindner',
+      share: formatPercent(46, lang),
+      text: tr(
+        'Lass uns kurz die offenen Punkte für das Release am Donnerstag durchgehen.',
+        'Let us walk through the open items for Thursday’s release.'
+      ),
+    },
+    {
+      time: '00:00:23',
+      speaker: 'Markus Berg',
+      share: formatPercent(34, lang),
+      text: tr(
+        'Die Migration auf dem Datenbank-Cluster ist abgeschlossen, es fehlt nur noch der gemeinsame Abnahmetest.',
+        'The database cluster migration is complete—we only need the joint acceptance test.'
+      ),
+    },
+    {
+      time: '00:00:35',
+      speaker: 'Julia Vogt',
+      share: formatPercent(20, lang),
+      text: tr(
+        'Perfekt, dann planen wir den Testlauf für morgen um zehn Uhr ein und teilen danach direkt das Protokoll.',
+        'Great, let us schedule the test run for tomorrow at 10:00 and share the meeting protocol right after.'
+      ),
+    },
+  ];
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
@@ -315,8 +301,9 @@ export function WelcomeLandingView({
               </Text>
               <Text type="supporting" color="secondary" hasTabularNumbers>
                 {tr(
-                  `Roh-Audio nach ${instance.retention.audioHours}h gelöscht`,
-                  `Raw audio deleted after ${instance.retention.audioHours}h`
+                  'Roh-Audio nach {hours}h gelöscht',
+                  'Raw audio deleted after {hours}h',
+                  { hours: instance.retention.audioHours }
                 )}
               </Text>
             </HStack>

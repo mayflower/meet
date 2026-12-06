@@ -222,8 +222,33 @@ app = FastAPI(
     ),
     lifespan=lifespan,
 )
+
+
+class _CachedStaticFiles(StaticFiles):
+    """Serve versioned or chunked UI assets with immutable browser caching."""
+
+    async def get_response(self, path: str, scope):
+        response = await super().get_response(path, scope)
+        if response.status_code == 200 and "cache-control" not in response.headers:
+            query = (scope.get("query_string") or b"").decode("latin-1", "ignore")
+            is_immutable = (
+                "v=" in query
+                or "/chunk-" in f"/{path}"
+                or "/asset-" in f"/{path}"
+                or path.startswith(("ui/chunk-", "ui/asset-"))
+            )
+            response.headers["Cache-Control"] = (
+                "public, max-age=31536000, immutable" if is_immutable else "public, max-age=300"
+            )
+        return response
+
+
 if get_settings().sdk_directory.is_dir():
-    app.mount("/sdk", StaticFiles(directory=get_settings().sdk_directory, html=True), name="sdk")
+    app.mount(
+        "/sdk",
+        _CachedStaticFiles(directory=get_settings().sdk_directory, html=True),
+        name="sdk",
+    )
 if get_settings().site_directory.is_dir():
     app.mount("/site", StaticFiles(directory=get_settings().site_directory, html=True), name="site")
 

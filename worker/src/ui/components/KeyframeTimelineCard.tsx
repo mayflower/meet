@@ -84,7 +84,7 @@ export function KeyframeTimelineCard({
                 type="button"
                 dir="auto"
                 onClick={onToggleFilter}
-                className={`text-left font-semibold text-[14px] leading-snug cursor-pointer wl-break-anywhere ${
+                className={`text-start font-semibold text-[14px] leading-snug cursor-pointer wl-break-anywhere ${
                   isActiveFilter
                     ? 'wl-text-accent'
                     : 'text-[var(--color-text-primary)] wl-hover-accent'

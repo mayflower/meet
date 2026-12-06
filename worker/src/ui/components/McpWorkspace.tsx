@@ -404,8 +404,9 @@ export function McpWorkspace({
       description={
         confirmRevokeGrant
           ? tr(
-              `Der verbundene Client „${confirmRevokeGrant.client_name}“ verliert sofort den Zugriff auf Ihre Protokolle und muss sich bei Bedarf erneut anmelden.`,
-              `The connected client “${confirmRevokeGrant.client_name}” will immediately lose access to your protocols and must sign in again if needed.`
+              'Der verbundene Client „{clientName}“ verliert sofort den Zugriff auf Ihre Protokolle und muss sich bei Bedarf erneut anmelden.',
+              'The connected client “{clientName}” will immediately lose access to your protocols and must sign in again if needed.',
+              { clientName: confirmRevokeGrant.client_name }
             )
           : ''
       }

@@ -796,7 +796,9 @@ def _resolve_primary_language(
         langs = [part.strip() for part in lang_spec.split(",") if part.strip()]
         if len(langs) == 1:
             return langs[0]
-        locale_pref = "German" if settings.default_locale == "de" else "English"
+        from wortlaut.languages import ui_locale_to_asr_language
+
+        locale_pref = ui_locale_to_asr_language(settings.default_locale)
         if locale_pref in langs:
             return locale_pref
         return langs[0] if langs else None
@@ -1196,7 +1198,9 @@ def keyframe_context_pass(engine) -> bool:
     claim_kf_id: str | None = None
     claim_rec_id = None
     claim_obj_key = ""
-    claim_lang = "German" if settings.default_locale == "de" else "English"
+    from wortlaut.languages import ui_locale_to_asr_language
+
+    claim_lang = ui_locale_to_asr_language(settings.default_locale)
 
     with Session(engine) as db:
         candidates = list(

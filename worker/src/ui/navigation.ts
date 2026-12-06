@@ -1,4 +1,9 @@
-import { getCurrentLang } from './i18n';
+import {
+  getCurrentLang,
+  localizeFailureReasonsMap,
+  translateStatic,
+  type UiLang,
+} from './i18n';
 import type { InstanceInfo, Provider } from './types';
 
 export type UiNavView =
@@ -81,8 +86,11 @@ export function writeNavStateToHash(
   window.history.pushState({ view, recordingId }, '', nextUrl);
 }
 
-export function getFailureReasons(): Record<string, string> {
-  return window.__WORTLAUT_BOOT__?.failureReasons || {};
+export function getFailureReasons(lang?: UiLang): Record<string, string> {
+  return localizeFailureReasonsMap(
+    lang ?? getCurrentLang(),
+    window.__WORTLAUT_BOOT__?.failureReasons
+  );
 }
 
 export function getInstanceInfo(): InstanceInfo {
@@ -181,24 +189,26 @@ export const PROVIDER_LABELS: Record<Provider, string> = {
 
 export function validateMeetingUrlClient(rawUrl: string): string | null {
   const trimmed = rawUrl.trim();
-  const en = getCurrentLang() === 'en';
   if (!trimmed) {
-    return en
-      ? 'Please enter a meeting link.'
-      : 'Bitte einen Konferenz-Link eingeben.';
+    return translateStatic(
+      'Bitte einen Konferenz-Link eingeben.',
+      'Please enter a meeting link.'
+    );
   }
   let parsed: URL;
   try {
     parsed = new URL(trimmed);
   } catch {
-    return en
-      ? 'Please enter a complete URL starting with https:// (e.g. https://meet.google.com/…).'
-      : 'Bitte eine vollständige URL mit https:// eingeben (z. B. https://meet.google.com/…).';
+    return translateStatic(
+      'Bitte eine vollständige URL mit https:// eingeben (z. B. https://meet.google.com/…).',
+      'Please enter a complete URL starting with https:// (e.g. https://meet.google.com/…).'
+    );
   }
   if (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') {
-    return en
-      ? 'Only http:// and https:// meeting links are supported.'
-      : 'Es werden nur Konferenz-Links mit https:// oder http:// unterstützt.';
+    return translateStatic(
+      'Es werden nur Konferenz-Links mit https:// oder http:// unterstützt.',
+      'Only http:// and https:// meeting links are supported.'
+    );
   }
   return null;
 }

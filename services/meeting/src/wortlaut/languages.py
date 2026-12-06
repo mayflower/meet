@@ -1,6 +1,7 @@
-"""Canonical Qwen3-ASR 30-language registry, alias normalization, and display helpers."""
+"""Canonical Qwen3-ASR 30-language registry, UI locale mapping, and alias normalization."""
 
 import re
+from typing import Literal
 
 QWEN_ASR_LANGUAGES: tuple[str, ...] = (
     "Chinese",
@@ -34,6 +35,177 @@ QWEN_ASR_LANGUAGES: tuple[str, ...] = (
     "Macedonian",
     "Romanian",
 )
+
+UiLocale = Literal[
+    "de",
+    "en",
+    "fr",
+    "es",
+    "it",
+    "pt",
+    "nl",
+    "pl",
+    "cs",
+    "da",
+    "sv",
+    "fi",
+    "hu",
+    "ro",
+    "el",
+    "mk",
+    "ru",
+    "tr",
+    "ar",
+    "fa",
+    "hi",
+    "zh",
+    "yue",
+    "ja",
+    "ko",
+    "th",
+    "vi",
+    "id",
+    "ms",
+    "fil",
+]
+
+UI_LOCALES: tuple[UiLocale, ...] = (
+    "de",
+    "en",
+    "fr",
+    "es",
+    "it",
+    "pt",
+    "nl",
+    "pl",
+    "cs",
+    "da",
+    "sv",
+    "fi",
+    "hu",
+    "ro",
+    "el",
+    "mk",
+    "ru",
+    "tr",
+    "ar",
+    "fa",
+    "hi",
+    "zh",
+    "yue",
+    "ja",
+    "ko",
+    "th",
+    "vi",
+    "id",
+    "ms",
+    "fil",
+)
+
+UI_LOCALE_TO_ASR_LANGUAGE: dict[UiLocale, str] = {
+    "de": "German",
+    "en": "English",
+    "fr": "French",
+    "es": "Spanish",
+    "it": "Italian",
+    "pt": "Portuguese",
+    "nl": "Dutch",
+    "pl": "Polish",
+    "cs": "Czech",
+    "da": "Danish",
+    "sv": "Swedish",
+    "fi": "Finnish",
+    "hu": "Hungarian",
+    "ro": "Romanian",
+    "el": "Greek",
+    "mk": "Macedonian",
+    "ru": "Russian",
+    "tr": "Turkish",
+    "ar": "Arabic",
+    "fa": "Persian",
+    "hi": "Hindi",
+    "zh": "Chinese",
+    "yue": "Cantonese",
+    "ja": "Japanese",
+    "ko": "Korean",
+    "th": "Thai",
+    "vi": "Vietnamese",
+    "id": "Indonesian",
+    "ms": "Malay",
+    "fil": "Filipino",
+}
+
+ASR_LANGUAGE_TO_UI_LOCALE: dict[str, UiLocale] = {
+    asr: code for code, asr in UI_LOCALE_TO_ASR_LANGUAGE.items()
+}
+
+UI_LOCALE_BCP47: dict[UiLocale, str] = {
+    "de": "de-DE",
+    "en": "en-US",
+    "fr": "fr-FR",
+    "es": "es-ES",
+    "it": "it-IT",
+    "pt": "pt-PT",
+    "nl": "nl-NL",
+    "pl": "pl-PL",
+    "cs": "cs-CZ",
+    "da": "da-DK",
+    "sv": "sv-SE",
+    "fi": "fi-FI",
+    "hu": "hu-HU",
+    "ro": "ro-RO",
+    "el": "el-GR",
+    "mk": "mk-MK",
+    "ru": "ru-RU",
+    "tr": "tr-TR",
+    "ar": "ar-SA",
+    "fa": "fa-IR",
+    "hi": "hi-IN",
+    "zh": "zh-CN",
+    "yue": "zh-HK",
+    "ja": "ja-JP",
+    "ko": "ko-KR",
+    "th": "th-TH",
+    "vi": "vi-VN",
+    "id": "id-ID",
+    "ms": "ms-MY",
+    "fil": "fil-PH",
+}
+
+UI_LOCALE_NATIVE_NAMES: dict[UiLocale, str] = {
+    "de": "Deutsch",
+    "en": "English",
+    "fr": "Français",
+    "es": "Español",
+    "it": "Italiano",
+    "pt": "Português",
+    "nl": "Nederlands",
+    "pl": "Polski",
+    "cs": "Čeština",
+    "da": "Dansk",
+    "sv": "Svenska",
+    "fi": "Suomi",
+    "hu": "Magyar",
+    "ro": "Română",
+    "el": "Ελληνικά",
+    "mk": "Македонски",
+    "ru": "Русский",
+    "tr": "Türkçe",
+    "ar": "العربية",
+    "fa": "فارسی",
+    "hi": "हिन्दी",
+    "zh": "中文",
+    "yue": "粵語",
+    "ja": "日本語",
+    "ko": "한국어",
+    "th": "ไทย",
+    "vi": "Tiếng Việt",
+    "id": "Bahasa Indonesia",
+    "ms": "Bahasa Melayu",
+    "fil": "Tagalog",
+}
+
+RTL_LOCALES: frozenset[UiLocale] = frozenset({"ar", "fa"})
 
 _CANONICAL_LOWER: dict[str, str] = {lang.lower(): lang for lang in QWEN_ASR_LANGUAGES}
 
@@ -197,6 +369,7 @@ LANGUAGE_ALIASES: dict[str, str] = {
     "čeština": "Czech",
     "cestina": "Czech",
     "fil": "Filipino",
+    "fil-ph": "Filipino",
     "tl": "Filipino",
     "tl-ph": "Filipino",
     "tagalog": "Filipino",
@@ -314,3 +487,85 @@ def effective_recording_language(recording_or_meta, settings=None) -> str:
             except ValueError:
                 pass
     return "auto"
+
+
+def is_rtl_locale(locale: str | None) -> bool:
+    """Return True if the normalized UI locale uses right-to-left script."""
+    return normalize_ui_locale(locale) in RTL_LOCALES
+
+
+def ui_locale_to_asr_language(locale: str | None) -> str:
+    """Map a UI locale code (or alias) to its canonical Qwen3-ASR language name."""
+    return UI_LOCALE_TO_ASR_LANGUAGE[normalize_ui_locale(locale)]
+
+
+def ui_locale_to_bcp47(locale: str | None) -> str:
+    """Map a UI locale code (or alias) to a canonical BCP-47 locale tag."""
+    return UI_LOCALE_BCP47[normalize_ui_locale(locale)]
+
+
+def normalize_ui_locale(
+    raw: str | None,
+    *,
+    default: UiLocale = "de",
+    strict: bool = False,
+) -> UiLocale:
+    """Normalize a locale code, BCP-47 tag, or language name to one of the 30 `UiLocale` codes."""
+    if raw is None:
+        return default
+    cleaned = " ".join(str(raw).split()).strip()
+    if not cleaned:
+        return default
+    key = cleaned.lower().replace("_", "-")
+    if key in UI_LOCALE_TO_ASR_LANGUAGE:
+        return key
+    # Check Cantonese / Chinese tags before splitting primary subtag
+    if (
+        key.startswith("zh-hk")
+        or key.startswith("zh-yue")
+        or key == "yue"
+        or key.startswith("yue-")
+    ):
+        return "yue"
+    canon = LANGUAGE_ALIASES.get(key)
+    if canon is None and "-" in key:
+        canon = LANGUAGE_ALIASES.get(key.split("-", 1)[0])
+    if canon is not None:
+        return ASR_LANGUAGE_TO_UI_LOCALE[canon]
+    if strict:
+        raise ValueError(f"Unsupported UI locale '{raw}'. Supported: {', '.join(UI_LOCALES)}")
+    return default
+
+
+def parse_accept_language(
+    header: str | None,
+    *,
+    default: UiLocale = "de",
+) -> UiLocale:
+    """Select the highest-priority supported `UiLocale` from an HTTP Accept-Language header."""
+    if not header:
+        return default
+    candidates: list[tuple[float, int, str]] = []
+    for idx, part in enumerate(str(header).split(",")):
+        item = part.strip()
+        if not item:
+            continue
+        pieces = [p.strip() for p in item.split(";")]
+        tag = pieces[0]
+        if not tag or tag == "*":
+            continue
+        quality = 1.0
+        for param in pieces[1:]:
+            if param.lower().startswith("q="):
+                try:
+                    quality = float(param[2:].strip())
+                except ValueError:
+                    quality = 0.0
+        if quality > 0:
+            candidates.append((quality, -idx, tag))
+    for _, _, tag in sorted(candidates, reverse=True):
+        try:
+            return normalize_ui_locale(tag, default=default, strict=True)
+        except ValueError:
+            continue
+    return default

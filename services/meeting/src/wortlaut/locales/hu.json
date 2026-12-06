@@ -1,0 +1,242 @@
+{
+  "failure_reasons": {
+    "lobby_timeout": "Időtúllépés a váróteremben (az asszisztenst nem engedték be)",
+    "admission_denied": "A házigazda vagy a szolgáltató elutasította a csatlakozási kérelmet",
+    "prejoin_denied": "A szolgáltató megtagadta a részvételt a csatlakozás előtt",
+    "human_verification_required": "A Google Meet emberi biztonsági / CAPTCHA-ellenőrzést kér",
+    "consent_required": "Egy értekezleten belüli jóváhagyási ablak blokkolja az automatikus csatlakozást",
+    "teams_auth_required": "A Microsoft Teams fiókos bejelentkezést kér (vendég csatlakozás nem engedélyezett)",
+    "teams_verification_required": "A Microsoft Teams ellenőrző kódot kér",
+    "teams_prejoin_timeout": "A Microsoft Teams csatlakozási oldala nem töltődött be időben",
+    "zoom_auth_required": "A Zoom bejelentkezést vagy e-mail regisztrációt kér (névtelen vendég nem engedélyezett)",
+    "zoom_passcode_required": "A Zoom értekezleti jelszót kér (hiányzik vagy érvénytelen)",
+    "zoom_web_client_disabled": "A Zoom webes kliensen keresztüli csatlakozást a házigazda letiltotta",
+    "zoom_prejoin_timeout": "A Zoom csatlakozási oldala nem töltődött be időben",
+    "auth_session_missing": "A bejelentkezési munkamenet hiányzik vagy lejárt",
+    "join_button_missing": "A csatlakozás gomb nem található az értekezlet oldalán",
+    "guest_name_missing": "A vendégnév mező nem érhető el az értekezlet oldalán",
+    "guest_name_input_failed": "Nem sikerült megadni a vendég megjelenített nevét",
+    "meeting_not_found": "Az értekezlet nem található a szolgáltatónál",
+    "missed": "Az ütemezett időablak már lejárt az indítás előtt",
+    "removed": "A konferencia befejezte a részvételt (a hívás mindenki számára véget ért vagy az asszisztenst eltávolították)",
+    "room_empty": "Az értekezlet 5 percig üres vagy néma volt (automatikus kilépés)",
+    "worker_failed": "A worker folyamat váratlanul leállt",
+    "worker_startup_failed": "A böngésző indítása sikertelen a workerben"
+  },
+  "privacy": {
+    "page_title": "Adatvédelem és átláthatóság – {assistant_name}",
+    "open_ui_btn": "Webes felület megnyitása →",
+    "language_label": "Nyelv",
+    "hero_title": "Adatvédelmi és átláthatósági tájékoztató ({assistant_name})",
+    "hero_subtitle": "Résztvevői tájékoztató az automatizált megbeszélés-leiratozásról a Google Meet, Microsoft Teams, Zoom és Cisco Webex felületeken.",
+    "sec1_heading": "1. Miért vesz részt {assistant_name} ezen a megbeszélésen?",
+    "sec1_body": "A(z) {assistant_name_strong} asszisztenst a megbeszélés egyik résztvevője hívta meg, hogy beszélőkhöz rendelt írásos jegyzőkönyvet készítsen. Csatlakozáskor bemutatkozik a megbeszélés chatjében, megnevezi a meghívót, és megosztja ennek a tájékoztatónak a linkjét.",
+    "asr_local_parakeet": "egy helyi Parakeet TDT v3 ONNX modell",
+    "asr_local_qwen3": "egy helyi Qwen3-ASR modell",
+    "asr_local_generic": "egy helyi beszédfelismerő modell",
+    "ai_pill_local": "100% saját üzemeltetés · Nincs külső felhős adattovábbítás",
+    "ai_card_title_local": "Nincs külső felhős AI",
+    "ai_card_body_local": "A hangrögzítés és beszédfelismerés kizárólag saját üzemeltetésű infrastruktúrán fut ({asr_local}). Semmilyen hang- vagy leiratadat nem kerül harmadik fél felhőjébe.",
+    "ai_pill_query": "Saját ASR · Külső keresőkifejezés-bővítés",
+    "ai_card_title_query": "Helyi beszédfelismerés és csak keresésre korlátozott AI",
+    "ai_card_body_query": "A hangrögzítés, a beszédfelismerés{asr_model} és a jegyzőkönyvek tárolása saját infrastruktúrán működik. A beállított OpenAI-kompatibilis végpontra csak rövid MCP-keresési lekérdezések és aktív szójegyzék-kifejezések kerülnek (hang vagy leiratrészlet soha).",
+    "ai_pill_external": "Saját ASR · Beállított külső AI-végpont aktív",
+    "ai_card_title_external": "Helyi beszédfelismerés és beállított AI-végpont",
+    "ai_card_body_external": "A hangrögzítés és beszédfelismerés{asr_model} saját infrastruktúrán fut. Az értekezlet utáni összefoglalókhoz, interaktív jegyzőkönyv-kérdésekhez és diaképek szövegkinyeréséhez a rendszer a felhasználói kérdéseket, a releváns részleteket és a stabilizált képernyőképeket (a leiratkozott beszélők és a #pause szakaszok nélkül) az üzemeltető által beállított OpenAI-kompatibilis végpontnak küldi el.",
+    "ai_card_body_external_with_query": "A hangrögzítés és beszédfelismerés{asr_model} saját infrastruktúrán fut. Az értekezlet utáni összefoglalókhoz, interaktív jegyzőkönyv-kérdésekhez, diaképek szövegkinyeréséhez és keresésbővítéshez a rendszer a felhasználói kérdéseket, a releváns részleteket és a stabilizált képernyőképeket (a leiratkozott beszélők és a #pause szakaszok nélkül) az üzemeltető által beállított OpenAI-kompatibilis végpontnak küldi el.",
+    "video_title_keyframes": "Nincs hanglenyomat és nincs kamerakép",
+    "video_body_keyframes": "A résztvevők kameraképe és folyamatos videó soha nem kerül rögzítésre; aktív képernyőmegosztás esetén csak egyedi, stabil állóképek (keyframe) készülnek a diák és diagramok megőrzéséhez. A beszélők azonosítása kizárólag elkülönített WebRTC-sávokon alapul — soha nem biometrikus hanglenyomatokon.",
+    "video_title_no_keyframes": "Nincs hanglenyomat és nincs videó",
+    "video_body_no_keyframes": "Sem kamerakép, sem képernyőmegosztás nem kerül rögzítésre. A beszélők azonosítása kizárólag elkülönített WebRTC-sávokon alapul — soha nem biometrikus hanglenyomatokon.",
+    "sec2_heading": "2. Hozzáférés-vezérlés és automatikus törlés",
+    "access_label": "Hozzáférés a jegyzőkönyvekhez:",
+    "access_body": "Alapértelmezés szerint csak a meghívó felhasználó és a visszaigazolt naptárvendégek (valamint a kifejezetten megosztott csak olvasható link birtokosai) tekinthetik meg a leiratot.",
+    "email_label": "Jegyzőkönyv küldése e-mailben:",
+    "email_body": "Ha az e-mailes kézbesítés aktív ezen a példányon, a meghívók a leiratozás elkészültekor egyszer megkapják a jegyzőkönyvet e-mailben. A belső címzettek bejelentkezéssel védett webes linket kapnak (beágyazott token nélkül); a külső e-mailek nem tartalmaznak webes linket.",
+    "raw_audio_label": "Nyers hangadatok:",
+    "raw_audio_body": "Az ideiglenes, beszélőnkénti PCM hangszakaszok kizárólag aszinkron leiratozásra szolgálnak, és {audio_hours_strong} elteltével automatikusan törlődnek.",
+    "audio_hours_unit": "{hours} óra",
+    "transcript_days_unit": "{days} nap",
+    "retention_keyframes_label": "Leiratok, képernyőképek és exportok:",
+    "retention_keyframes_body": "Az elkészült leiratok és mentett képernyőképek {transcript_days_strong} után automatikusan törlődnek, és bármikor azonnal törölhetők.",
+    "retention_no_keyframes_label": "Leiratok és exportok:",
+    "retention_no_keyframes_body": "Az elkészült leiratok {transcript_days_strong} után automatikusan törlődnek, és bármikor azonnal törölhetők.",
+    "sec3_heading": "3. Egyéni chat-opt-out és a felvétel leállítása",
+    "optout_label": "Csak saját megszólalásai kizárása (Chat Opt-out):",
+    "optout_intro": "Írja be egyszerűen a {kbd_no} vagy {kbd_opt_out} üzenetet a megbeszélés chatjébe a hívás során bármikor.",
+    "optout_effect_keyframes": "A(z) {assistant_name} azonnal eldobja az Ön hangsávját és képernyőmegosztását, és törli az Öntől már rögzített megszólalásokat és képernyőképeket, miközben a többiek számára folytatja a leiratozást.",
+    "optout_effect_no_keyframes": "A(z) {assistant_name} azonnal eldobja az Ön hangsávját, és törli az Öntől már rögzített megszólalásokat, miközben a többiek számára folytatja a leiratozást.",
+    "pause_label": "Jegyzőkönyvön kívüli szünet (Off the record):",
+    "pause_body": "Írja be a {kbd_pause} parancsot a chatbe a hang- és képernyőrögzítés azonnali szüneteltetéséhez (a videócsempe „OFF THE RECORD” feliratot mutat, a memóriaadatok eldobásra kerülnek), amíg a {kbd_resume} parancs meg nem érkezik.",
+    "stop_label": "A teljes felvétel leállítása:",
+    "stop_body": "Távolítsa el a(z) {assistant_name_strong} botot a résztvevők listájáról, vagy állítsa le/törölje a felvételt a {ui_link} felületen.",
+    "ui_link_text": "wortlaut Web-UI"
+  },
+  "oauth": {
+    "consent_title": "MCP-hozzáférés engedélyezése – {assistant_name}",
+    "consent_heading": "Csatlakoztatja a(z) {client_name} klienst ehhez: {assistant_name}?",
+    "consent_subtitle": "Ez az AI / MCP kliens hitelesített hozzáférést kér a megbeszéléseihez.",
+    "signed_in_label": "Bejelentkezve",
+    "callback_label": "Kliens visszahívási URL",
+    "read_title": "Megbeszélések, leiratok és naptár olvasása (mcp:read)",
+    "read_desc": "Elérhető felvételek keresése, szó szerinti leiratok, összefoglalók, exportok és közelgő naptáresemények olvasása.",
+    "write_title": "Felvételek ütemezése és jegyzőkönyvek szerkesztése (mcp:write)",
+    "write_desc": "Felvételek indítása vagy leállítása, beszélőnevek/szójegyzék frissítése, összefoglalók generálása és naptári automatikus rögzítés kapcsolása.",
+    "token_label": "Példány API-kulcsa vagy munkamenet-token",
+    "token_placeholder": "Illessze be a WORTLAUT_API_TOKEN értékét (az OIDC nincs engedélyezve ezen a példányon)",
+    "allow_label": "Kliens engedélyezése",
+    "deny_label": "Mégse",
+    "revoke_hint": "A csatlakoztatott MCP-klienseket bármikor megtekintheti és visszavonhatja a wortlaut Web-UI „MCP és AI kliensek” részében.",
+    "invalid_token_error": "Érvénytelen API-kulcs vagy munkamenet-token.",
+    "chooser_title": "Bejelentkezés – {assistant_name}",
+    "chooser_heading": "Jelentkezzen be a(z) {client_name} csatlakoztatásához",
+    "chooser_subtitle": "A folytatáshoz válasszon identitásszolgáltatót.",
+    "sign_in_with": "Bejelentkezés ezzel: {provider_label}"
+  },
+  "mail": {
+    "subject_with_title": "wortlaut · Jegyzőkönyv: {title} ({date_short})",
+    "subject_no_title": "wortlaut · Jegyzőkönyv ({provider}, {date_short})",
+    "fallback_title": "Megbeszélés ({provider})",
+    "speaker_fallback": "Beszélő",
+    "topic_fallback": "Téma",
+    "owner_fallback": "Csapat",
+    "notice_capture_anomaly": "Résztvevők jelenlétét jelezte a szoba, de aktív beszédcsomagok nem érkeztek (lehetséges rögzítési hiba).",
+    "notice_audio_gaps": "Rövid hangkimaradások fordultak elő a felvétel során.",
+    "notice_failed_asr": "Néhány hangszakaszt nem sikerült teljes egészében leiratozni.",
+    "provenance_result_recipient": "Ezt az e-mailt a wortlaut-példány beállított jegyzőkönyv-címzettjeként kapja.",
+    "provenance_inviter": "Ezt az e-mailt azért kapja, mert Ön ütemezte a wortlautot erre a megbeszélésre.",
+    "attach_raw_plain": "Mellékletek: Markdown (.md), Szöveg (.txt), Felirat (.vtt), Nyers adatok (.json)",
+    "attach_raw_html_label": "Csatolt fájlok:",
+    "attach_raw_html_body": "Markdown jegyzőkönyv ({md}), szöveges leirat ({txt}), felirat ({vtt}) és strukturált metaadatok ({json}).",
+    "attach_zip_plain": "Mellékletek: Mind a négy teljes export (.md, .txt, .vtt, .json) megtalálható a ZIP mellékletben.",
+    "attach_zip_html_body": "Mind a négy teljes export ({md}, {txt}, {vtt}, {json}) egyetlen ZIP mellékletben található.",
+    "attach_limit_html_label": "Megjegyzés a mellékletekről:",
+    "attach_limit_internal_plain": "A teljes exportok meghaladják a mellékletméret-korlátot. Nyissa meg a teljes jegyzőkönyvet a webes nézetben:\n{url}",
+    "attach_limit_internal_html": "A teljes exportok meghaladják a mellékletméret-korlátot, ezért nem kerültek csatolásra. Nyissa meg a teljes jegyzőkönyvet a fenti gombbal a webes nézetben.",
+    "attach_limit_external": "A teljes exportok meghaladják a mellékletméret-korlátot, ezért nem kerültek csatolásra. Szükség esetén forduljon a megbeszélés szervezőjéhez.",
+    "transcript_heading_upper": "LEIRAT",
+    "transcript_heading": "Leirat",
+    "transcript_empty": "Nem észleltünk beszédszakaszt a felvétel ideje alatt.",
+    "pause_from": "ettől: {ts}",
+    "pause_label": "Jegyzőkönyvön kívüli szünet",
+    "transcript_truncated_internal_plain": "… A teljes leirat a csatolt Markdown-dokumentumban (.md) és a webes nézetben érhető el.",
+    "transcript_truncated_external_plain": "… A teljes leirat a csatolt Markdown-dokumentumban (.md) érhető el.",
+    "transcript_truncated_internal_html": "Teljes leirat a csatolt Markdown-dokumentumban ({md}) vagy az interaktív webes nézetben.",
+    "transcript_truncated_external_html": "Teljes leirat a csatolt Markdown-dokumentumban ({md}).",
+    "summary_and_actions_heading": "Összefoglaló és teendők",
+    "summary_heading_upper": "ÖSSZEFOGLALÓ",
+    "decisions_heading": "Döntések",
+    "topics_heading": "Témák és eredmények",
+    "due_label": "(Határidő: {due})",
+    "todo_heading": "Teendők",
+    "todo_heading_upper": "TEENDŐK",
+    "todo_empty": "Nem egyeztek meg nyitott teendőkben.",
+    "speakers_heading": "Beszélői arányok",
+    "speakers_heading_upper": "BESZÉLŐI ARÁNYOK",
+    "speech_summary": "{duration} ({count} beszélő)",
+    "speech_summary_empty": "Hang rögzítve (nem észlelhető beszédszakasz)",
+    "plain_header": "JEGYZŐKÖNYV · {title}",
+    "label_platform": "Platform:",
+    "label_period": "Időpont:",
+    "label_speech": "Beszédidő:",
+    "label_web_view": "Webes nézet:",
+    "notices_heading_plain": "Munkamenet-megjegyzések:",
+    "notices_heading_html": "Munkamenet-értesítés",
+    "slide_singular": "{count} megosztott dia",
+    "slide_plural": "{count} megosztott dia",
+    "cta_open_browser": "Jegyzőkönyv megnyitása böngészőben →"
+  },
+  "chat_intro": {
+    "default_inviter": "egy résztvevő",
+    "with_keyframes": "{bot_label} ({who}) leiratozza ezt a hívást (+ diaképek, kamera nélkül). Chat: \"no\" / \"opt out\" | #pause / #resume. Infó: {privacy_url}",
+    "without_keyframes": "{bot_label} ({who}) leiratozza ezt a hívást. Chat: \"no\" / \"opt out\" | #pause / #resume. Infó: {privacy_url}"
+  },
+  "live_transcript": {
+    "share_audio": "Képernyőmegosztás",
+    "participant": "Résztvevő"
+  },
+  "templates": {
+    "default": {
+      "name": "Alapértelmezett jegyzőkönyv",
+      "when_to_use": "Általános megbeszélések speciális formátum nélkül — szabad témablokkok döntésekkel és teendőkkel.",
+      "summary_guidance": "",
+      "sections": []
+    },
+    "scrum_daily": {
+      "name": "Scrum Daily",
+      "when_to_use": "Rövid napi standupok személyenkénti haladással, akadályokkal és későbbre tett témákkal.",
+      "summary_guidance": "Foglald össze a sprint előrehaladását, a kritikus akadályokat és a nap legfontosabb céljait 2–3 tömör mondatban.",
+      "sections": [
+        {
+          "title": "Állapot és előrehaladás",
+          "instruction": "Foglald össze beszélőnként az elvégzett munkát és a következő fókuszt az említett jegy- vagy PR-azonosítókkal."
+        },
+        {
+          "title": "Akadályok és függőségek",
+          "instruction": "Sorold fel az összes akadályt, függőben lévő kódfelülvizsgálatot, környezeti hibát vagy külső függőséget és az érintetteket."
+        },
+        {
+          "title": "Félretett témák és nyomon követés",
+          "instruction": "Jegyezd fel a standupból tudatosan külön megbeszélésre halasztott témákat."
+        }
+      ]
+    },
+    "architecture_review": {
+      "name": "Architektúra-felülvizsgálat",
+      "when_to_use": "Műszaki tervezési, RFC- vagy architektúra-felülvizsgálatok a kontextusról, kompromisszumokról és kockázatokról.",
+      "summary_guidance": "Foglald össze tömören az architektúra kérdését, a választott irányt és a fő kompromisszumokat.",
+      "sections": [
+        {
+          "title": "Kontextus és célok",
+          "instruction": "Írd le a műszaki problémát, az érintett szolgáltatásokat/komponenseket és a fő követelményeket."
+        },
+        {
+          "title": "Lehetőségek és kompromisszumok",
+          "instruction": "Vesd össze a megvitatott megoldási irányok előnyeit és hátrányait (teljesítmény, üzemeltetés, költség, biztonság)."
+        },
+        {
+          "title": "Kockázatok és nyitott kérdések",
+          "instruction": "Dokumentáld a megoldatlan műszaki kockázatokat, migrációs szélsőséges eseteket és ellenőrzendő kérdéseket."
+        }
+      ]
+    },
+    "customer_discovery": {
+      "name": "Ügyfélfelmérés",
+      "when_to_use": "Ügyfél-discovery, igényfelmérés vagy termékvisszajelzés az igényekre, ellenvetésekre és következő lépésekre fókuszálva.",
+      "summary_guidance": "Foglald össze röviden az ügyfél helyzetét, a fő igényeket és a beszélgetés konkrét kimenetelét.",
+      "sections": [
+        {
+          "title": "Ügyfélkontextus és igények",
+          "instruction": "Rögzítsd az ügyfél jelenlegi rendszerét, fő felhasználási eseteit, prioritásait és kért funkcióit."
+        },
+        {
+          "title": "Fájdalompontok és ellenvetések",
+          "instruction": "Jegyezd fel a jelenlegi eszközökkel kapcsolatos problémákat, aggályokat (biztonság, megfelelés, integráció, költségkeret) és nyitott kérdéseket."
+        },
+        {
+          "title": "Ütemterv és következő lépések",
+          "instruction": "Jegyezd fel az említett határidőket, döntéshozókat és a megbeszélt bemutatókat, ajánlatokat vagy teszteket."
+        }
+      ]
+    },
+    "retrospective": {
+      "name": "Retrospektív",
+      "when_to_use": "Sprint- vagy projektretrospektívek a sikerekről, súrlódási pontokról és konkrét fejlesztésekről.",
+      "summary_guidance": "Foglald össze a retrospektív fő tanulságait, visszatérő súrlódásait és a legfontosabb fejlesztési vállalásokat.",
+      "sections": [
+        {
+          "title": "Ami jól működött",
+          "instruction": "Foglald össze a pozitív eredményeket, bevált gyakorlatokat és csapat-sikereket."
+        },
+        {
+          "title": "Ami javítható",
+          "instruction": "Sorold fel tárgyilagosan a szűk keresztmetszeteket, folyamatsúrlódásokat és gyökérokokat."
+        },
+        {
+          "title": "Kísérletek és fejlesztések",
+          "instruction": "Rögzítsd a következő ciklusra vállalt folyamatváltoztatásokat vagy kísérleteket."
+        }
+      ]
+    }
+  }
+}

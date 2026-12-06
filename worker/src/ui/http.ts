@@ -1,4 +1,4 @@
-import { getCurrentLang } from './i18n';
+import { translateStatic } from './i18n';
 
 export const READER_TOKEN_RE =
   /^wortlaut-read-([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})\.([A-Za-z0-9_-]+)$/;
@@ -78,24 +78,25 @@ export class ApiError extends Error {
 
 export function normalizeFetchError(err: unknown): Error {
   if (err instanceof ApiError) return err;
-  const en = getCurrentLang() === 'en';
   if (err && typeof err === 'object' && 'name' in err) {
     const name = String((err as { name?: unknown }).name);
     if (name === 'TimeoutError' || name === 'AbortError') {
       return new ApiError(
         408,
-        en
-          ? 'The server did not respond in time. Please check your connection and try again.'
-          : 'Zeitüberschreitung bei der Serveranfrage. Bitte Verbindung prüfen und erneut versuchen.'
+        translateStatic(
+          'Zeitüberschreitung bei der Serveranfrage. Bitte Verbindung prüfen und erneut versuchen.',
+          'The server did not respond in time. Please check your connection and try again.'
+        )
       );
     }
   }
   if (err instanceof TypeError) {
     return new ApiError(
       0,
-      en
-        ? 'Network connection failed. Please check your internet connection and try again.'
-        : 'Keine Netzwerkverbindung zum Server. Bitte Verbindung prüfen und erneut versuchen.'
+      translateStatic(
+        'Keine Netzwerkverbindung zum Server. Bitte Verbindung prüfen und erneut versuchen.',
+        'Network connection failed. Please check your internet connection and try again.'
+      )
     );
   }
   return err instanceof Error ? err : new Error(String(err));
@@ -106,7 +107,6 @@ export function formatApiErrorDetail(
   status: number,
   retryAfterHeader?: string | null
 ): string {
-  const en = getCurrentLang() === 'en';
   if (Array.isArray(raw)) {
     const msgs = raw
       .map((item) => {
@@ -126,19 +126,24 @@ export function formatApiErrorDetail(
         : JSON.stringify(raw);
   if (status === 429) {
     const waitHint = retryAfterHeader ? ` (${retryAfterHeader}s)` : '';
-    return en
-      ? `Too many requests${waitHint}. Please wait a moment and try again.`
-      : `Zu viele Anfragen${waitHint}. Bitte einen Moment warten und erneut versuchen.`;
+    return translateStatic(
+      'Zu viele Anfragen{waitHint}. Bitte einen Moment warten und erneut versuchen.',
+      'Too many requests{waitHint}. Please wait a moment and try again.',
+      { waitHint }
+    );
   }
   if (status === 413) {
-    return en
-      ? 'The uploaded payload exceeds the maximum allowed size.'
-      : 'Die übertragene Datei überschreitet die zulässige Maximalgröße.';
+    return translateStatic(
+      'Die übertragene Datei überschreitet die zulässige Maximalgröße.',
+      'The uploaded payload exceeds the maximum allowed size.'
+    );
   }
   if (status === 502 || status === 503 || status === 504) {
-    return en
-      ? `Service temporarily unavailable (HTTP ${status}). Please try again shortly.`
-      : `Dienst vorübergehend nicht erreichbar (HTTP ${status}). Bitte in Kürze erneut versuchen.`;
+    return translateStatic(
+      'Dienst vorübergehend nicht erreichbar (HTTP {status}). Bitte in Kürze erneut versuchen.',
+      'Service temporarily unavailable (HTTP {status}). Please try again shortly.',
+      { status }
+    );
   }
   if (
     !text ||
@@ -147,36 +152,43 @@ export function formatApiErrorDetail(
     text === 'Internal Server Error'
   ) {
     if (status >= 500) {
-      return en
-        ? `Server error (HTTP ${status}). Please try again.`
-        : `Serverfehler (HTTP ${status}). Bitte erneut versuchen.`;
+      return translateStatic(
+        'Serverfehler (HTTP {status}). Bitte erneut versuchen.',
+        'Server error (HTTP {status}). Please try again.',
+        { status }
+      );
     }
-    return en ? `HTTP error ${status}` : `HTTP-Fehler ${status}`;
+    return translateStatic('HTTP-Fehler {status}', 'HTTP error {status}', { status });
   }
   if (text.includes('ends_at must be after starts_at')) {
-    return en
-      ? 'End time must be after start time.'
-      : 'Die Endzeit muss nach der Startzeit liegen.';
+    return translateStatic(
+      'Die Endzeit muss nach der Startzeit liegen.',
+      'End time must be after start time.'
+    );
   }
   if (text.includes('Meeting URL does not match provider')) {
-    return en
-      ? 'The meeting URL does not match a supported conference provider (Google Meet, Microsoft Teams, Webex, or Zoom).'
-      : 'Die eingegebene Meeting-URL passt nicht zum gewählten Konferenzsystem (Google Meet, Microsoft Teams, Webex oder Zoom).';
+    return translateStatic(
+      'Die eingegebene Meeting-URL passt nicht zum gewählten Konferenzsystem (Google Meet, Microsoft Teams, Webex oder Zoom).',
+      'The meeting URL does not match a supported conference provider (Google Meet, Microsoft Teams, Webex, or Zoom).'
+    );
   }
   if (text.includes('Recording duration exceeds maximum')) {
-    return en
-      ? 'The scheduled recording duration exceeds the configured maximum.'
-      : 'Die geplante Aufnahmedauer überschreitet das zulässige Maximum.';
+    return translateStatic(
+      'Die geplante Aufnahmedauer überschreitet das zulässige Maximum.',
+      'The scheduled recording duration exceeds the configured maximum.'
+    );
   }
   if (text.includes('Active meeting capacity reached')) {
-    return en
-      ? 'Maximum concurrent meeting capacity reached on this cluster.'
-      : 'Die maximale Anzahl gleichzeitiger Meeting-Aufzeichnungen auf dem Cluster ist erreicht.';
+    return translateStatic(
+      'Die maximale Anzahl gleichzeitiger Meeting-Aufzeichnungen auf dem Cluster ist erreicht.',
+      'Maximum concurrent meeting capacity reached on this cluster.'
+    );
   }
   if (text.includes('Provider is not enabled')) {
-    return en
-      ? 'This conference provider is currently disabled on this instance.'
-      : 'Dieses Konferenzsystem ist auf dieser Instanz derzeit nicht aktiviert.';
+    return translateStatic(
+      'Dieses Konferenzsystem ist auf dieser Instanz derzeit nicht aktiviert.',
+      'This conference provider is currently disabled on this instance.'
+    );
   }
   return text;
 }

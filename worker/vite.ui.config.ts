@@ -24,6 +24,21 @@ export default defineConfig({
           }
           return 'asset-[name][extname]';
         },
+        codeSplitting: {
+          minSize: 20000,
+          groups: [
+            {
+              name: 'vendor-react',
+              test: /node_modules\/(react|react-dom|scheduler|@tanstack\/react-query)\//,
+              priority: 20,
+            },
+            {
+              name: 'vendor-astryx',
+              test: /node_modules\/@astryxdesign\//,
+              priority: 15,
+            },
+          ],
+        },
       },
     },
   },

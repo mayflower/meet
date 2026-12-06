@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react';
+import { Suspense, lazy, useRef, useState } from 'react';
 import {
   Check,
   Copy,
@@ -65,11 +65,16 @@ import {
   type SummaryTemplateItem,
   type TranscriptExport,
 } from '../types';
-import { DiagnosticsTab } from './DiagnosticsTab';
 import { MeetingStatusBanners } from './MeetingStatusBanners';
-import { SourcesTab } from './SourcesTab';
 import { TranscriptTab } from './TranscriptTab';
 import { LiveWaveform, ProviderBadge, StatusBadge } from './ui/primitives';
+
+const DiagnosticsTab = lazy(() =>
+  import('./DiagnosticsTab').then((m) => ({ default: m.DiagnosticsTab }))
+);
+const SourcesTab = lazy(() =>
+  import('./SourcesTab').then((m) => ({ default: m.SourcesTab }))
+);
 
 export interface MeetingDetailViewProps {
   authMode: AuthMode;
@@ -136,9 +141,46 @@ export function MeetingDetailView({
     authMode.kind === 'operator' && (!authMode.user || authMode.user.isAdmin);
   const token = authMode.kind === 'unauthenticated' ? '' : authMode.token;
   const instance = getInstanceInfo();
-  const failureReasons = getFailureReasons();
+  const failureReasons = getFailureReasons(lang);
 
   if (!recording || !transcript) {
+    if (isLoading) {
+      return (
+        <Layout
+          height="fill"
+          header={
+            <LayoutHeader hasDivider paddingBlockEnd={0}>
+              <div className="wl-page-container">
+                <VStack gap={2} paddingBlockEnd={3}>
+                  <div className="h-4 w-36 rounded bg-[var(--color-background-muted)]" />
+                  <div className="h-8 w-72 max-w-full rounded-md bg-[var(--color-background-muted)]" />
+                  <HStack gap={2} vAlign="center">
+                    <div className="h-6 w-24 rounded-full bg-[var(--color-background-muted)]" />
+                    <div className="h-5 w-28 rounded-full bg-[var(--color-background-muted)]" />
+                  </HStack>
+                </VStack>
+              </div>
+            </LayoutHeader>
+          }
+          content={
+            <LayoutContent>
+              <div
+                className="wl-page-container py-6"
+                role="status"
+                aria-live="polite"
+              >
+                <HStack gap={2} vAlign="center">
+                  <LiveWaveform />
+                  <Text type="supporting" color="secondary">
+                    {tr('Lade Protokoll…', 'Loading protocol…')}
+                  </Text>
+                </HStack>
+              </div>
+            </LayoutContent>
+          }
+        />
+      );
+    }
     const isNotFound = loadError instanceof ApiError && loadError.status === 404;
     const errText =
       loadError instanceof Error
@@ -153,59 +195,44 @@ export function MeetingDetailView({
           <LayoutContent>
             <EmptyState
               headingLevel={1}
-              icon={
-                isLoading ? (
-                  <LiveWaveform />
-                ) : (
-                  <FolderOpen className="h-8 w-8" />
-                )
-              }
+              icon={<FolderOpen className="h-8 w-8" />}
               title={
-                isLoading
-                  ? tr('Lade Protokoll…', 'Loading protocol…')
-                  : isNotFound || !loadError
-                    ? tr('Besprechung nicht gefunden', 'Meeting not found')
-                    : tr(
-                        'Protokoll konnte nicht geladen werden',
-                        'Failed to load protocol'
-                      )
+                isNotFound || !loadError
+                  ? tr('Besprechung nicht gefunden', 'Meeting not found')
+                  : tr(
+                      'Protokoll konnte nicht geladen werden',
+                      'Failed to load protocol'
+                    )
               }
               description={
-                isLoading
-                  ? tr(
-                      'Abruf der aktuellen Transkriptdaten…',
-                      'Fetching transcript data…'
+                !isNotFound && errText
+                  ? errText
+                  : tr(
+                      'Das Protokoll ist nicht verfügbar oder Ihre Berechtigung ist abgelaufen.',
+                      'This protocol is unavailable or your access has expired.'
                     )
-                  : !isNotFound && errText
-                    ? errText
-                    : tr(
-                        'Das Protokoll ist nicht verfügbar oder Ihre Berechtigung ist abgelaufen.',
-                        'This protocol is unavailable or your access has expired.'
-                      )
               }
               actions={
-                !isLoading ? (
-                  <HStack gap={2} wrap="wrap" justify="center">
+                <HStack gap={2} wrap="wrap" justify="center">
+                  <Button
+                    variant="secondary"
+                    size="sm"
+                    icon={<RotateCcw className="h-3.5 w-3.5" />}
+                    label={tr('Erneut laden', 'Retry')}
+                    onClick={onRefresh}
+                  />
+                  {isOperator && onBackToOverview && (
                     <Button
-                      variant="secondary"
+                      variant="ghost"
                       size="sm"
-                      icon={<RotateCcw className="h-3.5 w-3.5" />}
-                      label={tr('Erneut laden', 'Retry')}
-                      onClick={onRefresh}
+                      label={tr(
+                        'Zurück zu den Aufnahmen',
+                        'Back to recordings'
+                      )}
+                      onClick={onBackToOverview}
                     />
-                    {isOperator && onBackToOverview && (
-                      <Button
-                        variant="ghost"
-                        size="sm"
-                        label={tr(
-                          'Zurück zu den Aufnahmen',
-                          'Back to recordings'
-                        )}
-                        onClick={onBackToOverview}
-                      />
-                    )}
-                  </HStack>
-                ) : undefined
+                  )}
+                </HStack>
               }
             />
           </LayoutContent>
@@ -691,11 +718,8 @@ export function MeetingDetailView({
                         </HStack>
                       </form>
                     ) : (
-                      <div
-                        className="inline-flex items-start gap-1.5 min-w-0 max-w-full"
-                        dir="auto"
-                      >
-                        <div className="min-w-0 wl-break-anywhere">
+                      <div className="inline-flex items-start gap-1.5 min-w-0 max-w-full">
+                        <div dir="auto" className="min-w-0 wl-break-anywhere">
                           <Heading level={1}>
                             {formatRecordingTitle(recording)}
                           </Heading>
@@ -749,7 +773,7 @@ export function MeetingDetailView({
                         size="sm"
                         icon={
                           copiedTranscript ? (
-                            <Check className="h-3.5 w-3.5" />
+                            <Check className="h-3.5 w-3.5 wl-copy-pop" />
                           ) : (
                             <Copy className="h-3.5 w-3.5" />
                           )
@@ -771,7 +795,7 @@ export function MeetingDetailView({
                           isLoading={busyAction === 'share'}
                           icon={
                             copiedShareLink ? (
-                              <Check className="h-3.5 w-3.5" />
+                              <Check className="h-3.5 w-3.5 wl-copy-pop wl-text-accent" />
                             ) : (
                               <Share2 className="h-3.5 w-3.5" />
                             )
@@ -788,7 +812,7 @@ export function MeetingDetailView({
 
                     <DropdownMenu
                       button={{
-                        label: 'Export',
+                        label: tr('Export', 'Export'),
                         variant: 'secondary',
                         size: 'sm',
                         icon: <Download className="h-3.5 w-3.5" />,
@@ -1018,26 +1042,42 @@ export function MeetingDetailView({
                 )}
 
                 {activeTab === 'sources' && (
-                  <SourcesTab
-                    sources={transcript.sources_summary || []}
-                    selectedSourceFilter={selectedSourceFilter}
-                    onSelectSourceForTranscript={(sourceId) => {
-                      setSelectedSourceFilter(
-                        selectedSourceFilter === sourceId ? '' : sourceId
-                      );
-                      setActiveTab('transcript');
-                    }}
-                  />
+                  <Suspense
+                    fallback={
+                      <div className="py-8 flex justify-center">
+                        <LiveWaveform />
+                      </div>
+                    }
+                  >
+                    <SourcesTab
+                      sources={transcript.sources_summary || []}
+                      selectedSourceFilter={selectedSourceFilter}
+                      onSelectSourceForTranscript={(sourceId) => {
+                        setSelectedSourceFilter(
+                          selectedSourceFilter === sourceId ? '' : sourceId
+                        );
+                        setActiveTab('transcript');
+                      }}
+                    />
+                  </Suspense>
                 )}
 
                 {activeTab === 'diagnostics' && (
-                  <DiagnosticsTab
-                    recording={recording}
-                    transcript={transcript}
-                    isAdmin={isAdmin}
-                    onRetryMail={handleRetryMail}
-                    retryingMail={busyAction === 'retry-mail'}
-                  />
+                  <Suspense
+                    fallback={
+                      <div className="py-8 flex justify-center">
+                        <LiveWaveform />
+                      </div>
+                    }
+                  >
+                    <DiagnosticsTab
+                      recording={recording}
+                      transcript={transcript}
+                      isAdmin={isAdmin}
+                      onRetryMail={handleRetryMail}
+                      retryingMail={busyAction === 'retry-mail'}
+                    />
+                  </Suspense>
                 )}
               </VStack>
             </div>
@@ -1050,8 +1090,9 @@ export function MeetingDetailView({
         onOpenChange={setConfirmCancelOpen}
         title={tr('Aufzeichnung jetzt beenden?', 'Stop recording now?')}
         description={tr(
-          `Der Zuhörer verlässt „${formatRecordingTitle(recording)}“ sofort. Bereits erfasste Redebeiträge bleiben vollständig erhalten.`,
-          `The assistant will leave “${formatRecordingTitle(recording)}” immediately. Already captured statements will be preserved.`
+          'Der Zuhörer verlässt „{title}“ sofort. Bereits erfasste Redebeiträge bleiben vollständig erhalten.',
+          'The assistant will leave “{title}” immediately. Already captured statements will be preserved.',
+          { title: formatRecordingTitle(recording) }
         )}
         actionLabel={tr('Aufzeichnung beenden', 'Stop recording')}
         cancelLabel={tr('Weiter aufzeichnen', 'Keep recording')}
@@ -1174,8 +1215,9 @@ export function MeetingDetailView({
           'Permanently delete recording?'
         )}
         description={tr(
-          `Möchten Sie „${formatRecordingTitle(recording)}“ inklusive aller Audiodaten und Transkriptsegmente dauerhaft löschen?`,
-          `Are you sure you want to permanently delete “${formatRecordingTitle(recording)}” including all audio tracks and transcript segments?`
+          'Möchten Sie „{title}“ inklusive aller Audiodaten und Transkriptsegmente dauerhaft löschen?',
+          'Are you sure you want to permanently delete “{title}” including all audio tracks and transcript segments?',
+          { title: formatRecordingTitle(recording) }
         )}
         actionLabel={tr('Dauerhaft löschen', 'Delete permanently')}
         cancelLabel={tr('Abbrechen', 'Cancel')}

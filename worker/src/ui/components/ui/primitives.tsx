@@ -10,7 +10,7 @@ import { Button } from '@astryxdesign/core/Button';
 import { EmptyState } from '@astryxdesign/core/EmptyState';
 import type { ParticipationState, Provider } from '../../types';
 import { PARTICIPATION_LABELS, PROVIDER_LABELS } from '../../api';
-import { getCurrentLang, localizeParticipation, useI18n } from '../../i18n';
+import { localizeParticipation, translateStatic, useI18n } from '../../i18n';
 
 export function cn(...inputs: ClassValue[]): string {
   return twMerge(clsx(inputs));
@@ -334,22 +334,21 @@ export class UiErrorBoundary extends React.Component<
     if (!this.state.error) {
       return this.props.children;
     }
-    const en = getCurrentLang() === 'en';
     return (
       <VStack paddingBlock={8} paddingInline={4} hAlign="center">
         <EmptyState
           headingLevel={2}
           icon={<AlertTriangle className="h-8 w-8" />}
-          title={
-            en
-              ? 'This view could not be displayed'
-              : 'Diese Ansicht konnte nicht dargestellt werden'
-          }
+          title={translateStatic(
+            'Diese Ansicht konnte nicht dargestellt werden',
+            'This view could not be displayed'
+          )}
           description={
             this.state.error.message ||
-            (en
-              ? 'An unexpected rendering error occurred.'
-              : 'Beim Darstellen der Daten ist ein unerwarteter Fehler aufgetreten.')
+            translateStatic(
+              'Beim Darstellen der Daten ist ein unerwarteter Fehler aufgetreten.',
+              'An unexpected rendering error occurred.'
+            )
           }
           actions={
             <HStack gap={2} wrap="wrap" justify="center">
@@ -357,13 +356,13 @@ export class UiErrorBoundary extends React.Component<
                 variant="primary"
                 size="sm"
                 icon={<RotateCcw className="h-3.5 w-3.5" />}
-                label={en ? 'Try again' : 'Erneut versuchen'}
+                label={translateStatic('Erneut versuchen', 'Try again')}
                 onClick={this.handleReset}
               />
               <Button
                 variant="secondary"
                 size="sm"
-                label={en ? 'Reload page' : 'Seite neu laden'}
+                label={translateStatic('Seite neu laden', 'Reload page')}
                 onClick={() => window.location.reload()}
               />
             </HStack>

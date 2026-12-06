@@ -653,10 +653,7 @@ export function ProtocolSummarySection({
                     {tr('Besprochene Themen', 'Topics')}
                   </Heading>
                 )}
-                <ul
-                  dir="auto"
-                  className="m-0 list-disc pl-5 space-y-1.5 max-w-[62ch] text-[14px] leading-relaxed text-[var(--color-text-secondary)] wl-break-anywhere"
-                >
+                <ul className="m-0 list-disc ps-5 space-y-1.5 max-w-[62ch] text-[14px] leading-relaxed text-[var(--color-text-secondary)] wl-break-anywhere">
                   {summary.topics.map((t, idx) => {
                     const citeLbl =
                       t.timestamp ||
@@ -665,28 +662,30 @@ export function ProtocolSummarySection({
                         : '');
                     return (
                       <li key={idx}>
-                        {t.title && (
-                          <strong className="font-semibold text-[var(--color-text-primary)]">
-                            {t.title}
-                          </strong>
-                        )}
-                        {t.title && t.details ? ' — ' : ''}
-                        {t.details}
-                        {citeLbl ? (
-                          <button
-                            type="button"
-                            className="wl-citation-chip"
-                            onClick={() =>
-                              onJumpToOffset(t.offset_seconds, t.timestamp)
-                            }
-                            title={tr(
-                              'Zur belegenden Stelle im Protokoll springen',
-                              'Jump to cited source in transcript'
-                            )}
-                          >
-                            {citeLbl}
-                          </button>
-                        ) : null}
+                        <span dir="auto">
+                          {t.title && (
+                            <strong className="font-semibold text-[var(--color-text-primary)]">
+                              {t.title}
+                            </strong>
+                          )}
+                          {t.title && t.details ? ' — ' : ''}
+                          {t.details}
+                          {citeLbl ? (
+                            <button
+                              type="button"
+                              className="wl-citation-chip"
+                              onClick={() =>
+                                onJumpToOffset(t.offset_seconds, t.timestamp)
+                              }
+                              title={tr(
+                                'Zur belegenden Stelle im Protokoll springen',
+                                'Jump to cited source in transcript'
+                              )}
+                            >
+                              {citeLbl}
+                            </button>
+                          ) : null}
+                        </span>
                       </li>
                     );
                   })}

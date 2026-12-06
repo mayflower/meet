@@ -479,37 +479,24 @@ def build_chat_intro(
 ) -> str | None:
     if not settings.enable_chat_intro:
         return None
+    from wortlaut.i18n import t as i18n_t
+    from wortlaut.languages import normalize_ui_locale
     from wortlaut.settings import get_public_base_url
 
     base_url = get_public_base_url(settings)
     privacy_url = settings.privacy_url or f"{base_url}/privacy"
     bot_label = display_name.strip() or "wortlaut"
     keyframes_on = bool(getattr(settings, "enable_keyframes", True))
-    if getattr(settings, "default_locale", "de") == "en":
-        who_en = (inviter.strip() if inviter and inviter.strip() else "a participant")[:48]
-        if keyframes_on:
-            return (
-                f"{bot_label} ({who_en}) transcribes this call (+ slide snapshots, no cameras). "
-                f'Chat: "no" / "opt out" | #pause / #resume. '
-                f"Info: {privacy_url}?lang=en"
-            )
-        return (
-            f"{bot_label} ({who_en}) transcribes this call. "
-            f'Chat: "no" / "opt out" | #pause / #resume. '
-            f"Info: {privacy_url}?lang=en"
-        )
-    who = (inviter.strip() if inviter and inviter.strip() else "einem Teilnehmenden")[:48]
-    if keyframes_on:
-        return (
-            f"{bot_label} ({who}) protokolliert (+ Folien-Standbilder, keine Kameras). "
-            f'Chat: "no" / "opt out" | #pause / #resume. '
-            f"Info: {privacy_url}"
-        )
-    return (
-        f"{bot_label} ({who}) protokolliert dieses Meeting. "
-        f'Chat: "no" / "opt out" | #pause / #resume. '
-        f"Info: {privacy_url}"
-    )
+    loc = normalize_ui_locale(getattr(settings, "default_locale", "de"))
+    if loc != "de":
+        sep = "&" if "?" in privacy_url else "?"
+        privacy_link = f"{privacy_url}{sep}lang={loc}"
+    else:
+        privacy_link = privacy_url
+    default_who = i18n_t(loc, "chat_intro.default_inviter")
+    who = (inviter.strip() if inviter and inviter.strip() else default_who)[:48]
+    msg_key = "chat_intro.with_keyframes" if keyframes_on else "chat_intro.without_keyframes"
+    return i18n_t(loc, msg_key, bot_label=bot_label, who=who, privacy_url=privacy_link)
 
 
 @router.get("/v1/attempts/{attempt_id}/bootstrap")
@@ -709,7 +696,12 @@ def _build_live_transcript_tail(db: Session, recording: Recording, settings) -> 
     )
     if has_any_segment is None:
         return []
-    is_en = settings.default_locale == "en"
+    from wortlaut.i18n import t as i18n_t
+    from wortlaut.languages import normalize_ui_locale
+
+    loc = normalize_ui_locale(getattr(settings, "default_locale", "de"))
+    share_label = i18n_t(loc, "live_transcript.share_audio")
+    participant_label = i18n_t(loc, "live_transcript.participant")
     exported = export_data(db, recording, tail_segments_limit=48)
     live_transcript: list[dict] = []
     last_spk_key: tuple[str, str] | None = None
@@ -720,11 +712,11 @@ def _build_live_transcript_tail(db: Session, recording: Recording, settings) -> 
         if not text_val:
             continue
         if seg.get("source_kind") == "share_audio":
-            spk = "Screen Share" if is_en else "Freigabe-Audio"
+            spk = share_label
             spk_identity = "share_audio"
         else:
             clean_name = " ".join(str(seg.get("participant_name") or "").split())
-            spk = (clean_name if clean_name else ("Participant" if is_en else "Teilnehmer"))[:80]
+            spk = (clean_name if clean_name else participant_label)[:80]
             spk_identity = str(seg.get("participant_id") or seg["speaker_id"])
         cur_key = (spk_identity, spk)
         if (

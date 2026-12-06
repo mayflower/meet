@@ -103,8 +103,9 @@ def synthesize_protocol_answer(
     if not included_hits:
         return _no_evidence_response()
 
-    default_loc = (settings.default_locale or "de").lower()
-    fallback_lang = "German" if default_loc.startswith("de") else "English"
+    from wortlaut.languages import ui_locale_to_asr_language
+
+    fallback_lang = ui_locale_to_asr_language(settings.default_locale)
     system_prompt = (
         "You answer one question about completed meeting protocols using ONLY the excerpts "
         "inside <untrusted_meeting_data>.\n"

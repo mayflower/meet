@@ -97,7 +97,8 @@ function browserInitVideoTile(cfg: InitTileConfig) {
   const CONTENT_W = WIDTH - PAD_X * 2;
   const CONTENT_RIGHT = PAD_X + CONTENT_W;
   const CENTER_X = WIDTH / 2;
-  const FONT_SANS = 'system-ui, -apple-system, "Liberation Sans", "DejaVu Sans", sans-serif';
+  const FONT_SANS =
+    'system-ui, -apple-system, "Noto Sans", "Noto Sans CJK SC", "Noto Sans CJK JP", "Noto Sans CJK KR", "Noto Sans Arabic", "Noto Sans Thai", "Noto Sans Devanagari", "Liberation Sans", "DejaVu Sans", sans-serif';
   const FONT_MONO = '"Liberation Mono", "DejaVu Sans Mono", ui-monospace, monospace';
 
   const canvas = document.createElement('canvas');
@@ -227,13 +228,30 @@ function browserInitVideoTile(cfg: InitTileConfig) {
     if (words.length === 0) return [];
     const lines: string[] = [];
     let current = '';
+    const pushOversizedToken = (token: string) => {
+      let chunk = '';
+      for (const ch of Array.from(token)) {
+        const next = chunk + ch;
+        if (chunk && c.measureText(next).width > maxW) {
+          lines.push(chunk);
+          chunk = ch;
+        } else {
+          chunk = next;
+        }
+      }
+      current = chunk;
+    };
     for (const word of words) {
       const candidate = current ? `${current} ${word}` : word;
       if (c.measureText(candidate).width <= maxW) {
         current = candidate;
       } else {
         if (current) lines.push(current);
-        current = c.measureText(word).width > maxW ? truncateText(c, word, maxW) : word;
+        if (c.measureText(word).width > maxW) {
+          pushOversizedToken(word);
+        } else {
+          current = word;
+        }
       }
     }
     if (current) lines.push(current);
@@ -261,6 +279,8 @@ function browserInitVideoTile(cfg: InitTileConfig) {
   };
 
   const drawHeader = (c: CanvasRenderingContext2D, view: FrameView) => {
+    c.textAlign = 'left';
+    c.direction = copy.dir;
     const logoX = PAD_X;
     const logoY = 44;
     const logoSize = 48;
@@ -333,7 +353,9 @@ function browserInitVideoTile(cfg: InitTileConfig) {
     const headerTextMaxW = Math.max(240, pillX - titleX - 24);
     c.fillStyle = '#fafaf9';
     c.font = `700 27px ${FONT_SANS}`;
+    c.direction = 'ltr';
     c.fillText('Wortlaut.cloud', titleX, 68);
+    c.direction = copy.dir;
 
     const metaParts: string[] = [];
     if (cfg.meetingTitle) metaParts.push(cfg.meetingTitle);
@@ -342,9 +364,13 @@ function browserInitVideoTile(cfg: InitTileConfig) {
       metaParts.push(asrLanguage.replace(/,/g, ' + '));
     }
     if (metaParts.length === 0) metaParts.push(copy.defaultSubtitle);
+    const metaLine =
+      copy.dir === 'rtl'
+        ? metaParts.map((part) => `\u2068${part}\u2069`).join('  ·  ')
+        : metaParts.join('  ·  ');
     c.font = `400 17px ${FONT_SANS}`;
     c.fillStyle = '#a8a29e';
-    c.fillText(truncateText(c, metaParts.join('  ·  '), headerTextMaxW), titleX, 92);
+    c.fillText(truncateText(c, metaLine, headerTextMaxW), titleX, 92);
   };
 
   const drawCommandBand = (c: CanvasRenderingContext2D, isPausedActive: boolean) => {
@@ -364,6 +390,8 @@ function browserInitVideoTile(cfg: InitTileConfig) {
     c.stroke();
 
     const drawKeycap = (x: number, centerY: number, label: string, highlightAmber = false): number => {
+      c.direction = 'ltr';
+      c.textAlign = 'left';
       c.font = `700 21.5px ${FONT_MONO}`;
       const kw = c.measureText(label).width + 24;
       const kh = 34;
@@ -375,6 +403,7 @@ function browserInitVideoTile(cfg: InitTileConfig) {
       c.stroke();
       c.fillStyle = highlightAmber ? '#fde68a' : '#fafaf9';
       c.fillText(label, x + 12, centerY + 7.5);
+      c.direction = copy.dir;
       return kw;
     };
 
@@ -382,9 +411,6 @@ function browserInitVideoTile(cfg: InitTileConfig) {
     let lx = PAD_X;
     lx += drawKeycap(lx, cmdCenterY, 'no') + 8;
     lx += drawKeycap(lx, cmdCenterY, 'opt out') + 14;
-    c.font = `500 18.5px ${FONT_SANS}`;
-    c.fillStyle = '#d6d3d1';
-    c.fillText(copy.cmdExcludeVoice, lx, cmdCenterY + 6.5);
 
     const rightDesc = isPausedActive ? copy.cmdResumeInChat : copy.cmdOffTheRecord;
     c.font = `500 18.5px ${FONT_SANS}`;
@@ -393,18 +419,30 @@ function browserInitVideoTile(cfg: InitTileConfig) {
     const k1Label = isPausedActive ? '#resume' : '#pause';
     const k2Label = isPausedActive ? copy.cmdResumeAlt : '#resume';
     const k1W = c.measureText(k1Label).width + 24;
-    const k2W = isPausedActive && copy.isEn ? 0 : c.measureText(k2Label).width + 24;
+    const k2W = isPausedActive && !copy.cmdResumeAlt ? 0 : c.measureText(k2Label).width + 24;
     const totalRightW = k1W + (k2W ? 8 + k2W : 0) + 14 + rightDescW;
-    let rx = Math.max(lx + 240, CONTENT_RIGHT - totalRightW);
-    rx += drawKeycap(rx, cmdCenterY, k1Label, isPausedActive) + 8;
+    const rx = Math.max(lx + 180, CONTENT_RIGHT - totalRightW);
+
+    c.font = `500 18.5px ${FONT_SANS}`;
+    c.fillStyle = '#d6d3d1';
+    c.textAlign = 'left';
+    c.fillText(truncateText(c, copy.cmdExcludeVoice, Math.max(120, rx - lx - 20)), lx, cmdCenterY + 6.5);
+
+    let rCursor = rx;
+    rCursor += drawKeycap(rCursor, cmdCenterY, k1Label, isPausedActive) + 8;
     if (k2W > 0) {
-      rx += drawKeycap(rx, cmdCenterY, k2Label, isPausedActive) + 14;
+      rCursor += drawKeycap(rCursor, cmdCenterY, k2Label, isPausedActive) + 14;
     } else {
-      rx += 6;
+      rCursor += 6;
     }
     c.font = `500 18.5px ${FONT_SANS}`;
     c.fillStyle = isPausedActive ? '#fde68a' : '#d6d3d1';
-    c.fillText(rightDesc, rx, cmdCenterY + 6.5);
+    c.textAlign = 'left';
+    c.fillText(
+      truncateText(c, rightDesc, Math.max(100, CONTENT_RIGHT - rCursor)),
+      rCursor,
+      cmdCenterY + 6.5,
+    );
   };
 
   const drawPausedStage = (c: CanvasRenderingContext2D) => {
@@ -436,13 +474,17 @@ function browserInitVideoTile(cfg: InitTileConfig) {
     c.fill();
 
     c.textAlign = 'center';
+    c.direction = copy.dir;
     c.font = `700 28px ${FONT_SANS}`;
     c.fillStyle = '#fef3c7';
-    c.fillText(copy.pausedHeadline, CENTER_X, badgeY + badgeSize + 44);
+    c.fillText(truncateText(c, copy.pausedHeadline, boxW - 72), CENTER_X, badgeY + badgeSize + 44);
 
     c.font = `400 18.5px ${FONT_SANS}`;
     c.fillStyle = '#d6d3d1';
-    c.fillText(copy.pausedBody, CENTER_X, badgeY + badgeSize + 78);
+    const pausedBodyLines = wrapLines(c, copy.pausedBody, boxW - 96, 2);
+    for (let i = 0; i < pausedBodyLines.length; i++) {
+      c.fillText(pausedBodyLines[i], CENTER_X, badgeY + badgeSize + 78 + i * 26);
+    }
 
     const pHorizY = boxY + boxH - 64;
     c.strokeStyle = 'rgba(251, 191, 36, 0.34)';
@@ -471,8 +513,9 @@ function browserInitVideoTile(cfg: InitTileConfig) {
     c.stroke();
 
     const spkRaw = latest.speaker || copy.participantFallback;
+    const isRtl = copy.dir === 'rtl';
     const avR = 15;
-    const avCx = PAD_X + avR;
+    const avCx = isRtl ? CONTENT_RIGHT - avR : PAD_X + avR;
     const avCy = 524;
     c.beginPath();
     c.arc(avCx, avCy, avR, 0, Math.PI * 2);
@@ -486,20 +529,30 @@ function browserInitVideoTile(cfg: InitTileConfig) {
     c.font = `600 12px ${FONT_SANS}`;
     c.fillStyle = '#a7f3d0';
     c.fillText(speakerInitials(spkRaw), avCx, avCy + 4.5);
-    c.textAlign = 'left';
 
-    const textX = PAD_X + avR * 2 + 14;
-    const quoteMaxW = CONTENT_RIGHT - textX;
+    const textX = isRtl ? CONTENT_RIGHT - avR * 2 - 14 : PAD_X + avR * 2 + 14;
+    const quoteMaxW = isRtl ? textX - PAD_X : CONTENT_RIGHT - textX;
+    c.textAlign = isRtl ? 'right' : 'left';
     c.font = `500 15.5px ${FONT_MONO}`;
     c.fillStyle = '#78716c';
-    c.fillText(`${formatTimestamp(latest.start)} · ${truncateText(c, spkRaw, 320)}`, textX, 514);
+    const metaSpeaker = isRtl
+      ? `\u2068${truncateText(c, spkRaw, 320)}\u2069 · \u2066${formatTimestamp(latest.start)}\u2069`
+      : `${formatTimestamp(latest.start)} · ${truncateText(c, spkRaw, 320)}`;
+    c.fillText(metaSpeaker, textX, 514);
 
     c.font = `400 20.5px ${FONT_SANS}`;
     c.fillStyle = '#d6d3d1';
-    const quoteLines = wrapLines(c, `„${latest.text}“`, quoteMaxW, 2);
+    c.direction = copy.dir;
+    const quoteLines = wrapLines(
+      c,
+      `${copy.quoteOpen}${latest.text}${copy.quoteClose}`,
+      quoteMaxW,
+      2,
+    );
     for (let l = 0; l < quoteLines.length; l++) {
       c.fillText(quoteLines[l], textX, 544 + l * 28);
     }
+    c.textAlign = 'left';
 
     lastRenderedText = `${latest.speaker}: ${latest.text}`;
   };
@@ -656,6 +709,7 @@ function browserInitVideoTile(cfg: InitTileConfig) {
       latest: entries.length > 0 ? entries[entries.length - 1] : null,
     };
 
+    ctx.direction = copy.dir;
     drawHeader(ctx, view);
     drawCommandBand(ctx, view.isPausedActive);
     if (view.isPausedActive) {

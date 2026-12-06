@@ -7,7 +7,7 @@ import { Text } from '@astryxdesign/core/Text';
 import { TextInput } from '@astryxdesign/core/TextInput';
 import { VStack } from '@astryxdesign/core/VStack';
 import { askProtocolArchive } from '../api';
-import { formatShortDate, useI18n, type UiLang } from '../i18n';
+import { formatShortDate, translateStatic, useI18n, type UiLang } from '../i18n';
 import type {
   ProtocolAskChunkKind,
   ProtocolAskCitation,
@@ -40,7 +40,7 @@ function citationChipLabel(citation: ProtocolAskCitation, lang: UiLang): string 
     return citation.timestamp;
   }
   const entry = CHUNK_KIND_LABELS[citation.chunk_kind];
-  return entry ? entry[lang] : citation.chunk_kind;
+  return entry ? translateStatic(entry.de, entry.en, undefined, lang) : citation.chunk_kind;
 }
 
 export function AskProtocolBox({
@@ -337,7 +337,7 @@ export function AskProtocolBox({
                             type="button"
                             data-testid="ask-ai-citation"
                             onClick={() => onSelectCitation(citation)}
-                            className="w-full text-left px-2 py-2.5 -mx-2 rounded-md hover:bg-[var(--color-background-muted)] transition-colors cursor-pointer"
+                            className="w-full text-start px-2 py-2.5 -mx-2 rounded-md hover:bg-[var(--color-background-muted)] transition-colors cursor-pointer"
                           >
                             <div className="flex flex-wrap items-center gap-1.5">
                               <span className="wl-citation-chip">

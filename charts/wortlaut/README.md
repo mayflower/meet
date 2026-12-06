@@ -89,7 +89,7 @@ helm upgrade --install wortlaut ./charts/wortlaut \
 | Value | Default | Description |
 | --- | --- | --- |
 | `host` | `wortlaut.example.org` | Public HTTPS hostname for `/ui`, `/privacy`, `/docs`, `/mcp`, and OAuth2 callbacks |
-| `defaultLocale` | `de` | Default language (`de` or `en`) for Web-UI, `/privacy`, live video tile, and chat intro |
+| `defaultLocale` | `de` | Default language across all 30 Qwen3-ASR locales (`de`, `en`, `fr`, `es`, `it`, `pt`, `nl`, `pl`, `cs`, `da`, `sv`, `fi`, `hu`, `ro`, `el`, `mk`, `ru`, `tr`, `ar`, `fa`, `hi`, `zh`, `yue`, `ja`, `ko`, `th`, `vi`, `id`, `ms`, `fil`) for Web-UI, `/privacy`, OAuth consent, emails, live video tile, and chat intro |
 | `bundled.enabled` | `false` | Provision embedded PostgreSQL 17, RustFS S3, and persistent random Secrets in-namespace |
 | `ingress.enabled` | `true` | Create a Kubernetes Ingress; when `false`, workers call `http://wortlaut-meeting:8000/` in-cluster |
 | `images.asr` | `ghcr.io/mayflower/wortlaut-asr:latest` | GPU ASR image (Python 3.14, Qwen3-ASR + Parakeet CUDA 13) |

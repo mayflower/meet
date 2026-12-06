@@ -7,8 +7,15 @@ from email.utils import parseaddr
 from functools import lru_cache
 from pathlib import Path
 
-from wortlaut.languages import QWEN_ASR_LANGUAGES, effective_recording_language
-from wortlaut.mail import FAILURE_REASONS
+from wortlaut.i18n import localized_failure_reasons, t, text_dir
+from wortlaut.languages import (
+    QWEN_ASR_LANGUAGES,
+    UI_LOCALE_NATIVE_NAMES,
+    UI_LOCALES,
+    effective_recording_language,
+    normalize_ui_locale,
+    parse_accept_language,
+)
 from wortlaut.oidc import (
     _provider_fallback_discovery,
     get_configured_auth_providers,
@@ -94,9 +101,7 @@ BRAND_WAVEFORM_SVG = (
 )
 
 _PRIVACY_STYLE_BLOCK = (
-    "  <style>\n"
-    + STONE_THEME_VARS_CSS
-    + """
+    "  <style>\n" + STONE_THEME_VARS_CSS + """
     *, *::before, *::after { box-sizing: border-box; }
     html, body {
       margin: 0;
@@ -173,6 +178,38 @@ _PRIVACY_STYLE_BLOCK = (
     .priv-btn:hover {
       background: var(--muted-bg);
     }
+    .priv-lang-select {
+      appearance: none;
+      -webkit-appearance: none;
+      padding: 6px 28px 6px 12px;
+      border-radius: 999px;
+      font-size: 13px;
+      font-weight: 600;
+      font-family: inherit;
+      color: var(--text);
+      background-color: var(--surface);
+      background-image: url("data:image/svg+xml,"""
+    "%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' "
+    "fill='none' stroke='%23888' stroke-width='2.2' stroke-linecap='round' "
+    "stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E"
+    """");
+      background-repeat: no-repeat;
+      background-position: right 10px center;
+      border: 1px solid var(--border);
+      cursor: pointer;
+      transition: background-color 0.15s ease, border-color 0.15s ease;
+    }
+    [dir="rtl"] .priv-lang-select {
+      padding: 6px 12px 6px 28px;
+      background-position: left 10px center;
+    }
+    .priv-lang-select:hover {
+      background-color: var(--muted-bg);
+    }
+    .priv-lang-select:focus-visible {
+      outline: 2px solid var(--accent);
+      outline-offset: 2px;
+    }
     .priv-container {
       max-width: 820px;
       margin: 0 auto;
@@ -246,7 +283,7 @@ _PRIVACY_STYLE_BLOCK = (
     }
     .priv-list {
       margin: 0;
-      padding-left: 20px;
+      padding-inline-start: 20px;
       font-size: 14px;
       color: var(--muted);
       display: flex;
@@ -260,6 +297,8 @@ _PRIVACY_STYLE_BLOCK = (
     }
     .priv-kbd {
       display: inline-block;
+      direction: ltr;
+      unicode-bidi: isolate;
       padding: 1px 7px;
       border-radius: 6px;
       font-family: 'Liberation Mono', 'DejaVu Sans Mono', ui-monospace, monospace;
@@ -294,133 +333,13 @@ _PRIVACY_STYLE_BLOCK = (
       text-underline-offset: 0.2em;
     }
   </style>
-"""
-    + STONE_THEME_INIT_SCRIPT
+""" + STONE_THEME_INIT_SCRIPT
 )
 
 _BRAND_MARK_SVG = f'<span class="priv-mark" aria-hidden="true">{BRAND_WAVEFORM_SVG}</span>'
 
-PRIVACY_HTML = (
-    """<!DOCTYPE html>
-<html lang="de" data-theme="dark" data-astryx-theme="stone">
-<head>
-  <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Datenschutz &amp; Transparenz – __ASSISTANT_NAME__</title>
-  <link rel="icon" type="image/svg+xml" href="__FAVICON_DATA_URI__">
-  <link rel="stylesheet" href="/sdk/ui/app.css?v=__ASSET_VERSION__">
-"""
-    + _PRIVACY_STYLE_BLOCK
-    + """
-</head>
-<body>
-  <nav class="priv-topbar" aria-label="Wortlaut">
-    <div class="priv-topbar-inner">
-      <div style="display: flex; align-items: center; gap: 10px; flex-wrap: wrap;">
-        <a href="/ui" class="priv-brand">"""
-    + _BRAND_MARK_SVG
-    + """<span>Wortlaut.cloud</span></a>
-        <span class="priv-pill">__AI_PILL_DE__</span>
-      </div>
-      <div style="display: flex; align-items: center; gap: 8px;">
-        <a href="/privacy?lang=en" class="priv-btn">EN</a>
-        <a href="/ui" class="priv-btn">Zur Web-UI →</a>
-      </div>
-    </div>
-  </nav>
-
-  <main class="priv-container">
-    <header class="priv-hero">
-      <h1 class="priv-title">
-        Datenschutz- &amp; Transparenzhinweis (__ASSISTANT_NAME__)
-      </h1>
-      <p class="priv-subtitle">
-        Informationen zur automatisierten Meeting-Protokollierung für Teilnehmende in
-        Google Meet, Microsoft Teams, Zoom und Cisco Webex.
-      </p>
-    </header>
-
-    <section class="priv-section">
-      <h2>
-        1. Warum nimmt __ASSISTANT_NAME__ an diesem Meeting teil?
-      </h2>
-      <p>
-        Der Bot <strong>__ASSISTANT_NAME__</strong> wurde von einer am Meeting teilnehmenden
-        Person gezielt eingeladen, um ein schriftliches Wortprotokoll (Transkript) der
-        Besprechung zu erstellen. Beim Beitritt stellt sich der Bot im Meeting-Chat vor,
-        nennt die einladende Person und verlinkt diesen Datenschutzhinweis.
-      </p>
-    </section>
-
-    <section class="priv-grid">
-      <div class="priv-card-sm">
-        <h3>__AI_CARD_TITLE_DE__</h3>
-        <p>
-          __AI_CARD_BODY_DE__
-        </p>
-      </div>
-      <div class="priv-card-sm">
-        <h3>__VIDEO_CARD_TITLE_DE__</h3>
-        <p>
-          __VIDEO_CARD_BODY_DE__
-        </p>
-      </div>
-    </section>
-
-    <section class="priv-section">
-      <h2>
-        2. Zugriffsschutz &amp; automatische Löschfristen
-      </h2>
-      <ul class="priv-list">
-        <li>
-          <strong>Zugriff auf Protokolle:</strong> Standardmäßig haben nur die einladende Person
-          und bestätigte Kalendergäste nach Authentifizierung Zugriff auf das Protokoll (sowie
-          Personen, denen explizit ein schreibgeschützter Lese-Link geteilt wurde).
-        </li>
-        <li>
-          <strong>Protokoll-Versand per E-Mail:</strong> Ist der E-Mail-Versand auf dieser Instanz
-          aktiviert, erhalten die einladenden Personen nach Abschluss der Transkription einmalig das
-          Protokoll per E-Mail. Interne Empfänger erhalten dabei einen Anmelde-Link zur Web-UI (ohne
-          eingebettetes Zugriffs-Token); externe E-Mails enthalten keine Web-UI-Links.
-        </li>
-        <li>
-          <strong>Roh-Audiodaten:</strong> Temporäre Audiospuren dienen ausschließlich der
-          asynchronen Spracherkennung und werden automatisch nach
-          <strong>__AUDIO_HOURS__ Stunden</strong> gelöscht.
-        </li>
-        <li>
-          __TRANSCRIPT_RETENTION_ITEM_DE__
-        </li>
-      </ul>
-    </section>
-
-    <section class="priv-callout">
-      <h2>
-        3. Individueller Chat-Opt-out &amp; Beenden der Aufzeichnung
-      </h2>
-      <p>
-        <strong>Eigene Aussagen von der Protokollierung ausschließen (Chat-Opt-out):</strong>
-        Schreiben Sie während des laufenden Calls einfach <kbd class="priv-kbd">„no“</kbd> oder
-        <kbd class="priv-kbd">„opt out“</kbd> in den Meeting-Chat. __OPTOUT_EFFECT_DE__<br><br>
-        <strong>Off-the-Record-Pause im Chat:</strong>
-        Mit <kbd class="priv-kbd">„#pause“</kbd> im Konferenz-Chat pausieren Sie die Audio- und
-        Bildschirmerfassung sofort (Anzeige „OFF THE RECORD“ auf der Videokachel; verworfene Daten
-        werden nicht gespeichert), bis <kbd class="priv-kbd">„#resume“</kbd> oder
-        <kbd class="priv-kbd">„#weiter“</kbd> geschrieben wird.<br><br>
-        <strong>Gesamte Aufzeichnung beenden:</strong> Der Bot <strong>__ASSISTANT_NAME__</strong>
-        kann jederzeit direkt über die Teilnehmerliste von Google Meet, Microsoft Teams, Zoom
-        oder Cisco Webex aus dem Raum entfernt oder durch die einladende Person in der
-        <a href="/ui">wortlaut Web-UI</a> gestoppt und gelöscht werden.
-      </p>
-    </section>
-  </main>
-</body>
-</html>
-"""
-)
-
 UI_HTML = """<!DOCTYPE html>
-<html lang="de" data-theme="dark" data-astryx-theme="stone">
+<html lang="__DEFAULT_LOCALE__" dir="__TEXT_DIR__" data-theme="dark" data-astryx-theme="stone">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -587,123 +506,31 @@ def _safe_script_json(payload: object) -> str:
 
 
 def render_ui() -> str:
+    instance = _build_instance_info()
+    default_locale = normalize_ui_locale(instance.get("defaultLocale"))
     payload = {
-        "failureReasons": FAILURE_REASONS,
-        "instance": _build_instance_info(),
+        "failureReasons": localized_failure_reasons(default_locale),
+        "instance": instance,
     }
     return (
-        UI_HTML.replace("__BOOT_PAYLOAD_JSON__", _safe_script_json(payload))
+        UI_HTML.replace("__DEFAULT_LOCALE__", default_locale)
+        .replace("__TEXT_DIR__", text_dir(default_locale))
+        .replace("__BOOT_PAYLOAD_JSON__", _safe_script_json(payload))
         .replace("__FAVICON_DATA_URI__", FAVICON_DATA_URI)
         .replace("__ASSET_VERSION__", _asset_version())
     )
 
 
-PRIVACY_HTML_EN = (
-    """<!DOCTYPE html>
-<html lang="en" data-theme="dark" data-astryx-theme="stone">
-<head>
-  <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Privacy &amp; Transparency Notice – __ASSISTANT_NAME__</title>
-  <link rel="icon" type="image/svg+xml" href="__FAVICON_DATA_URI__">
-  <link rel="stylesheet" href="/sdk/ui/app.css?v=__ASSET_VERSION__">
-"""
-    + _PRIVACY_STYLE_BLOCK
-    + """
-</head>
-<body>
-  <nav class="priv-topbar" aria-label="Wortlaut">
-    <div class="priv-topbar-inner">
-      <div style="display: flex; align-items: center; gap: 10px; flex-wrap: wrap;">
-        <a href="/ui" class="priv-brand">"""
-    + _BRAND_MARK_SVG
-    + """<span>Wortlaut.cloud</span></a>
-        <span class="priv-pill">__AI_PILL_EN__</span>
-      </div>
-      <div style="display: flex; align-items: center; gap: 8px;">
-        <a href="/privacy?lang=de" class="priv-btn">DE</a>
-        <a href="/ui" class="priv-btn">Open Web-UI →</a>
-      </div>
-    </div>
-  </nav>
-
-  <main class="priv-container">
-    <header class="priv-hero">
-      <h1 class="priv-title">Privacy &amp; Transparency Notice (__ASSISTANT_NAME__)</h1>
-      <p class="priv-subtitle">
-        Participant information on automated meeting transcription in Google Meet,
-        Microsoft Teams, Zoom, and Cisco Webex.
-      </p>
-    </header>
-    <section class="priv-section">
-      <h2>1. Why is __ASSISTANT_NAME__ joining this meeting?</h2>
-      <p>
-        The assistant <strong>__ASSISTANT_NAME__</strong> was invited by a meeting participant
-        to create a speaker-attributed written transcript of this session. Upon joining, it
-        announces itself in the meeting chat, names the inviter, and shares a link to this privacy
-        notice.
-      </p>
-    </section>
-    <section class="priv-grid">
-      <div class="priv-card-sm">
-        <h3>__AI_CARD_TITLE_EN__</h3>
-        <p>
-          __AI_CARD_BODY_EN__
-        </p>
-      </div>
-      <div class="priv-card-sm">
-        <h3>__VIDEO_CARD_TITLE_EN__</h3>
-        <p>
-          __VIDEO_CARD_BODY_EN__
-        </p>
-      </div>
-    </section>
-    <section class="priv-section">
-      <h2>2. Access Control &amp; Automatic Retention</h2>
-      <ul class="priv-list">
-        <li>
-          <strong>Access:</strong> By default, only the inviting user and confirmed calendar guests
-          (plus holders of an explicit read-only share link) can view the transcript.
-        </li>
-        <li>
-          <strong>Protocol Email Delivery:</strong> When email delivery is enabled on this instance,
-          meeting inviters receive a one-shot protocol email once transcription completes. Internal
-          recipients receive a login-protected Web-UI link (without embedded bearer tokens);
-          external emails contain no Web-UI links.
-        </li>
-        <li>
-          <strong>Raw Audio:</strong> Temporary per-speaker PCM segments are used strictly for
-          asynchronous transcription and deleted automatically after
-          <strong>__AUDIO_HOURS__ hours</strong>.
-        </li>
-        <li>
-          __TRANSCRIPT_RETENTION_ITEM_EN__
-        </li>
-      </ul>
-    </section>
-    <section class="priv-callout">
-      <h2>3. Individual In-Call Chat Opt-Out &amp; Stopping Recording</h2>
-      <p>
-        <strong>Exclude only your own statements (Chat Opt-Out):</strong>
-        Simply type <kbd class="priv-kbd">"no"</kbd> or <kbd class="priv-kbd">"opt out"</kbd> in
-        the meeting chat at any point during the call.
-        __OPTOUT_EFFECT_EN__<br><br>
-        <strong>Off-the-record pause:</strong>
-        Type <kbd class="priv-kbd">"#pause"</kbd> in the meeting chat to immediately pause audio
-        and screen capture (the bot's video tile switches to "OFF THE RECORD" and drops media in
-        memory) until <kbd class="priv-kbd">"#resume"</kbd> is sent.<br><br>
-        <strong>Stop the entire recording:</strong> Remove <strong>__ASSISTANT_NAME__</strong> from
-        the call roster or cancel/delete the recording in the <a href="/ui">wortlaut Web-UI</a>.
-      </p>
-    </section>
-  </main>
-</body>
-</html>
-"""
-)
+def _priv_esc(lang: str, key: str, **kwargs) -> str:
+    """Translate a privacy string, HTML-escape its template, then interpolate safe HTML slots."""
+    raw = t(lang, f"privacy.{key}")
+    escaped = html.escape(raw)
+    if kwargs:
+        return escaped.format(**kwargs)
+    return escaped
 
 
-def render_privacy(lang: str | None = None) -> str:
+def render_privacy(lang: str | None = None, *, accept_language: str | None = None) -> str:
     try:
         s = get_settings()
         assistant_name = s.assistant_name or "wortlaut"
@@ -714,7 +541,7 @@ def render_privacy(lang: str | None = None) -> str:
         llm_summary_on = bool(s.enable_llm_summary)
         query_expansion_on = s.rag_query_expansion_configured()
         raw_asr_backend = (s.asr_backend or "").strip().lower()
-        effective_lang = (lang or s.default_locale or "de").strip().lower()
+        default_locale = normalize_ui_locale(s.default_locale)
     except Exception:
         assistant_name = "wortlaut"
         audio_hours = 24
@@ -724,163 +551,188 @@ def render_privacy(lang: str | None = None) -> str:
         llm_summary_on = False
         query_expansion_on = False
         raw_asr_backend = ""
-        effective_lang = (lang or "de").strip().lower()
-    if raw_asr_backend == "parakeet":
-        asr_model_de = " (Parakeet TDT v3 ONNX)"
-        asr_model_en = " (Parakeet TDT v3 ONNX)"
-        asr_local_en = "a local Parakeet TDT v3 ONNX model"
-    elif raw_asr_backend == "qwen3":
-        asr_model_de = " (Qwen3-ASR)"
-        asr_model_en = " (Qwen3-ASR)"
-        asr_local_en = "a local Qwen3-ASR model"
+        default_locale = "de"
+
+    if lang and str(lang).strip():
+        loc = normalize_ui_locale(lang, default=default_locale)
+    elif accept_language:
+        loc = parse_accept_language(accept_language, default=default_locale)
     else:
-        asr_model_de = ""
-        asr_model_en = ""
-        asr_local_en = "a local speech-to-text model"
+        loc = default_locale
+
+    if raw_asr_backend == "parakeet":
+        asr_model = " (Parakeet TDT v3 ONNX)"
+        asr_local = _priv_esc(loc, "asr_local_parakeet")
+    elif raw_asr_backend == "qwen3":
+        asr_model = " (Qwen3-ASR)"
+        asr_local = _priv_esc(loc, "asr_local_qwen3")
+    else:
+        asr_model = ""
+        asr_local = _priv_esc(loc, "asr_local_generic")
+
     external_summary_on = bool(openai_configured and llm_summary_on)
     if not external_summary_on and not query_expansion_on:
-        ai_pill_de = "100 % Self-Hosted · Keine Cloud-Weitergabe"
-        ai_card_title_de = "Keine externen KI-/Cloud-Dienste"
-        ai_card_body_de = (
-            f"Audioerfassung und Spracherkennung{asr_model_de} laufen ausschließlich innerhalb "
-            "der eigenen, selbstbetriebenen Infrastruktur auf dedizierter Hardware. Es werden "
-            "keine Audio- oder Textdaten an externe Cloud-Anbieter übertragen."
-        )
-        ai_pill_en = "100% Self-Hosted · Zero External Cloud Transfer"
-        ai_card_title_en = "No External Cloud AI"
-        ai_card_body_en = (
-            "Audio capture and speech-to-text run exclusively on self-hosted infrastructure "
-            f"using {asr_local_en}. Zero audio or transcript data is sent to third-party clouds."
+        ai_pill = _priv_esc(loc, "ai_pill_local")
+        ai_card_title = _priv_esc(loc, "ai_card_title_local")
+        ai_card_body = _priv_esc(
+            loc,
+            "ai_card_body_local",
+            asr_model=html.escape(asr_model),
+            asr_local=asr_local,
         )
     elif not external_summary_on:
-        ai_pill_de = "Self-Hosted Spracherkennung · Externe Suchbegriff-Erweiterung"
-        ai_card_title_de = "Lokale Spracherkennung &amp; begrenzte Such-KI"
-        ai_card_body_de = (
-            f"Audioerfassung, Spracherkennung{asr_model_de} und Protokollspeicherung laufen "
-            "vollständig auf selbstbetriebener Infrastruktur. Für die MCP-Protokollsuche wird "
-            "nur die kurze Suchanfrage (samt freigegebenen Glossarbegriffen, ohne Audiodaten "
-            "oder Protokolltexte) an den konfigurierten OpenAI-kompatiblen Dienst gesendet."
-        )
-        ai_pill_en = "Self-Hosted ASR · External Search Term Expansion"
-        ai_card_title_en = "Self-Hosted Speech-to-Text &amp; Query-Only Search AI"
-        ai_card_body_en = (
-            f"Audio capture, speech-to-text{asr_model_en}, and transcript storage run on "
-            "self-hosted infrastructure. Only short MCP search queries and active glossary terms "
-            "(never audio or stored transcript passages) are sent to the configured "
-            "OpenAI-compatible chat endpoint for synonym expansion."
-        )
+        ai_pill = _priv_esc(loc, "ai_pill_query")
+        ai_card_title = _priv_esc(loc, "ai_card_title_query")
+        ai_card_body = _priv_esc(loc, "ai_card_body_query", asr_model=html.escape(asr_model))
     else:
-        ai_pill_de = "Self-Hosted Spracherkennung · Konfigurierter KI-Endpunkt aktiv"
-        ai_card_title_de = "Lokale Spracherkennung &amp; konfigurierter KI-Endpunkt"
-        ai_card_body_de = (
-            f"Audioerfassung und Spracherkennung{asr_model_de} laufen auf selbstbetriebener "
-            "Infrastruktur. Für Nachbereitungs-Zusammenfassungen, interaktive Protokoll-Fragen, "
-            "Folien-Textauszüge"
-            f"{' und Suchbegriffserweiterung' if query_expansion_on else ''} überträgt die "
-            "Instanz Nutzerfragen sowie passende, bereinigte Protokollauszüge und beruhigte "
-            "Folien-Standbilder (ausgenommen Opt-out-Personen und #pause-Abschnitte) an den vom "
-            "Betreiber konfigurierten OpenAI-kompatiblen Dienst."
+        ai_pill = _priv_esc(loc, "ai_pill_external")
+        ai_card_title = _priv_esc(loc, "ai_card_title_external")
+        ext_key = (
+            "ai_card_body_external_with_query" if query_expansion_on else "ai_card_body_external"
         )
-        ai_pill_en = "Self-Hosted ASR · Configured External AI Endpoint"
-        ai_card_title_en = "Self-Hosted Speech-to-Text &amp; Configured AI Endpoint"
-        ai_card_body_en = (
-            f"Audio capture and speech-to-text{asr_model_en} run on self-hosted infrastructure. "
-            "Post-call protocol summaries, interactive protocol Q&amp;A, slide text extraction"
-            f"{', and search query expansion' if query_expansion_on else ''} send user questions "
-            "along with matched protocol excerpts and settled slide snapshots (excluding opted-out "
-            "speakers and #pause intervals) to the operator-configured OpenAI-compatible endpoint."
-        )
+        ai_card_body = _priv_esc(loc, ext_key, asr_model=html.escape(asr_model))
+
     escaped_name = html.escape(assistant_name)
-    if enable_keyframes:
-        video_title_de = "Keine Stimmprofile &amp; keine Kamerabilder"
-        video_body_de = (
-            "Es werden niemals Teilnehmer-Kamerabilder oder durchlaufendes Video aufgezeichnet; "
-            "bei aktiver Bildschirmpräsentation erfasst der Bot ausschließlich einzelne, "
-            "beruhigte Standbilder (Keyframes) geteilter Folien oder Diagramme. Die "
-            "Sprecherzuordnung erfolgt ausschließlich über die technische "
-            "Konferenz-Teilnehmersitzung (WebRTC), niemals über biometrische Stimmprofile "
-            "(Voiceprints)."
-        )
-        retention_item_de = (
-            "<strong>Transkripte, Bildschirm-Standbilder &amp; Exporte:</strong> Fertige "
-            "Wortprotokolle sowie erfasste Bildschirm-Standbilder werden automatisch nach "
-            f"<strong>{transcript_days} Tagen</strong> gelöscht und können in der Web-UI "
-            "jederzeit einzeln oder vollständig sofort gelöscht werden."
-        )
-        optout_de = (
-            f"{escaped_name} erkennt dies automatisch, verwirft Ihre Audiospur sowie etwaige "
-            "Bildschirmfreigaben und löscht auch bereits während des Calls erfasste Redebeiträge "
-            "und Bildschirm-Standbilder Ihrer Person vollständig aus dem Protokoll."
-        )
-        video_title_en = "No Voiceprints &amp; Zero Camera Video"
-        video_body_en = (
-            "Participant camera feeds and continuous video are never recorded; only settled "
-            "static snapshots (keyframes) of active screen shares are captured to preserve slide "
-            "and diagram context. Speaker attribution relies strictly on isolated WebRTC "
-            "conference receiver tracks — never biometric voiceprints."
-        )
-        retention_item_en = (
-            "<strong>Transcripts, Screen-Share Snapshots &amp; Exports:</strong> Completed "
-            "transcripts and captured screen-share snapshots expire automatically after "
-            f"<strong>{transcript_days} days</strong> and can be deleted individually or "
-            "completely at any time."
-        )
-        optout_en = (
-            f"{escaped_name} immediately discards your audio track and screen share and purges "
-            "any statements and screen-share snapshots already captured from you while continuing "
-            "the transcript for everyone else."
-        )
-    else:
-        video_title_de = "Keine Stimmprofile &amp; kein Video"
-        video_body_de = (
-            "Es werden weder Kamerabilder noch Bildschirminhalte aufgezeichnet. Die "
-            "Sprecherzuordnung erfolgt ausschließlich über die technische "
-            "Konferenz-Teilnehmersitzung (WebRTC), niemals über biometrische Stimmprofile "
-            "(Voiceprints)."
-        )
-        retention_item_de = (
-            "<strong>Transkripte &amp; Exporte:</strong> Fertige Wortprotokolle werden automatisch "
-            f"nach <strong>{transcript_days} Tagen</strong> gelöscht und können in der Web-UI "
-            "jederzeit sofort gelöscht werden."
-        )
-        optout_de = (
-            f"{escaped_name} erkennt dies automatisch, verwirft Ihre Audiospur und löscht auch "
-            "bereits während des Calls erfasste Redebeiträge Ihrer Person vollständig aus dem "
-            "Protokoll."
-        )
-        video_title_en = "No Voiceprints &amp; No Video"
-        video_body_en = (
-            "Neither camera video nor screen shares are recorded. Speaker attribution relies "
-            "strictly on isolated WebRTC conference receiver tracks — never biometric voiceprints."
-        )
-        retention_item_en = (
-            "<strong>Transcripts &amp; Exports:</strong> Completed transcripts expire "
-            f"automatically after <strong>{transcript_days} days</strong> and can be deleted "
-            "immediately at any time."
-        )
-        optout_en = (
-            f"{escaped_name} immediately discards your audio track and purges any statements "
-            "already captured from you while continuing the transcript for everyone else."
-        )
-    template = PRIVACY_HTML_EN if effective_lang.startswith("en") else PRIVACY_HTML
-    return (
-        template.replace("__AI_PILL_DE__", ai_pill_de)
-        .replace("__AI_CARD_TITLE_DE__", ai_card_title_de)
-        .replace("__AI_CARD_BODY_DE__", ai_card_body_de)
-        .replace("__AI_PILL_EN__", ai_pill_en)
-        .replace("__AI_CARD_TITLE_EN__", ai_card_title_en)
-        .replace("__AI_CARD_BODY_EN__", ai_card_body_en)
-        .replace("__VIDEO_CARD_TITLE_DE__", video_title_de)
-        .replace("__VIDEO_CARD_BODY_DE__", video_body_de)
-        .replace("__TRANSCRIPT_RETENTION_ITEM_DE__", retention_item_de)
-        .replace("__OPTOUT_EFFECT_DE__", optout_de)
-        .replace("__VIDEO_CARD_TITLE_EN__", video_title_en)
-        .replace("__VIDEO_CARD_BODY_EN__", video_body_en)
-        .replace("__TRANSCRIPT_RETENTION_ITEM_EN__", retention_item_en)
-        .replace("__OPTOUT_EFFECT_EN__", optout_en)
-        .replace("__ASSISTANT_NAME__", escaped_name)
-        .replace("__AUDIO_HOURS__", str(audio_hours))
-        .replace("__TRANSCRIPT_DAYS__", str(transcript_days))
-        .replace("__FAVICON_DATA_URI__", FAVICON_DATA_URI)
-        .replace("__ASSET_VERSION__", _asset_version())
+    assistant_strong = f"<strong>{escaped_name}</strong>"
+    audio_hours_strong = f"<strong>{_priv_esc(loc, 'audio_hours_unit', hours=audio_hours)}</strong>"
+    transcript_days_strong = (
+        f"<strong>{_priv_esc(loc, 'transcript_days_unit', days=transcript_days)}</strong>"
     )
+
+    if enable_keyframes:
+        video_title = _priv_esc(loc, "video_title_keyframes")
+        video_body = _priv_esc(loc, "video_body_keyframes")
+        retention_label = _priv_esc(loc, "retention_keyframes_label")
+        retention_body = _priv_esc(
+            loc, "retention_keyframes_body", transcript_days_strong=transcript_days_strong
+        )
+        optout_effect = _priv_esc(loc, "optout_effect_keyframes", assistant_name=escaped_name)
+    else:
+        video_title = _priv_esc(loc, "video_title_no_keyframes")
+        video_body = _priv_esc(loc, "video_body_no_keyframes")
+        retention_label = _priv_esc(loc, "retention_no_keyframes_label")
+        retention_body = _priv_esc(
+            loc, "retention_no_keyframes_body", transcript_days_strong=transcript_days_strong
+        )
+        optout_effect = _priv_esc(loc, "optout_effect_no_keyframes", assistant_name=escaped_name)
+
+    quote_open, quote_close = ("„", "“") if loc == "de" else ('"', '"')
+    kbd_no = f'<kbd class="priv-kbd">{quote_open}no{quote_close}</kbd>'
+    kbd_opt_out = f'<kbd class="priv-kbd">{quote_open}opt out{quote_close}</kbd>'
+    kbd_pause = f'<kbd class="priv-kbd">{quote_open}#pause{quote_close}</kbd>'
+    kbd_resume = f'<kbd class="priv-kbd">{quote_open}#resume{quote_close}</kbd>'
+    kbd_weiter = f'<kbd class="priv-kbd">{quote_open}#weiter{quote_close}</kbd>'
+    ui_link = f'<a href="/ui">{_priv_esc(loc, "ui_link_text")}</a>'
+
+    lang_options = "\n          ".join(
+        f'<option value="{code}"{" selected" if code == loc else ""}>'
+        f"{html.escape(UI_LOCALE_NATIVE_NAMES[code])}</option>"
+        for code in UI_LOCALES
+    )
+    dir_attr = text_dir(loc)
+    page_title = _priv_esc(loc, "page_title", assistant_name=escaped_name)
+    lang_label = _priv_esc(loc, "language_label")
+    open_ui_btn = _priv_esc(loc, "open_ui_btn")
+    hero_title = _priv_esc(loc, "hero_title", assistant_name=escaped_name)
+    hero_subtitle = _priv_esc(loc, "hero_subtitle")
+    sec1_heading = _priv_esc(loc, "sec1_heading", assistant_name=escaped_name)
+    sec1_body = _priv_esc(loc, "sec1_body", assistant_name_strong=assistant_strong)
+    sec2_heading = _priv_esc(loc, "sec2_heading")
+    access_label = _priv_esc(loc, "access_label")
+    access_body = _priv_esc(loc, "access_body")
+    email_label = _priv_esc(loc, "email_label")
+    email_body = _priv_esc(loc, "email_body")
+    raw_audio_label = _priv_esc(loc, "raw_audio_label")
+    raw_audio_body = _priv_esc(loc, "raw_audio_body", audio_hours_strong=audio_hours_strong)
+    sec3_heading = _priv_esc(loc, "sec3_heading")
+    optout_label = _priv_esc(loc, "optout_label")
+    optout_intro = _priv_esc(loc, "optout_intro", kbd_no=kbd_no, kbd_opt_out=kbd_opt_out)
+    pause_label = _priv_esc(loc, "pause_label")
+    pause_body = _priv_esc(
+        loc,
+        "pause_body",
+        kbd_pause=kbd_pause,
+        kbd_resume=kbd_resume,
+        kbd_weiter=kbd_weiter,
+    )
+    stop_label = _priv_esc(loc, "stop_label")
+    stop_body = _priv_esc(
+        loc,
+        "stop_body",
+        assistant_name_strong=assistant_strong,
+        ui_link=ui_link,
+    )
+
+    return f"""<!DOCTYPE html>
+<html lang="{loc}" dir="{dir_attr}" data-theme="dark" data-astryx-theme="stone">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{page_title}</title>
+  <link rel="icon" type="image/svg+xml" href="{FAVICON_DATA_URI}">
+{_PRIVACY_STYLE_BLOCK}
+</head>
+<body>
+  <nav class="priv-topbar" aria-label="Wortlaut">
+    <div class="priv-topbar-inner">
+      <div style="display: flex; align-items: center; gap: 10px; flex-wrap: wrap;">
+        <a href="/ui" class="priv-brand">{_BRAND_MARK_SVG}<span>Wortlaut.cloud</span></a>
+        <span class="priv-pill">{ai_pill}</span>
+      </div>
+      <div style="display: flex; align-items: center; gap: 8px;">
+        <select
+          class="priv-lang-select"
+          aria-label="{lang_label}"
+          onchange="if(this.value)location.href='/privacy?lang='+encodeURIComponent(this.value);"
+        >
+          {lang_options}
+        </select>
+        <a href="/ui" class="priv-btn">{open_ui_btn}</a>
+      </div>
+    </div>
+  </nav>
+
+  <main class="priv-container">
+    <header class="priv-hero">
+      <h1 class="priv-title">{hero_title}</h1>
+      <p class="priv-subtitle">{hero_subtitle}</p>
+    </header>
+
+    <section class="priv-section">
+      <h2>{sec1_heading}</h2>
+      <p>{sec1_body}</p>
+    </section>
+
+    <section class="priv-grid">
+      <div class="priv-card-sm">
+        <h3>{ai_card_title}</h3>
+        <p>{ai_card_body}</p>
+      </div>
+      <div class="priv-card-sm">
+        <h3>{video_title}</h3>
+        <p>{video_body}</p>
+      </div>
+    </section>
+
+    <section class="priv-section">
+      <h2>{sec2_heading}</h2>
+      <ul class="priv-list">
+        <li><strong>{access_label}</strong> {access_body}</li>
+        <li><strong>{email_label}</strong> {email_body}</li>
+        <li><strong>{raw_audio_label}</strong> {raw_audio_body}</li>
+        <li><strong>{retention_label}</strong> {retention_body}</li>
+      </ul>
+    </section>
+
+    <section class="priv-callout">
+      <h2>{sec3_heading}</h2>
+      <p>
+        <strong>{optout_label}</strong> {optout_intro} {optout_effect}<br><br>
+        <strong>{pause_label}</strong> {pause_body}<br><br>
+        <strong>{stop_label}</strong> {stop_body}
+      </p>
+    </section>
+  </main>
+</body>
+</html>
+"""

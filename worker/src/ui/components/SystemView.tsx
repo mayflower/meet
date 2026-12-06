@@ -43,7 +43,7 @@ export function SystemView({
   onSelectRecording,
 }: SystemViewProps) {
   const { lang, tr } = useI18n();
-  const failureReasons = getFailureReasons();
+  const failureReasons = getFailureReasons(lang);
   const instance = getInstanceInfo();
 
   const activeJobs = recordings.filter((r) =>
@@ -127,7 +127,9 @@ export function SystemView({
   const asrQueueLabel =
     asrJobs.length === 1
       ? tr('1 Aufnahme aktiv', '1 recording active')
-      : tr(`${asrJobs.length} Aufnahmen aktiv`, `${asrJobs.length} recordings active`);
+      : tr('{count} Aufnahmen aktiv', '{count} recordings active', {
+          count: asrJobs.length,
+        });
 
   return (
     <Layout
@@ -414,10 +416,9 @@ export function SystemView({
               {problemRecordings.length > 0 && (
                 <VStack gap={2}>
                   <Heading level={2}>
-                    {tr(
-                      `Hinweise & Abbrüche (${problemRecordings.length})`,
-                      `Notices & Early Exits (${problemRecordings.length})`
-                    )}
+                    {tr('Hinweise & Abbrüche ({count})', 'Notices & Early Exits ({count})', {
+                      count: problemRecordings.length,
+                    })}
                   </Heading>
                   <div className="hidden md:block">
                     <Table<ProblemRow>

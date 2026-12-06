@@ -185,8 +185,9 @@ export function GlossaryWorkspace({
       )
     : invalidAddAlias
       ? tr(
-          `„${invalidAddAlias}“ ist zu kurz — Hörfehler-Varianten müssen mindestens 2 Zeichen lang sein.`,
-          `“${invalidAddAlias}” is too short — misheard variants must be at least 2 characters.`
+          '„{alias}“ ist zu kurz — Hörfehler-Varianten müssen mindestens 2 Zeichen lang sein.',
+          '“{alias}” is too short — misheard variants must be at least 2 characters.',
+          { alias: invalidAddAlias }
         )
       : null;
 
@@ -246,8 +247,9 @@ export function GlossaryWorkspace({
           approxCount === 1
             ? tr('1 Begriff im Glossar gespeichert.', 'Saved 1 term to glossary.')
             : tr(
-                `${approxCount} Einträge im Glossar übernommen.`,
-                `Imported ${approxCount} entries into glossary.`
+                '{count} Einträge im Glossar übernommen.',
+                'Imported {count} entries into glossary.',
+                { count: approxCount }
               )
         );
       } else {
@@ -257,7 +259,9 @@ export function GlossaryWorkspace({
           aliases: aliasInput.trim() || undefined,
         });
         setStatusMsg(
-          tr(`„${raw}“ im Glossar gespeichert.`, `Saved “${raw}” to glossary.`)
+          tr('„{term}“ im Glossar gespeichert.', 'Saved “{term}” to glossary.', {
+            term: raw,
+          })
         );
       }
       setTermInput('');
@@ -308,7 +312,7 @@ export function GlossaryWorkspace({
       });
       setEditingKey(null);
       setStatusMsg(
-        tr(`„${cleanTerm}“ aktualisiert.`, `Updated “${cleanTerm}”.`)
+        tr('„{term}“ aktualisiert.', 'Updated “{term}”.', { term: cleanTerm })
       );
       onRefresh();
     } catch (err) {
@@ -367,7 +371,9 @@ export function GlossaryWorkspace({
       const restoredName = undoDeleted.term;
       setUndoDeleted(null);
       setStatusMsg(
-        tr(`„${restoredName}“ wiederhergestellt.`, `Restored “${restoredName}”.`)
+        tr('„{term}“ wiederhergestellt.', 'Restored “{term}”.', {
+          term: restoredName,
+        })
       );
       onRefresh();
     } catch (err) {
@@ -394,8 +400,9 @@ export function GlossaryWorkspace({
       });
       setStatusMsg(
         tr(
-          `Standardbegriff „${envTerm}“ wieder aktiviert.`,
-          `Re-enabled default term “${envTerm}”.`
+          'Standardbegriff „{term}“ wieder aktiviert.',
+          'Re-enabled default term “{term}”.',
+          { term: envTerm }
         )
       );
       onRefresh();
@@ -501,8 +508,9 @@ export function GlossaryWorkspace({
                   isDismissable
                   onDismiss={() => setUndoDeleted(null)}
                   title={tr(
-                    `„${undoDeleted.term}“ wurde aus dem Glossar entfernt.`,
-                    `Removed “${undoDeleted.term}” from the glossary.`
+                    '„{term}“ wurde aus dem Glossar entfernt.',
+                    'Removed “{term}” from the glossary.',
+                    { term: undoDeleted.term }
                   )}
                   endContent={
                     <Button
@@ -726,8 +734,9 @@ export function GlossaryWorkspace({
                       activeScope === 'personal' &&
                       (glossary?.global_entries.length || 0) > 0
                         ? tr(
-                            `${glossary?.global_entries.length || 0} Begriffe aus dem Team-Glossar sind bereits für Ihre Besprechungen aktiv. Persönliche Begriffe ergänzen oder überschreiben diese für Ihre eigenen Aufnahmen.`,
-                            `${glossary?.global_entries.length || 0} terms from the Team Glossary are already active for your meetings. Personal terms extend or override them for your own recordings.`
+                            '{count} Begriffe aus dem Team-Glossar sind bereits für Ihre Besprechungen aktiv. Persönliche Begriffe ergänzen oder überschreiben diese für Ihre eigenen Aufnahmen.',
+                            '{count} terms from the Team Glossary are already active for your meetings. Personal terms extend or override them for your own recordings.',
+                            { count: glossary?.global_entries.length || 0 }
                           )
                         : tr(
                             'Hinterlegte Eigennamen, Kunden- und Produktbegriffe verbessern die Spracherkennung sowie die Schreibweise in KI-Zusammenfassungen sofort für neue Aufnahmen.',
@@ -741,8 +750,9 @@ export function GlossaryWorkspace({
                           variant="secondary"
                           size="sm"
                           label={tr(
-                            `Team-Glossar anzeigen (${glossary?.global_entries.length || 0})`,
-                            `View Team Glossary (${glossary?.global_entries.length || 0})`
+                            'Team-Glossar anzeigen ({count})',
+                            'View Team Glossary ({count})',
+                            { count: glossary?.global_entries.length || 0 }
                           )}
                           onClick={() => {
                             setSearchQuery('');
@@ -842,8 +852,9 @@ export function GlossaryWorkspace({
                                   className="m-0 text-[13px] text-[var(--wl-warn-text)]"
                                 >
                                   {tr(
-                                    `„${invalidEditAlias}“ ist zu kurz — mindestens 2 Zeichen erforderlich.`,
-                                    `“${invalidEditAlias}” is too short — at least 2 characters required.`
+                                    '„{alias}“ ist zu kurz — mindestens 2 Zeichen erforderlich.',
+                                    '“{alias}” is too short — at least 2 characters required.',
+                                    { alias: invalidEditAlias }
                                   )}
                                 </p>
                               )}
@@ -896,10 +907,9 @@ export function GlossaryWorkspace({
                                   <IconButton
                                     variant="ghost"
                                     size="sm"
-                                    label={tr(
-                                      `${item.term} bearbeiten`,
-                                      `Edit ${item.term}`
-                                    )}
+                                    label={tr('{term} bearbeiten', 'Edit {term}', {
+                                      term: item.term,
+                                    })}
                                     icon={<Edit3 className="h-3.5 w-3.5" />}
                                     onClick={() => handleStartEdit(item)}
                                   />
@@ -907,10 +917,9 @@ export function GlossaryWorkspace({
                                     variant="ghost"
                                     size="sm"
                                     isLoading={deletingKey === item.term_key}
-                                    label={tr(
-                                      `${item.term} entfernen`,
-                                      `Remove ${item.term}`
-                                    )}
+                                    label={tr('{term} entfernen', 'Remove {term}', {
+                                      term: item.term,
+                                    })}
                                     icon={<Trash2 className="h-3.5 w-3.5" />}
                                     onClick={() => handleDelete(item)}
                                   />
@@ -944,10 +953,9 @@ export function GlossaryWorkspace({
                         disabled={restoringTerm === envTerm}
                         onClick={() => handleRestoreEnvTerm(envTerm)}
                         className="inline-flex items-center gap-1 rounded-full border border-dashed border-[var(--color-border)] bg-[var(--color-background-surface)] px-2.5 py-0.5 text-[12px] text-[var(--color-text-secondary)] hover:border-[var(--wl-accent)] hover:text-[var(--color-text-primary)] transition-colors cursor-pointer"
-                        title={tr(
-                          `${envTerm} wieder aktivieren`,
-                          `Re-enable ${envTerm}`
-                        )}
+                        title={tr('{term} wieder aktivieren', 'Re-enable {term}', {
+                          term: envTerm,
+                        })}
                       >
                         <Plus className="h-3 w-3" />
                         <span dir="auto">{envTerm}</span>

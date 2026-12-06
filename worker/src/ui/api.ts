@@ -7,7 +7,7 @@ import {
   normalizeFetchError,
   withDefaultTimeout,
 } from './http';
-import { getCurrentLang } from './i18n';
+import { getCurrentLang, localeTagForLang, translateStatic } from './i18n';
 import { PROVIDER_LABELS } from './navigation';
 import type {
   CalendarConnectionInfo,
@@ -228,7 +228,7 @@ export async function updateCalendarEventTemplate(
 
 export async function fetchSummaryTemplates(
   token: string,
-  lang?: 'de' | 'en'
+  lang?: string
 ): Promise<SummaryTemplateListResponse> {
   const qs = lang ? `?lang=${encodeURIComponent(lang)}` : '';
   return apiRequest(`/v1/summary-templates${qs}`, token);
@@ -489,13 +489,13 @@ export async function fetchAudioSnippetBlobUrl(
     throw normalizeFetchError(err);
   }
   if (!res.ok) {
-    const en = getCurrentLang() === 'en';
     if (res.status === 404 || res.status === 410) {
       throw new ApiError(
         res.status,
-        en
-          ? 'Audio snippet unavailable (raw audio may have expired under retention policy).'
-          : 'Audio-Ausschnitt nicht verfügbar (Roh-Audio evtl. nach Aufbewahrungsfrist gelöscht).'
+        translateStatic(
+          'Audio-Ausschnitt nicht verfügbar (Roh-Audio evtl. nach Aufbewahrungsfrist gelöscht).',
+          'Audio snippet unavailable (raw audio may have expired under retention policy).'
+        )
       );
     }
     throw new ApiError(
@@ -524,7 +524,7 @@ export async function fetchKeyframeBlobUrl(
   if (!res.ok) {
     throw new ApiError(
       res.status,
-      getCurrentLang() === 'en' ? 'Slide unavailable.' : 'Folie nicht verfügbar.'
+      translateStatic('Folie nicht verfügbar.', 'Slide unavailable.')
     );
   }
   const blob = await res.blob();
@@ -803,7 +803,7 @@ export function formatRecordingTitle(rec: {
   if (rec.title && rec.title.trim()) {
     return rec.title.trim();
   }
-  const locale = getCurrentLang() === 'en' ? 'en-US' : 'de-DE';
+  const locale = localeTagForLang(getCurrentLang());
   const dateStr = new Date(rec.starts_at).toLocaleString(locale, {
     day: '2-digit',
     month: '2-digit',

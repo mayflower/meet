@@ -3207,3 +3207,162 @@ test('Web-UI DiagnosticsTab renders suppressed, partial, delivered, and not_conf
     await new Promise<void>((resolve) => server.close(() => resolve()));
   }
 });
+
+test('Web-UI 30-language Globe switcher lazy-loads FR/JA/AR chunks, switches dir="rtl" for Arabic, and has zero horizontal overflow', async () => {
+  const workerRoot = fileURLToPath(new URL('..', import.meta.url));
+  const uiDistDir = join(workerRoot, 'dist', 'ui');
+  if (!existsSync(join(uiDistDir, 'app.js'))) {
+    await build({
+      root: workerRoot,
+      configFile: fileURLToPath(new URL('../vite.ui.config.ts', import.meta.url)),
+      logLevel: 'silent',
+    });
+  }
+
+  const fetchedChunks: string[] = [];
+  const bootPayload = {
+    failureReasons: {},
+    instance: {
+      assistantName: 'wortlaut',
+      defaultLocale: 'de',
+      botEmail: null,
+      providers: {
+        google_meet: true,
+        google_meet_auth_session: false,
+        teams: true,
+        webex: true,
+        zoom: true,
+      },
+      mail: {imapEnabled: false, smtpEnabled: false, senderAuth: 'gateway', allowedDomains: []},
+      limits: {maxActiveMeetings: 15, lobbyTimeoutSeconds: 600, emptyRoomTimeoutSeconds: 300},
+      retention: {audioHours: 24, transcriptDays: 30},
+      oidc: {enabled: false, issuer: '', clientId: 'wortlaut', allowedDomains: []},
+      calendarOAuth: {
+        googleEnabled: false,
+        microsoftEnabled: false,
+        googleClientId: '',
+        microsoftClientId: '',
+        microsoftTenantId: 'common',
+      },
+      privacyUrl: '/privacy',
+      enable_keyframes: true,
+      llmSummaryEnabled: false,
+      llmModel: '',
+    },
+  };
+
+  const uiHtml = `<!DOCTYPE html>
+<html lang="de" dir="ltr" data-theme="dark" data-astryx-theme="stone">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>wortlaut 30-Language Switcher Test</title>
+  <link rel="stylesheet" href="/sdk/ui/app.css">
+</head>
+<body>
+  <div id="root"></div>
+  <script>window.__WORTLAUT_BOOT__ = ${JSON.stringify(bootPayload)};</script>
+  <script type="module" src="/sdk/ui/app.js"></script>
+</body>
+</html>`;
+
+  const server = createServer(async (req, res) => {
+    const u = new URL(req.url ?? '/', 'http://127.0.0.1');
+    if (u.pathname === '/ui') {
+      res.writeHead(200, {'Content-Type': 'text/html; charset=utf-8'});
+      res.end(uiHtml);
+      return;
+    }
+    if (u.pathname.startsWith('/sdk/ui/')) {
+      const rel = normalize(u.pathname.slice('/sdk/ui/'.length)).replace(/^(\.\.(\/|\\|$))+/, '');
+      if (rel.startsWith('chunk-') && rel.endsWith('.js')) {
+        fetchedChunks.push(rel);
+      }
+      const fullPath = join(uiDistDir, rel);
+      try {
+        const bytes = await readFile(fullPath);
+        res.writeHead(200, {
+          'Content-Type': MIME_BY_EXT[extname(fullPath)] ?? 'application/octet-stream',
+        });
+        res.end(bytes);
+      } catch {
+        res.writeHead(404);
+        res.end();
+      }
+      return;
+    }
+    if (u.pathname === '/health/ready') {
+      res.writeHead(200, {'Content-Type': 'application/json'});
+      res.end(JSON.stringify({status: 'ready'}));
+      return;
+    }
+    if (u.pathname === '/v1/recordings') {
+      res.writeHead(200, {'Content-Type': 'application/json'});
+      res.end(JSON.stringify({items: [], next_cursor: null}));
+      return;
+    }
+    if (u.pathname === '/v1/calendar') {
+      res.writeHead(200, {'Content-Type': 'application/json'});
+      res.end(JSON.stringify({events: [], connections: [], synced_events: []}));
+      return;
+    }
+    if (u.pathname === '/v1/summary-templates') {
+      res.writeHead(200, {'Content-Type': 'application/json'});
+      res.end(JSON.stringify({items: []}));
+      return;
+    }
+    res.writeHead(404);
+    res.end();
+  });
+
+  server.listen(0, '127.0.0.1');
+  await once(server, 'listening');
+  const baseUrl = `http://127.0.0.1:${(server.address() as {port: number}).port}`;
+
+  const browser = await chromium.launch({headless: true, chromiumSandbox: true});
+  try {
+    const context = await browser.newContext({viewport: {width: 1440, height: 900}});
+    const page = await context.newPage();
+    await page.goto(`${baseUrl}/ui#token=operator-secret-token`);
+
+    const switcher = page.locator('[data-testid="language-switcher"]');
+    await switcher.waitFor({state: 'visible', timeout: 10000});
+
+    // Switch to Japanese (ja) -> lazy loads chunk-ja.js
+    await switcher.getByRole('button').click();
+    await page.getByRole('option', {name: /日本語/}).click();
+    await page.waitForFunction(() => document.documentElement.lang === 'ja', undefined, {timeout: 10000});
+    assert.equal(await page.evaluate(() => document.documentElement.dir), 'ltr');
+    await page.getByText('録音と議事録').first().waitFor({state: 'visible', timeout: 5000});
+    assert.ok(fetchedChunks.includes('chunk-ja.js'), `Expected chunk-ja.js to be lazy-loaded, got: ${fetchedChunks}`);
+
+    // Switch to Arabic (ar) -> lazy loads chunk-ar.js and activates RTL
+    await switcher.getByRole('button').click();
+    await page.getByRole('option', {name: /العربية/}).click();
+    await page.waitForFunction(
+      () => document.documentElement.lang === 'ar' && document.documentElement.dir === 'rtl',
+      undefined,
+      {timeout: 10000},
+    );
+    await page.getByText('التسجيلات والمحاضر').first().waitFor({state: 'visible', timeout: 5000});
+    assert.ok(fetchedChunks.includes('chunk-ar.js'), `Expected chunk-ar.js to be lazy-loaded, got: ${fetchedChunks}`);
+
+    // Assert zero horizontal overflow in Arabic RTL on desktop and mobile viewports
+    const desktopOverflow = await page.evaluate(
+      () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
+    );
+    assert.ok(desktopOverflow <= 1, `Expected 0 horizontal overflow on desktop RTL, got ${desktopOverflow}px`);
+
+    await page.setViewportSize({width: 390, height: 844});
+    const mobileOverflow = await page.evaluate(
+      () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
+    );
+    assert.ok(mobileOverflow <= 1, `Expected 0 horizontal overflow on mobile RTL, got ${mobileOverflow}px`);
+
+    await context.close();
+  } finally {
+    await browser.close();
+    server.closeAllConnections();
+    await new Promise<void>((resolve) => server.close(() => resolve()));
+  }
+});

@@ -1,5 +1,5 @@
 import { apiRequest, READER_TOKEN_RE } from './http';
-import { getCurrentLang } from './i18n';
+import { translateStatic } from './i18n';
 import { getInstanceInfo } from './navigation';
 import type {
   AuthMode,
@@ -126,9 +126,10 @@ export async function startOidcLogin(providerId?: AuthProviderId): Promise<void>
     : providers[0];
   if (!selected) {
     throw new Error(
-      getCurrentLang() === 'en'
-        ? 'Sign-in provider is not configured on this instance.'
-        : 'Anmeldeanbieter ist auf dieser Instanz nicht konfiguriert.'
+      translateStatic(
+        'Anmeldeanbieter ist auf dieser Instanz nicht konfiguriert.',
+        'Sign-in provider is not configured on this instance.'
+      )
     );
   }
   const verifier = randomBase64Url(32);
@@ -230,9 +231,10 @@ export async function startCalendarOAuthConnect(
   if (provider === 'google') {
     if (!calOAuth?.googleEnabled || !calOAuth.googleClientId) {
       throw new Error(
-        getCurrentLang() === 'en'
-          ? 'Google Calendar OAuth is not configured with a client ID on this instance.'
-          : 'Google-Calendar-OAuth ist auf dieser Instanz noch nicht mit einer Client-ID konfiguriert.'
+        translateStatic(
+          'Google-Calendar-OAuth ist auf dieser Instanz noch nicht mit einer Client-ID konfiguriert.',
+          'Google Calendar OAuth is not configured with a client ID on this instance.'
+        )
       );
     }
     const authUrl = new URL('https://accounts.google.com/o/oauth2/v2/auth');
@@ -254,9 +256,10 @@ export async function startCalendarOAuthConnect(
 
   if (!calOAuth?.microsoftEnabled || !calOAuth.microsoftClientId) {
     throw new Error(
-      getCurrentLang() === 'en'
-        ? 'Microsoft 365 Calendar OAuth is not configured with a client ID on this instance.'
-        : 'Microsoft-365-Kalender-OAuth ist auf dieser Instanz noch nicht mit einer Client-ID konfiguriert.'
+      translateStatic(
+        'Microsoft-365-Kalender-OAuth ist auf dieser Instanz noch nicht mit einer Client-ID konfiguriert.',
+        'Microsoft 365 Calendar OAuth is not configured with a client ID on this instance.'
+      )
     );
   }
   const tenant = calOAuth.microsoftTenantId || 'common';
@@ -319,12 +322,21 @@ export async function completeOidcCallbackIfPresent(): Promise<{
       calStored = JSON.parse(rawCalStored);
     } catch {
       clearToTarget();
-      return { error: 'Ungültiger lokaler Kalender-OAuth-PKCE-Status.' };
+      return {
+        error: translateStatic(
+          'Ungültiger lokaler Kalender-OAuth-PKCE-Status.',
+          'Invalid local calendar OAuth PKCE state.'
+        ),
+      };
     }
     if (errParam) {
       clearToTarget(calStored.returnRecordingId);
       return {
-        error: `Kalender-Verknüpfung fehlgeschlagen: ${errDesc || errParam}`,
+        error: translateStatic(
+          'Kalender-Verknüpfung fehlgeschlagen: {detail}',
+          'Calendar connection failed: {detail}',
+          { detail: errDesc || errParam }
+        ),
       };
     }
     if (!code) {
@@ -333,7 +345,12 @@ export async function completeOidcCallbackIfPresent(): Promise<{
     }
     if (!state || state !== calStored.state) {
       clearToTarget(calStored.returnRecordingId);
-      return { error: 'Ungültiger Kalender-OAuth-State-Parameter.' };
+      return {
+        error: translateStatic(
+          'Ungültiger Kalender-OAuth-State-Parameter.',
+          'Invalid calendar OAuth state parameter.'
+        ),
+      };
     }
     const activeToken = getSavedAccountToken() || loadInitialToken();
     try {
@@ -359,8 +376,15 @@ export async function completeOidcCallbackIfPresent(): Promise<{
       return {
         error:
           err instanceof Error
-            ? `Kalender-Verknüpfung fehlgeschlagen: ${err.message}`
-            : 'Kalender-Verknüpfung fehlgeschlagen.',
+            ? translateStatic(
+                'Kalender-Verknüpfung fehlgeschlagen: {detail}',
+                'Calendar connection failed: {detail}',
+                { detail: err.message }
+              )
+            : translateStatic(
+                'Kalender-Verknüpfung fehlgeschlagen.',
+                'Calendar connection failed.'
+              ),
       };
     }
   }
@@ -369,15 +393,15 @@ export async function completeOidcCallbackIfPresent(): Promise<{
     window.history.replaceState(null, '', '/ui');
   };
 
-  const isEn = getCurrentLang() === 'en';
-
   if (errParam) {
     sessionStorage.removeItem(OIDC_PKCE_STORAGE_KEY);
     clearCallbackUrl();
     return {
-      error: isEn
-        ? `Sign-in failed: ${errDesc || errParam}`
-        : `Anmeldung fehlgeschlagen: ${errDesc || errParam}`,
+      error: translateStatic(
+        'Anmeldung fehlgeschlagen: {detail}',
+        'Sign-in failed: {detail}',
+        { detail: errDesc || errParam }
+      ),
     };
   }
 
@@ -391,9 +415,10 @@ export async function completeOidcCallbackIfPresent(): Promise<{
   if (!rawStored) {
     clearCallbackUrl();
     return {
-      error: isEn
-        ? 'Sign-in session expired (missing PKCE state). Please try again.'
-        : 'Anmeldesitzung abgelaufen (PKCE-Status fehlt). Bitte erneut anmelden.',
+      error: translateStatic(
+        'Anmeldesitzung abgelaufen (PKCE-Status fehlt). Bitte erneut anmelden.',
+        'Sign-in session expired (missing PKCE state). Please try again.'
+      ),
     };
   }
 
@@ -409,18 +434,20 @@ export async function completeOidcCallbackIfPresent(): Promise<{
   } catch {
     clearCallbackUrl();
     return {
-      error: isEn
-        ? 'Invalid local PKCE state.'
-        : 'Ungültiger lokaler PKCE-Status.',
+      error: translateStatic(
+        'Ungültiger lokaler PKCE-Status.',
+        'Invalid local PKCE state.'
+      ),
     };
   }
 
   if (!state || state !== stored.state) {
     clearCallbackUrl();
     return {
-      error: isEn
-        ? 'Invalid OAuth state parameter.'
-        : 'Ungültiger OAuth-State-Parameter.',
+      error: translateStatic(
+        'Ungültiger OAuth-State-Parameter.',
+        'Invalid OAuth state parameter.'
+      ),
     };
   }
 
@@ -462,12 +489,12 @@ export async function completeOidcCallbackIfPresent(): Promise<{
     return {
       error:
         err instanceof Error
-          ? isEn
-            ? `Sign-in failed: ${err.message}`
-            : `Anmeldung fehlgeschlagen: ${err.message}`
-          : isEn
-            ? 'Sign-in failed.'
-            : 'Anmeldung fehlgeschlagen.',
+          ? translateStatic(
+              'Anmeldung fehlgeschlagen: {detail}',
+              'Sign-in failed: {detail}',
+              { detail: err.message }
+            )
+          : translateStatic('Anmeldung fehlgeschlagen.', 'Sign-in failed.'),
     };
   }
 }

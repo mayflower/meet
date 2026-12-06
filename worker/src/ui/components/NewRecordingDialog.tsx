@@ -545,8 +545,13 @@ export function NewRecordingDialog({
                     {instance.mail.allowedDomains.length > 0 && (
                       <Text type="supporting" color="secondary">
                         {tr(
-                          `Hinweis: Der Organisator muss zu ${instance.mail.allowedDomains.map((d) => `@${d}`).join(', ')} gehören. Für externe Termine bitte den Reiter Meeting-Link nutzen.`,
-                          `Note: The organizer must belong to ${instance.mail.allowedDomains.map((d) => `@${d}`).join(', ')}. For external calls, use the Meeting URL tab.`
+                          'Hinweis: Der Organisator muss zu {domains} gehören. Für externe Termine bitte den Reiter Meeting-Link nutzen.',
+                          'Note: The organizer must belong to {domains}. For external calls, use the Meeting URL tab.',
+                          {
+                            domains: instance.mail.allowedDomains
+                              .map((d) => `@${d}`)
+                              .join(', '),
+                          }
                         )}
                       </Text>
                     )}

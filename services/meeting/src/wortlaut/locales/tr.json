@@ -1,0 +1,242 @@
+{
+  "failure_reasons": {
+    "lobby_timeout": "Bekleme odasında zaman aşımı (asistan içeri alınmadı)",
+    "admission_denied": "Katılım isteği toplantı sahibi veya sağlayıcı tarafından reddedildi",
+    "prejoin_denied": "Toplantıya katılım öncesinde sağlayıcı tarafından reddedildi",
+    "human_verification_required": "Google Meet insan güvenlik / CAPTCHA doğrulaması istiyor",
+    "consent_required": "Toplantı içi onay penceresi otomatik katılımı engelliyor",
+    "teams_auth_required": "Microsoft Teams hesap girişi gerektiriyor (misafir katılımı kapalı)",
+    "teams_verification_required": "Microsoft Teams doğrulama kodu istiyor",
+    "teams_prejoin_timeout": "Microsoft Teams katılım sayfası zamanında yüklenmedi",
+    "zoom_auth_required": "Zoom hesap girişi veya e-posta kaydı gerektiriyor (anonim misafir katılımı kapalı)",
+    "zoom_passcode_required": "Zoom toplantı parolası istiyor (eksik veya geçersiz)",
+    "zoom_web_client_disabled": "Zoom web istemcisi üzerinden katılım toplantı sahibi tarafından kapatılmış",
+    "zoom_prejoin_timeout": "Zoom katılım sayfası zamanında yüklenmedi",
+    "auth_session_missing": "Oturum bilgisi eksik veya süresi dolmuş",
+    "join_button_missing": "Toplantı sayfasında katıl düğmesi bulunamadı",
+    "guest_name_missing": "Toplantı sayfasında misafir adı alanı bulunmuyor",
+    "guest_name_input_failed": "Misafir görünen adı girilemedi",
+    "meeting_not_found": "Toplantı sağlayıcıda bulunamadı",
+    "missed": "Planlanan toplantı zamanı başlangıçtan önce doldu",
+    "removed": "Katılım konferans tarafından sonlandırıldı (görüşme herkes için bitti veya asistan çıkarıldı)",
+    "room_empty": "Toplantı odası 5 dakika boyunca boş veya sessizdi (otomatik ayrıldı)",
+    "worker_failed": "Worker süreci beklenmedik şekilde sonlandı",
+    "worker_startup_failed": "Worker içinde tarayıcı başlatılamadı"
+  },
+  "privacy": {
+    "page_title": "Gizlilik ve Şeffaflık – {assistant_name}",
+    "open_ui_btn": "Web Arayüzünü Aç →",
+    "language_label": "Dil",
+    "hero_title": "Gizlilik ve Şeffaflık Bildirimi ({assistant_name})",
+    "hero_subtitle": "Google Meet, Microsoft Teams, Zoom ve Cisco Webex toplantılarında otomatik transkripsiyon hakkında katılımcı bilgilendirmesi.",
+    "sec1_heading": "1. {assistant_name} bu toplantıya neden katılıyor?",
+    "sec1_body": "Asistan {assistant_name_strong}, konuşmacı bazlı yazılı toplantı tutanağı (transkript) oluşturmak için bir katılımcı tarafından davet edildi. Katıldığında toplantı sohbetinde kendini tanıtır, davet eden kişiyi belirtir ve bu bildirimin bağlantısını paylaşır.",
+    "asr_local_parakeet": "yerel bir Parakeet TDT v3 ONNX modeli",
+    "asr_local_qwen3": "yerel bir Qwen3-ASR modeli",
+    "asr_local_generic": "yerel bir konuşma tanıma modeli",
+    "ai_pill_local": "%100 Kendi Sunucusunda · Harici Bulut Aktarımı Yok",
+    "ai_card_title_local": "Harici Bulut Yapay Zekası Yok",
+    "ai_card_body_local": "Ses kaydı ve konuşma tanıma yalnızca kendi barındırdığımız altyapıda {asr_local} ile çalışır. Üçüncü taraf bulutlara hiçbir ses veya metin verisi gönderilmez.",
+    "ai_pill_query": "Yerel ASR · Harici Arama Terimi Genişletme",
+    "ai_card_title_query": "Yerel Konuşma Tanıma ve Yalnızca Sorgu Yapay Zekası",
+    "ai_card_body_query": "Ses kaydı, konuşma tanıma{asr_model} ve tutanak saklama kendi altyapımızda çalışır. Yapılandırılmış OpenAI uyumlu uç noktaya yalnızca kısa MCP arama sorguları ve aktif sözlük terimleri gönderilir (asla ses veya tutanak metni değil).",
+    "ai_pill_external": "Yerel ASR · Yapılandırılmış Harici Yapay Zeka Uç Noktası Etkin",
+    "ai_card_title_external": "Yerel Konuşma Tanıma ve Yapılandırılmış Yapay Zeka Uç Noktası",
+    "ai_card_body_external": "Ses kaydı ve konuşma tanıma{asr_model} kendi altyapımızda çalışır. Toplantı sonrası özetler, etkileşimli tutanak soruları ve slayt metni çıkarımı için kullanıcı soruları ile ilgili tutanak alıntıları ve sabit slayt görüntüleri (opt-out konuşmacılar ve #pause aralıkları hariç) yönetici tarafından yapılandırılmış OpenAI uyumlu uç noktaya gönderilir.",
+    "ai_card_body_external_with_query": "Ses kaydı ve konuşma tanıma{asr_model} kendi altyapımızda çalışır. Toplantı sonrası özetler, etkileşimli tutanak soruları, slayt metni çıkarımı ve arama sorgusu genişletme için kullanıcı soruları ile ilgili tutanak alıntıları ve sabit slayt görüntüleri (opt-out konuşmacılar ve #pause aralıkları hariç) yönetici tarafından yapılandırılmış OpenAI uyumlu uç noktaya gönderilir.",
+    "video_title_keyframes": "Ses İzi Yok & Kamera Videosu Yok",
+    "video_body_keyframes": "Katılımcı kameraları ve sürekli video asla kaydedilmez; slayt ve diyagram bağlamını korumak için yalnızca etkin ekran paylaşımının sabit anlık görüntüleri (keyframe) alınır. Konuşmacı eşleştirmesi yalnızca izole WebRTC kanallarına dayanır — asla biyometrik ses izlerine değil.",
+    "video_title_no_keyframes": "Ses İzi Yok & Video Yok",
+    "video_body_no_keyframes": "Ne kamera görüntüsü ne de ekran paylaşımı kaydedilir. Konuşmacı eşleştirmesi yalnızca izole WebRTC kanallarına dayanır — asla biyometrik ses izlerine değil.",
+    "sec2_heading": "2. Erişim Kontrolü ve Otomatik Silme",
+    "access_label": "Tutanaklara erişim:",
+    "access_body": "Varsayılan olarak yalnızca davet eden kullanıcı ve onaylı takvim katılımcıları (ayrıca açıkça paylaşılan salt okunur bağlantı sahipleri) transkripti görüntüleyebilir.",
+    "email_label": "E-posta ile tutanak gönderimi:",
+    "email_body": "Bu kurulumda e-posta gönderimi açıksa, davet eden kişiler transkripsiyon tamamlandığında tutanağı tek seferlik e-posta ile alır. Kurum içi alıcılar giriş korumalı Web-UI bağlantısı alır (gömülü token olmadan); harici e-postalarda Web-UI bağlantısı bulunmaz.",
+    "raw_audio_label": "Ham ses verisi:",
+    "raw_audio_body": "Konuşmacı bazlı geçici PCM parçaları yalnızca eşzamansız transkripsiyon için kullanılır ve {audio_hours_strong} sonra otomatik olarak silinir.",
+    "audio_hours_unit": "{hours} saat",
+    "transcript_days_unit": "{days} gün",
+    "retention_keyframes_label": "Transkriptler, ekran görüntüleri ve dışa aktarımlar:",
+    "retention_keyframes_body": "Tamamlanan transkriptler ve ekran görüntüleri {transcript_days_strong} sonra otomatik olarak silinir ve istendiğinde hemen silinebilir.",
+    "retention_no_keyframes_label": "Transkriptler ve dışa aktarımlar:",
+    "retention_no_keyframes_body": "Tamamlanan transkriptler {transcript_days_strong} sonra otomatik olarak silinir ve istendiğinde hemen silinebilir.",
+    "sec3_heading": "3. Bireysel Sohbet Opt-Out ve Kaydı Durdurma",
+    "optout_label": "Yalnızca kendi sözlerinizi hariç tutun (Chat Opt-out):",
+    "optout_intro": "Görüşme sırasında toplantı sohbetine yalnızca {kbd_no} veya {kbd_opt_out} yazmanız yeterlidir.",
+    "optout_effect_keyframes": "{assistant_name} ses kanalınızı ve ekran paylaşımınızı hemen yoksayar; sizden daha önce kaydedilmiş tüm sözleri ve ekran görüntülerini tutanaktan tamamen silerken diğerleri için kayda devam eder.",
+    "optout_effect_no_keyframes": "{assistant_name} ses kanalınızı hemen yoksayar; sizden daha önce kaydedilmiş tüm sözleri tutanaktan tamamen silerken diğerleri için kayda devam eder.",
+    "pause_label": "Kayıt dışı duraklatma (Off the record):",
+    "pause_body": "Ses ve ekran kaydını hemen duraklatmak için sohbete {kbd_pause} yazın (video karesi «OFF THE RECORD» gösterir ve medya bellekte atılır), devam etmek için {kbd_resume} yazın.",
+    "stop_label": "Tüm kaydı durdurma:",
+    "stop_body": "{assistant_name_strong} asistanını katılımcı listesinden çıkarın veya {ui_link} üzerinden kaydı durdurup silin.",
+    "ui_link_text": "wortlaut Web-UI"
+  },
+  "oauth": {
+    "consent_title": "MCP Erişimini Yetkilendir – {assistant_name}",
+    "consent_heading": "{client_name} uygulaması {assistant_name} ile bağlansın mı?",
+    "consent_subtitle": "Bu AI / MCP istemcisi toplantılarınıza kimlik doğrulamalı erişim istiyor.",
+    "signed_in_label": "Oturum açan",
+    "callback_label": "İstemci geri dönüş adresi",
+    "read_title": "Toplantıları, transkriptleri ve takvimi oku (mcp:read)",
+    "read_desc": "Erişilebilir kayıtlarınızda arama yapın; tam transkriptleri, özetleri, dışa aktarımları ve yaklaşan takvim etkinliklerini okuyun.",
+    "write_title": "Kayıt planla ve tutanakları düzenle (mcp:write)",
+    "write_desc": "Kayıt başlatın veya iptal edin, konuşmacı adlarını/sözlüğü güncelleyin, özet oluşturun ve takvim otomatik kaydını yönetin.",
+    "token_label": "Örnek API anahtarı veya oturum tokenı",
+    "token_placeholder": "WORTLAUT_API_TOKEN yapıştırın (Bu örnekte OIDC etkin değil)",
+    "allow_label": "İstemciyi yetkilendir",
+    "deny_label": "İptal",
+    "revoke_hint": "Bağlı MCP istemcilerini istediğiniz zaman wortlaut Web-UI’daki «MCP & AI İstemcileri» bölümünden inceleyip iptal edebilirsiniz.",
+    "invalid_token_error": "Geçersiz API anahtarı veya oturum tokenı.",
+    "chooser_title": "Giriş yap – {assistant_name}",
+    "chooser_heading": "{client_name} bağlantısı için giriş yapın",
+    "chooser_subtitle": "Devam etmek için kimlik sağlayıcınızı seçin.",
+    "sign_in_with": "{provider_label} ile giriş yap"
+  },
+  "mail": {
+    "subject_with_title": "wortlaut · Tutanak: {title} ({date_short})",
+    "subject_no_title": "wortlaut · Tutanak ({provider}, {date_short})",
+    "fallback_title": "Toplantı ({provider})",
+    "speaker_fallback": "Konuşmacı",
+    "topic_fallback": "Konu",
+    "owner_fallback": "Ekip",
+    "notice_capture_anomaly": "Odada katılımcılar algılandı ancak aktif ses paketi alınmadı (olası kayıt sorunu).",
+    "notice_audio_gaps": "Kayıt sırasında kısa ses kesintileri oluştu.",
+    "notice_failed_asr": "Bazı ses bölümleri tam olarak yazıya dökülemedi.",
+    "provenance_result_recipient": "Bu e-postayı bu wortlaut örneğinin yapılandırılmış tutanak alıcısı olarak alıyorsunuz.",
+    "provenance_inviter": "Bu e-postayı bu toplantı için wortlaut planladığınız için alıyorsunuz.",
+    "attach_raw_plain": "Ekler: Markdown (.md), Metin (.txt), Altyazı (.vtt), Ham veri (.json)",
+    "attach_raw_html_label": "Ekli dosyalar:",
+    "attach_raw_html_body": "Markdown tutanak ({md}), düz metin transkript ({txt}), altyazı ({vtt}) ve yapılandırılmış meta veriler ({json}).",
+    "attach_zip_plain": "Ekler: Dört tam dışa aktarımın tamamı (.md, .txt, .vtt, .json) ZIP ekinde yer alır.",
+    "attach_zip_html_body": "Dört tam dışa aktarımın tamamı ({md}, {txt}, {vtt}, {json}) ZIP ekinde birleştirilmiştir.",
+    "attach_limit_html_label": "Ekler hakkında not:",
+    "attach_limit_internal_plain": "Tam dışa aktarımlar ek boyut sınırını aşıyor. Tam tutanağı web görünümünde açın:\n{url}",
+    "attach_limit_internal_html": "Tam dışa aktarımlar ek boyut sınırını aştığı için eklenmedi. Tam tutanağı yukarıdaki düğmeden web görünümünde açın.",
+    "attach_limit_external": "Tam dışa aktarımlar ek boyut sınırını aştığı için eklenmedi. Gerekirse toplantı düzenleyicisiyle iletişime geçin.",
+    "transcript_heading_upper": "TRANSKRİPT",
+    "transcript_heading": "Transkript",
+    "transcript_empty": "Kayıt süresi boyunca konuşma bölümü algılanmadı.",
+    "pause_from": "{ts} itibarıyla",
+    "pause_label": "Kayıt dışı duraklatma",
+    "transcript_truncated_internal_plain": "… Tam transkript ekli Markdown belgesinde (.md) ve web görünümünde mevcuttur.",
+    "transcript_truncated_external_plain": "… Tam transkript ekli Markdown belgesinde (.md) mevcuttur.",
+    "transcript_truncated_internal_html": "Tam transkript ekli Markdown belgesinde ({md}) veya etkileşimli web görünümündedir.",
+    "transcript_truncated_external_html": "Tam transkript ekli Markdown belgesinde ({md}).",
+    "summary_and_actions_heading": "Özet ve Görevler",
+    "summary_heading_upper": "ÖZET",
+    "decisions_heading": "Kararlar",
+    "topics_heading": "Konular ve Sonuçlar",
+    "due_label": "(Son tarih: {due})",
+    "todo_heading": "Yapılacaklar",
+    "todo_heading_upper": "YAPILACAKLAR",
+    "todo_empty": "Kararlaştırılan açık görev yok.",
+    "speakers_heading": "Konuşmacı Payları",
+    "speakers_heading_upper": "KONUŞMACI PAYLARI",
+    "speech_summary": "{duration} ({count} konuşmacı)",
+    "speech_summary_empty": "Ses kaydedildi (konuşma bölümü algılanmadı)",
+    "plain_header": "TUTANAK · {title}",
+    "label_platform": "Platform:",
+    "label_period": "Zaman:",
+    "label_speech": "Konuşma süresi:",
+    "label_web_view": "Web görünümü:",
+    "notices_heading_plain": "Oturum notları:",
+    "notices_heading_html": "Oturum bildirimi",
+    "slide_singular": "{count} paylaşılan slayt",
+    "slide_plural": "{count} paylaşılan slayt",
+    "cta_open_browser": "Tutanağı tarayıcıda aç →"
+  },
+  "chat_intro": {
+    "default_inviter": "bir katılımcı",
+    "with_keyframes": "{bot_label} ({who}) bu görüşmeyi yazıya döküyor (+ slayt görüntüleri, kamera yok). Sohbet: \"no\" / \"opt out\" | #pause / #resume. Bilgi: {privacy_url}",
+    "without_keyframes": "{bot_label} ({who}) bu görüşmeyi yazıya döküyor. Sohbet: \"no\" / \"opt out\" | #pause / #resume. Bilgi: {privacy_url}"
+  },
+  "live_transcript": {
+    "share_audio": "Ekran Paylaşımı",
+    "participant": "Katılımcı"
+  },
+  "templates": {
+    "default": {
+      "name": "Standart Tutanak",
+      "when_to_use": "Özel formatı olmayan genel toplantılar — kararlar ve görevlerle serbest konu blokları.",
+      "summary_guidance": "",
+      "sections": []
+    },
+    "scrum_daily": {
+      "name": "Scrum Daily",
+      "when_to_use": "Kişi bazlı ilerleme, engeller ve ertelenen konuları kapsayan kısa günlük standup toplantıları.",
+      "summary_guidance": "Sprint ilerlemesini, kritik engelleri ve günün en önemli önceliklerini 2-3 kısa cümlede özetle.",
+      "sections": [
+        {
+          "title": "Durum ve İlerleme",
+          "instruction": "Her konuşmacının tamamladığı işleri ve sıradaki odağını belirtilen görev veya PR numaralarıyla özetle."
+        },
+        {
+          "title": "Engeller ve Bağımlılıklar",
+          "instruction": "Tüm engelleri, bekleyen incelemeleri, ortam sorunlarını veya dış bağımlılıkları etkilenen kişilerle listele."
+        },
+        {
+          "title": "Park Alanı ve Takip Konuları",
+          "instruction": "Daily dışına bilinçli olarak ayrı görüşmelere ertelenen konuları kaydet."
+        }
+      ]
+    },
+    "architecture_review": {
+      "name": "Mimari İnceleme",
+      "when_to_use": "Sistem bağlamı, ödünleşimler ve teknik risklerin ele alındığı teknik tasarım, RFC veya mimari incelemeleri.",
+      "summary_guidance": "Mimari sorunu, tercih edilen tasarım yönünü ve temel ödünleşimleri özlü biçimde özetle.",
+      "sections": [
+        {
+          "title": "Bağlam ve Hedefler",
+          "instruction": "Teknik sorunu, etkilenen servis/bileşenleri ve temel kısıt veya gereksinimleri açıkla."
+        },
+        {
+          "title": "Seçenekler ve Ödünleşimler",
+          "instruction": "Tartışılan tasarım seçeneklerini artı ve eksileriyle (performans, işletim, maliyet, güvenlik) karşılaştır."
+        },
+        {
+          "title": "Riskler ve Açık Sorular",
+          "instruction": "Çözülmemiş teknik riskleri, geçiş uç durumlarını ve doğrulanması gereken açık soruları belgele."
+        }
+      ]
+    },
+    "customer_discovery": {
+      "name": "Müşteri Keşif Görüşmesi",
+      "when_to_use": "İhtiyaçlar, itirazlar ve sonraki adımlara odaklanan müşteri keşif, gereksinim veya ürün geri bildirim görüşmeleri.",
+      "summary_guidance": "Müşterinin durumunu, öncelikli gereksinimlerini ve görüşmenin somut sonucunu kısaca özetle.",
+      "sections": [
+        {
+          "title": "Müşteri Bağlamı ve Gereksinimler",
+          "instruction": "Müşterinin mevcut yapısını, temel kullanım senaryolarını, önceliklerini ve talep edilen özellikleri kaydet."
+        },
+        {
+          "title": "Sorun Noktaları ve İtirazlar",
+          "instruction": "Mevcut araçlarla ilgili sıkıntıları, endişeleri (güvenlik, uyumluluk, entegrasyon, bütçe) ve açık soruları kaydet."
+        },
+        {
+          "title": "Zaman Çizelgesi ve Sonraki Adımlar",
+          "instruction": "Belirtilen takvimleri, paydaşları ve kararlaştırılan demo, teklif veya değerlendirmeleri not al."
+        }
+      ]
+    },
+    "retrospective": {
+      "name": "Retrospektif",
+      "when_to_use": "Kazanımları, aksaklık noktalarını ve somut süreç iyileştirmelerini değerlendiren sprint veya proje retrospektifleri.",
+      "summary_guidance": "Retrospektifin ana çıkarımlarını, tekrarlayan aksaklıkları ve öncelikli iyileştirme taahhütlerini özetle.",
+      "sections": [
+        {
+          "title": "Neler İyi Gitti",
+          "instruction": "Olumlu sonuçları, etkili uygulamaları ve ekip kazanımlarını özetle."
+        },
+        {
+          "title": "Neler Geliştirilebilir",
+          "instruction": "İş akışı darboğazlarını, sürtünme noktalarını ve kök nedenleri nesnel biçimde listele."
+        },
+        {
+          "title": "Denemeler ve İyileştirmeler",
+          "instruction": "Sonraki döngü için kararlaştırılan süreç değişikliklerini veya denemeleri kaydet."
+        }
+      ]
+    }
+  }
+}

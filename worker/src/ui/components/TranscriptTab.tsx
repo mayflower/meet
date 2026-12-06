@@ -1,4 +1,13 @@
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import React, {
+  Suspense,
+  lazy,
+  useCallback,
+  useDeferredValue,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from 'react';
 import {
   BookOpen,
   Check,
@@ -16,7 +25,6 @@ import {
 import { HStack } from '@astryxdesign/core/HStack';
 import { VStack } from '@astryxdesign/core/VStack';
 import { Text } from '@astryxdesign/core/Text';
-import { Avatar } from '@astryxdesign/core/Avatar';
 import { Token } from '@astryxdesign/core/Token';
 import { TextInput } from '@astryxdesign/core/TextInput';
 import { IconButton } from '@astryxdesign/core/IconButton';
@@ -36,7 +44,7 @@ import {
 } from '../api';
 import {
   formatPercent,
-  KEYFRAME_STRINGS,
+  getKeyframeStrings,
   localizeAttributionStatus,
   useI18n,
 } from '../i18n';
@@ -57,7 +65,6 @@ import type {
   TranscriptSegment,
 } from '../types';
 import { AskProtocolBox } from './AskProtocolBox';
-import { KeyframePreviewModal } from './KeyframePreviewModal';
 import { KeyframeTimelineCard } from './KeyframeTimelineCard';
 import { ProtocolNotesSection } from './ProtocolNotesSection';
 import {
@@ -68,6 +75,22 @@ import {
 } from './ProtocolSummarySection';
 import { LiveWaveform } from './ui/primitives';
 
+const KeyframePreviewModal = lazy(() =>
+  import('./KeyframePreviewModal').then((m) => ({
+    default: m.KeyframePreviewModal,
+  }))
+);
+
+function turnInitials(name: string): string {
+  const cleaned = name.replace(/\(.*?\)/g, '').trim();
+  const parts = cleaned.split(/[\s._-]+/).filter(Boolean);
+  if (parts.length === 0) return 'T';
+  if (parts.length === 1) return Array.from(parts[0]).slice(0, 2).join('').toUpperCase();
+  const first = Array.from(parts[0])[0] || '';
+  const last = Array.from(parts[parts.length - 1])[0] || '';
+  return (first + last).toUpperCase();
+}
+
 function foldSearchText(raw: string): string {
   // Preserve U+200C (ZWNJ) while normalizing Arabic/Persian Yeh & Kaf variants
   return raw
@@ -76,17 +99,33 @@ function foldSearchText(raw: string): string {
     .toLowerCase();
 }
 
-function renderHighlightedText(text: string, query: string): React.ReactNode {
+interface CompiledSearchHighlight {
+  regex: RegExp;
+  foldedQuery: string;
+}
+
+function compileSearchHighlight(query: string): CompiledSearchHighlight | null {
   const q = query.trim();
-  if (!q) return text;
+  if (!q) return null;
   const escaped = q
     .replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
     .replace(/[\u064a\u06cc]/g, '[\u064a\u06cc]')
     .replace(/[\u0643\u06a9]/g, '[\u0643\u06a9]');
-  const foldedQuery = foldSearchText(q);
-  const parts = text.split(new RegExp(`(${escaped})`, 'gi'));
+  return {
+    regex: new RegExp(`(${escaped})`, 'gi'),
+    foldedQuery: foldSearchText(q),
+  };
+}
+
+function renderHighlightedText(
+  text: string,
+  compiled: CompiledSearchHighlight | null
+): React.ReactNode {
+  if (!compiled) return text;
+  const parts = text.split(compiled.regex);
+  if (parts.length <= 1) return text;
   return parts.map((part, idx) =>
-    foldSearchText(part) === foldedQuery ? (
+    foldSearchText(part) === compiled.foldedQuery ? (
       <mark key={idx} className="wl-search-hit">
         {part}
       </mark>
@@ -183,8 +222,13 @@ export function TranscriptTab({
   onGlossaryUpdated,
 }: TranscriptTabProps) {
   const { lang, tr } = useI18n();
-  const kStr = KEYFRAME_STRINGS[lang];
+  const kStr = getKeyframeStrings(lang);
   const [searchQuery, setSearchQuery] = useState('');
+  const deferredSearchQuery = useDeferredValue(searchQuery);
+  const compiledSearchHighlight = useMemo(
+    () => compileSearchHighlight(deferredSearchQuery),
+    [deferredSearchQuery]
+  );
   const [copiedTurnId, setCopiedTurnId] = useState<string | null>(null);
   const [citedElementId, setCitedElementId] = useState<string | null>(null);
   const [citationNotice, setCitationNotice] = useState('');
@@ -590,13 +634,12 @@ export function TranscriptTab({
     ]
   );
 
-  const allSpeakersLabel = tr(
-    `Alle (${sources.length})`,
-    `All (${sources.length})`
-  );
+  const allSpeakersLabel = tr('Alle ({count})', 'All ({count})', {
+    count: sources.length,
+  });
 
   const filteredKeyframes = useMemo(() => {
-    const q = foldSearchText(searchQuery.trim());
+    const q = foldSearchText(deferredSearchQuery.trim());
     return keyframes.filter((kf) => {
       if (
         selectedSourceFilter &&
@@ -610,10 +653,10 @@ export function TranscriptTab({
       );
       return hay.includes(q);
     });
-  }, [keyframes, selectedSourceFilter, searchQuery]);
+  }, [keyframes, selectedSourceFilter, deferredSearchQuery]);
 
   const filteredSegments = useMemo(() => {
-    const q = foldSearchText(searchQuery.trim());
+    const q = foldSearchText(deferredSearchQuery.trim());
     return segments.filter((seg) => {
       if (
         selectedSourceFilter &&
@@ -627,7 +670,7 @@ export function TranscriptTab({
       );
       return hay.includes(q);
     });
-  }, [segments, selectedSourceFilter, searchQuery]);
+  }, [segments, selectedSourceFilter, deferredSearchQuery]);
 
   const groupedTurns = useMemo<GroupedTurn[]>(() => {
     const turns: GroupedTurn[] = [];
@@ -684,22 +727,22 @@ export function TranscriptTab({
 
   const filteredPauseWindows = useMemo(() => {
     if (selectedSourceFilter && selectedSourceFilter !== 'all') return [];
-    const q = searchQuery.trim().toLowerCase();
+    const q = deferredSearchQuery.trim().toLowerCase();
     if (!q) return pauseWindows;
     return pauseWindows.filter((pw) => {
       const hay =
         `${pw.by || ''} pause off the record off-the-record pausiert`.toLowerCase();
       return hay.includes(q);
     });
-  }, [pauseWindows, selectedSourceFilter, searchQuery]);
+  }, [pauseWindows, selectedSourceFilter, deferredSearchQuery]);
 
   const filteredOptedOutWindows = useMemo(() => {
     if (selectedSourceFilter && selectedSourceFilter !== 'all') return [];
-    const q = searchQuery.trim().toLowerCase();
+    const q = deferredSearchQuery.trim().toLowerCase();
     if (!q) return optedOutWindows;
     const hay = 'opt out opt-out opted out comment ausgenommen beitrag';
     return hay.includes(q) ? optedOutWindows : [];
-  }, [optedOutWindows, selectedSourceFilter, searchQuery]);
+  }, [optedOutWindows, selectedSourceFilter, deferredSearchQuery]);
 
   const timelineItems = useMemo<TimelineItem[]>(() => {
     const items: TimelineItem[] = [
@@ -953,8 +996,9 @@ export function TranscriptTab({
         });
         setTermSavedNotice(
           tr(
-            `„${cleanFrom} → ${cleanTo}“ dauerhaft im Glossar gespeichert.`,
-            `Saved “${cleanFrom} → ${cleanTo}” permanently to Glossary.`
+            '„{from} → {to}“ dauerhaft im Glossar gespeichert.',
+            'Saved “{from} → {to}” permanently to Glossary.',
+            { from: cleanFrom, to: cleanTo }
           )
         );
         onGlossaryUpdated?.();
@@ -1040,8 +1084,9 @@ export function TranscriptTab({
       });
       setTermSavedNotice(
         tr(
-          `„${fromTerm} → ${toTerm}“ dauerhaft im Glossar gespeichert.`,
-          `Saved “${fromTerm} → ${toTerm}” permanently to Glossary.`
+          '„{from} → {to}“ dauerhaft im Glossar gespeichert.',
+          'Saved “{from} → {to}” permanently to Glossary.',
+          { from: fromTerm, to: toTerm }
         )
       );
       onGlossaryUpdated?.();
@@ -1237,21 +1282,40 @@ export function TranscriptTab({
       {/* Single Unified Search + Speaker Filter Toolbar */}
       <VStack gap={2}>
         <HStack justify="between" vAlign="center" wrap="wrap" gap={2}>
-          <div id="segment-search" className="flex-1 min-w-[240px] max-w-md">
-            <TextInput
-              type="search"
-              size="sm"
-              label={tr('Im Transkript suchen', 'Search transcript')}
-              isLabelHidden
-              value={searchQuery}
-              onChange={setSearchQuery}
-              hasClear
-              placeholder={tr(
-                'Im Protokoll suchen…',
-                'Search protocol…'
-              )}
-              startIcon={<Search className="h-3.5 w-3.5" />}
-            />
+          <div
+            id="segment-search"
+            className="flex flex-1 min-w-[240px] max-w-md items-center gap-2"
+            onKeyDownCapture={(e) => {
+              if (e.key === 'Escape' && searchQuery) {
+                e.stopPropagation();
+                setSearchQuery('');
+              }
+            }}
+          >
+            <div className="min-w-0 flex-1">
+              <TextInput
+                type="search"
+                size="sm"
+                label={tr('Im Transkript suchen', 'Search transcript')}
+                isLabelHidden
+                value={searchQuery}
+                onChange={setSearchQuery}
+                hasClear
+                placeholder={tr(
+                  'Im Protokoll suchen…',
+                  'Search protocol…'
+                )}
+                startIcon={<Search className="h-3.5 w-3.5" />}
+              />
+            </div>
+            {deferredSearchQuery.trim() && (
+              <span
+                className="shrink-0 rounded-full border border-[var(--color-border)] bg-[var(--color-background-muted)] px-2 py-0.5 text-[12px] font-medium tabular-nums text-[var(--color-text-secondary)]"
+                aria-live="polite"
+              >
+                {groupedTurns.length} / {segments.length}
+              </span>
+            )}
           </div>
 
           {isOperator && (
@@ -1290,7 +1354,9 @@ export function TranscriptTab({
               const name =
                 src.participant_name ||
                 src.speaker_label ||
-                tr(`Teilnehmer ${idx + 1}`, `Participant ${idx + 1}`);
+                tr('Teilnehmer {index}', 'Participant {index}', {
+                  index: idx + 1,
+                });
               return (
                 <button
                   key={filterKey}
@@ -1353,7 +1419,7 @@ export function TranscriptTab({
                   isDisabled={!termFrom.trim() || !termTo.trim()}
                   label={tr('Ersetzen', 'Replace')}
                 />
-                <label className="inline-flex min-h-[32px] items-center gap-2 py-1 text-[13px] text-[var(--color-text-secondary)] cursor-pointer select-none ml-1">
+                <label className="inline-flex min-h-[32px] items-center gap-2 py-1 text-[13px] text-[var(--color-text-secondary)] cursor-pointer select-none ms-1">
                   <input
                     type="checkbox"
                     checked={saveTermGlobally}
@@ -1369,7 +1435,7 @@ export function TranscriptTab({
                   </span>
                 </label>
                 {onOpenGlossary && (
-                  <div className="ml-auto">
+                  <div className="ms-auto">
                     <Button
                       type="button"
                       variant="ghost"
@@ -1413,8 +1479,9 @@ export function TranscriptTab({
                           }
                           className="wl-icon-hit rounded-full text-[var(--color-text-secondary)] hover:bg-[var(--color-background-surface)] hover:text-[var(--color-text-primary)] cursor-pointer disabled:opacity-50"
                           aria-label={tr(
-                            `${fromTerm} → ${toTerm} dauerhaft ins Glossar übernehmen`,
-                            `Save ${fromTerm} → ${toTerm} permanently to Glossary`
+                            '{from} → {to} dauerhaft ins Glossar übernehmen',
+                            'Save {from} → {to} permanently to Glossary',
+                            { from: fromTerm, to: toTerm }
                           )}
                           title={tr(
                             'Dauerhaft ins Glossar übernehmen',
@@ -1428,10 +1495,9 @@ export function TranscriptTab({
                         type="button"
                         onClick={() => handleRemoveTermReplacement(fromTerm)}
                         className="wl-icon-hit rounded-full text-[var(--color-text-secondary)] hover:bg-[var(--color-background-surface)] hover:text-[var(--color-text-primary)] cursor-pointer"
-                        aria-label={tr(
-                          `${fromTerm} entfernen`,
-                          `Remove ${fromTerm}`
-                        )}
+                        aria-label={tr('{term} entfernen', 'Remove {term}', {
+                          term: fromTerm,
+                        })}
                         title={tr('Entfernen', 'Remove')}
                       >
                         <X className="h-3.5 w-3.5" />
@@ -1672,22 +1738,15 @@ export function TranscriptTab({
                   tabIndex={-1}
                   className={`group wl-turn-row ${
                     citedElementId === `seg-${turn.id}` ? 'wl-turn-cited' : ''
-                  }`}
+                  } ${isPlaying ? 'wl-turn-playing' : ''}`}
                 >
-                  <HStack gap={3} vAlign="start">
-                    <Avatar
-                      size="sm"
-                      shape="circle"
-                      name={turn.speakerLabel}
-                    />
+                  <div className="flex items-start gap-3">
+                    <span className="wl-turn-avatar" aria-hidden="true">
+                      {turnInitials(turn.speakerLabel)}
+                    </span>
                     <div className="min-w-0 flex-1">
-                      <HStack
-                        justify="between"
-                        vAlign="center"
-                        wrap="wrap"
-                        gap={2}
-                      >
-                        <HStack gap={2} vAlign="center" wrap="wrap">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <div className="flex flex-wrap items-center gap-2">
                           <button
                             type="button"
                             dir="auto"
@@ -1698,7 +1757,7 @@ export function TranscriptTab({
                                   : turn.filterKey
                               )
                             }
-                            className={`text-left font-semibold text-[14px] leading-snug cursor-pointer wl-break-anywhere ${
+                            className={`text-start font-semibold text-[14px] leading-snug cursor-pointer wl-break-anywhere ${
                               selectedSourceFilter === turn.filterKey
                                 ? 'wl-text-accent'
                                 : 'text-[var(--color-text-primary)] wl-hover-accent'
@@ -1706,14 +1765,10 @@ export function TranscriptTab({
                           >
                             {turn.speakerLabel}
                           </button>
-                          <Text
-                            type="supporting"
-                            color="secondary"
-                            hasTabularNumbers
-                          >
+                          <span className="text-[13px] leading-snug tabular-nums text-[var(--color-text-secondary)]">
                             {formatWallClockTime(turn.start, timeOriginUtc)} –{' '}
                             {formatWallClockTime(turn.end, timeOriginUtc)}
-                          </Text>
+                          </span>
 
                           {/* Click-to-Listen Audio Snippet Playback */}
                           {audioAvailable && token && (
@@ -1721,7 +1776,7 @@ export function TranscriptTab({
                               type="button"
                               onClick={() => handlePlaySnippet(turn)}
                               disabled={isLoadingAudio}
-                              className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[12px] leading-4 font-medium transition-colors cursor-pointer ${
+                              className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-[12px] leading-4 font-medium transition-colors cursor-pointer ${
                                 isPlaying
                                   ? 'wl-audio-playing'
                                   : 'bg-[var(--color-background-muted)] text-[var(--color-text-secondary)] hover:text-[var(--color-text-primary)]'
@@ -1732,7 +1787,7 @@ export function TranscriptTab({
                               )}
                             >
                               {isPlaying ? (
-                                <Pause className="h-3 w-3" />
+                                <LiveWaveform />
                               ) : (
                                 <Play className="h-3 w-3" />
                               )}
@@ -1764,49 +1819,45 @@ export function TranscriptTab({
                               />
                             </span>
                           )}
-                        </HStack>
+                        </div>
 
-                        <HStack
-                          gap={1}
-                          vAlign="center"
-                          className="wl-row-actions"
-                        >
+                        <div className="flex items-center gap-1 wl-row-actions">
                           {isOperator && (
-                            <IconButton
-                              variant="ghost"
-                              size="sm"
-                              label={tr(
+                            <button
+                              type="button"
+                              className="wl-row-action-btn"
+                              aria-label={tr(
                                 'Sprecher oder Text korrigieren',
                                 'Edit speaker or text'
                               )}
-                              tooltip={tr(
+                              title={tr(
                                 'Sprecher oder Text korrigieren',
                                 'Edit speaker or text'
                               )}
-                              icon={<Edit3 className="h-3.5 w-3.5" />}
                               onClick={() => handleStartEditTurn(turn)}
-                            />
+                            >
+                              <Edit3 className="h-3.5 w-3.5" />
+                            </button>
                           )}
-                          <IconButton
-                            variant="ghost"
-                            size="sm"
-                            label={tr('Beitrag kopieren', 'Copy statement')}
-                            tooltip={
+                          <button
+                            type="button"
+                            className="wl-row-action-btn"
+                            aria-label={tr('Beitrag kopieren', 'Copy statement')}
+                            title={
                               isCopied
                                 ? tr('Kopiert!', 'Copied!')
                                 : tr('Beitrag kopieren', 'Copy statement')
                             }
-                            icon={
-                              isCopied ? (
-                                <Check className="h-3.5 w-3.5" />
-                              ) : (
-                                <Copy className="h-3.5 w-3.5" />
-                              )
-                            }
                             onClick={() => handleCopyTurn(turn)}
-                          />
-                        </HStack>
-                      </HStack>
+                          >
+                            {isCopied ? (
+                              <Check className="h-3.5 w-3.5 wl-text-accent wl-copy-pop" />
+                            ) : (
+                              <Copy className="h-3.5 w-3.5" />
+                            )}
+                          </button>
+                        </div>
+                      </div>
 
                       {isEditing ? (
                         <div
@@ -1875,19 +1926,20 @@ export function TranscriptTab({
                           </VStack>
                         </div>
                       ) : (
-                        <VStack gap={1.5} paddingBlockStart={1} className="max-w-[74ch]">
+                        <div className="mt-1 space-y-1.5 max-w-[74ch]">
                           {turn.paragraphs.map((para) => (
-                            <div
+                            <p
                               key={para.id}
                               dir="auto"
-                              className="wl-break-anywhere"
+                              className="m-0 text-[14px] leading-[1.6] text-[var(--color-text-primary)] wl-break-anywhere"
                             >
-                              <Text type="body" color="primary">
-                                {renderHighlightedText(para.text, searchQuery)}
-                              </Text>
-                            </div>
+                              {renderHighlightedText(
+                                para.text,
+                                compiledSearchHighlight
+                              )}
+                            </p>
                           ))}
-                        </VStack>
+                        </div>
                       )}
 
                       {isOperator &&
@@ -1896,7 +1948,7 @@ export function TranscriptTab({
                         learnedAnchorTurnId === turn.id &&
                         renderGlossaryLearnBar('mt-2.5')}
                     </div>
-                  </HStack>
+                  </div>
                 </div>
               );
             })}
@@ -1941,19 +1993,23 @@ export function TranscriptTab({
           : citationNotice}
       </span>
 
-      <KeyframePreviewModal
-        previewKeyframe={previewKeyframe}
-        confirmDeleteKeyframe={confirmDeleteKeyframe}
-        deletingKeyframeId={deletingKeyframeId}
-        keyframeBlobUrls={keyframeBlobUrls}
-        keyframeErrors={keyframeErrors}
-        timeOriginUtc={timeOriginUtc}
-        isOperator={isOperator}
-        onClosePreview={() => setPreviewKeyframe(null)}
-        onRequestDelete={(kf) => setConfirmDeleteKeyframe(kf)}
-        onCancelDelete={() => setConfirmDeleteKeyframe(null)}
-        onConfirmDelete={handleConfirmDeleteKeyframe}
-      />
+      {(previewKeyframe || confirmDeleteKeyframe) && (
+        <Suspense fallback={null}>
+          <KeyframePreviewModal
+            previewKeyframe={previewKeyframe}
+            confirmDeleteKeyframe={confirmDeleteKeyframe}
+            deletingKeyframeId={deletingKeyframeId}
+            keyframeBlobUrls={keyframeBlobUrls}
+            keyframeErrors={keyframeErrors}
+            timeOriginUtc={timeOriginUtc}
+            isOperator={isOperator}
+            onClosePreview={() => setPreviewKeyframe(null)}
+            onRequestDelete={(kf) => setConfirmDeleteKeyframe(kf)}
+            onCancelDelete={() => setConfirmDeleteKeyframe(null)}
+            onConfirmDelete={handleConfirmDeleteKeyframe}
+          />
+        </Suspense>
+      )}
     </VStack>
   );
 }

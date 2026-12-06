@@ -109,7 +109,7 @@ export function SourcesTab({
                 {src.sample_text && (
                   <div dir="auto" className="min-w-0 max-w-full">
                     <Text type="supporting" color="secondary" maxLines={1}>
-                      {tr(`„${src.sample_text}“`, `“${src.sample_text}”`)}
+                      {tr('„{text}“', '“{text}”', { text: src.sample_text })}
                     </Text>
                   </div>
                 )}
@@ -278,7 +278,7 @@ export function SourcesTab({
                 {src.sample_text && (
                   <div dir="auto" className="wl-break-anywhere">
                     <Text type="supporting" color="secondary" maxLines={2}>
-                      {tr(`„${src.sample_text}“`, `“${src.sample_text}”`)}
+                      {tr('„{text}“', '“{text}”', { text: src.sample_text })}
                     </Text>
                   </div>
                 )}

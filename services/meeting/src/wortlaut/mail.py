@@ -28,6 +28,9 @@ from wortlaut.exports import (
     render_export,
     wall_clock_time_de,
 )
+from wortlaut.i18n import localized_failure_reasons, text_dir
+from wortlaut.i18n import t as i18n_t
+from wortlaut.languages import is_rtl_locale, normalize_ui_locale
 from wortlaut.models import (
     CalendarConnection,
     CalendarEntry,
@@ -55,41 +58,7 @@ class _MessageTooLargeError(ValueError):
     """Raised when even the body-only tier exceeds mail_attachment_limit_bytes."""
 
 
-FAILURE_REASONS = {
-    "lobby_timeout": "Zeitüberschreitung im Wartebereich (Bot wurde nicht eingelassen)",
-    "admission_denied": "Beitritt wurde vom Host oder Meeting-Provider abgelehnt",
-    "prejoin_denied": "Meeting-Teilnahme wurde vor dem Beitritt vom Provider verweigert",
-    "human_verification_required": (
-        "Google Meet verlangt eine menschliche Sicherheits-/CAPTCHA-Prüfung"
-    ),
-    "consent_required": "Zustimmungsdialog im Meeting blockiert den automatischen Beitritt",
-    "teams_auth_required": (
-        "Microsoft Teams verlangt eine Konto-Anmeldung (Gastbeitritt nicht erlaubt)"
-    ),
-    "teams_verification_required": "Microsoft Teams verlangt einen Bestätigungscode",
-    "teams_prejoin_timeout": "Microsoft Teams Beitrittsseite hat nicht rechtzeitig geladen",
-    "zoom_auth_required": (
-        "Zoom verlangt eine Konto-Anmeldung oder E-Mail-Registrierung "
-        "(anonymer Gastbeitritt nicht erlaubt)"
-    ),
-    "zoom_passcode_required": "Zoom verlangt einen Meeting-Kenncode (Passcode fehlt oder ungültig)",
-    "zoom_web_client_disabled": "Der Beitritt über den Zoom Web-Client ist vom Host deaktiviert",
-    "zoom_prejoin_timeout": "Zoom Beitrittsseite hat nicht rechtzeitig geladen",
-    "auth_session_missing": "Anmeldesitzung fehlt oder ist abgelaufen",
-    "join_button_missing": "Beitrittsschaltfläche auf der Meeting-Seite nicht gefunden",
-    "guest_name_missing": "Gast-Namensfeld auf der Meeting-Seite nicht verfügbar",
-    "guest_name_input_failed": "Gastname konnte nicht eingegeben werden",
-    "meeting_not_found": "Besprechung wurde beim Provider nicht gefunden",
-    "missed": "Terminzeitfenster war vor dem Start bereits abgelaufen",
-    "removed": (
-        "Teilnahme wurde von der Konferenz beendet (Anruf für alle beendet oder Bot entfernt)"
-    ),
-    "room_empty": (
-        "Meeting-Raum war für 5 Minuten leer oder ohne Audioaktivität (automatisch verlassen)"
-    ),
-    "worker_failed": "Worker-Prozess wurde unerwartet beendet",
-    "worker_startup_failed": "Browser-Start im Worker fehlgeschlagen",
-}
+FAILURE_REASONS: dict[str, str] = localized_failure_reasons("de")
 
 NORMAL_COMPLETED_REASONS = frozenset(
     {"normal", "room_empty", "meeting_ended", "cancelled", "deadline"}
@@ -193,7 +162,7 @@ _EMAIL_HEAD_STYLE = (
 _EMAIL_BRAND_MARK_HTML = (
     "<span style='display:inline-block;vertical-align:middle;width:24px;height:24px;"
     "border-radius:6px;background:#d1fae5;border:1px solid #6ee7b7;text-align:center;"
-    "line-height:22px;margin-right:9px;'>"
+    "line-height:22px;margin-inline-end:9px;'>"
     "<span style='display:inline-block;width:2px;height:8px;background:#059669;"
     "border-radius:2px;vertical-align:middle;margin:0 1px;'></span>"
     "<span style='display:inline-block;width:2px;height:13px;background:#059669;"
@@ -215,10 +184,11 @@ def _speaker_initials(name: str) -> str:
     return (parts[0][0] + parts[-1][0]).upper()
 
 
-def _speaker_breakdown(data: dict) -> list[dict]:
+def _speaker_breakdown(data: dict, *, lang: str = "de") -> list[dict]:
+    fallback_speaker = i18n_t(lang, "mail.speaker_fallback")
     totals: dict[str, float] = {}
     for seg in data.get("segments") or []:
-        label = " ".join((seg.get("speaker_label") or "Sprecher").split())
+        label = " ".join((seg.get("speaker_label") or fallback_speaker).split())
         dur = max(0.0, float(seg.get("end") or 0.0) - float(seg.get("start") or 0.0))
         totals[label] = totals.get(label, 0.0) + dur
     if not totals:
@@ -226,7 +196,9 @@ def _speaker_breakdown(data: dict) -> list[dict]:
             sec = float(src.get("speech_seconds") or 0.0)
             if sec > 0:
                 name = (
-                    src.get("participant_name") or src.get("signaled_participant_id") or "Sprecher"
+                    src.get("participant_name")
+                    or src.get("signaled_participant_id")
+                    or fallback_speaker
                 )
                 totals[name] = totals.get(name, 0.0) + sec
     overall = sum(totals.values())
@@ -265,6 +237,7 @@ class RecordingMailPayload:
     md_external: tuple[str, bytes]
     zip_internal: bytes
     zip_external: bytes
+    lang: str = "de"
 
 
 def _pack_zip(entries: dict[str, bytes]) -> bytes:
@@ -277,34 +250,44 @@ def _pack_zip(entries: dict[str, bytes]) -> bytes:
     return archive.getvalue()
 
 
-def render_recording_payload(db: Session, recording: Recording) -> RecordingMailPayload:
+def render_recording_payload(
+    db: Session,
+    recording: Recording,
+    *,
+    lang: str | None = None,
+) -> RecordingMailPayload:
+    if lang:
+        loc = normalize_ui_locale(lang)
+    else:
+        try:
+            loc = normalize_ui_locale(get_settings().default_locale)
+        except Exception:
+            loc = "de"
     data = export_data(db, recording)
     has_transcript = any((seg.get("text") or "").strip() for seg in (data.get("segments") or []))
     period = data["scheduled_period"]
     quality = data["quality"]
     reason = effective_participation_reason(data)
-    explanation = FAILURE_REASONS.get(reason) if reason else None
+    reasons_map = localized_failure_reasons(loc)
+    explanation = reasons_map.get(reason) if reason else None
     human_provider = provider_label(recording.provider)
     human_period = format_period_de(period["start"], period["end"])
     date_short = format_date_short_de(period["start"])
     title = (
         " ".join(str(recording.title).split())
         if recording.title
-        else f"Besprechung ({human_provider})"
+        else i18n_t(loc, "mail.fallback_title", provider=human_provider)
     )
 
     notices: list[str] = []
     if bool(quality.get("capture_anomaly")):
-        notices.append(
-            "Im Raum wurden Teilnehmer signalisiert, aber keine aktiven Sprachpakete empfangen "
-            "(mögliche Erfassungsstörung)."
-        )
+        notices.append(i18n_t(loc, "mail.notice_capture_anomaly"))
     if explanation and reason not in NORMAL_COMPLETED_REASONS:
         notices.append(explanation)
     if quality["has_audio_gaps"]:
-        notices.append("Während der Aufnahme traten kurze Audiolücken auf.")
+        notices.append(i18n_t(loc, "mail.notice_audio_gaps"))
     if data["processing_error"] or quality["failed_asr_ranges"]:
-        notices.append("Einzelne Audioabschnitte konnten nicht vollständig transkribiert werden.")
+        notices.append(i18n_t(loc, "mail.notice_failed_asr"))
 
     shared_exports: dict[str, tuple[str, bytes, str]] = {}
     md_internal = ("", b"")
@@ -334,7 +317,7 @@ def render_recording_payload(db: Session, recording: Recording) -> RecordingMail
         date_short=date_short,
         time_origin_utc=data.get("time_origin_utc") or period.get("start"),
         summary=data.get("summary") if isinstance(data.get("summary"), dict) else None,
-        speakers=_speaker_breakdown(data),
+        speakers=_speaker_breakdown(data, lang=loc),
         turns=group_transcript_turns(data.get("segments") or []),
         pause_windows=data.get("pause_windows") or [],
         keyframe_count=len(data.get("keyframes") or []),
@@ -344,16 +327,14 @@ def render_recording_payload(db: Session, recording: Recording) -> RecordingMail
         md_external=md_external,
         zip_internal=zip_internal,
         zip_external=zip_external,
+        lang=loc,
     )
 
 
-def _provenance_footer(source: str) -> str:
+def _provenance_footer(source: str, *, lang: str = "de") -> str:
     if source == "result_recipient":
-        return (
-            "Sie erhalten diese E-Mail als konfigurierter Protokoll-Empfänger "
-            "dieser wortlaut-Instanz."
-        )
-    return "Sie erhalten diese E-Mail, weil Sie wortlaut für dieses Meeting eingeplant haben."
+        return i18n_t(lang, "mail.provenance_result_recipient")
+    return i18n_t(lang, "mail.provenance_inviter")
 
 
 def _plain_ts_tag(item_obj: dict) -> str:
@@ -374,38 +355,43 @@ def _html_ts_tag(item_obj: dict) -> str:
 
 
 def _attachment_notes(
-    tier: AttachmentTier, *, is_internal: bool, recording_ui_url: str | None
+    tier: AttachmentTier,
+    *,
+    is_internal: bool,
+    recording_ui_url: str | None,
+    lang: str = "de",
 ) -> tuple[str, str]:
+    code_slots = {
+        "md": "<code>.md</code>",
+        "txt": "<code>.txt</code>",
+        "vtt": "<code>.vtt</code>",
+        "json": "<code>.json</code>",
+    }
     if tier == "raw":
+        label = escape(i18n_t(lang, "mail.attach_raw_html_label"))
+        body = escape(i18n_t(lang, "mail.attach_raw_html_body")).format(**code_slots)
         return (
-            "Anhänge: Markdown (.md), Text (.txt), Untertitel (.vtt), Rohdaten (.json)",
-            "<strong class='wl-ink' style='color:#57534e;'>Angehängte Dateien:</strong> "
-            "Markdown-Protokoll (<code>.md</code>), Text-Transkript (<code>.txt</code>), "
-            "Untertitel (<code>.vtt</code>) und strukturierte Metadaten (<code>.json</code>).",
+            i18n_t(lang, "mail.attach_raw_plain"),
+            f"<strong class='wl-ink' style='color:#57534e;'>{label}</strong> {body}",
         )
     if tier == "zip_all":
+        label = escape(i18n_t(lang, "mail.attach_raw_html_label"))
+        body = escape(i18n_t(lang, "mail.attach_zip_html_body")).format(**code_slots)
         return (
-            "Anhänge: Die vier vollständigen Exporte (.md, .txt, .vtt, .json) "
-            "liegen im ZIP-Anhang.",
-            "<strong class='wl-ink' style='color:#57534e;'>Angehängte Dateien:</strong> "
-            "Die vier vollständigen Exporte (<code>.md</code>, <code>.txt</code>, "
-            "<code>.vtt</code>, <code>.json</code>) liegen gebündelt im ZIP-Anhang.",
+            i18n_t(lang, "mail.attach_zip_plain"),
+            f"<strong class='wl-ink' style='color:#57534e;'>{label}</strong> {body}",
         )
+    limit_label = escape(i18n_t(lang, "mail.attach_limit_html_label"))
     if is_internal and recording_ui_url:
         return (
-            "Die vollständigen Exporte überschreiten das Anhangslimit. "
-            f"Öffnen Sie das vollständige Protokoll in der Web-Ansicht:\n{recording_ui_url}",
-            "<strong class='wl-ink' style='color:#57534e;'>Hinweis zu Anhängen:</strong> "
-            "Die vollständigen Exporte überschreiten das Anhangslimit und wurden nicht angehängt. "
-            "Öffnen Sie das vollständige Protokoll über die Schaltfläche oben in der Web-Ansicht.",
+            i18n_t(lang, "mail.attach_limit_internal_plain", url=recording_ui_url),
+            f"<strong class='wl-ink' style='color:#57534e;'>{limit_label}</strong> "
+            f"{escape(i18n_t(lang, 'mail.attach_limit_internal_html'))}",
         )
-    msg = (
-        "Die vollständigen Exporte überschreiten das Anhangslimit und wurden nicht angehängt. "
-        "Bitte wenden Sie sich bei Bedarf an den Meeting-Organisator."
-    )
+    msg = i18n_t(lang, "mail.attach_limit_external")
     return (
         msg,
-        f"<strong class='wl-ink' style='color:#57534e;'>Hinweis zu Anhängen:</strong> {msg}",
+        f"<strong class='wl-ink' style='color:#57534e;'>{limit_label}</strong> {escape(msg)}",
     )
 
 
@@ -454,11 +440,13 @@ def _render_plain_transcript_lines(
     time_origin_utc: str | None,
     inline_truncated: bool,
     is_internal: bool,
+    lang: str = "de",
 ) -> list[str]:
-    lines = ["", "WORTPROTOKOLL", "-" * 68]
+    lines = ["", i18n_t(lang, "mail.transcript_heading_upper"), "-" * 68]
     if not timeline_entries:
-        lines.append("Keine gesprochenen Textsegmente im Aufzeichnungszeitraum erkannt.")
+        lines.append(i18n_t(lang, "mail.transcript_empty"))
         return lines
+    pause_label = i18n_t(lang, "mail.pause_label")
     for item in timeline_entries:
         if item["kind"] == "pause":
             pw = item["pause"]
@@ -472,32 +460,36 @@ def _render_plain_transcript_lines(
             ts_range = (
                 f"{ts0}–{wall_clock_time_de(time_origin_utc, float(p_end))}"
                 if p_end is not None
-                else f"ab {ts0}"
+                else i18n_t(lang, "mail.pause_from", ts=ts0)
             )
             by = " ".join(str(pw.get("by") or pw.get("paused_by") or "").split())
             who = f" ({by})" if by else ""
-            lines.extend([f"[{ts_range}] Off-the-Record-Pause{who}", ""])
+            lines.extend([f"[{ts_range}] {pause_label}{who}", ""])
         else:
             turn = item["turn"]
             ts = wall_clock_time_de(time_origin_utc, turn["start"])
             lines.extend([f"[{ts}] {turn['speaker']}:", turn["snippet"], ""])
     if inline_truncated:
         if is_internal:
-            lines.append(
-                "… Vollständiges Wortprotokoll im angehängten Markdown-Dokument (.md) "
-                "sowie in der Web-Ansicht."
-            )
+            lines.append(i18n_t(lang, "mail.transcript_truncated_internal_plain"))
         else:
-            lines.append("… Vollständiges Wortprotokoll im angehängten Markdown-Dokument (.md).")
+            lines.append(i18n_t(lang, "mail.transcript_truncated_external_plain"))
         lines.append("")
     return lines
 
 
 def _render_html_summary_section(
-    summary_text: str, decisions: list[dict], topics: list[dict], actions: list[dict]
+    summary_text: str,
+    decisions: list[dict],
+    topics: list[dict],
+    actions: list[dict],
+    *,
+    lang: str = "de",
 ) -> str:
     if not (summary_text or decisions or topics or actions):
         return ""
+    topic_fallback = i18n_t(lang, "mail.topic_fallback")
+    owner_fallback = i18n_t(lang, "mail.owner_fallback")
     summary_parts: list[str] = []
     if summary_text:
         summary_parts.append(
@@ -514,13 +506,14 @@ def _render_html_summary_section(
         summary_parts.append(
             "<div style='margin-top:10px;margin-bottom:12px;'>"
             "<div class='wl-emerald-text' style='font-size:13px;font-weight:600;"
-            "color:#047857;margin-bottom:6px;'>Entscheidungen</div>"
-            f"<ul style='margin:0;padding-left:18px;'>{''.join(dec_rows)}</ul></div>"
+            f"color:#047857;margin-bottom:6px;'>{escape(i18n_t(lang, 'mail.decisions_heading'))}"
+            "</div>"
+            f"<ul style='margin:0;padding-inline-start:18px;'>{''.join(dec_rows)}</ul></div>"
         )
     if topics:
         topic_rows = []
         for t in topics:
-            t_title = " ".join(str(t.get("title") or "Thema").split())
+            t_title = " ".join(str(t.get("title") or topic_fallback).split())
             t_details = " ".join(str(t.get("details") or "").split())
             body_html = (
                 f"<strong class='wl-ink'>{escape(t_title)}:</strong> {escape(t_details)}"
@@ -535,18 +528,18 @@ def _render_html_summary_section(
             "<div style='margin-top:10px;'>"
             "<div class='wl-muted' style='font-size:13px;font-weight:600;"
             "color:#57534e;margin-bottom:6px;'>"
-            "Besprochene Themen &amp; Ergebnisse</div>"
-            f"<ul style='margin:0;padding-left:18px;'>{''.join(topic_rows)}</ul></div>"
+            f"{escape(i18n_t(lang, 'mail.topics_heading'))}</div>"
+            f"<ul style='margin:0;padding-inline-start:18px;'>{''.join(topic_rows)}</ul></div>"
         )
     if actions:
         action_rows = []
         for a in actions:
-            owner = " ".join(str(a.get("owner") or "Team").split()) or "Team"
+            owner = " ".join(str(a.get("owner") or owner_fallback).split()) or owner_fallback
             task = " ".join(str(a["task"]).split())
             due = " ".join(str(a.get("due") or "").split())
             due_html = (
                 f" <span class='wl-muted' style='color:#78716c;font-size:13px;'>"
-                f"(Fällig: {escape(due)})</span>"
+                f"{escape(i18n_t(lang, 'mail.due_label', due=due))}</span>"
                 if due
                 else ""
             )
@@ -560,20 +553,21 @@ def _render_html_summary_section(
     else:
         action_items_html = (
             "<div class='wl-muted' style='font-size:13px;line-height:1.5;color:#78716c;'>"
-            "Keine offenen Aufgaben vereinbart.</div>"
+            f"{escape(i18n_t(lang, 'mail.todo_empty'))}</div>"
         )
     summary_parts.append(
         "<div class='wl-rule-soft' style='margin-top:14px;padding-top:12px;"
         "border-top:1px solid #e7e5e4;'>"
         "<div class='wl-emerald-text' style='font-size:13px;font-weight:600;"
-        "color:#047857;margin-bottom:6px;'>To-Do-Liste</div>"
+        f"color:#047857;margin-bottom:6px;'>{escape(i18n_t(lang, 'mail.todo_heading'))}</div>"
         f"{action_items_html}</div>"
     )
     return (
         "<div class='wl-rule' style='padding-bottom:22px;margin-bottom:22px;"
         "border-bottom:1px solid #e7e5e4;'>"
         "<h2 class='wl-ink' style='margin:0 0 12px;font-size:16px;font-weight:600;"
-        "letter-spacing:-0.01em;color:#1c1917;'>Zusammenfassung &amp; Aufgaben</h2>"
+        f"letter-spacing:-0.01em;color:#1c1917;'>"
+        f"{escape(i18n_t(lang, 'mail.summary_and_actions_heading'))}</h2>"
         + "".join(summary_parts)
         + "</div>"
     )
@@ -586,13 +580,15 @@ def _render_html_transcript_section(
     time_origin_utc: str | None,
     inline_truncated: bool,
     is_internal: bool,
+    lang: str = "de",
 ) -> str:
     if not timeline_entries:
         turn_blocks = (
             "<p class='wl-muted' style='color:#78716c;font-size:14px;margin:0;'>"
-            "Keine gesprochenen Textsegmente im Aufzeichnungszeitraum erkannt.</p>"
+            f"{escape(i18n_t(lang, 'mail.transcript_empty'))}</p>"
         )
     else:
+        pause_label = escape(i18n_t(lang, "mail.pause_label"))
         blocks = []
         for item in timeline_entries:
             if item["kind"] == "pause":
@@ -607,7 +603,7 @@ def _render_html_transcript_section(
                 ts_range = (
                     f"{ts0} – {wall_clock_time_de(time_origin_utc, float(p_end))}"
                     if p_end is not None
-                    else f"ab {ts0}"
+                    else i18n_t(lang, "mail.pause_from", ts=ts0)
                 )
                 by = " ".join(str(pw.get("by") or pw.get("paused_by") or "").split())
                 who_html = f" · {escape(by)}" if by else ""
@@ -615,7 +611,7 @@ def _render_html_transcript_section(
                     "<div class='wl-warn' style='margin:10px 0;padding:8px 12px;"
                     "background:#fef3c7;border:1px solid #fde68a;border-radius:8px;"
                     "font-size:13px;color:#78350f;'>"
-                    f"<strong>Off-the-Record-Pause</strong> · {escape(ts_range)}{who_html}"
+                    f"<strong>{pause_label}</strong> · {escape(ts_range)}{who_html}"
                     "</div>"
                 )
             else:
@@ -631,12 +627,12 @@ def _render_html_transcript_section(
                     "<span class='wl-avatar' style='display:inline-block;width:22px;"
                     "height:22px;line-height:20px;text-align:center;border-radius:999px;"
                     "background:#fafaf9;border:1px solid #e7e5e4;color:#57534e;"
-                    "font-size:13px;font-weight:700;vertical-align:middle;margin-right:7px;'>"
+                    "font-size:13px;font-weight:700;vertical-align:middle;margin-inline-end:7px;'>"
                     f"{escape(initials[:1])}</span>"
                     "<span class='wl-ink' style='font-weight:600;font-size:14px;"
                     f"color:#1c1917;vertical-align:middle;'>{escape(turn['speaker'])}</span>"
                     "<span class='wl-ts' style='font-size:13px;color:#78716c;"
-                    "margin-left:8px;vertical-align:middle;"
+                    "margin-inline-start:8px;vertical-align:middle;"
                     "font-family:Liberation Mono,DejaVu Sans Mono,ui-monospace,monospace;'>"
                     f"{ts}</span>"
                     "</div>"
@@ -644,13 +640,12 @@ def _render_html_transcript_section(
                     f"color:#1c1917;'>{escape(turn['snippet'])}</div></div>"
                 )
         if inline_truncated:
-            trunc_text = (
-                "Vollständiges Wortprotokoll im angehängten Markdown-Dokument "
-                "(<code>.md</code>) oder in der interaktiven Web-Ansicht."
+            trunc_key = (
+                "mail.transcript_truncated_internal_html"
                 if is_internal
-                else "Vollständiges Wortprotokoll im angehängten Markdown-Dokument "
-                "(<code>.md</code>)."
+                else "mail.transcript_truncated_external_html"
             )
+            trunc_text = escape(i18n_t(lang, trunc_key)).format(md="<code>.md</code>")
             blocks.append(
                 "<div class='wl-muted' style='padding-top:12px;font-size:13px;"
                 f"color:#57534e;'>{trunc_text}</div>"
@@ -659,8 +654,8 @@ def _render_html_transcript_section(
     return (
         "<div style='margin-top:4px;'>"
         "<h2 class='wl-ink' style='margin:0 0 8px;font-size:16px;font-weight:600;"
-        "letter-spacing:-0.01em;color:#1c1917;'>Wortprotokoll</h2>"
-        f"{turn_blocks}</div>"
+        f"letter-spacing:-0.01em;color:#1c1917;'>{escape(i18n_t(lang, 'mail.transcript_heading'))}"
+        f"</h2>{turn_blocks}</div>"
     )
 
 
@@ -681,12 +676,21 @@ def _build_completed_bodies(
     source: str,
     tier: AttachmentTier,
     include_inline_transcript: bool = True,
+    lang: str = "de",
 ) -> tuple[str, str]:
+    loc = normalize_ui_locale(lang)
+    dir_attr = text_dir(loc)
+    end_align = "left" if is_rtl_locale(loc) else "right"
     total_speech_sec = sum(s["seconds"] for s in speakers)
     speech_summary = (
-        f"{format_duration_de(total_speech_sec)} ({len(speakers)} Sprecher)"
+        i18n_t(
+            loc,
+            "mail.speech_summary",
+            duration=format_duration_de(total_speech_sec),
+            count=len(speakers),
+        )
         if speakers
-        else "Audio erfasst (keine Sprachsegmente erkannt)"
+        else i18n_t(loc, "mail.speech_summary_empty")
     )
 
     summary_text = str(summary.get("summary") or "").strip() if isinstance(summary, dict) else ""
@@ -706,29 +710,31 @@ def _build_completed_bodies(
         if isinstance(a, dict) and str(a.get("task") or "").strip()
     ]
 
+    topic_fallback = i18n_t(loc, "mail.topic_fallback")
+    owner_fallback = i18n_t(loc, "mail.owner_fallback")
     plain_lines = [
-        f"WORTPROTOKOLL · {title}",
+        i18n_t(loc, "mail.plain_header", title=title),
         "=" * 68,
         "",
-        f"Plattform:    {human_provider}",
-        f"Termin:       {human_period}",
-        f"Sprechzeit:   {speech_summary}",
+        f"{i18n_t(loc, 'mail.label_platform'):<14}{human_provider}",
+        f"{i18n_t(loc, 'mail.label_period'):<14}{human_period}",
+        f"{i18n_t(loc, 'mail.label_speech'):<14}{speech_summary}",
     ]
     if is_internal and recording_ui_url:
-        plain_lines.append(f"Web-Ansicht:  {recording_ui_url}")
+        plain_lines.append(f"{i18n_t(loc, 'mail.label_web_view'):<14}{recording_ui_url}")
     if notices:
-        plain_lines.extend(["", "Hinweise zur Sitzung:"])
+        plain_lines.extend(["", i18n_t(loc, "mail.notices_heading_plain")])
         plain_lines.extend(f"• {note}" for note in notices)
 
     has_summary_content = bool(summary_text or decisions or topics or actions)
     if summary_text or decisions or topics:
-        plain_lines.extend(["", "ZUSAMMENFASSUNG", "-" * 68])
+        plain_lines.extend(["", i18n_t(loc, "mail.summary_heading_upper"), "-" * 68])
         if summary_text:
             plain_lines.append(summary_text)
         if decisions:
             if summary_text:
                 plain_lines.append("")
-            plain_lines.append("Entscheidungen:")
+            plain_lines.append(f"{i18n_t(loc, 'mail.decisions_heading')}:")
             plain_lines.extend(
                 f"• {' '.join(str(d['text']).split())}{_plain_ts_tag(d)}" for d in decisions
             )
@@ -736,7 +742,7 @@ def _build_completed_bodies(
             if summary_text or decisions:
                 plain_lines.append("")
             for t in topics:
-                t_title = " ".join(str(t.get("title") or "Thema").split())
+                t_title = " ".join(str(t.get("title") or topic_fallback).split())
                 t_details = " ".join(str(t.get("details") or "").split())
                 t_ts = _plain_ts_tag(t)
                 plain_lines.append(
@@ -744,19 +750,19 @@ def _build_completed_bodies(
                 )
 
     if has_summary_content:
-        plain_lines.extend(["", "TO-DO-LISTE", "-" * 68])
+        plain_lines.extend(["", i18n_t(loc, "mail.todo_heading_upper"), "-" * 68])
         if actions:
             for a in actions:
-                owner = " ".join(str(a.get("owner") or "Team").split()) or "Team"
+                owner = " ".join(str(a.get("owner") or owner_fallback).split()) or owner_fallback
                 task = " ".join(str(a["task"]).split())
                 due = " ".join(str(a.get("due") or "").split())
-                suffix = f" (Fällig: {due})" if due else ""
+                suffix = f" {i18n_t(loc, 'mail.due_label', due=due)}" if due else ""
                 plain_lines.append(f"[ ] {owner}: {task}{suffix}{_plain_ts_tag(a)}")
         else:
-            plain_lines.append("Keine offenen Aufgaben vereinbart.")
+            plain_lines.append(i18n_t(loc, "mail.todo_empty"))
 
     if speakers:
-        plain_lines.extend(["", "SPRECHERANTEILE", "-" * 68])
+        plain_lines.extend(["", i18n_t(loc, "mail.speakers_heading_upper"), "-" * 68])
         plain_lines.extend(
             f"• {sp['name']} — {sp['duration']} ({sp['share_pct']} %)" for sp in speakers
         )
@@ -772,13 +778,14 @@ def _build_completed_bodies(
                 time_origin_utc=time_origin_utc,
                 inline_truncated=inline_truncated,
                 is_internal=is_internal,
+                lang=loc,
             )
         )
 
     plain_attachment_note, html_attachment_note = _attachment_notes(
-        tier, is_internal=is_internal, recording_ui_url=recording_ui_url
+        tier, is_internal=is_internal, recording_ui_url=recording_ui_url, lang=loc
     )
-    provenance_text = _provenance_footer(source)
+    provenance_text = _provenance_footer(source, lang=loc)
     plain_lines.extend(["-" * 68, plain_attachment_note, "", provenance_text])
     plain_body = "\n".join(plain_lines).rstrip() + "\n"
 
@@ -791,11 +798,12 @@ def _build_completed_bodies(
             "<div class='wl-warn' style='background:#fef3c7;border:1px solid #fde68a;"
             "border-radius:8px;padding:12px 16px;margin-bottom:22px;color:#78350f;"
             "font-size:13px;line-height:1.55;'>"
-            "<strong style='display:block;margin-bottom:2px;'>Hinweis zur Sitzung</strong>"
+            "<strong style='display:block;margin-bottom:2px;'>"
+            f"{escape(i18n_t(loc, 'mail.notices_heading_html'))}</strong>"
             f"{items_html}</div>"
         )
 
-    summary_html = _render_html_summary_section(summary_text, decisions, topics, actions)
+    summary_html = _render_html_summary_section(summary_text, decisions, topics, actions, lang=loc)
 
     speakers_html = ""
     if speakers:
@@ -805,7 +813,7 @@ def _build_completed_bodies(
             "border='0' style='margin-bottom:4px;'><tr>"
             "<td class='wl-ink' style='font-size:13px;font-weight:600;color:#1c1917;'>"
             f"{escape(sp['name'])}</td>"
-            "<td align='right' class='wl-muted' style='font-size:13px;color:#78716c;"
+            f"<td align='{end_align}' class='wl-muted' style='font-size:13px;color:#78716c;"
             "font-family:Liberation Mono,DejaVu Sans Mono,ui-monospace,monospace;'>"
             f"{escape(sp['duration'])} · {sp['share_pct']}&nbsp;%</td>"
             "</tr></table>"
@@ -820,7 +828,8 @@ def _build_completed_bodies(
             "<div class='wl-rule' style='padding-bottom:16px;margin-bottom:22px;"
             "border-bottom:1px solid #e7e5e4;'>"
             "<h2 class='wl-ink' style='margin:0 0 12px;font-size:16px;font-weight:600;"
-            "letter-spacing:-0.01em;color:#1c1917;'>Sprecheranteile</h2>" + "".join(rows) + "</div>"
+            f"letter-spacing:-0.01em;color:#1c1917;'>"
+            f"{escape(i18n_t(loc, 'mail.speakers_heading'))}</h2>" + "".join(rows) + "</div>"
         )
 
     transcript_html = (
@@ -830,13 +839,15 @@ def _build_completed_bodies(
             time_origin_utc=time_origin_utc,
             inline_truncated=inline_truncated,
             is_internal=is_internal,
+            lang=loc,
         )
         if include_inline_transcript
         else ""
     )
 
+    slides_key = "mail.slide_singular" if keyframe_count == 1 else "mail.slide_plural"
     slides_meta = (
-        f" · {keyframe_count} {'Bildschirm-Folie' if keyframe_count == 1 else 'Bildschirm-Folien'}"
+        f" · {i18n_t(loc, slides_key, count=keyframe_count)}"
         if is_internal and keyframe_count > 0
         else ""
     )
@@ -845,15 +856,16 @@ def _build_completed_bodies(
         f"<a href='{escape(recording_ui_url)}' class='wl-cta' style='display:inline-block;"
         "background:#047857;color:#ffffff;text-decoration:none;font-weight:600;"
         "font-size:14px;padding:10px 18px;border-radius:999px;'>"
-        "Protokoll im Browser öffnen →</a>"
+        f"{escape(i18n_t(loc, 'mail.cta_open_browser'))}</a>"
         "</div>"
         if is_internal and recording_ui_url
         else ""
     )
 
     html_body = (
-        f"<!DOCTYPE html><html lang='de'><head>{_EMAIL_HEAD_STYLE}</head>"
-        "<body class='wl-body' style='margin:0;padding:28px 12px;background:#fafaf9;"
+        f"<!DOCTYPE html><html lang='{loc}' dir='{dir_attr}'><head>{_EMAIL_HEAD_STYLE}</head>"
+        f"<body dir='{dir_attr}' class='wl-body' "
+        "style='margin:0;padding:28px 12px;background:#fafaf9;"
         "font-family:system-ui,-apple-system,Liberation Sans,sans-serif;"
         "color:#1c1917;-webkit-font-smoothing:antialiased;'>"
         "<div class='wl-sheet' style='max-width:680px;margin:0 auto;background:#ffffff;"
@@ -864,7 +876,7 @@ def _build_completed_bodies(
         f"{_EMAIL_BRAND_MARK_HTML}"
         "<span class='wl-ink' style='font-size:14px;font-weight:700;color:#1c1917;"
         "vertical-align:middle;letter-spacing:-0.01em;'>Wortlaut.cloud</span>"
-        "</td><td align='right' valign='middle'>"
+        f"</td><td align='{end_align}' valign='middle'>"
         "<span class='wl-pill' style='display:inline-block;font-size:13px;font-weight:600;"
         "background:#fafaf9;border:1px solid #e7e5e4;color:#57534e;"
         f"padding:3px 10px;border-radius:999px;'>{escape(human_provider)}</span>"
@@ -917,11 +929,17 @@ def _assemble_tier_message(
     message["From"] = format_sender_header(settings.smtp_from)
     message["To"] = recipient_row.recipient_email
     message["Message-ID"] = recipient_row.message_id
+    loc = normalize_ui_locale(payload.lang or settings.default_locale)
     clean_title = " ".join(str(recording.title).split()) if recording.title else ""
     message["Subject"] = (
-        f"wortlaut · Wortprotokoll: {clean_title} ({payload.date_short})"
+        i18n_t(loc, "mail.subject_with_title", title=clean_title, date_short=payload.date_short)
         if clean_title
-        else f"wortlaut · Wortprotokoll ({payload.human_provider}, {payload.date_short})"
+        else i18n_t(
+            loc,
+            "mail.subject_no_title",
+            provider=payload.human_provider,
+            date_short=payload.date_short,
+        )
     )
 
     plain_body, html_body = _build_completed_bodies(
@@ -940,6 +958,7 @@ def _assemble_tier_message(
         source=recipient_row.source,
         tier=tier,
         include_inline_transcript=(tier == "raw"),
+        lang=loc,
     )
     message.set_content(plain_body)
     message.add_alternative(html_body, subtype="html")

@@ -7,7 +7,7 @@ import { Layout, LayoutContent } from '@astryxdesign/core/Layout';
 import { Text } from '@astryxdesign/core/Text';
 import { Token } from '@astryxdesign/core/Token';
 import { formatWallClockTime } from '../api';
-import { KEYFRAME_STRINGS, useI18n } from '../i18n';
+import { getKeyframeStrings, useI18n } from '../i18n';
 import type { RecordingKeyframe } from '../types';
 
 export interface KeyframePreviewModalProps {
@@ -38,7 +38,7 @@ export function KeyframePreviewModal({
   onConfirmDelete,
 }: KeyframePreviewModalProps) {
   const { lang, tr } = useI18n();
-  const kStr = KEYFRAME_STRINGS[lang];
+  const kStr = getKeyframeStrings(lang);
 
   return (
     <>

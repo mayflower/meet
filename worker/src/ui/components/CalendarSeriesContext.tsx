@@ -8,7 +8,7 @@ import { Text } from '@astryxdesign/core/Text';
 import { Token } from '@astryxdesign/core/Token';
 import { VStack } from '@astryxdesign/core/VStack';
 import { fetchCalendarEventPreviousContext } from '../api';
-import { type UiLang, useI18n } from '../i18n';
+import { translateStatic, type UiLang, useI18n } from '../i18n';
 import type { CalendarSyncedEventInfo, PreviousSeriesContext } from '../types';
 
 export function isPastCalendarSlot(
@@ -23,10 +23,12 @@ export function formatCalendarSkipReasonLabel(
   lang: UiLang
 ): string | null {
   if (ev.auto_record || !ev.skip_reason) return null;
-  if (ev.skip_reason === 'private') return lang === 'en' ? 'Private' : 'Privat';
+  if (ev.skip_reason === 'private') {
+    return translateStatic('Privat', 'Private', undefined, lang);
+  }
   if (ev.skip_reason === 'one_on_one') return '1:1';
   if (ev.skip_reason === 'series_muted') {
-    return lang === 'en' ? 'Series off' : 'Serie aus';
+    return translateStatic('Serie aus', 'Series off', undefined, lang);
   }
   return null;
 }
@@ -254,7 +256,7 @@ export function PreviousSeriesContextCard({
                 <Text type="supporting" weight="semibold" color="primary">
                   {tr('Entscheidungen', 'Decisions')}
                 </Text>
-                <ul className="list-disc pl-5 space-y-1 text-[13px] text-[var(--color-text-secondary)]">
+                <ul className="list-disc ps-5 space-y-1 text-[13px] text-[var(--color-text-secondary)]">
                   {context.decisions.map((d, idx) => (
                     <li key={`${d.text}-${idx}`}>{d.text}</li>
                   ))}
@@ -266,7 +268,7 @@ export function PreviousSeriesContextCard({
                 <Text type="supporting" weight="semibold" color="primary">
                   {tr('Aufgaben', 'Action items')}
                 </Text>
-                <ul className="list-disc pl-5 space-y-1 text-[13px] text-[var(--color-text-secondary)]">
+                <ul className="list-disc ps-5 space-y-1 text-[13px] text-[var(--color-text-secondary)]">
                   {context.action_items.map((item, idx) => (
                     <li key={`${item.owner}-${item.task}-${idx}`}>
                       {item.owner && (
@@ -276,7 +278,7 @@ export function PreviousSeriesContextCard({
                       )}
                       <span>{item.task}</span>
                       {item.due && (
-                        <span className="ml-1.5 text-[12px] text-[var(--color-text-secondary)]">
+                        <span className="ms-1.5 text-[12px] text-[var(--color-text-secondary)]">
                           ({item.due})
                         </span>
                       )}

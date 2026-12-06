@@ -89,12 +89,12 @@ export function MeetingStatusBanners({
   onReconnectCalendar,
   onOpenCalendar,
 }: MeetingStatusBannersProps) {
-  const { lang, tr } = useI18n();
+  const { tr } = useI18n();
   const live = recording.live_status;
-  const localizedReasonTitle = reason
-    ? (lang === 'en' ? REASON_TITLES_EN[reason] : REASON_TITLES_DE[reason]) ||
-      tr('Sitzungshinweis', 'Session notice')
-    : tr('Sitzungshinweis', 'Session notice');
+  const localizedReasonTitle =
+    reason && REASON_TITLES_EN[reason]
+      ? tr(REASON_TITLES_DE[reason] || REASON_TITLES_EN[reason], REASON_TITLES_EN[reason])
+      : tr('Sitzungshinweis', 'Session notice');
 
   const reconnectProvider: 'google' | 'microsoft' | null =
     transcript.calendar_link_provider === 'google' ||
@@ -135,8 +135,9 @@ export function MeetingStatusBanners({
           status="info"
           container="card"
           title={tr(
-            `„${botName}“ tritt dem Meeting bei…`,
-            `“${botName}” is joining the meeting…`
+            '„{botName}“ tritt dem Meeting bei…',
+            '“{botName}” is joining the meeting…',
+            { botName }
           )}
           description={tr(
             'Falls ein Warteraum aktiv ist, lassen Sie den Zuhörer bitte im Meeting-Fenster zu.',
@@ -150,13 +151,13 @@ export function MeetingStatusBanners({
           status="warning"
           container="card"
           title={tr(
-            `Warteraum aktiv: Bitte „${botName}“ jetzt im Meeting zulassen`,
-            `Waiting room active: Please admit “${botName}” in the meeting`
+            'Warteraum aktiv: Bitte „{botName}“ jetzt im Meeting zulassen',
+            'Waiting room active: Please admit “{botName}” in the meeting',
+            { botName }
           )}
-          description={tr(
-            `Timeout nach ${Math.round(lobbyTimeoutSeconds / 60)} Min.`,
-            `Timeout after ${Math.round(lobbyTimeoutSeconds / 60)} min.`
-          )}
+          description={tr('Timeout nach {minutes} Min.', 'Timeout after {minutes} min.', {
+            minutes: Math.round(lobbyTimeoutSeconds / 60),
+          })}
         />
       )}
 
@@ -213,8 +214,13 @@ export function MeetingStatusBanners({
                         'Type "#resume" in the meeting chat to continue recording.'
                       )
                     : tr(
-                        `Audiospuren zugeordnet: ${live.bound_named_receivers ?? 0}/${live.total_receivers ?? 0} · Sprache: ${formatDurationHuman(live.active_audio_seconds || 0)} · Chat: „no“ (Opt-out), „#pause“ (Pause)`,
-                        `Bound audio tracks: ${live.bound_named_receivers ?? 0}/${live.total_receivers ?? 0} · Speech: ${formatDurationHuman(live.active_audio_seconds || 0)} · Chat: “no” (opt-out), “#pause” (pause)`
+                        'Audiospuren zugeordnet: {bound}/{total} · Sprache: {speech} · Chat: „no“ (Opt-out), „#pause“ (Pause)',
+                        'Bound audio tracks: {bound}/{total} · Speech: {speech} · Chat: “no” (opt-out), “#pause” (pause)',
+                        {
+                          bound: live.bound_named_receivers ?? 0,
+                          total: live.total_receivers ?? 0,
+                          speech: formatDurationHuman(live.active_audio_seconds || 0),
+                        }
                       )}
                 </Text>
               </VStack>

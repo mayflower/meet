@@ -1,0 +1,242 @@
+{
+  "failure_reasons": {
+    "lobby_timeout": "Hết thời gian chờ ở phòng chờ (trợ lý không được duyệt vào)",
+    "admission_denied": "Yêu cầu tham gia bị người chủ trì hoặc nhà cung cấp từ chối",
+    "prejoin_denied": "Nhà cung cấp từ chối tham gia cuộc họp trước khi vào phòng",
+    "human_verification_required": "Google Meet yêu cầu xác minh con người / CAPTCHA",
+    "consent_required": "Hộp thoại đồng ý trong cuộc họp đang chặn tự động tham gia",
+    "teams_auth_required": "Microsoft Teams yêu cầu đăng nhập tài khoản (không cho phép khách)",
+    "teams_verification_required": "Microsoft Teams yêu cầu mã xác minh",
+    "teams_prejoin_timeout": "Trang tham gia Microsoft Teams không tải kịp thời gian",
+    "zoom_auth_required": "Zoom yêu cầu đăng nhập tài khoản hoặc đăng ký email (không cho phép khách ẩn danh)",
+    "zoom_passcode_required": "Zoom yêu cầu mật mã cuộc họp (thiếu hoặc không hợp lệ)",
+    "zoom_web_client_disabled": "Người chủ trì đã tắt tham gia qua trình duyệt web Zoom",
+    "zoom_prejoin_timeout": "Trang tham gia Zoom không tải kịp thời gian",
+    "auth_session_missing": "Phiên đăng nhập bị thiếu hoặc đã hết hạn",
+    "join_button_missing": "Không tìm thấy nút tham gia trên trang cuộc họp",
+    "guest_name_missing": "Không có ô nhập tên khách trên trang cuộc họp",
+    "guest_name_input_failed": "Không thể nhập tên hiển thị của khách",
+    "meeting_not_found": "Không tìm thấy cuộc họp tại nhà cung cấp",
+    "missed": "Khung giờ cuộc họp đã qua trước khi bắt đầu",
+    "removed": "Cuộc họp đã kết thúc phiên tham gia (kết thúc cho tất cả hoặc trợ lý bị mời ra)",
+    "room_empty": "Phòng họp trống hoặc im lặng trong 5 phút (tự động rời phòng)",
+    "worker_failed": "Tiến trình worker dừng đột ngột",
+    "worker_startup_failed": "Khởi động trình duyệt trong worker thất bại"
+  },
+  "privacy": {
+    "page_title": "Quyền riêng tư & Minh bạch – {assistant_name}",
+    "open_ui_btn": "Mở giao diện web →",
+    "language_label": "Ngôn ngữ",
+    "hero_title": "Thông báo Quyền riêng tư & Minh bạch ({assistant_name})",
+    "hero_subtitle": "Thông tin cho người tham gia về việc ghi chép cuộc họp tự động trên Google Meet, Microsoft Teams, Zoom và Cisco Webex.",
+    "sec1_heading": "1. Vì sao {assistant_name} tham gia cuộc họp này?",
+    "sec1_body": "Trợ lý {assistant_name_strong} được một người tham gia mời vào để tạo bản ghi chép văn bản phân tách theo từng người nói. Khi vào phòng, trợ lý sẽ tự giới thiệu trong khung chat, nêu tên người mời và chia sẻ liên kết tới thông báo này.",
+    "asr_local_parakeet": "mô hình Parakeet TDT v3 ONNX cục bộ",
+    "asr_local_qwen3": "mô hình Qwen3-ASR cục bộ",
+    "asr_local_generic": "mô hình nhận dạng giọng nói cục bộ",
+    "ai_pill_local": "100% tự lưu trữ · Không truyền dữ liệu lên đám mây ngoài",
+    "ai_card_title_local": "Không sử dụng AI đám mây bên ngoài",
+    "ai_card_body_local": "Thu âm và nhận dạng giọng nói chạy hoàn toàn trên hạ tầng tự lưu trữ với {asr_local}. Không có dữ liệu âm thanh hay bản ghi nào được gửi lên đám mây bên thứ ba.",
+    "ai_pill_query": "ASR tự lưu trữ · Mở rộng từ khóa tìm kiếm bên ngoài",
+    "ai_card_title_query": "Nhận dạng giọng nói cục bộ & AI chỉ cho truy vấn tìm kiếm",
+    "ai_card_body_query": "Thu âm, nhận dạng giọng nói{asr_model} và lưu trữ biên bản đều chạy trên hạ tầng tự lưu trữ. Chỉ các truy vấn tìm kiếm MCP ngắn và thuật ngữ từ điển đang bật (không bao giờ gửi âm thanh hay nội dung biên bản) mới được gửi đến điểm cuối tương thích OpenAI đã cấu hình.",
+    "ai_pill_external": "ASR tự lưu trữ · Đang bật điểm cuối AI bên ngoài đã cấu hình",
+    "ai_card_title_external": "Nhận dạng giọng nói cục bộ & điểm cuối AI đã cấu hình",
+    "ai_card_body_external": "Thu âm và nhận dạng giọng nói{asr_model} chạy trên hạ tầng tự lưu trữ. Đối với tóm tắt sau cuộc họp, hỏi đáp tương tác trên biên bản và trích xuất chữ trên slide, câu hỏi cùng trích đoạn phù hợp và ảnh chụp slide tĩnh (loại trừ người đã opt-out và khoảng #pause) được gửi tới điểm cuối tương thích OpenAI do quản trị viên cấu hình.",
+    "ai_card_body_external_with_query": "Thu âm và nhận dạng giọng nói{asr_model} chạy trên hạ tầng tự lưu trữ. Đối với tóm tắt sau cuộc họp, hỏi đáp tương tác trên biên bản, trích xuất chữ trên slide và mở rộng từ khóa tìm kiếm, câu hỏi cùng trích đoạn phù hợp và ảnh chụp slide tĩnh (loại trừ người đã opt-out và khoảng #pause) được gửi tới điểm cuối tương thích OpenAI do quản trị viên cấu hình.",
+    "video_title_keyframes": "Không dấu vân giọng & Không quay video camera",
+    "video_body_keyframes": "Camera của người tham gia và video liên tục không bao giờ được ghi lại; chỉ chụp các ảnh tĩnh ổn định (keyframe) khi có chia sẻ màn hình để giữ ngữ cảnh slide và sơ đồ. Việc gắn nhãn người nói chỉ dựa trên kênh WebRTC tách biệt — tuyệt đối không dùng sinh trắc học giọng nói.",
+    "video_title_no_keyframes": "Không dấu vân giọng & Không ghi hình",
+    "video_body_no_keyframes": "Không ghi hình camera hay chia sẻ màn hình. Việc gắn nhãn người nói chỉ dựa trên kênh WebRTC tách biệt — tuyệt đối không dùng sinh trắc học giọng nói.",
+    "sec2_heading": "2. Kiểm soát truy cập & Tự động xóa dữ liệu",
+    "access_label": "Quyền xem biên bản:",
+    "access_body": "Mặc định chỉ người mời và khách mời lịch đã xác nhận (cùng người có liên kết chỉ đọc được chia sẻ rõ ràng) mới có thể xem bản ghi.",
+    "email_label": "Gửi biên bản qua email:",
+    "email_body": "Khi bật gửi email trên hệ thống này, người mời sẽ nhận một email biên bản duy nhất sau khi phiên âm xong. Người nhận nội bộ nhận liên kết giao diện web có đăng nhập bảo vệ (không nhúng token); email bên ngoài không chứa liên kết web.",
+    "raw_audio_label": "Âm thanh thô:",
+    "raw_audio_body": "Các đoạn PCM tạm theo từng người nói chỉ dùng cho việc phiên âm bất đồng bộ và được tự động xóa sau {audio_hours_strong}.",
+    "audio_hours_unit": "{hours} giờ",
+    "transcript_days_unit": "{days} ngày",
+    "retention_keyframes_label": "Bản ghi, ảnh chụp màn hình & tệp xuất:",
+    "retention_keyframes_body": "Bản ghi hoàn chỉnh và ảnh chụp màn hình tự động hết hạn sau {transcript_days_strong} và có thể xóa ngay bất cứ lúc nào.",
+    "retention_no_keyframes_label": "Bản ghi & tệp xuất:",
+    "retention_no_keyframes_body": "Bản ghi hoàn chỉnh tự động hết hạn sau {transcript_days_strong} và có thể xóa ngay bất cứ lúc nào.",
+    "sec3_heading": "3. Tự từ chối trong chat & Dừng ghi cuộc họp",
+    "optout_label": "Chỉ loại trừ phát biểu của riêng bạn (Chat Opt-out):",
+    "optout_intro": "Chỉ cần gõ {kbd_no} hoặc {kbd_opt_out} vào khung chat cuộc họp bất kỳ lúc nào trong cuộc gọi.",
+    "optout_effect_keyframes": "{assistant_name} sẽ lập tức loại bỏ kênh âm thanh và màn hình chia sẻ của bạn, đồng thời xóa sạch mọi phát biểu và ảnh chụp màn hình của bạn đã thu trước đó trong khi vẫn tiếp tục ghi cho những người khác.",
+    "optout_effect_no_keyframes": "{assistant_name} sẽ lập tức loại bỏ kênh âm thanh của bạn, đồng thời xóa sạch mọi phát biểu của bạn đã thu trước đó trong khi vẫn tiếp tục ghi cho những người khác.",
+    "pause_label": "Tạm dừng ngoài biên bản (Off the record):",
+    "pause_body": "Gõ {kbd_pause} trong chat để tạm dừng ngay việc thu âm thanh và màn hình (ô video hiển thị “OFF THE RECORD” và bỏ dữ liệu trong bộ nhớ) cho tới khi gõ {kbd_resume}.",
+    "stop_label": "Dừng toàn bộ bản ghi:",
+    "stop_body": "Xóa {assistant_name_strong} khỏi danh sách người tham gia hoặc hủy/xóa bản ghi trong {ui_link}.",
+    "ui_link_text": "wortlaut Web-UI"
+  },
+  "oauth": {
+    "consent_title": "Cấp quyền truy cập MCP – {assistant_name}",
+    "consent_heading": "Kết nối {client_name} với {assistant_name}?",
+    "consent_subtitle": "Ứng dụng AI / MCP này đang yêu cầu quyền truy cập xác thực vào các cuộc họp của bạn.",
+    "signed_in_label": "Đã đăng nhập với",
+    "callback_label": "URL gọi lại của ứng dụng",
+    "read_title": "Đọc cuộc họp, bản ghi người nói & lịch (mcp:read)",
+    "read_desc": "Tìm kiếm các bản ghi có quyền xem và đọc bản ghi nguyên văn, tóm tắt, tệp xuất cùng sự kiện lịch sắp tới.",
+    "write_title": "Lên lịch ghi & chỉnh sửa biên bản (mcp:write)",
+    "write_desc": "Bắt đầu hoặc hủy ghi, cập nhật tên người nói/từ điển, tạo tóm tắt và bật/tắt tự động ghi theo lịch.",
+    "token_label": "Khóa API hệ thống hoặc token phiên",
+    "token_placeholder": "Dán WORTLAUT_API_TOKEN (OIDC chưa bật trên hệ thống này)",
+    "allow_label": "Cấp quyền ứng dụng",
+    "deny_label": "Hủy",
+    "revoke_hint": "Bạn có thể xem và thu hồi các ứng dụng MCP đã kết nối bất cứ lúc nào trong wortlaut Web-UI tại mục “MCP & AI Clients”.",
+    "invalid_token_error": "Khóa API hoặc token phiên không hợp lệ.",
+    "chooser_title": "Đăng nhập – {assistant_name}",
+    "chooser_heading": "Đăng nhập để kết nối {client_name}",
+    "chooser_subtitle": "Chọn nhà cung cấp danh tính để tiếp tục.",
+    "sign_in_with": "Đăng nhập bằng {provider_label}"
+  },
+  "mail": {
+    "subject_with_title": "wortlaut · Biên bản: {title} ({date_short})",
+    "subject_no_title": "wortlaut · Biên bản ({provider}, {date_short})",
+    "fallback_title": "Cuộc họp ({provider})",
+    "speaker_fallback": "Người nói",
+    "topic_fallback": "Chủ đề",
+    "owner_fallback": "Nhóm",
+    "notice_capture_anomaly": "Phát hiện có người tham gia trong phòng nhưng không nhận được gói âm thanh thoại nào (có thể gặp sự cố thu âm).",
+    "notice_audio_gaps": "Đã xảy ra các khoảng gián đoạn âm thanh ngắn trong khi ghi.",
+    "notice_failed_asr": "Một số đoạn âm thanh không thể phiên âm hoàn chỉnh.",
+    "provenance_result_recipient": "Bạn nhận được email này vì là người nhận biên bản được cấu hình của hệ thống wortlaut này.",
+    "provenance_inviter": "Bạn nhận được email này vì đã lên lịch wortlaut cho cuộc họp này.",
+    "attach_raw_plain": "Tệp đính kèm: Markdown (.md), Văn bản (.txt), Phụ đề (.vtt), Dữ liệu thô (.json)",
+    "attach_raw_html_label": "Tệp đính kèm:",
+    "attach_raw_html_body": "Biên bản Markdown ({md}), bản ghi văn bản ({txt}), phụ đề ({vtt}) và siêu dữ liệu có cấu trúc ({json}).",
+    "attach_zip_plain": "Tệp đính kèm: Cả bốn bản xuất đầy đủ (.md, .txt, .vtt, .json) được đóng gói trong tệp ZIP.",
+    "attach_zip_html_body": "Cả bốn bản xuất đầy đủ ({md}, {txt}, {vtt}, {json}) được đóng gói trong tệp đính kèm ZIP.",
+    "attach_limit_html_label": "Lưu ý về tệp đính kèm:",
+    "attach_limit_internal_plain": "Các bản xuất đầy đủ vượt quá giới hạn dung lượng đính kèm. Mở biên bản đầy đủ trên giao diện web:\n{url}",
+    "attach_limit_internal_html": "Các bản xuất đầy đủ vượt quá giới hạn dung lượng nên không được đính kèm. Mở biên bản đầy đủ bằng nút phía trên trong giao diện web.",
+    "attach_limit_external": "Các bản xuất đầy đủ vượt quá giới hạn dung lượng nên không được đính kèm. Vui lòng liên hệ người tổ chức cuộc họp nếu cần.",
+    "transcript_heading_upper": "BẢN GHI NGUYÊN VĂN",
+    "transcript_heading": "Bản ghi nguyên văn",
+    "transcript_empty": "Không phát hiện đoạn lời nói nào trong thời gian ghi.",
+    "pause_from": "từ {ts}",
+    "pause_label": "Tạm dừng ngoài biên bản",
+    "transcript_truncated_internal_plain": "… Bản ghi đầy đủ có trong tệp Markdown đính kèm (.md) và trên giao diện web.",
+    "transcript_truncated_external_plain": "… Bản ghi đầy đủ có trong tệp Markdown đính kèm (.md).",
+    "transcript_truncated_internal_html": "Bản ghi đầy đủ trong tệp Markdown đính kèm ({md}) hoặc giao diện web tương tác.",
+    "transcript_truncated_external_html": "Bản ghi đầy đủ trong tệp Markdown đính kèm ({md}).",
+    "summary_and_actions_heading": "Tóm tắt & Việc cần làm",
+    "summary_heading_upper": "TÓM TẮT",
+    "decisions_heading": "Quyết định",
+    "topics_heading": "Chủ đề & Kết quả",
+    "due_label": "(Hạn: {due})",
+    "todo_heading": "Việc cần làm",
+    "todo_heading_upper": "VIỆC CẦN LÀM",
+    "todo_empty": "Không có việc cần làm mở nào được thống nhất.",
+    "speakers_heading": "Tỷ lệ phát biểu",
+    "speakers_heading_upper": "TỶ LỆ PHÁT BIỂU",
+    "speech_summary": "{duration} ({count} người nói)",
+    "speech_summary_empty": "Đã thu âm (không phát hiện đoạn thoại)",
+    "plain_header": "BIÊN BẢN · {title}",
+    "label_platform": "Nền tảng:",
+    "label_period": "Thời gian:",
+    "label_speech": "Thời lượng nói:",
+    "label_web_view": "Xem trên web:",
+    "notices_heading_plain": "Ghi chú phiên:",
+    "notices_heading_html": "Thông báo phiên",
+    "slide_singular": "{count} slide chia sẻ",
+    "slide_plural": "{count} slide chia sẻ",
+    "cta_open_browser": "Mở biên bản trên trình duyệt →"
+  },
+  "chat_intro": {
+    "default_inviter": "một người tham gia",
+    "with_keyframes": "{bot_label} ({who}) đang ghi chép cuộc gọi này (+ ảnh slide, không camera). Chat: \"no\" / \"opt out\" | #pause / #resume. Thông tin: {privacy_url}",
+    "without_keyframes": "{bot_label} ({who}) đang ghi chép cuộc gọi này. Chat: \"no\" / \"opt out\" | #pause / #resume. Thông tin: {privacy_url}"
+  },
+  "live_transcript": {
+    "share_audio": "Chia sẻ màn hình",
+    "participant": "Người tham gia"
+  },
+  "templates": {
+    "default": {
+      "name": "Biên bản tiêu chuẩn",
+      "when_to_use": "Các cuộc họp thông thường không theo mẫu riêng — các khối chủ đề tự do kèm quyết định và đầu việc.",
+      "summary_guidance": "",
+      "sections": []
+    },
+    "scrum_daily": {
+      "name": "Scrum Daily",
+      "when_to_use": "Họp đứng hằng ngày ngắn gọn gồm tiến độ từng người, vướng mắc và chủ đề gác lại.",
+      "summary_guidance": "Tóm tắt tiến độ sprint, các vướng mắc trọng yếu và ưu tiên hàng đầu hôm nay trong 2–3 câu ngắn gọn.",
+      "sections": [
+        {
+          "title": "Trạng thái & Tiến độ",
+          "instruction": "Tóm tắt công việc đã xong và trọng tâm tiếp theo của từng người nói, kèm mã ticket hoặc PR được nhắc tới."
+        },
+        {
+          "title": "Vướng mắc & Phụ thuộc",
+          "instruction": "Liệt kê mọi vướng mắc, review đang chờ, lỗi môi trường hoặc phụ thuộc bên ngoài cùng người bị ảnh hưởng."
+        },
+        {
+          "title": "Chủ đề gác lại & Theo dõi",
+          "instruction": "Ghi lại các chủ đề được chủ động tách khỏi buổi daily để thảo luận sâu hơn sau."
+        }
+      ]
+    },
+    "architecture_review": {
+      "name": "Đánh giá kiến trúc",
+      "when_to_use": "Buổi rà soát thiết kế kỹ thuật, RFC hoặc kiến trúc xoay quanh bối cảnh, đánh đổi và rủi ro.",
+      "summary_guidance": "Tóm tắt ngắn gọn bài toán kiến trúc, hướng thiết kế được chọn và các đánh đổi chính.",
+      "sections": [
+        {
+          "title": "Bối cảnh & Mục tiêu",
+          "instruction": "Mô tả vấn đề kỹ thuật, các dịch vụ/thành phần bị ảnh hưởng và yêu cầu hay ràng buộc chính."
+        },
+        {
+          "title": "Phương án & Đánh đổi",
+          "instruction": "So sánh các phương án thiết kế đã thảo luận kèm ưu/nhược điểm (hiệu năng, vận hành, chi phí, bảo mật)."
+        },
+        {
+          "title": "Rủi ro & Câu hỏi mở",
+          "instruction": "Ghi nhận các rủi ro kỹ thuật chưa giải quyết, trường hợp biên khi chuyển đổi và câu hỏi cần xác minh."
+        }
+      ]
+    },
+    "customer_discovery": {
+      "name": "Trao đổi khách hàng",
+      "when_to_use": "Cuộc gọi tìm hiểu nhu cầu, thu thập yêu cầu hoặc phản hồi sản phẩm tập trung vào nhu cầu, băn khoăn và bước tiếp theo.",
+      "summary_guidance": "Tóm tắt ngắn gọn bối cảnh khách hàng, các yêu cầu quan trọng nhất và kết quả cụ thể của buổi trao đổi.",
+      "sections": [
+        {
+          "title": "Bối cảnh & Yêu cầu khách hàng",
+          "instruction": "Ghi lại hiện trạng của khách hàng, kịch bản sử dụng chính, mức ưu tiên và tính năng mong muốn."
+        },
+        {
+          "title": "Điểm nghẽn & Băn khoăn",
+          "instruction": "Ghi nhận khó khăn với công cụ hiện tại, lo ngại (bảo mật, tuân thủ, tích hợp, ngân sách) và câu hỏi mở."
+        },
+        {
+          "title": "Tiến độ & Bước tiếp theo",
+          "instruction": "Ghi chú mốc thời gian nêu ra, các bên liên quan và buổi demo, đề xuất hoặc đánh giá đã thống nhất."
+        }
+      ]
+    },
+    "retrospective": {
+      "name": "Họp rút kinh nghiệm",
+      "when_to_use": "Buổi hồi cứu sprint hoặc dự án đánh giá điểm tốt, điểm vướng và cải tiến quy trình cụ thể.",
+      "summary_guidance": "Tóm tắt bài học chính, vướng mắc lặp lại và các cam kết cải tiến hàng đầu.",
+      "sections": [
+        {
+          "title": "Điều làm tốt",
+          "instruction": "Tóm tắt kết quả tích cực, cách làm hiệu quả và thành công của nhóm."
+        },
+        {
+          "title": "Điều cần cải thiện",
+          "instruction": "Liệt kê khách quan nút thắt quy trình, điểm ma sát và nguyên nhân gốc rễ."
+        },
+        {
+          "title": "Thử nghiệm & Cải tiến",
+          "instruction": "Ghi lại các thay đổi quy trình hoặc thử nghiệm đã thống nhất cho chu kỳ tới."
+        }
+      ]
+    }
+  }
+}

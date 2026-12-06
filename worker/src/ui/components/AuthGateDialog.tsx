@@ -57,7 +57,7 @@ export function AuthProviderIcon({ provider }: { provider: AuthProviderId }) {
 
 export function formatAuthProviderLabel(
   provider: AuthProviderOption,
-  tr: (de: string, en: string) => string,
+  tr: (de: string, en: string, vars?: Record<string, string | number>) => string,
   renew = false
 ): string {
   if (renew) {
@@ -82,7 +82,9 @@ export function formatAuthProviderLabel(
     return tr('Mit Microsoft (Entra ID) anmelden', 'Sign in with Microsoft (Entra ID)');
   }
   if (provider.label && provider.label !== 'SSO (OIDC)') {
-    return tr(`Mit ${provider.label} anmelden`, `Sign in with ${provider.label}`);
+    return tr('Mit {provider} anmelden', 'Sign in with {provider}', {
+      provider: provider.label,
+    });
   }
   return tr('Mit SSO anmelden', 'Sign in with SSO');
 }

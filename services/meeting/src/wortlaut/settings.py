@@ -10,7 +10,7 @@ from cryptography.hazmat.primitives.kdf.hkdf import HKDF
 from pydantic import Field, SecretStr, field_validator
 from pydantic_settings import BaseSettings, NoDecode, SettingsConfigDict
 
-from wortlaut.languages import normalize_asr_language
+from wortlaut.languages import UiLocale, normalize_asr_language, normalize_ui_locale
 
 
 class Settings(BaseSettings):
@@ -84,7 +84,7 @@ class Settings(BaseSettings):
     mail_attachment_limit_bytes: int = Field(default=10 * 1024**2, ge=1)
     mail_max_attempts: int = Field(default=3, ge=1)
     assistant_name: str = "wortlaut"
-    default_locale: Literal["de", "en"] = "de"
+    default_locale: UiLocale = "de"
     enable_chat_intro: bool = True
     enable_keyframes: bool = True
     redact_keyframe_faces: bool = True
@@ -180,6 +180,13 @@ class Settings(BaseSettings):
             if self.openai_chat_configured()
             else self.ollama_timeout_seconds
         )
+
+    @field_validator("default_locale", mode="before")
+    @classmethod
+    def _parse_default_locale(cls, value):
+        if value is None or str(value).strip() == "":
+            return "de"
+        return normalize_ui_locale(str(value), strict=True)
 
     @field_validator("asr_languages", mode="before")
     @classmethod

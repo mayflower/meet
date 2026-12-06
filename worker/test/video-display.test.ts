@@ -371,6 +371,71 @@ test('video tile trust gating & localization across Google Meet, Microsoft Teams
       await page.evaluate(() => window.wortlautVideoTile?.stop());
       await ctx.close();
     }
+
+    // 3. Verify Arabic RTL ('ar') and Japanese CJK ('ja') rendering + bottom-left nameplate safe zone (x < 520, y > 620)
+    for (const extraCase of [
+      {
+        provider: 'google_meet' as const,
+        url: 'https://meet.google.com/abc-defg-hij',
+        locale: 'ar',
+        sampleText: 'مرحباً بالجميع في اجتماع مراجعة البنية التقنية اليوم.',
+        expectedPausedPrefix: 'خارج التسجيل',
+      },
+      {
+        provider: 'google_meet' as const,
+        url: 'https://meet.google.com/abc-defg-hij',
+        locale: 'ja',
+        sampleText: '木曜日のリリースに向けて、残りの課題を順番に確認しましょう。',
+        expectedPausedPrefix: 'オフレコ',
+      },
+    ]) {
+      const ctx = await browser.newContext();
+      const page = await ctx.newPage();
+      await page.route('**/*', (route) =>
+        route.fulfill({contentType: 'text/html', body: '<!doctype html><html><body>trusted</body></html>'}),
+      );
+      const update = await installVideoTile(page, extraCase.provider, extraCase.url, {
+        locale: extraCase.locale,
+        invitedBy: 'Alex',
+        meetingTitle: 'Sprint Sync',
+      });
+      await page.goto(extraCase.url);
+      await update({
+        participation: 'capturing',
+        segments: [{speaker: 'Alice', text: extraCase.sampleText, start: 18}],
+      });
+      const metrics = await page.evaluate(() => {
+        const tile = window.wortlautVideoTile!;
+        const ctx2d = tile.canvas.getContext('2d')!;
+        // Quote strip area (y: 495..595) should contain rendered glyphs
+        const quoteData = ctx2d.getImageData(84, 495, 1112, 100).data;
+        let quoteInk = 0;
+        for (let i = 0; i < quoteData.length; i += 16) {
+          if (quoteData[i] > 110 || quoteData[i + 1] > 110 || quoteData[i + 2] > 110) quoteInk += 1;
+        }
+        // Bottom-left provider nameplate safe zone (x < 520, y > 620) must remain clear background
+        const safeData = ctx2d.getImageData(0, 624, 520, 96).data;
+        let safeZoneBright = 0;
+        for (let i = 0; i < safeData.length; i += 16) {
+          if (safeData[i] > 50 || safeData[i + 1] > 50 || safeData[i + 2] > 50) safeZoneBright += 1;
+        }
+        return {quoteInk, safeZoneBright, snap: tile.getSnapshot()};
+      });
+      assert.ok(metrics.quoteInk > 20, `Expected visible quote ink for ${extraCase.locale}`);
+      assert.equal(
+        metrics.safeZoneBright,
+        0,
+        `Expected clear bottom-left nameplate safe zone (x<520, y>620) for ${extraCase.locale}`,
+      );
+      await update({paused: true});
+      const pausedSnap = await page.evaluate(() => window.wortlautVideoTile?.getSnapshot());
+      assert.ok(
+        pausedSnap?.lastRenderedText.startsWith(extraCase.expectedPausedPrefix),
+        `Expected localized paused headline for ${extraCase.locale}, got: ${pausedSnap?.lastRenderedText}`,
+      );
+      await page.evaluate(() => window.wortlautVideoTile?.stop());
+      await ctx.close();
+    }
   } finally {
     await browser.close();
   }

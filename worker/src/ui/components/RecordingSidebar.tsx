@@ -143,7 +143,7 @@ export function RecordingSidebar({
 }: RecordingSidebarProps) {
   const { lang, localeTag, tr } = useI18n();
   const instance = getInstanceInfo();
-  const failureReasons = getFailureReasons();
+  const failureReasons = getFailureReasons(lang);
   const urlWrapRef = useRef<HTMLDivElement | null>(null);
 
   const [meetingUrl, setMeetingUrl] = useState('');
@@ -386,7 +386,7 @@ export function RecordingSidebar({
                 e.stopPropagation();
                 onSelectRecording(row.id);
               }}
-              className="text-left font-semibold text-[14px] text-[var(--color-text-primary)] wl-hover-accent wl-break-anywhere cursor-pointer transition-colors"
+              className="text-start font-semibold text-[14px] text-[var(--color-text-primary)] wl-hover-accent wl-break-anywhere cursor-pointer transition-colors"
             >
               {formatRecordingTitle(row)}
             </button>
@@ -734,8 +734,9 @@ export function RecordingSidebar({
                       </HStack>
                       <Text type="supporting" color="secondary">
                         {tr(
-                          `„${formatBotDisplayName(rec, instance.assistantName)}“ wartet im Warteraum — bitte im Meeting zulassen.`,
-                          `“${formatBotDisplayName(rec, instance.assistantName)}” is waiting in the lobby — please admit in the meeting.`
+                          '„{botName}“ wartet im Warteraum — bitte im Meeting zulassen.',
+                          '“{botName}” is waiting in the lobby — please admit in the meeting.',
+                          { botName: formatBotDisplayName(rec, instance.assistantName) }
                         )}
                       </Text>
                     </VStack>
@@ -760,10 +761,9 @@ export function RecordingSidebar({
                       <Button
                         variant="ghost"
                         size="sm"
-                        label={tr(
-                          `Kalender (${allUpcomingSyncedEvents.length})`,
-                          `Calendar (${allUpcomingSyncedEvents.length})`
-                        )}
+                        label={tr('Kalender ({count})', 'Calendar ({count})', {
+                          count: allUpcomingSyncedEvents.length,
+                        })}
                         endContent={<ArrowRight className="h-3.5 w-3.5" />}
                         onClick={onNavigateCalendar}
                       />
@@ -1133,7 +1133,7 @@ export function RecordingSidebar({
                             key={row.id}
                             type="button"
                             onClick={() => onSelectRecording(row.id)}
-                            className="w-full p-3.5 text-left hover:bg-[var(--color-background-muted)] transition-colors cursor-pointer block"
+                            className="w-full p-3.5 text-start hover:bg-[var(--color-background-muted)] transition-colors cursor-pointer block"
                           >
                             <VStack gap={1.5} hAlign="start" className="min-w-0">
                               <div dir="auto" className="wl-break-anywhere">

@@ -1,3 +1,5 @@
+import type { UiLang } from './i18n';
+
 export type Provider = 'google_meet' | 'teams' | 'webex' | 'zoom';
 
 export type ParticipationState =
@@ -432,7 +434,7 @@ export interface AuthProviderOption {
 
 export interface InstanceInfo {
   assistantName: string;
-  defaultLocale?: 'de' | 'en';
+  defaultLocale?: UiLang;
   botEmail: string | null;
   oidc?: {
     enabled: boolean;

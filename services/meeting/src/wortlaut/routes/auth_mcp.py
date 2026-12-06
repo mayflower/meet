@@ -287,8 +287,11 @@ def revoke_mcp_grant_endpoint(grant_id: uuid.UUID, db: Db, principal: AuthPrinci
 
 
 @router.get("/privacy", response_class=HTMLResponse)
-def privacy_page(lang: str | None = None):
-    return HTMLResponse(render_privacy(lang=lang), headers={"Cache-Control": "no-store"})
+def privacy_page(request: Request, lang: str | None = None):
+    return HTMLResponse(
+        render_privacy(lang=lang, accept_language=request.headers.get("accept-language")),
+        headers={"Cache-Control": "no-store"},
+    )
 
 
 @router.get("/v1/auth/oidc/config")

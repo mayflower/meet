@@ -16,6 +16,8 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from wortlaut.audit import audit_safe as _audit_safe
+from wortlaut.i18n import get_value as _i18n_get_value
+from wortlaut.languages import normalize_ui_locale
 from wortlaut.models import (
     CalendarConnection,
     CalendarSeriesRule,
@@ -96,313 +98,15 @@ class ResolvedSummaryTemplate:
         }
 
 
-_BUILTIN_DEFINITIONS: tuple[dict[str, Any], ...] = (
-    {
-        "slug": "default",
-        "de": {
-            "name": "Standard-Protokoll",
-            "when_to_use": (
-                "Allgemeine Besprechungen ohne spezielles Format — freie Themenblöcke "
-                "mit Beschlüssen und Aufgaben."
-            ),
-            "summary_guidance": "",
-            "sections": [],
-        },
-        "en": {
-            "name": "Standard Protocol",
-            "when_to_use": (
-                "General meetings without a specialized format — free-form topic blocks "
-                "with decisions and action items."
-            ),
-            "summary_guidance": "",
-            "sections": [],
-        },
-    },
-    {
-        "slug": "scrum_daily",
-        "de": {
-            "name": "Scrum Daily",
-            "when_to_use": (
-                "Kurze tägliche Standups oder Team-Dailies mit Status-Updates pro Person, "
-                "Blockern und offenen Parkplatz-Themen."
-            ),
-            "summary_guidance": (
-                "Fasse Sprint-Fortschritt, kritische Blocker und die wichtigsten Tagesziele "
-                "in 2 bis 3 knappen Sätzen zusammen."
-            ),
-            "sections": [
-                {
-                    "title": "Status & Fortschritt",
-                    "instruction": (
-                        "Fasse je sprechender Person knapp zusammen, was abgeschlossen wurde "
-                        "und woran als Nächstes gearbeitet wird (mit Ticket-/PR-Nummern)."
-                    ),
-                },
-                {
-                    "title": "Blocker & Abhängigkeiten",
-                    "instruction": (
-                        "Liste alle genannten Hindernisse, fehlenden Reviews, Umgebungsprobleme "
-                        "oder Abhängigkeiten inklusive betroffener Personen auf."
-                    ),
-                },
-                {
-                    "title": "Parkplatz & Folgeklärungen",
-                    "instruction": (
-                        "Erfasse Themen, die bewusst aus dem Daily in separate Gespräche oder "
-                        "Follow-up-Runden vertagt wurden."
-                    ),
-                },
-            ],
-        },
-        "en": {
-            "name": "Scrum Daily",
-            "when_to_use": (
-                "Short daily standups or team syncs covering per-person progress, blockers, "
-                "and deferred parking-lot items."
-            ),
-            "summary_guidance": (
-                "Summarize sprint progress, critical blockers, and the top priorities for today "
-                "in 2-3 concise sentences."
-            ),
-            "sections": [
-                {
-                    "title": "Status & Progress",
-                    "instruction": (
-                        "Summarize each speaker's completed work and immediate next focus, "
-                        "including mentioned ticket or PR IDs."
-                    ),
-                },
-                {
-                    "title": "Blockers & Dependencies",
-                    "instruction": (
-                        "List all blockers, pending reviews, environment issues, or external "
-                        "dependencies along with who is affected."
-                    ),
-                },
-                {
-                    "title": "Parking Lot & Follow-ups",
-                    "instruction": (
-                        "Capture topics explicitly deferred out of standup for deeper follow-up "
-                        "discussions."
-                    ),
-                },
-            ],
-        },
-    },
-    {
-        "slug": "architecture_review",
-        "de": {
-            "name": "Architektur-Review",
-            "when_to_use": (
-                "Technische Design-, RFC- oder Architektur-Reviews mit Kontext, Optionen, "
-                "Trade-offs und Risiken."
-            ),
-            "summary_guidance": (
-                "Fasse die architektonische Fragestellung, die gewählte Richtung und zentrale "
-                "Abwägungen sachlich zusammen."
-            ),
-            "sections": [
-                {
-                    "title": "Kontext & Zielbild",
-                    "instruction": (
-                        "Beschreibe das technische Problem, betroffene Komponenten/Dienste "
-                        "und die vereinbarten Anforderungen."
-                    ),
-                },
-                {
-                    "title": "Optionen & Trade-offs",
-                    "instruction": (
-                        "Stelle die diskutierten Lösungsansätze mit ihren genannten Vor- und "
-                        "Nachteilen (Performance, Betrieb, Kosten, Sicherheit) gegenüber."
-                    ),
-                },
-                {
-                    "title": "Risiken & offene Fragen",
-                    "instruction": (
-                        "Halte ungelöste technische Risiken, Migrations-Randfälle und offene "
-                        "Prüfpunkte fest."
-                    ),
-                },
-            ],
-        },
-        "en": {
-            "name": "Architecture Review",
-            "when_to_use": (
-                "Technical design, RFC, or architecture reviews discussing system context, "
-                "trade-offs, and technical risks."
-            ),
-            "summary_guidance": (
-                "Summarize the architectural problem, preferred design direction, and primary "
-                "trade-offs concisely."
-            ),
-            "sections": [
-                {
-                    "title": "Context & Goals",
-                    "instruction": (
-                        "Describe the technical problem, affected services/components, and key "
-                        "constraints or requirements."
-                    ),
-                },
-                {
-                    "title": "Options & Trade-offs",
-                    "instruction": (
-                        "Compare the discussed design options and their stated pros/cons "
-                        "(performance, operations, cost, security)."
-                    ),
-                },
-                {
-                    "title": "Risks & Open Questions",
-                    "instruction": (
-                        "Document unresolved technical risks, migration edge cases, and open "
-                        "questions requiring validation."
-                    ),
-                },
-            ],
-        },
-    },
-    {
-        "slug": "customer_discovery",
-        "de": {
-            "name": "Kundengespräch",
-            "when_to_use": (
-                "Kunden-Discovery-, Anforderungs- oder Produktfeedback-Gespräche mit Bedarf, "
-                "Einwänden und nächsten Schritten."
-            ),
-            "summary_guidance": (
-                "Fasse das Kundenanliegen, die wichtigsten Anforderungen und das konkrete "
-                "Ergebnis des Gesprächs prägnant zusammen."
-            ),
-            "sections": [
-                {
-                    "title": "Kundenkontext & Anforderungen",
-                    "instruction": (
-                        "Erfasse die Ausgangslage beim Kunden, konkrete Anwendungsfälle, "
-                        "Prioritäten und gewünschte Funktionen."
-                    ),
-                },
-                {
-                    "title": "Schmerzpunkte & Einwände",
-                    "instruction": (
-                        "Dokumentiere genannte Probleme mit bestehenden Lösungen, Bedenken "
-                        "(z. B. Datenschutz, Integration, Budget) und offene Fragen."
-                    ),
-                },
-                {
-                    "title": "Rahmenbedingungen & nächste Schritte",
-                    "instruction": (
-                        "Halte genannte Zeitpläne, beteiligte Entscheider und vereinbarte "
-                        "Folgetermine oder Unterlagen fest."
-                    ),
-                },
-            ],
-        },
-        "en": {
-            "name": "Customer Discovery",
-            "when_to_use": (
-                "Customer discovery, requirements, or product feedback calls focused on needs, "
-                "objections, and next steps."
-            ),
-            "summary_guidance": (
-                "Summarize the customer's situation, top requirements, and concrete call outcome "
-                "concisely."
-            ),
-            "sections": [
-                {
-                    "title": "Customer Context & Requirements",
-                    "instruction": (
-                        "Capture the customer's current setup, core use cases, priorities, and "
-                        "requested capabilities."
-                    ),
-                },
-                {
-                    "title": "Pain Points & Objections",
-                    "instruction": (
-                        "Record frustrations with existing tools, concerns (security, compliance, "
-                        "integration, budget), and open questions."
-                    ),
-                },
-                {
-                    "title": "Timeline & Next Steps",
-                    "instruction": (
-                        "Note stated timelines, stakeholders, and agreed follow-up demos, "
-                        "proposals, or evaluations."
-                    ),
-                },
-            ],
-        },
-    },
-    {
-        "slug": "retrospective",
-        "de": {
-            "name": "Retrospektive",
-            "when_to_use": (
-                "Sprint- oder Projekt-Retrospektiven mit Rückblick auf Erfolge, Reibungspunkte "
-                "und konkrete Verbesserungsmaßnahmen."
-            ),
-            "summary_guidance": (
-                "Fasse die Stimmung im Rückblick, zentrale Erkenntnisse und die wichtigsten "
-                "Verbesserungsvorhaben zusammen."
-            ),
-            "sections": [
-                {
-                    "title": "Was gut lief",
-                    "instruction": (
-                        "Fasse positive Entwicklungen, funktionierende Praktiken und genannte "
-                        "Erfolge zusammen."
-                    ),
-                },
-                {
-                    "title": "Was verbessert werden kann",
-                    "instruction": (
-                        "Liste genannte Reibungspunkte, Prozess-Engpässe und Ursachen sachlich "
-                        "und lösungsorientiert auf."
-                    ),
-                },
-                {
-                    "title": "Experimente & Verbesserungen",
-                    "instruction": (
-                        "Dokumentiere vorgeschlagene Prozessänderungen oder Experimente für den "
-                        "nächsten Zyklus."
-                    ),
-                },
-            ],
-        },
-        "en": {
-            "name": "Retrospective",
-            "when_to_use": (
-                "Sprint or project retrospectives reviewing wins, friction points, and concrete "
-                "process improvements."
-            ),
-            "summary_guidance": (
-                "Summarize the main retrospective takeaways, recurring friction, and top "
-                "improvement commitments."
-            ),
-            "sections": [
-                {
-                    "title": "What Went Well",
-                    "instruction": (
-                        "Summarize positive outcomes, effective practices, and team wins "
-                        "highlighted during the review."
-                    ),
-                },
-                {
-                    "title": "What Could Improve",
-                    "instruction": (
-                        "List workflow bottlenecks, friction points, and root causes factually."
-                    ),
-                },
-                {
-                    "title": "Experiments & Improvements",
-                    "instruction": (
-                        "Capture agreed process changes or experiments to try in the next cycle."
-                    ),
-                },
-            ],
-        },
-    },
+_BUILTIN_SLUGS_ORDER: tuple[str, ...] = (
+    "default",
+    "scrum_daily",
+    "architecture_review",
+    "customer_discovery",
+    "retrospective",
 )
 
-BUILTIN_TEMPLATE_SLUGS: frozenset[str] = frozenset(item["slug"] for item in _BUILTIN_DEFINITIONS)
+BUILTIN_TEMPLATE_SLUGS: frozenset[str] = frozenset(_BUILTIN_SLUGS_ORDER)
 
 
 def _clean_text(raw: Any, max_len: int) -> str:
@@ -411,30 +115,24 @@ def _clean_text(raw: Any, max_len: int) -> str:
     return " ".join(cleaned.split())[:max_len]
 
 
-def _lang_bucket(lang: str | None) -> str:
-    val = str(lang or "").strip().lower()
-    if val in ("en", "english") or val.startswith("en-"):
-        return "en"
-    return "de"
-
-
 def get_builtin_template(slug: str, *, lang: str = "de") -> ResolvedSummaryTemplate | None:
     key = str(slug or "").strip().lower()
-    bucket = _lang_bucket(lang)
-    for item in _BUILTIN_DEFINITIONS:
-        if item["slug"] == key:
-            loc = item[bucket]
-            return ResolvedSummaryTemplate(
-                id=item["slug"],
-                slug=item["slug"],
-                name=loc["name"],
-                when_to_use=loc["when_to_use"],
-                auto_select=False,
-                summary_guidance=loc["summary_guidance"],
-                sections=tuple(dict(s) for s in loc["sections"]),
-                is_builtin=True,
-            )
-    return None
+    if key not in BUILTIN_TEMPLATE_SLUGS:
+        return None
+    loc_code = normalize_ui_locale(lang)
+    loc = _i18n_get_value(loc_code, f"templates.{key}")
+    if not isinstance(loc, dict):
+        return None
+    return ResolvedSummaryTemplate(
+        id=key,
+        slug=key,
+        name=str(loc.get("name") or key),
+        when_to_use=str(loc.get("when_to_use") or ""),
+        auto_select=False,
+        summary_guidance=str(loc.get("summary_guidance") or ""),
+        sections=tuple(dict(s) for s in (loc.get("sections") or []) if isinstance(s, dict)),
+        is_builtin=True,
+    )
 
 
 def get_default_template(*, lang: str = "de") -> ResolvedSummaryTemplate:
@@ -566,8 +264,8 @@ def list_summary_templates(
 ) -> dict[str, Any]:
     builtins = [
         bt
-        for item in _BUILTIN_DEFINITIONS
-        if (bt := get_builtin_template(item["slug"], lang=lang)) is not None
+        for slug in _BUILTIN_SLUGS_ORDER
+        if (bt := get_builtin_template(slug, lang=lang)) is not None
     ]
     custom_rows = db.scalars(
         select(SummaryTemplate).order_by(

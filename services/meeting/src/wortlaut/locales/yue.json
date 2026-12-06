@@ -1,0 +1,242 @@
+{
+  "failure_reasons": {
+    "lobby_timeout": "等候室等待逾時（助手未被放行加入）",
+    "admission_denied": "主持人或會議服務商拒絕加入請求",
+    "prejoin_denied": "會議服務商喺加入前拒絕參與請求",
+    "human_verification_required": "Google Meet 需要人工安全／CAPTCHA 驗證",
+    "consent_required": "會議內嘅同意視窗阻擋咗自動加入",
+    "teams_auth_required": "Microsoft Teams 需要登入帳戶（唔允許訪客加入）",
+    "teams_verification_required": "Microsoft Teams 需要驗證碼",
+    "teams_prejoin_timeout": "Microsoft Teams 加入頁面未能及時載入",
+    "zoom_auth_required": "Zoom 需要帳戶登入或電郵註冊（唔允許匿名訪客加入）",
+    "zoom_passcode_required": "Zoom 需要會議密碼（缺少或無效）",
+    "zoom_web_client_disabled": "主持人已停用透過 Zoom 網頁端加入",
+    "zoom_prejoin_timeout": "Zoom 加入頁面未能及時載入",
+    "auth_session_missing": "登入工作階段缺失或已過期",
+    "join_button_missing": "會議頁面搵唔到加入按鈕",
+    "guest_name_missing": "會議頁面冇提供訪客名稱輸入欄",
+    "guest_name_input_failed": "未能輸入訪客顯示名稱",
+    "meeting_not_found": "喺會議服務商搵唔到呢個會議",
+    "missed": "預約嘅會議時段喺啟動前已經過去",
+    "removed": "會議結束咗參與狀態（通話對所有人結束或助手被移走）",
+    "room_empty": "會議室連續 5 分鐘冇人或冇語音活動（已自動離開）",
+    "worker_failed": "Worker 進程意外結束",
+    "worker_startup_failed": "Worker 啟動瀏覽器失敗"
+  },
+  "privacy": {
+    "page_title": "私隱與透明度聲明 – {assistant_name}",
+    "open_ui_btn": "開啟網頁介面 →",
+    "language_label": "語言",
+    "hero_title": "私隱與透明度聲明（{assistant_name}）",
+    "hero_subtitle": "有關 Google Meet、Microsoft Teams、Zoom 同 Cisco Webex 自動會議轉錄嘅參與者說明。",
+    "sec1_heading": "1. 點解 {assistant_name} 會參加呢個會議？",
+    "sec1_body": "助手 {assistant_name_strong} 係由會議參與者邀請加入，負責製作附帶講者標記嘅文字會議紀錄。加入嗰陣佢會喺會議聊天室自我介紹、列明邀請人並分享呢份聲明嘅連結。",
+    "asr_local_parakeet": "本地 Parakeet TDT v3 ONNX 模型",
+    "asr_local_qwen3": "本地 Qwen3-ASR 模型",
+    "asr_local_generic": "本地語音識別模型",
+    "ai_pill_local": "100% 自託管 · 零外部雲端傳輸",
+    "ai_card_title_local": "無外部雲端 AI",
+    "ai_card_body_local": "錄音同語音識別完全喺自託管基建上以 {asr_local} 執行，唔會將任何音訊或文字紀錄傳送到第三方雲端。",
+    "ai_pill_query": "自託管 ASR · 外部搜尋詞擴展",
+    "ai_card_title_query": "本地語音識別與僅限查詢嘅搜尋 AI",
+    "ai_card_body_query": "錄音、語音識別{asr_model}同紀錄儲存全部喺自託管基建運行。只會將簡短 MCP 搜尋詞同啟用中嘅詞彙表（絕唔包含音訊或紀錄原文）傳送到已設定嘅 OpenAI 兼容端點。",
+    "ai_pill_external": "自託管 ASR · 已啟用外部 AI 端點",
+    "ai_card_title_external": "本地語音識別與已設定 AI 端點",
+    "ai_card_body_external": "錄音同語音識別{asr_model}喺自託管基建運行。用於會後摘要、互動紀錄問答同投影片文字擷取時，系統會將用戶問題連同相關紀錄摘錄同靜態投影片截圖（唔包括已退出講者同 #pause 時段）傳送到管理員設定嘅 OpenAI 兼容端點。",
+    "ai_card_body_external_with_query": "錄音同語音識別{asr_model}喺自託管基建運行。用於會後摘要、互動紀錄問答、投影片文字擷取同搜尋詞擴展時，系統會將用戶問題連同相關紀錄摘錄同靜態投影片截圖（唔包括已退出講者同 #pause 時段）傳送到管理員設定嘅 OpenAI 兼容端點。",
+    "video_title_keyframes": "無聲紋且唔錄鏡頭畫面",
+    "video_body_keyframes": "絕唔錄製參與者鏡頭或連續影片；只會喺螢幕分享啟用時擷取靜態關鍵畫面（keyframes）以保留投影片同圖表。講者歸屬完全依靠獨立 WebRTC 音軌，絕唔使用生物識別聲紋。",
+    "video_title_no_keyframes": "無聲紋且唔錄影",
+    "video_body_no_keyframes": "鏡頭畫面同螢幕分享都唔會錄製。講者歸屬完全依靠獨立 WebRTC 音軌，絕唔使用生物識別聲紋。",
+    "sec2_heading": "2. 存取控制與自動刪除期限",
+    "access_label": "紀錄存取權限：",
+    "access_body": "預設只有邀請人同已確認嘅日曆賓客（以及明確獲分享唯讀連結嘅人士）先可以檢視轉錄紀錄。",
+    "email_label": "電郵傳送紀錄：",
+    "email_body": "如果呢個實例啟用咗電郵傳送，邀請人喺轉錄完成後會收到一次電郵紀錄。內部收件人會收到需登入嘅網頁介面連結（唔含嵌入權杖）；外部電郵唔包含網頁介面連結。",
+    "raw_audio_label": "原始音訊：",
+    "raw_audio_body": "按講者分隔嘅臨時 PCM 片段只用於非同步轉錄，並會喺 {audio_hours_strong} 後自動刪除。",
+    "audio_hours_unit": "{hours} 小時",
+    "transcript_days_unit": "{days} 日",
+    "retention_keyframes_label": "轉錄紀錄、螢幕截圖與匯出檔案：",
+    "retention_keyframes_body": "完成嘅轉錄紀錄同螢幕截圖會喺 {transcript_days_strong} 後自動過期，亦可以隨時即時手動刪除。",
+    "retention_no_keyframes_label": "轉錄紀錄與匯出檔案：",
+    "retention_no_keyframes_body": "完成嘅轉錄紀錄會喺 {transcript_days_strong} 後自動過期，亦可以隨時即時手動刪除。",
+    "sec3_heading": "3. 個人聊天室退出與停止錄製",
+    "optout_label": "只排除自己嘅發言（Chat Opt-out）：",
+    "optout_intro": "通話期間隨時喺會議聊天室輸入 {kbd_no} 或者 {kbd_opt_out} 就得。",
+    "optout_effect_keyframes": "{assistant_name} 會即刻棄用你嘅音軌同螢幕分享，並清除你喺今次通話中已被記錄嘅所有發言同螢幕截圖，同時繼續為其他參與者紀錄。",
+    "optout_effect_no_keyframes": "{assistant_name} 會即刻棄用你嘅音軌，並清除你喺今次通話中已被記錄嘅所有發言，同時繼續為其他參與者紀錄。",
+    "pause_label": "非正式討論暫停（Off the record）：",
+    "pause_body": "喺會議聊天室輸入 {kbd_pause} 即時暫停音訊同螢幕擷取（視訊方塊會顯示「OFF THE RECORD」，並喺記憶體即時棄用媒體），直到輸入 {kbd_resume} 為止。",
+    "stop_label": "停止成場錄製：",
+    "stop_body": "喺參與者名單移走 {assistant_name_strong}，或者喺 {ui_link} 取消／刪除呢次錄製。",
+    "ui_link_text": "wortlaut 網頁介面"
+  },
+  "oauth": {
+    "consent_title": "授權 MCP 存取 – {assistant_name}",
+    "consent_heading": "將 {client_name} 連接到 {assistant_name}？",
+    "consent_subtitle": "呢個 AI / MCP 用戶端要求經認證存取你嘅會議。",
+    "signed_in_label": "登入帳戶",
+    "callback_label": "用戶端回調網址",
+    "read_title": "讀取會議、講者轉錄與日曆 (mcp:read)",
+    "read_desc": "搜尋你有權限存取嘅錄音，讀取逐字稿、摘要、匯出檔案同即將舉行嘅日曆活動。",
+    "write_title": "安排錄製與編輯紀錄 (mcp:write)",
+    "write_desc": "啟動或取消錄製、更新講者姓名／詞彙表、生成摘要及切換日曆自動錄製。",
+    "token_label": "實例 API 金鑰或工作階段權杖",
+    "token_placeholder": "貼上 WORTLAUT_API_TOKEN（呢個實例未啟用 OIDC）",
+    "allow_label": "授權用戶端",
+    "deny_label": "取消",
+    "revoke_hint": "你隨時可以喺 wortlaut 網頁介面嘅「MCP 與 AI 用戶端」檢視同撤銷已連接嘅 MCP 用戶端。",
+    "invalid_token_error": "API 金鑰或工作階段權杖無效。",
+    "chooser_title": "登入 – {assistant_name}",
+    "chooser_heading": "登入以連接 {client_name}",
+    "chooser_subtitle": "揀選你嘅身分驗證提供者以繼續。",
+    "sign_in_with": "用 {provider_label} 登入"
+  },
+  "mail": {
+    "subject_with_title": "wortlaut · 會議紀錄：{title}（{date_short}）",
+    "subject_no_title": "wortlaut · 會議紀錄（{provider}，{date_short}）",
+    "fallback_title": "會議（{provider}）",
+    "speaker_fallback": "講者",
+    "topic_fallback": "議題",
+    "owner_fallback": "團隊",
+    "notice_capture_anomaly": "會議室偵測到參與者，但冇收到有效語音封包（可能有擷取問題）。",
+    "notice_audio_gaps": "錄製期間出現咗短暫音訊中斷。",
+    "notice_failed_asr": "部分音訊片段未能完整轉錄。",
+    "provenance_result_recipient": "你收到呢封電郵係因為你係呢個 wortlaut 實例設定嘅會議紀錄收件人。",
+    "provenance_inviter": "你收到呢封電郵係因為你為今次會議安排咗 wortlaut。",
+    "attach_raw_plain": "附件：Markdown (.md)、文字 (.txt)、字幕 (.vtt)、原始數據 (.json)",
+    "attach_raw_html_label": "附加檔案：",
+    "attach_raw_html_body": "Markdown 紀錄（{md}）、純文字逐字稿（{txt}）、字幕（{vtt}）及結構化中繼資料（{json}）。",
+    "attach_zip_plain": "附件：全部四份完整匯出檔案（.md、.txt、.vtt、.json）已打包喺 ZIP 附件入面。",
+    "attach_zip_html_body": "全部四份完整匯出檔案（{md}、{txt}、{vtt}、{json}）已打包喺 ZIP 附件入面。",
+    "attach_limit_html_label": "附件說明：",
+    "attach_limit_internal_plain": "完整匯出檔案超出附件大小上限。請喺網頁檢視開啟完整紀錄：\n{url}",
+    "attach_limit_internal_html": "完整匯出檔案超出附件大小上限所以未有附加。請撳上面嘅按鈕喺網頁檢視開啟完整紀錄。",
+    "attach_limit_external": "完整匯出檔案超出附件大小上限所以未有附加。如有需要請聯絡會議主辦人。",
+    "transcript_heading_upper": "逐字稿",
+    "transcript_heading": "逐字稿",
+    "transcript_empty": "錄製期間未偵測到語音片段。",
+    "pause_from": "由 {ts} 起",
+    "pause_label": "非正式討論暫停",
+    "transcript_truncated_internal_plain": "… 完整逐字稿請參閱附加嘅 Markdown 文件 (.md) 同網頁檢視。",
+    "transcript_truncated_external_plain": "… 完整逐字稿請參閱附加嘅 Markdown 文件 (.md)。",
+    "transcript_truncated_internal_html": "完整逐字稿喺附加嘅 Markdown 文件（{md}）或者互動網頁檢視入面。",
+    "transcript_truncated_external_html": "完整逐字稿喺附加嘅 Markdown 文件（{md}）入面。",
+    "summary_and_actions_heading": "摘要與行動項目",
+    "summary_heading_upper": "摘要",
+    "decisions_heading": "決定",
+    "topics_heading": "討論議題與結果",
+    "due_label": "（限期：{due}）",
+    "todo_heading": "待辦事項",
+    "todo_heading_upper": "待辦事項",
+    "todo_empty": "未有約定待辦事項。",
+    "speakers_heading": "發言比例",
+    "speakers_heading_upper": "發言比例",
+    "speech_summary": "{duration}（{count} 位講者）",
+    "speech_summary_empty": "已擷取音訊（未偵測到語音片段）",
+    "plain_header": "會議紀錄 · {title}",
+    "label_platform": "平台：",
+    "label_period": "時間：",
+    "label_speech": "發言時間：",
+    "label_web_view": "網頁檢視：",
+    "notices_heading_plain": "會議提示：",
+    "notices_heading_html": "會議提示",
+    "slide_singular": "{count} 張共享投影片",
+    "slide_plural": "{count} 張共享投影片",
+    "cta_open_browser": "喺瀏覽器開啟紀錄 →"
+  },
+  "chat_intro": {
+    "default_inviter": "一位參與者",
+    "with_keyframes": "{bot_label}（{who}）正在轉錄呢次通話（附投影片截圖，唔錄鏡頭）。聊天室指令：\"no\" / \"opt out\" | #pause / #resume。詳情：{privacy_url}",
+    "without_keyframes": "{bot_label}（{who}）正在轉錄呢次通話。聊天室指令：\"no\" / \"opt out\" | #pause / #resume。詳情：{privacy_url}"
+  },
+  "live_transcript": {
+    "share_audio": "螢幕分享",
+    "participant": "參與者"
+  },
+  "templates": {
+    "default": {
+      "name": "標準會議紀錄",
+      "when_to_use": "冇特別格式嘅一般會議——自由議題區塊配合決定同待辦事項。",
+      "summary_guidance": "",
+      "sections": []
+    },
+    "scrum_daily": {
+      "name": "Scrum 每日站會",
+      "when_to_use": "簡短每日站會或團隊同步，涵蓋個人進度、阻礙同延後議題。",
+      "summary_guidance": "用 2 至 3 句簡短總結 Sprint 進度、關鍵阻礙同今日重點目標。",
+      "sections": [
+        {
+          "title": "狀態與進度",
+          "instruction": "按每位講者簡要總結已完成嘅工作同下一步重點，包括提到嘅工單或 PR 編號。"
+        },
+        {
+          "title": "阻礙與依賴",
+          "instruction": "列出所有阻礙、待審核項目、環境問題或外部依賴以及受影響嘅人員。"
+        },
+        {
+          "title": "延後議題與跟進",
+          "instruction": "記錄明確從站會押後到會後深入討論嘅議題。"
+        }
+      ]
+    },
+    "architecture_review": {
+      "name": "架構評審",
+      "when_to_use": "討論系統背景、方案取捨同技術風險嘅技術設計、RFC 或架構評審。",
+      "summary_guidance": "簡明總結架構問題、首選設計方向同主要取捨。",
+      "sections": [
+        {
+          "title": "背景與目標",
+          "instruction": "描述技術問題、涉及嘅服務／組件以及主要限制與需求。"
+        },
+        {
+          "title": "方案與取捨",
+          "instruction": "比較討論過嘅設計方案同佢哋嘅優缺點（效能、維運、成本、安全）。"
+        },
+        {
+          "title": "風險與未決問題",
+          "instruction": "記錄未解決嘅技術風險、遷移邊界情況同需要驗證嘅問題。"
+        }
+      ]
+    },
+    "customer_discovery": {
+      "name": "客戶需求訪談",
+      "when_to_use": "聚焦需求、疑慮同後續步驟嘅客戶探索、需求收集或產品回饋通話。",
+      "summary_guidance": "簡要總結客戶現況、核心需求同通話嘅具體結果。",
+      "sections": [
+        {
+          "title": "客戶背景與需求",
+          "instruction": "記錄客戶現有配置、核心使用情境、優先次序同要求嘅功能。"
+        },
+        {
+          "title": "痛點與疑慮",
+          "instruction": "記錄現有工具嘅痛點、關注事項（安全、合規、整合、預算）同未決問題。"
+        },
+        {
+          "title": "時間表與下一步",
+          "instruction": "記低提到嘅時間表、決策人同約定嘅示範、方案或評估。"
+        }
+      ]
+    },
+    "retrospective": {
+      "name": "回顧會議",
+      "when_to_use": "檢視成果、摩擦點同具體流程改進嘅 Sprint 或專案回顧。",
+      "summary_guidance": "總結回顧會議主要收穫、重複出現嘅摩擦同重點改進承諾。",
+      "sections": [
+        {
+          "title": "做得好嘅地方",
+          "instruction": "總結正面成果、有效做法同團隊亮點。"
+        },
+        {
+          "title": "可以改善嘅地方",
+          "instruction": "客觀列出流程瓶頸、摩擦點同根本原因。"
+        },
+        {
+          "title": "實驗與改進",
+          "instruction": "記錄下個週期同意嘗試嘅流程改動或實驗。"
+        }
+      ]
+    }
+  }
+}

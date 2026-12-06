@@ -1,0 +1,242 @@
+{
+  "failure_reasons": {
+    "lobby_timeout": "Nag-timeout ang paghihintay sa lobby (hindi pinapasok ang assistant)",
+    "admission_denied": "Tinanggihan ng host o meeting provider ang kahilingang sumali",
+    "prejoin_denied": "Tinanggihan ng provider ang pagsali bago pumasok sa meeting",
+    "human_verification_required": "Kailangan ng Google Meet ng human security / CAPTCHA check",
+    "consent_required": "Hinaharangan ng consent dialog sa meeting ang awtomatikong pagsali",
+    "teams_auth_required": "Kailangan ng Microsoft Teams ng account sign-in (hindi pinapayagan ang guest join)",
+    "teams_verification_required": "Kailangan ng Microsoft Teams ng verification code",
+    "teams_prejoin_timeout": "Hindi nag-load sa oras ang join page ng Microsoft Teams",
+    "zoom_auth_required": "Kailangan ng Zoom ng account sign-in o email registration (bawal ang anonymous guest)",
+    "zoom_passcode_required": "Kailangan ng Zoom ng meeting passcode (kulang o hindi wasto)",
+    "zoom_web_client_disabled": "Naka-disable sa host ang pagsali gamit ang Zoom web client",
+    "zoom_prejoin_timeout": "Hindi nag-load sa oras ang join page ng Zoom",
+    "auth_session_missing": "Nawawala o nag-expire na ang sign-in session",
+    "join_button_missing": "Hindi mahanap ang join button sa pahina ng meeting",
+    "guest_name_missing": "Hindi available ang guest name field sa pahina ng meeting",
+    "guest_name_input_failed": "Hindi nailagay ang display name ng guest",
+    "meeting_not_found": "Hindi mahanap ang meeting sa provider",
+    "missed": "Lumipas na ang nakatakdang oras ng meeting bago magsimula",
+    "removed": "Tinapos ng conference ang pagsali (tinapos ang tawag para sa lahat o inalis ang assistant)",
+    "room_empty": "Walang tao o tahimik ang meeting room sa loob ng 5 minuto (awtomatikong umalis)",
+    "worker_failed": "Biglang huminto ang proseso ng worker",
+    "worker_startup_failed": "Nabigong buksan ang browser sa loob ng worker"
+  },
+  "privacy": {
+    "page_title": "Privacy at Transparency – {assistant_name}",
+    "open_ui_btn": "Buksan ang Web-UI →",
+    "language_label": "Wika",
+    "hero_title": "Abiso sa Privacy at Transparency ({assistant_name})",
+    "hero_subtitle": "Impormasyon para sa mga kalahok tungkol sa awtomatikong transkripsyon ng meeting sa Google Meet, Microsoft Teams, Zoom, at Cisco Webex.",
+    "sec1_heading": "1. Bakit sumasali si {assistant_name} sa meeting na ito?",
+    "sec1_body": "Inimbitahan ng isang kalahok ang assistant na {assistant_name_strong} upang gumawa ng nakasulat na transcript na may pagkakakilanlan ng bawat nagsasalita. Pagpasok nito, nagpapakilala ito sa meeting chat, binabanggit kung sino ang nag-imbita, at nagbabahagi ng link sa abisong ito.",
+    "asr_local_parakeet": "isang lokal na modelong Parakeet TDT v3 ONNX",
+    "asr_local_qwen3": "isang lokal na modelong Qwen3-ASR",
+    "asr_local_generic": "isang lokal na modelong speech-to-text",
+    "ai_pill_local": "100% Self-Hosted · Walang Pagpapadala sa External Cloud",
+    "ai_card_title_local": "Walang External Cloud AI",
+    "ai_card_body_local": "Ang pagkuha ng audio at speech-to-text ay tumatakbo lamang sa self-hosted na imprastraktura gamit ang {asr_local}. Walang audio o transcript data na ipinapadala sa mga cloud ng ibang kumpanya.",
+    "ai_pill_query": "Self-Hosted ASR · External Search Term Expansion",
+    "ai_card_title_query": "Lokal na Speech-to-Text at Query-Only Search AI",
+    "ai_card_body_query": "Ang pagkuha ng audio, speech-to-text{asr_model}, at pag-iimbak ng transcript ay tumatakbo sa self-hosted na imprastraktura. Maikling MCP search query at aktibong termino sa glossary lamang (hindi kailanman audio o teksto ng transcript) ang ipinapadala sa naka-configure na OpenAI-compatible endpoint.",
+    "ai_pill_external": "Self-Hosted ASR · Aktibo ang Naka-configure na External AI Endpoint",
+    "ai_card_title_external": "Lokal na Speech-to-Text at Naka-configure na AI Endpoint",
+    "ai_card_body_external": "Ang pagkuha ng audio at speech-to-text{asr_model} ay tumatakbo sa self-hosted na imprastraktura. Para sa buod pagkatapos ng tawag, interactive na tanong-sagot sa transcript, at pagkuha ng teksto mula sa slide, ipinapadala ang tanong ng user kasama ang tugmang sipi at static na snapshot ng slide (maliban sa mga nag-opt-out at #pause) sa OpenAI-compatible endpoint na itinakda ng operator.",
+    "ai_card_body_external_with_query": "Ang pagkuha ng audio at speech-to-text{asr_model} ay tumatakbo sa self-hosted na imprastraktura. Para sa buod pagkatapos ng tawag, interactive na tanong-sagot sa transcript, pagkuha ng teksto mula sa slide, at search query expansion, ipinapadala ang tanong ng user kasama ang tugmang sipi at static na snapshot ng slide (maliban sa mga nag-opt-out at #pause) sa OpenAI-compatible endpoint na itinakda ng operator.",
+    "video_title_keyframes": "Walang Voiceprint at Walang Camera Video",
+    "video_body_keyframes": "Hindi kailanman nire-record ang camera ng mga kalahok o tuloy-tuloy na video; tanging mga static na snapshot (keyframe) lamang ng aktibong screen share ang kinukuha upang mapanatili ang konteksto ng mga slide at diagram. Nakabatay lamang ang pagtukoy sa nagsasalita sa hiwalay na WebRTC track — hindi sa biometric voiceprint.",
+    "video_title_no_keyframes": "Walang Voiceprint at Walang Video",
+    "video_body_no_keyframes": "Hindi nire-record ang camera video o screen share. Nakabatay lamang ang pagtukoy sa nagsasalita sa hiwalay na WebRTC track — hindi sa biometric voiceprint.",
+    "sec2_heading": "2. Kontrol sa Access at Awtomatikong Pagbura",
+    "access_label": "Access sa transcript:",
+    "access_body": "Bilang default, tanging ang user na nag-imbita at mga kumpirmadong bisita sa kalendaryo (pati ang may hawak ng tahasang read-only share link) ang makakakita ng transcript.",
+    "email_label": "Pagpapadala ng Protocol sa Email:",
+    "email_body": "Kapag naka-enable ang email delivery sa instance na ito, makakatanggap ang mga nag-imbita ng isang beses na email ng transcript kapag natapos na ito. Ang mga internal na tatanggap ay makakakuha ng login-protected na Web-UI link (walang naka-embed na token); walang Web-UI link ang mga external na email.",
+    "raw_audio_label": "Raw Audio:",
+    "raw_audio_body": "Ang pansamantalang PCM segment bawat nagsasalita ay ginagamit lamang para sa asynchronous na transkripsyon at awtomatikong binubura pagkalipas ng {audio_hours_strong}.",
+    "audio_hours_unit": "{hours} oras",
+    "transcript_days_unit": "{days} araw",
+    "retention_keyframes_label": "Mga Transcript, Screen-Share Snapshot at Export:",
+    "retention_keyframes_body": "Awtomatikong nag-e-expire ang mga natapos na transcript at screen snapshot pagkalipas ng {transcript_days_strong} at maaaring burahin agad anumang oras.",
+    "retention_no_keyframes_label": "Mga Transcript at Export:",
+    "retention_no_keyframes_body": "Awtomatikong nag-e-expire ang mga natapos na transcript pagkalipas ng {transcript_days_strong} at maaaring burahin agad anumang oras.",
+    "sec3_heading": "3. Indibidwal na Chat Opt-Out at Paghinto ng Recording",
+    "optout_label": "Ibukod lamang ang sarili mong mga pahayag (Chat Opt-out):",
+    "optout_intro": "I-type lamang ang {kbd_no} o {kbd_opt_out} sa meeting chat anumang oras habang nasa tawag.",
+    "optout_effect_keyframes": "Agad na itinatapon ni {assistant_name} ang iyong audio track at screen share at binubura ang lahat ng nauna mong pahayag at screen snapshot habang nagpapatuloy ang transcript para sa iba.",
+    "optout_effect_no_keyframes": "Agad na itinatapon ni {assistant_name} ang iyong audio track at binubura ang lahat ng nauna mong pahayag habang nagpapatuloy ang transcript para sa iba.",
+    "pause_label": "Off-the-record na paghinto:",
+    "pause_body": "I-type ang {kbd_pause} sa meeting chat upang agad na i-pause ang audio at screen capture (ipapakita sa video tile ang \"OFF THE RECORD\" at itatapon sa memory ang media) hanggang sa ipadala ang {kbd_resume}.",
+    "stop_label": "Ihinto ang buong recording:",
+    "stop_body": "Alisin si {assistant_name_strong} sa listahan ng mga kalahok o ikansela/burahin ang recording sa {ui_link}.",
+    "ui_link_text": "wortlaut Web-UI"
+  },
+  "oauth": {
+    "consent_title": "Pahintulutan ang MCP Access – {assistant_name}",
+    "consent_heading": "Ikonekta ang {client_name} sa {assistant_name}?",
+    "consent_subtitle": "Humihiling ang AI / MCP client na ito ng naka-authenticate na access sa iyong mga meeting.",
+    "signed_in_label": "Naka-sign in bilang",
+    "callback_label": "Client callback",
+    "read_title": "Basahin ang mga meeting, transcript at kalendaryo (mcp:read)",
+    "read_desc": "Hanapin ang mga recording na maa-access at basahin ang buong transcript, buod, export, at mga paparating na event sa kalendaryo.",
+    "write_title": "Mag-iskedyul ng recording at mag-edit ng protocol (mcp:write)",
+    "write_desc": "Magsimula o magkansela ng recording, mag-update ng pangalan ng nagsasalita/glossary, gumawa ng buod, at mag-toggle ng auto-recording sa kalendaryo.",
+    "token_label": "Instance API key o session token",
+    "token_placeholder": "I-paste ang WORTLAUT_API_TOKEN (hindi naka-enable ang OIDC sa instance na ito)",
+    "allow_label": "Pahintulutan ang client",
+    "deny_label": "Kanselahin",
+    "revoke_hint": "Maaari mong suriin at bawiin ang mga nakakonektang MCP client anumang oras sa wortlaut Web-UI sa ilalim ng “MCP & AI Clients”.",
+    "invalid_token_error": "Hindi wastong API key o session token.",
+    "chooser_title": "Mag-sign in – {assistant_name}",
+    "chooser_heading": "Mag-sign in upang ikonekta ang {client_name}",
+    "chooser_subtitle": "Piliin ang iyong identity provider upang magpatuloy.",
+    "sign_in_with": "Mag-sign in gamit ang {provider_label}"
+  },
+  "mail": {
+    "subject_with_title": "wortlaut · Transcript: {title} ({date_short})",
+    "subject_no_title": "wortlaut · Transcript ({provider}, {date_short})",
+    "fallback_title": "Meeting ({provider})",
+    "speaker_fallback": "Nagsasalita",
+    "topic_fallback": "Paksa",
+    "owner_fallback": "Team",
+    "notice_capture_anomaly": "May nakitang kalahok sa silid, ngunit walang natanggap na aktibong speech packet (posibleng isyu sa capture).",
+    "notice_audio_gaps": "Nagkaroon ng maiikling puwang sa audio habang nagre-record.",
+    "notice_failed_asr": "Hindi ganap na na-transcribe ang ilang bahagi ng audio.",
+    "provenance_result_recipient": "Natatanggap mo ang email na ito bilang naka-configure na tatanggap ng transcript sa wortlaut instance na ito.",
+    "provenance_inviter": "Natatanggap mo ang email na ito dahil itinakda mo si wortlaut para sa meeting na ito.",
+    "attach_raw_plain": "Mga Attachment: Markdown (.md), Teksto (.txt), Subtitle (.vtt), Raw data (.json)",
+    "attach_raw_html_label": "Mga nakalakip na file:",
+    "attach_raw_html_body": "Markdown transcript ({md}), plain text transcript ({txt}), subtitle ({vtt}), at structured metadata ({json}).",
+    "attach_zip_plain": "Mga Attachment: Kasama sa ZIP attachment ang lahat ng apat na kumpletong export (.md, .txt, .vtt, .json).",
+    "attach_zip_html_body": "Naka-bundle sa ZIP attachment ang lahat ng apat na kumpletong export ({md}, {txt}, {vtt}, {json}).",
+    "attach_limit_html_label": "Paalala sa mga attachment:",
+    "attach_limit_internal_plain": "Lumampas sa limitasyon ng laki ang kumpletong export. Buksan ang buong transcript sa web view:\n{url}",
+    "attach_limit_internal_html": "Lumampas sa limitasyon ng laki ang kumpletong export kaya hindi ito inilakip. Buksan ang buong transcript gamit ang button sa itaas sa web view.",
+    "attach_limit_external": "Lumampas sa limitasyon ng laki ang kumpletong export kaya hindi ito inilakip. Makipag-ugnayan sa organizer ng meeting kung kinakailangan.",
+    "transcript_heading_upper": "TRANSCRIPT",
+    "transcript_heading": "Transcript",
+    "transcript_empty": "Walang natukoy na sinabing teksto sa panahon ng recording.",
+    "pause_from": "mula {ts}",
+    "pause_label": "Off-the-record na paghinto",
+    "transcript_truncated_internal_plain": "… Makikita ang buong transcript sa nakalakip na dokumentong Markdown (.md) at sa web view.",
+    "transcript_truncated_external_plain": "… Makikita ang buong transcript sa nakalakip na dokumentong Markdown (.md).",
+    "transcript_truncated_internal_html": "Buong transcript sa nakalakip na dokumentong Markdown ({md}) o sa interactive web view.",
+    "transcript_truncated_external_html": "Buong transcript sa nakalakip na dokumentong Markdown ({md}).",
+    "summary_and_actions_heading": "Buod at Mga Hakbang",
+    "summary_heading_upper": "BUOD",
+    "decisions_heading": "Mga Desisyon",
+    "topics_heading": "Mga Paksa at Resulta",
+    "due_label": "(Takdang petsa: {due})",
+    "todo_heading": "Mga Gagawin",
+    "todo_heading_upper": "MGA GAGAWIN",
+    "todo_empty": "Walang napagkasunduang nakabinbing gawain.",
+    "speakers_heading": "Hati ng Nagsasalita",
+    "speakers_heading_upper": "HATI NG NAGSASALITA",
+    "speech_summary": "{duration} ({count} nagsasalita)",
+    "speech_summary_empty": "Nakuhanan ng audio (walang natukoy na bahagi ng pananalita)",
+    "plain_header": "TRANSCRIPT · {title}",
+    "label_platform": "Platform:",
+    "label_period": "Iskedyul:",
+    "label_speech": "Oras ng pagsasalita:",
+    "label_web_view": "Web view:",
+    "notices_heading_plain": "Mga tala ng session:",
+    "notices_heading_html": "Abiso ng session",
+    "slide_singular": "{count} ibinahaging slide",
+    "slide_plural": "{count} ibinahaging slide",
+    "cta_open_browser": "Buksan ang transcript sa browser →"
+  },
+  "chat_intro": {
+    "default_inviter": "isang kalahok",
+    "with_keyframes": "Tinatranscribe ni {bot_label} ({who}) ang tawag na ito (+ slide snapshots, walang camera). Chat: \"no\" / \"opt out\" | #pause / #resume. Info: {privacy_url}",
+    "without_keyframes": "Tinatranscribe ni {bot_label} ({who}) ang tawag na ito. Chat: \"no\" / \"opt out\" | #pause / #resume. Info: {privacy_url}"
+  },
+  "live_transcript": {
+    "share_audio": "Screen Share",
+    "participant": "Kalahok"
+  },
+  "templates": {
+    "default": {
+      "name": "Karaniwang Protocol",
+      "when_to_use": "Mga pangkalahatang meeting na walang espesyal na format — malayang paksa na may mga desisyon at gawain.",
+      "summary_guidance": "",
+      "sections": []
+    },
+    "scrum_daily": {
+      "name": "Scrum Daily",
+      "when_to_use": "Maiikling araw-araw na standup tungkol sa progreso ng bawat tao, mga balakid, at mga ipinagpalibang paksa.",
+      "summary_guidance": "Ibuod ang progreso ng sprint, mga kritikal na balakid, at pangunahing prayoridad ngayon sa 2–3 maikling pangungusap.",
+      "sections": [
+        {
+          "title": "Estado at Progreso",
+          "instruction": "Ibuod ang natapos na gawain at susunod na tututukan ng bawat nagsasalita kasama ang nabanggit na ticket o PR ID."
+        },
+        {
+          "title": "Mga Balakid at Dependency",
+          "instruction": "Ilista ang lahat ng balakid, nakabinbing review, isyu sa environment, o panlabas na dependency at kung sino ang apektado."
+        },
+        {
+          "title": "Parking Lot at Follow-up",
+          "instruction": "Itala ang mga paksang sadyang ipinagpaliban mula sa standup para sa hiwalay na talakayan."
+        }
+      ]
+    },
+    "architecture_review": {
+      "name": "Pagsusuri ng Arkitektura",
+      "when_to_use": "Mga review ng technical design, RFC, o arkitektura na tumatalakay sa konteksto, trade-off, at teknikal na panganib.",
+      "summary_guidance": "Ibuod nang maikli ang problemang pang-arkitektura, napiling direksyon, at pangunahing trade-off.",
+      "sections": [
+        {
+          "title": "Konteksto at Layunin",
+          "instruction": "Ilarawan ang teknikal na problema, apektadong serbisyo/bahagi, at pangunahing limitasyon o pangangailangan."
+        },
+        {
+          "title": "Mga Opsyon at Trade-off",
+          "instruction": "Ihambing ang mga tinalakay na opsyon at ang kani-kanilang bentahe at disbentahe (performance, operasyon, gastos, seguridad)."
+        },
+        {
+          "title": "Mga Panganib at Bukas na Tanong",
+          "instruction": "Itala ang hindi pa nalulutas na teknikal na panganib, migration edge cases, at bukas na tanong na kailangang beripikahin."
+        }
+      ]
+    },
+    "customer_discovery": {
+      "name": "Customer Discovery",
+      "when_to_use": "Mga tawag sa customer discovery, pangangalap ng requirement, o feedback sa produkto na nakatuon sa pangangailangan, pagtutol, at susunod na hakbang.",
+      "summary_guidance": "Ibuod nang maikli ang sitwasyon ng customer, pangunahing requirement, at konkretong resulta ng tawag.",
+      "sections": [
+        {
+          "title": "Konteksto at Pangangailangan ng Customer",
+          "instruction": "Itala ang kasalukuyang setup ng customer, pangunahing use case, prayoridad, at hinihiling na kakayahan."
+        },
+        {
+          "title": "Mga Suliranin at Pagtutol",
+          "instruction": "Itala ang mga hirap sa kasalukuyang tool, alalahanin (seguridad, pagsunod, integrasyon, badyet), at bukas na tanong."
+        },
+        {
+          "title": "Timeline at Susunod na Hakbang",
+          "instruction": "Itala ang nabanggit na timeline, stakeholder, at napagkasunduang demo, panukala, o ebalwasyon."
+        }
+      ]
+    },
+    "retrospective": {
+      "name": "Retrospective",
+      "when_to_use": "Mga sprint o project retrospective na sumusuri sa mga tagumpay, hadlang, at konkretong pagpapabuti ng proseso.",
+      "summary_guidance": "Ibuod ang pangunahing natutunan sa retrospective, paulit-ulit na hadlang, at nangungunang pangakong pagpapabuti.",
+      "sections": [
+        {
+          "title": "Ano ang Naging Maayos",
+          "instruction": "Ibuod ang positibong resulta, epektibong gawi, at mga tagumpay ng team."
+        },
+        {
+          "title": "Ano ang Maaaring Pagbutihin",
+          "instruction": "Ilista nang makatotohanan ang mga bottleneck sa workflow, friction point, at ugat na dahilan."
+        },
+        {
+          "title": "Mga Eksperimento at Pagpapabuti",
+          "instruction": "Itala ang napagkasunduang pagbabago sa proseso o eksperimento para sa susunod na cycle."
+        }
+      ]
+    }
+  }
+}

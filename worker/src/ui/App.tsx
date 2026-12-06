@@ -1,15 +1,17 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import {
+  Suspense,
+  lazy,
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { AppShell } from '@astryxdesign/core/AppShell';
 import { Banner } from '@astryxdesign/core/Banner';
-import { CommandPalette } from '@astryxdesign/core/CommandPalette';
-import {
-  createStaticSource,
-  type SearchableItem,
-} from '@astryxdesign/core/Typeahead';
 import {
   ApiError,
-  PROVIDER_LABELS,
   claimRecordingAccess,
   completeOidcCallbackIfPresent,
   exitReaderModeToAccount,
@@ -20,7 +22,6 @@ import {
   fetchRecordings,
   fetchSummaryTemplates,
   fetchTranscript,
-  formatRecordingTitle,
   getSavedAccountToken,
   isProblemRecording,
   loadInitialToken,
@@ -30,35 +31,82 @@ import {
   startOidcLogin,
   writeNavStateToHash,
 } from './api';
-import { AuthGateDialog } from './components/AuthGateDialog';
-import { CalendarWorkspace } from './components/CalendarWorkspace';
 import { isPastCalendarSlot } from './components/CalendarSeriesContext';
 import {
   HeaderBar,
   ReaderTopBar,
   type NavSection,
 } from './components/HeaderBar';
-import { GlossaryWorkspace } from './components/GlossaryWorkspace';
-import { McpWorkspace } from './components/McpWorkspace';
 import { MeetingDetailView } from './components/MeetingDetailView';
-import { NewRecordingDialog } from './components/NewRecordingDialog';
 import {
   RecordingSidebar,
   type QuickStatusFilter,
 } from './components/RecordingSidebar';
-import { SystemView } from './components/SystemView';
-import { TemplatesWorkspace } from './components/TemplatesWorkspace';
-import { WelcomeLandingView } from './components/WelcomeLandingView';
-import { UiErrorBoundary, useThemeMode } from './components/ui/primitives';
+import {
+  LiveWaveform,
+  UiErrorBoundary,
+  useThemeMode,
+} from './components/ui/primitives';
 import { useI18n } from './i18n';
 import type { AuthProviderId } from './types';
 
-interface CommandItem
-  extends SearchableItem<{
-    group: string;
-    action: () => void;
-    keywords?: string[];
-  }> {}
+const AuthGateDialog = lazy(() =>
+  import('./components/AuthGateDialog').then((m) => ({
+    default: m.AuthGateDialog,
+  }))
+);
+const WelcomeLandingView = lazy(() =>
+  import('./components/WelcomeLandingView').then((m) => ({
+    default: m.WelcomeLandingView,
+  }))
+);
+const CalendarWorkspace = lazy(() =>
+  import('./components/CalendarWorkspace').then((m) => ({
+    default: m.CalendarWorkspace,
+  }))
+);
+const CommandPaletteModal = lazy(() =>
+  import('./components/CommandPaletteModal').then((m) => ({
+    default: m.CommandPaletteModal,
+  }))
+);
+const GlossaryWorkspace = lazy(() =>
+  import('./components/GlossaryWorkspace').then((m) => ({
+    default: m.GlossaryWorkspace,
+  }))
+);
+const McpWorkspace = lazy(() =>
+  import('./components/McpWorkspace').then((m) => ({
+    default: m.McpWorkspace,
+  }))
+);
+const NewRecordingDialog = lazy(() =>
+  import('./components/NewRecordingDialog').then((m) => ({
+    default: m.NewRecordingDialog,
+  }))
+);
+const SystemView = lazy(() =>
+  import('./components/SystemView').then((m) => ({
+    default: m.SystemView,
+  }))
+);
+const TemplatesWorkspace = lazy(() =>
+  import('./components/TemplatesWorkspace').then((m) => ({
+    default: m.TemplatesWorkspace,
+  }))
+);
+
+function WorkspaceFallback() {
+  return (
+    <div
+      className="flex h-full min-h-[240px] items-center justify-center p-8 text-[var(--color-text-secondary)]"
+      role="status"
+      aria-live="polite"
+    >
+      <LiveWaveform />
+    </div>
+  );
+}
 
 export function App() {
   const queryClient = useQueryClient();
@@ -604,179 +652,10 @@ export function App() {
       !isPastCalendarSlot(ev.ends_at, nowMs)
   ).length;
 
-  // CommandPalette search source
-  const commandItems = useMemo<CommandItem[]>(() => {
-    const baseCommands: CommandItem[] = [
-      {
-        id: 'act:new-link',
-        label: tr(
-          'Neues Meeting per Link aufzeichnen…',
-          'Record a new meeting via URL…'
-        ),
-        auxiliaryData: {
-          group: tr('Aktionen', 'Actions'),
-          keywords: ['start', 'bot', 'link', 'meet', 'teams', 'webex', 'zoom'],
-          action: () => handleOpenNewModal('link'),
-        },
-      },
-      {
-        id: 'act:new-ics',
-        label: tr(
-          'Kalendereinladung (.ics / .eml) importieren…',
-          'Import calendar invitation (.ics / .eml)…'
-        ),
-        auxiliaryData: {
-          group: tr('Aktionen', 'Actions'),
-          keywords: ['ics', 'eml', 'kalender', 'calendar', 'import'],
-          action: () => handleOpenNewModal('ics'),
-        },
-      },
-      {
-        id: 'nav:meetings',
-        label: tr('Zu Aufnahmen wechseln', 'Go to Recordings'),
-        auxiliaryData: {
-          group: 'Navigation',
-          keywords: ['aufnahmen', 'meetings', 'archiv', 'recordings', 'startseite', 'home'],
-          action: () => {
-            setSelectedId(null);
-            setActiveNav('meetings');
-          },
-        },
-      },
-      {
-        id: 'nav:calendar',
-        label: tr(
-          'Zu Kalender & Synchronisation wechseln',
-          'Go to Calendar & Sync'
-        ),
-        auxiliaryData: {
-          group: 'Navigation',
-          keywords: ['kalender', 'calendar', 'google', 'outlook', 'microsoft', 'oauth'],
-          action: () => {
-            setSelectedId(null);
-            setActiveNav('calendar');
-          },
-        },
-      },
-      {
-        id: 'nav:glossary',
-        label: tr(
-          'Zu Glossar & Fachbegriffen wechseln',
-          'Go to Glossary & Domain Terms'
-        ),
-        auxiliaryData: {
-          group: 'Navigation',
-          keywords: [
-            'glossar',
-            'glossary',
-            'fachbegriffe',
-            'wörterbuch',
-            'vokabular',
-            'asr',
-            'korrektur',
-          ],
-          action: () => {
-            setSelectedId(null);
-            setActiveNav('glossary');
-          },
-        },
-      },
-      {
-        id: 'nav:templates',
-        label: tr(
-          'Zu Protokoll-Vorlagen wechseln',
-          'Go to Protocol Templates'
-        ),
-        auxiliaryData: {
-          group: 'Navigation',
-          keywords: [
-            'vorlagen',
-            'templates',
-            'protokoll',
-            'zusammenfassung',
-            'summary',
-            'scrum',
-            'retrospektive',
-          ],
-          action: () => {
-            setSelectedId(null);
-            setActiveNav('templates');
-          },
-        },
-      },
-      {
-        id: 'nav:mcp',
-        label: tr(
-          'Zu MCP & KI-Clients wechseln',
-          'Go to MCP & AI Clients'
-        ),
-        auxiliaryData: {
-          group: 'Navigation',
-          keywords: ['mcp', 'oauth', 'claude', 'cursor', 'agent', 'ai', 'ki'],
-          action: () => {
-            setSelectedId(null);
-            setActiveNav('mcp');
-          },
-        },
-      },
-      {
-        id: 'nav:system',
-        label: tr(
-          'Zu System & Diagnose wechseln',
-          'Go to System & Diagnostics'
-        ),
-        auxiliaryData: {
-          group: 'Navigation',
-          keywords: ['system', 'diagnose', 'status', 'gpu', 'asr', 'qwen'],
-          action: () => {
-            setSelectedId(null);
-            setActiveNav('system');
-          },
-        },
-      },
-      {
-        id: 'theme:toggle',
-        label: tr(
-          `Darstellung wechseln (aktuell: ${mode === 'light' ? 'Hell' : mode === 'dark' ? 'Dunkel' : 'Auto'})`,
-          `Toggle theme (current: ${mode === 'light' ? 'Light' : mode === 'dark' ? 'Dark' : 'Auto'})`
-        ),
-        auxiliaryData: {
-          group: tr('Einstellungen', 'Settings'),
-          keywords: ['dark', 'light', 'theme', 'hell', 'dunkel'],
-          action: () => setMode(mode === 'dark' ? 'light' : 'dark'),
-        },
-      },
-    ];
-
-    const recordingCommands: CommandItem[] = rawRecordings
-      .slice(0, 30)
-      .map((r) => ({
-        id: `rec:${r.id}`,
-        label: `${formatRecordingTitle(r)} (${PROVIDER_LABELS[r.provider] || r.provider})`,
-        auxiliaryData: {
-          group: tr('Aufnahmen', 'Recordings'),
-          keywords: [r.provider, r.participation, r.id],
-          action: () => handleOpenRecording(r.id),
-        },
-      }));
-
-    return [...baseCommands, ...recordingCommands];
-  }, [
-    rawRecordings,
-    mode,
-    setMode,
-    tr,
-    handleOpenNewModal,
-    handleOpenRecording,
-  ]);
-
-  const commandSearchSource = useMemo(
-    () =>
-      createStaticSource(commandItems, {
-        keywords: (item) => item.auxiliaryData?.keywords || [],
-      }),
-    [commandItems]
-  );
+  const handleCommandNavigate = useCallback((nav: NavSection) => {
+    setSelectedId(null);
+    setActiveNav(nav);
+  }, []);
 
   const nonAuthErrorText = (err: unknown): string | null => {
     if (!err) return null;
@@ -822,13 +701,15 @@ export function App() {
         {offlineBanner}
         <UiErrorBoundary resetKey={`top:${authMode.kind}:${activeRecordingId || 'landing'}`}>
           {authMode.kind === 'unauthenticated' ? (
-            <WelcomeLandingView
-              healthy={Boolean(healthQuery.data) && isOnline}
-              authError={authError}
-              onConnectToken={handleSaveToken}
-              onStartOidcLogin={handleStartOidcLogin}
-              onOpenAuthDialog={() => setAuthDialogOpen(true)}
-            />
+            <Suspense fallback={<WorkspaceFallback />}>
+              <WelcomeLandingView
+                healthy={Boolean(healthQuery.data) && isOnline}
+                authError={authError}
+                onConnectToken={handleSaveToken}
+                onStartOidcLogin={handleStartOidcLogin}
+                onOpenAuthDialog={() => setAuthDialogOpen(true)}
+              />
+            </Suspense>
           ) : (
             <MeetingDetailView
               authMode={authMode}
@@ -842,15 +723,19 @@ export function App() {
           )}
         </UiErrorBoundary>
 
-        <AuthGateDialog
-          open={authDialogOpen}
-          onOpenChange={setAuthDialogOpen}
-          currentToken={token}
-          authMode={authMode}
-          authError={authError}
-          onSaveToken={handleSaveToken}
-          onStartOidcLogin={handleStartOidcLogin}
-        />
+        {authDialogOpen && (
+          <Suspense fallback={null}>
+            <AuthGateDialog
+              open={authDialogOpen}
+              onOpenChange={setAuthDialogOpen}
+              currentToken={token}
+              authMode={authMode}
+              authError={authError}
+              onSaveToken={handleSaveToken}
+              onStartOidcLogin={handleStartOidcLogin}
+            />
+          </Suspense>
+        )}
       </AppShell>
     );
   }
@@ -885,14 +770,13 @@ export function App() {
           glossaryTooltip={
             glossaryQuery.data
               ? glossaryQuery.data.has_personal_scope
-                ? tr(
-                    `${glossaryQuery.data.personal_entries?.length || 0} persönlich · ${glossaryQuery.data.global_entries?.length || 0} Team`,
-                    `${glossaryQuery.data.personal_entries?.length || 0} personal · ${glossaryQuery.data.global_entries?.length || 0} team`
-                  )
-                : tr(
-                    `${glossaryQuery.data.global_entries?.length || 0} Team-Begriffe`,
-                    `${glossaryQuery.data.global_entries?.length || 0} team terms`
-                  )
+                ? tr('{personal} persönlich · {team} Team', '{personal} personal · {team} team', {
+                    personal: glossaryQuery.data.personal_entries?.length || 0,
+                    team: glossaryQuery.data.global_entries?.length || 0,
+                  })
+                : tr('{count} Team-Begriffe', '{count} team terms', {
+                    count: glossaryQuery.data.global_entries?.length || 0,
+                  })
               : undefined
           }
           templatesCount={summaryTemplates.length}
@@ -911,199 +795,208 @@ export function App() {
           setActiveNav('meetings');
         }}
       >
-        {activeNav === 'calendar' ? (
-          <CalendarWorkspace
-            token={token}
-            events={calendarEvents}
-            connections={calendarConnections}
-            syncedEvents={calendarSyncedEvents}
-            summaryTemplates={summaryTemplates}
-            loadError={nonAuthErrorText(calendarQuery.error)}
-            onRefreshCalendar={() => {
-              queryClient.invalidateQueries({ queryKey: ['calendar'] });
-              queryClient.invalidateQueries({ queryKey: ['recordings'] });
-            }}
-            onSelectRecording={handleOpenRecording}
-            onOpenImportModal={() => handleOpenNewModal('ics')}
-          />
-        ) : activeNav === 'glossary' ? (
-          <GlossaryWorkspace
-            token={token}
-            glossary={glossaryQuery.data || null}
-            isLoading={glossaryQuery.isLoading}
-            loadError={nonAuthErrorText(glossaryQuery.error)}
-            onRefresh={() => {
-              queryClient.invalidateQueries({ queryKey: ['glossary'] });
-              queryClient.invalidateQueries({ queryKey: ['transcript'] });
-            }}
-          />
-        ) : activeNav === 'templates' ? (
-          <TemplatesWorkspace
-            token={token}
-            templates={summaryTemplates}
+        <Suspense fallback={<WorkspaceFallback />}>
+          {activeNav === 'calendar' ? (
+            <CalendarWorkspace
+              token={token}
+              events={calendarEvents}
+              connections={calendarConnections}
+              syncedEvents={calendarSyncedEvents}
+              summaryTemplates={summaryTemplates}
+              loadError={nonAuthErrorText(calendarQuery.error)}
+              onRefreshCalendar={() => {
+                queryClient.invalidateQueries({ queryKey: ['calendar'] });
+                queryClient.invalidateQueries({ queryKey: ['recordings'] });
+              }}
+              onSelectRecording={handleOpenRecording}
+              onOpenImportModal={() => handleOpenNewModal('ics')}
+            />
+          ) : activeNav === 'glossary' ? (
+            <GlossaryWorkspace
+              token={token}
+              glossary={glossaryQuery.data || null}
+              isLoading={glossaryQuery.isLoading}
+              loadError={nonAuthErrorText(glossaryQuery.error)}
+              onRefresh={() => {
+                queryClient.invalidateQueries({ queryKey: ['glossary'] });
+                queryClient.invalidateQueries({ queryKey: ['transcript'] });
+              }}
+            />
+          ) : activeNav === 'templates' ? (
+            <TemplatesWorkspace
+              token={token}
+              templates={summaryTemplates}
+              recordings={rawRecordings}
+              isLoading={summaryTemplatesQuery.isLoading}
+              loadError={nonAuthErrorText(summaryTemplatesQuery.error)}
+              onRefresh={() => {
+                queryClient.invalidateQueries({
+                  queryKey: ['summaryTemplates'],
+                });
+                queryClient.invalidateQueries({ queryKey: ['calendar'] });
+                queryClient.invalidateQueries({ queryKey: ['transcript'] });
+              }}
+            />
+          ) : activeNav === 'mcp' ? (
+            <McpWorkspace
+              token={token}
+              endpoint={mcpGrantsQuery.data?.endpoint}
+              grants={mcpGrantsQuery.data?.grants || []}
+              isLoading={mcpGrantsQuery.isLoading}
+              loadError={nonAuthErrorText(mcpGrantsQuery.error)}
+              onRefresh={() =>
+                queryClient.invalidateQueries({ queryKey: ['mcpGrants'] })
+              }
+            />
+          ) : activeNav === 'system' ? (
+            <SystemView
+              healthy={Boolean(healthQuery.data) && isOnline}
+              authMode={authMode}
+              recordings={rawRecordings}
+              onOpenAuthDialog={() => setAuthDialogOpen(true)}
+              onSelectRecording={handleOpenRecording}
+            />
+          ) : selectedId ? (
+            <MeetingDetailView
+              authMode={authMode}
+              recording={detailQuery.data || null}
+              transcript={transcriptQuery.data || null}
+              calendarConnections={calendarConnections}
+              summaryTemplates={summaryTemplates}
+              focusKeyframeId={focusKeyframeId}
+              focusTimestampSeconds={focusTimestampSeconds}
+              focusSection={focusSection}
+              isLoading={detailQuery.isLoading || transcriptQuery.isLoading}
+              loadError={detailLoadError}
+              onRefresh={handleManualRefresh}
+              onBackToOverview={() => {
+                setSelectedId(null);
+                setFocusKeyframeId(null);
+                setFocusTimestampSeconds(null);
+                setFocusSection(null);
+                setActiveNav('meetings');
+              }}
+              onOpenCalendar={() => {
+                setSelectedId(null);
+                setFocusKeyframeId(null);
+                setFocusTimestampSeconds(null);
+                setFocusSection(null);
+                setActiveNav('calendar');
+              }}
+              onOpenGlossary={() => {
+                setSelectedId(null);
+                setFocusKeyframeId(null);
+                setFocusTimestampSeconds(null);
+                setFocusSection(null);
+                setActiveNav('glossary');
+              }}
+              onGlossaryUpdated={() => {
+                queryClient.invalidateQueries({ queryKey: ['glossary'] });
+              }}
+              onDeleted={() => {
+                setSelectedId(null);
+                setFocusKeyframeId(null);
+                setFocusTimestampSeconds(null);
+                setFocusSection(null);
+                handleManualRefresh();
+              }}
+            />
+          ) : (
+            <RecordingSidebar
+              token={token}
+              recordings={filteredRecordings}
+              totalRecordingsCount={rawRecordings.length}
+              failedRecordingsCount={failedRecordingsCount}
+              hasMoreRecordings={Boolean(effectiveNextCursor)}
+              isLoadingMoreRecordings={loadingMoreRecordings}
+              loadMoreError={loadMoreError}
+              onLoadMoreRecordings={handleLoadMoreRecordings}
+              loadError={nonAuthErrorText(recordingsQuery.error)}
+              onRetry={() =>
+                queryClient.invalidateQueries({ queryKey: ['recordings'] })
+              }
+              calendarConnections={calendarConnections}
+              calendarSyncedEvents={calendarSyncedEvents}
+              selectedId={selectedId}
+              onSelectRecording={handleOpenRecording}
+              providerFilter={providerFilter}
+              onProviderFilterChange={setProviderFilter}
+              quickFilter={quickFilter}
+              onQuickFilterChange={setQuickFilter}
+              titleSearch={titleSearch}
+              onTitleSearchChange={setTitleSearch}
+              onOpenNewRecording={() => handleOpenNewModal('link')}
+              onOpenIcsImport={() => handleOpenNewModal('ics')}
+              onNavigateCalendar={() => {
+                setSelectedId(null);
+                setActiveNav('calendar');
+              }}
+              onRefreshCalendar={() => {
+                queryClient.invalidateQueries({ queryKey: ['calendar'] });
+                queryClient.invalidateQueries({ queryKey: ['recordings'] });
+              }}
+              onCreatedRecording={(id) => {
+                handleManualRefresh();
+                handleOpenRecording(id);
+              }}
+              isLoading={recordingsQuery.isLoading}
+            />
+          )}
+        </Suspense>
+      </UiErrorBoundary>
+
+      {commandPaletteOpen && (
+        <Suspense fallback={null}>
+          <CommandPaletteModal
+            isOpen={commandPaletteOpen}
+            onOpenChange={setCommandPaletteOpen}
             recordings={rawRecordings}
-            isLoading={summaryTemplatesQuery.isLoading}
-            loadError={nonAuthErrorText(summaryTemplatesQuery.error)}
-            onRefresh={() => {
-              queryClient.invalidateQueries({ queryKey: ['summaryTemplates'] });
-              queryClient.invalidateQueries({ queryKey: ['calendar'] });
-              queryClient.invalidateQueries({ queryKey: ['transcript'] });
-            }}
+            mode={mode}
+            onSetMode={setMode}
+            onOpenNewModal={handleOpenNewModal}
+            onOpenRecording={handleOpenRecording}
+            onNavigate={handleCommandNavigate}
           />
-        ) : activeNav === 'mcp' ? (
-          <McpWorkspace
+        </Suspense>
+      )}
+
+      {newRecordingOpen && (
+        <Suspense fallback={null}>
+          <NewRecordingDialog
+            open={newRecordingOpen}
+            onOpenChange={setNewRecordingOpen}
             token={token}
-            endpoint={mcpGrantsQuery.data?.endpoint}
-            grants={mcpGrantsQuery.data?.grants || []}
-            isLoading={mcpGrantsQuery.isLoading}
-            loadError={nonAuthErrorText(mcpGrantsQuery.error)}
-            onRefresh={() =>
-              queryClient.invalidateQueries({ queryKey: ['mcpGrants'] })
-            }
-          />
-        ) : activeNav === 'system' ? (
-          <SystemView
-            healthy={Boolean(healthQuery.data) && isOnline}
-            authMode={authMode}
-            recordings={rawRecordings}
-            onOpenAuthDialog={() => setAuthDialogOpen(true)}
-            onSelectRecording={handleOpenRecording}
-          />
-        ) : selectedId ? (
-          <MeetingDetailView
-            authMode={authMode}
-            recording={detailQuery.data || null}
-            transcript={transcriptQuery.data || null}
-            calendarConnections={calendarConnections}
+            initialTab={newRecordingTab}
             summaryTemplates={summaryTemplates}
-            focusKeyframeId={focusKeyframeId}
-            focusTimestampSeconds={focusTimestampSeconds}
-            focusSection={focusSection}
-            isLoading={detailQuery.isLoading || transcriptQuery.isLoading}
-            loadError={detailLoadError}
-            onRefresh={handleManualRefresh}
-            onBackToOverview={() => {
-              setSelectedId(null);
-              setFocusKeyframeId(null);
-              setFocusTimestampSeconds(null);
-              setFocusSection(null);
-              setActiveNav('meetings');
-            }}
-            onOpenCalendar={() => {
-              setSelectedId(null);
-              setFocusKeyframeId(null);
-              setFocusTimestampSeconds(null);
-              setFocusSection(null);
-              setActiveNav('calendar');
-            }}
-            onOpenGlossary={() => {
-              setSelectedId(null);
-              setFocusKeyframeId(null);
-              setFocusTimestampSeconds(null);
-              setFocusSection(null);
-              setActiveNav('glossary');
-            }}
-            onGlossaryUpdated={() => {
-              queryClient.invalidateQueries({ queryKey: ['glossary'] });
-            }}
-            onDeleted={() => {
-              setSelectedId(null);
-              setFocusKeyframeId(null);
-              setFocusTimestampSeconds(null);
-              setFocusSection(null);
-              handleManualRefresh();
-            }}
-          />
-        ) : (
-          <RecordingSidebar
-            token={token}
-            recordings={filteredRecordings}
-            totalRecordingsCount={rawRecordings.length}
-            failedRecordingsCount={failedRecordingsCount}
-            hasMoreRecordings={Boolean(effectiveNextCursor)}
-            isLoadingMoreRecordings={loadingMoreRecordings}
-            loadMoreError={loadMoreError}
-            onLoadMoreRecordings={handleLoadMoreRecordings}
-            loadError={nonAuthErrorText(recordingsQuery.error)}
-            onRetry={() =>
-              queryClient.invalidateQueries({ queryKey: ['recordings'] })
-            }
-            calendarConnections={calendarConnections}
-            calendarSyncedEvents={calendarSyncedEvents}
-            selectedId={selectedId}
-            onSelectRecording={handleOpenRecording}
-            providerFilter={providerFilter}
-            onProviderFilterChange={setProviderFilter}
-            quickFilter={quickFilter}
-            onQuickFilterChange={setQuickFilter}
-            titleSearch={titleSearch}
-            onTitleSearchChange={setTitleSearch}
-            onOpenNewRecording={() => handleOpenNewModal('link')}
-            onOpenIcsImport={() => handleOpenNewModal('ics')}
-            onNavigateCalendar={() => {
-              setSelectedId(null);
-              setActiveNav('calendar');
-            }}
-            onRefreshCalendar={() => {
-              queryClient.invalidateQueries({ queryKey: ['calendar'] });
-              queryClient.invalidateQueries({ queryKey: ['recordings'] });
-            }}
             onCreatedRecording={(id) => {
               handleManualRefresh();
               handleOpenRecording(id);
             }}
-            isLoading={recordingsQuery.isLoading}
+            onImportedCalendar={(recId) => {
+              handleManualRefresh();
+              if (recId) {
+                handleOpenRecording(recId);
+              } else {
+                setActiveNav('calendar');
+              }
+            }}
           />
-        )}
-      </UiErrorBoundary>
+        </Suspense>
+      )}
 
-      <CommandPalette<CommandItem>
-        isOpen={commandPaletteOpen}
-        onOpenChange={setCommandPaletteOpen}
-        searchSource={commandSearchSource}
-        label={tr('Schnellsuche & Befehle', 'Quick Search & Commands')}
-        emptySearchText={tr(
-          'Keine passenden Aufnahmen oder Befehle gefunden.',
-          'No matching recordings or commands found.'
-        )}
-        onValueChange={(id) => {
-          const match = commandItems.find((item) => item.id === id);
-          if (match?.auxiliaryData?.action) {
-            setCommandPaletteOpen(false);
-            match.auxiliaryData.action();
-          }
-        }}
-      />
-
-      <NewRecordingDialog
-        open={newRecordingOpen}
-        onOpenChange={setNewRecordingOpen}
-        token={token}
-        initialTab={newRecordingTab}
-        summaryTemplates={summaryTemplates}
-        onCreatedRecording={(id) => {
-          handleManualRefresh();
-          handleOpenRecording(id);
-        }}
-        onImportedCalendar={(recId) => {
-          handleManualRefresh();
-          if (recId) {
-            handleOpenRecording(recId);
-          } else {
-            setActiveNav('calendar');
-          }
-        }}
-      />
-
-      <AuthGateDialog
-        open={authDialogOpen}
-        onOpenChange={setAuthDialogOpen}
-        currentToken={token}
-        authMode={authMode}
-        authError={authError}
-        onSaveToken={handleSaveToken}
-        onStartOidcLogin={handleStartOidcLogin}
-      />
+      {authDialogOpen && (
+        <Suspense fallback={null}>
+          <AuthGateDialog
+            open={authDialogOpen}
+            onOpenChange={setAuthDialogOpen}
+            currentToken={token}
+            authMode={authMode}
+            authError={authError}
+            onSaveToken={handleSaveToken}
+            onStartOidcLogin={handleStartOidcLogin}
+          />
+        </Suspense>
+      )}
     </AppShell>
   );
 }

@@ -17,6 +17,9 @@ from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse
 from sqlalchemy import delete, func, or_, select
 from sqlalchemy.orm import Session
 
+from wortlaut.i18n import t as i18n_t
+from wortlaut.i18n import text_dir as i18n_text_dir
+from wortlaut.languages import normalize_ui_locale, parse_accept_language
 from wortlaut.models import McpOAuthAuthorization, McpOAuthClient, McpOAuthGrant
 from wortlaut.oidc import (
     AuthProviderId,
@@ -561,7 +564,7 @@ _OAUTH_CARD_CSS = (
     .meta-key { color: var(--muted); flex-shrink: 0; }
     .meta-val {
       font-weight: 600;
-      text-align: right;
+      text-align: end;
       overflow-wrap: anywhere;
       font-family: 'Liberation Mono', 'DejaVu Sans Mono', ui-monospace, monospace;
       font-size: 13px;
@@ -629,9 +632,23 @@ _OAUTH_CARD_CSS = (
 )
 
 
+def _resolve_oauth_lang(request: Request | None, settings) -> str:
+    default_loc = normalize_ui_locale(getattr(settings, "default_locale", "de"))
+    if request is None:
+        return default_loc
+    qp_lang = (request.query_params.get("lang") or "").strip()
+    if qp_lang:
+        return normalize_ui_locale(qp_lang, default=default_loc)
+    accept_lang = request.headers.get("accept-language")
+    if accept_lang:
+        return parse_accept_language(accept_lang, default=default_loc)
+    return default_loc
+
+
 def _render_oauth_card_html(*, lang: str, title: str, body_html: str) -> str:
+    loc = normalize_ui_locale(lang)
     return f"""<!DOCTYPE html>
-<html lang="{lang}" data-theme="dark" data-astryx-theme="stone">
+<html lang="{loc}" dir="{i18n_text_dir(loc)}" data-theme="dark" data-astryx-theme="stone">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -665,13 +682,14 @@ def _render_consent_html(
     client: McpOAuthClient,
     require_local_token: bool,
     error_message: str | None = None,
+    lang: str | None = None,
 ) -> str:
     settings = get_settings()
-    is_en = settings.default_locale == "en"
+    loc = normalize_ui_locale(lang or settings.default_locale)
     parsed_cb = urlsplit(auth_row.redirect_uri)
     cb_display = f"{parsed_cb.scheme}://{parsed_cb.netloc or parsed_cb.path}"
-    assistant = html.escape(settings.assistant_name)
-    client_name = html.escape(client.client_name)
+    assistant_raw = settings.assistant_name
+    client_raw = client.client_name
     cb_escaped = html.escape(cb_display)
     user_label = html.escape(
         f"{auth_row.user_name or ''} ({auth_row.user_email})".strip()
@@ -681,74 +699,22 @@ def _render_consent_html(
     req_scopes = set(auth_row.requested_scopes or MCP_SCOPES)
     has_write_requested = "mcp:write" in req_scopes
 
-    title = (
-        f"Authorize MCP Access – {assistant}"
-        if is_en
-        else f"MCP-Zugriff autorisieren – {assistant}"
+    title = html.escape(i18n_t(loc, "oauth.consent_title", assistant_name=assistant_raw))
+    heading = html.escape(
+        i18n_t(loc, "oauth.consent_heading", client_name=client_raw, assistant_name=assistant_raw)
     )
-    heading = (
-        f"Connect {client_name} to {assistant}?"
-        if is_en
-        else f"{client_name} mit {assistant} verbinden?"
-    )
-    subtitle = (
-        "This AI / MCP client is requesting authenticated access to your meetings."
-        if is_en
-        else (
-            "Dieser KI- bzw. MCP-Client bittet um authentifizierten Zugriff auf Ihre Besprechungen."
-        )
-    )
-    signed_in_label = "Signed in as" if is_en else "Angemeldet als"
-    callback_label = "Client callback" if is_en else "Client-Rücksprungziel"
-    read_title = (
-        "Read meetings, speaker transcripts & calendar (mcp:read)"
-        if is_en
-        else "Aufnahmen, Sprecher-Transkripte & Kalender lesen (mcp:read)"
-    )
-    read_desc = (
-        "Search your accessible recordings, read verbatim transcripts, summaries, "
-        "exports, and upcoming calendar events."
-        if is_en
-        else (
-            "Eigene und freigegebene Aufnahmen durchsuchen, Wortprotokolle, "
-            "Zusammenfassungen, Exporte und Kalendertermine lesen."
-        )
-    )
-    write_title = (
-        "Schedule recordings & edit protocols (mcp:write)"
-        if is_en
-        else "Aufnahmen planen & Protokolle bearbeiten (mcp:write)"
-    )
-    write_desc = (
-        "Start or cancel recordings, update speaker names/glossary, generate summaries, "
-        "and toggle calendar auto-recording."
-        if is_en
-        else (
-            "Aufnahmen starten oder stoppen, Sprechernamen/Glossar pflegen, "
-            "Zusammenfassungen erzeugen und Kalender-Aufnahmen umschalten."
-        )
-    )
-    token_label = (
-        "Instance API key or session token"
-        if is_en
-        else "Instanz-API-Schlüssel oder Sitzungs-Token"
-    )
-    token_placeholder = (
-        "Paste WORTLAUT_API_TOKEN (OIDC is not enabled on this instance)"
-        if is_en
-        else "WORTLAUT_API_TOKEN eingeben (OIDC ist auf dieser Instanz nicht aktiviert)"
-    )
-    allow_label = "Authorize client" if is_en else "Zugriff erlauben"
-    deny_label = "Cancel" if is_en else "Abbrechen"
-    revoke_hint = (
-        "You can review and revoke connected MCP clients at any time in the wortlaut "
-        "Web-UI under “MCP & AI Clients”."
-        if is_en
-        else (
-            "Verbundene MCP-Clients können jederzeit in der wortlaut Web-UI unter "
-            "„MCP & KI-Clients“ eingesehen und widerrufen werden."
-        )
-    )
+    subtitle = html.escape(i18n_t(loc, "oauth.consent_subtitle"))
+    signed_in_label = html.escape(i18n_t(loc, "oauth.signed_in_label"))
+    callback_label = html.escape(i18n_t(loc, "oauth.callback_label"))
+    read_title = html.escape(i18n_t(loc, "oauth.read_title"))
+    read_desc = html.escape(i18n_t(loc, "oauth.read_desc"))
+    write_title = html.escape(i18n_t(loc, "oauth.write_title"))
+    write_desc = html.escape(i18n_t(loc, "oauth.write_desc"))
+    token_label = html.escape(i18n_t(loc, "oauth.token_label"))
+    token_placeholder = html.escape(i18n_t(loc, "oauth.token_placeholder"), quote=True)
+    allow_label = html.escape(i18n_t(loc, "oauth.allow_label"))
+    deny_label = html.escape(i18n_t(loc, "oauth.deny_label"))
+    revoke_hint = html.escape(i18n_t(loc, "oauth.revoke_hint"))
 
     write_scope_block = (
         f"""
@@ -812,7 +778,7 @@ def _render_consent_html(
         </div>
       </form>
       <p class="hint">{revoke_hint}</p>"""
-    return _render_oauth_card_html(lang="en" if is_en else "de", title=title, body_html=body_html)
+    return _render_oauth_card_html(lang=loc, title=title, body_html=body_html)
 
 
 def _build_mcp_oidc_redirect(
@@ -850,24 +816,17 @@ def _render_provider_chooser_html(
     auth_row: McpOAuthAuthorization,
     client: McpOAuthClient,
     providers: list[OidcProviderConfig],
+    lang: str | None = None,
 ) -> str:
     settings = get_settings()
-    is_en = settings.default_locale == "en"
-    assistant = html.escape(settings.assistant_name)
-    client_name = html.escape(client.client_name)
-    title = f"Sign in – {assistant}" if is_en else f"Anmelden – {assistant}"
-    heading = (
-        f"Sign in to connect {client_name}" if is_en else f"Anmelden, um {client_name} zu verbinden"
-    )
-    subtitle = (
-        "Choose your identity provider to continue."
-        if is_en
-        else "Wählen Sie einen Anmeldeanbieter aus, um fortzufahren."
-    )
+    loc = normalize_ui_locale(lang or settings.default_locale)
+    title = html.escape(i18n_t(loc, "oauth.chooser_title", assistant_name=settings.assistant_name))
+    heading = html.escape(i18n_t(loc, "oauth.chooser_heading", client_name=client.client_name))
+    subtitle = html.escape(i18n_t(loc, "oauth.chooser_subtitle"))
     buttons = []
     for idx, p in enumerate(providers):
         href = f"/oauth/login?{urlencode({'auth_id': str(auth_row.id), 'provider': p.id})}"
-        label = f"Sign in with {p.label}" if is_en else f"Mit {p.label} anmelden"
+        label = i18n_t(loc, "oauth.sign_in_with", provider_label=p.label)
         cls = "btn btn-primary" if idx == 0 else "btn btn-secondary"
         buttons.append(
             f'<a class="{cls}" href="{html.escape(href, quote=True)}">{html.escape(label)}</a>'
@@ -878,7 +837,7 @@ def _render_provider_chooser_html(
       <div class="stack">
         {buttons_html}
       </div>"""
-    return _render_oauth_card_html(lang="en" if is_en else "de", title=title, body_html=body_html)
+    return _render_oauth_card_html(lang=loc, title=title, body_html=body_html)
 
 
 def select_mcp_oidc_provider(
@@ -990,11 +949,13 @@ def start_oauth_authorization(
         _set_consent_cookie(resp, auth_row.id, origin)
         return resp
 
+    req_lang = _resolve_oauth_lang(request, get_settings())
     if len(auth_providers) > 1 and upstream_verifier and upstream_nonce:
         chooser_html = _render_provider_chooser_html(
             auth_row=auth_row,
             client=client,
             providers=auth_providers,
+            lang=req_lang,
         )
         resp = HTMLResponse(chooser_html, headers={"Cache-Control": "no-store"})
         _set_consent_cookie(resp, auth_row.id, origin)
@@ -1004,6 +965,7 @@ def start_oauth_authorization(
         auth_row=auth_row,
         client=client,
         require_local_token=True,
+        lang=req_lang,
     )
     resp = HTMLResponse(html_body, headers={"Cache-Control": "no-store"})
     _set_consent_cookie(resp, auth_row.id, origin)
@@ -1087,6 +1049,7 @@ def handle_mcp_oidc_callback(request: Request, db: Session) -> Response:
         auth_row=auth_row,
         client=client,
         require_local_token=False,
+        lang=_resolve_oauth_lang(request, get_settings()),
     )
     return HTMLResponse(html_body, headers={"Cache-Control": "no-store"})
 
@@ -1153,15 +1116,13 @@ def submit_oauth_consent(
                 auth_row.user_email = session_principal.email
                 auth_row.user_name = session_principal.name
             else:
+                err_lang = _resolve_oauth_lang(request, settings)
                 html_body = _render_consent_html(
                     auth_row=auth_row,
                     client=client,
                     require_local_token=True,
-                    error_message=(
-                        "Invalid API key or session token."
-                        if settings.default_locale == "en"
-                        else "Ungültiger API-Schlüssel oder Sitzungs-Token."
-                    ),
+                    error_message=i18n_t(err_lang, "oauth.invalid_token_error"),
+                    lang=err_lang,
                 )
                 return HTMLResponse(
                     html_body, status_code=401, headers={"Cache-Control": "no-store"}

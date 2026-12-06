@@ -1,4 +1,6 @@
 host: wortlaut.example.org
+# Default UI/privacy/email/chat/video-tile locale (all 30 Qwen3-ASR languages supported:
+# de, en, fr, es, it, pt, nl, pl, cs, da, sv, fi, hu, ro, el, mk, ru, tr, ar, fa, hi, zh, yue, ja, ko, th, vi, id, ms, fil)
 defaultLocale: de
 
 images:

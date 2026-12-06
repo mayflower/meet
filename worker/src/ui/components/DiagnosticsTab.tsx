@@ -24,7 +24,7 @@ import {
   PROCESSING_LABELS,
 } from '../api';
 import {
-  KEYFRAME_STRINGS,
+  getKeyframeStrings,
   localizeDeliveryReason,
   localizeDeliveryStatus,
   localizeKeyframeCapability,
@@ -57,7 +57,7 @@ export function DiagnosticsTab({
   retryingMail,
 }: DiagnosticsTabProps) {
   const { lang, localeTag, tr } = useI18n();
-  const kStr = KEYFRAME_STRINGS[lang];
+  const kStr = getKeyframeStrings(lang);
   const origin = typeof window !== 'undefined' ? window.location.origin : '';
   const curlSnippet = `curl --fail -H "Authorization: Bearer $WORTLAUT_API_TOKEN" "${origin}/v1/recordings/${recording.id}/exports/json"`;
 
@@ -290,10 +290,9 @@ export function DiagnosticsTab({
         <VStack gap={2}>
           <Heading level={2}>
             {isAdmin
-              ? tr(
-                  `E-Mail-Empfänger (${recipients.length})`,
-                  `Email Recipients (${recipients.length})`
-                )
+              ? tr('E-Mail-Empfänger ({count})', 'Email Recipients ({count})', {
+                  count: recipients.length,
+                })
               : tr('Eigene E-Mail-Zustellung', 'Your Email Delivery')}
           </Heading>
           <Table<RecipientRow>
@@ -309,10 +308,9 @@ export function DiagnosticsTab({
       {recording.attempts && recording.attempts.length > 0 && (
         <VStack gap={2}>
           <Heading level={2}>
-            {tr(
-              `Worker-Versuche (${recording.attempts.length})`,
-              `Worker Attempts (${recording.attempts.length})`
-            )}
+            {tr('Worker-Versuche ({count})', 'Worker Attempts ({count})', {
+              count: recording.attempts.length,
+            })}
           </Heading>
           <Table<AttemptRow>
             idKey="id"

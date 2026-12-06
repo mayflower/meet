@@ -1,0 +1,242 @@
+{
+  "failure_reasons": {
+    "lobby_timeout": "대기실 대기 시간 초과(어시스턴트가 입장 승인되지 않음)",
+    "admission_denied": "호스트 또는 회의 제공자가 참가 요청을 거부했습니다",
+    "prejoin_denied": "참가 전에 제공자가 회의 참여를 거부했습니다",
+    "human_verification_required": "Google Meet에서 사람 보안 / CAPTCHA 확인이 필요합니다",
+    "consent_required": "회의 내 동의 대화 상자가 자동 참가를 차단하고 있습니다",
+    "teams_auth_required": "Microsoft Teams 계정 로그인이 필요합니다(게스트 참가 불가)",
+    "teams_verification_required": "Microsoft Teams 인증 코드가 필요합니다",
+    "teams_prejoin_timeout": "Microsoft Teams 참가 페이지가 제때 로드되지 않았습니다",
+    "zoom_auth_required": "Zoom 계정 로그인 또는 이메일 등록이 필요합니다(익명 게스트 불가)",
+    "zoom_passcode_required": "Zoom 회의 암호가 필요합니다(누락 또는 잘못됨)",
+    "zoom_web_client_disabled": "호스트가 Zoom 웹 클라이언트 참가를 비활성화했습니다",
+    "zoom_prejoin_timeout": "Zoom 참가 페이지가 제때 로드되지 않았습니다",
+    "auth_session_missing": "로그인 세션이 없거나 만료되었습니다",
+    "join_button_missing": "회의 페이지에서 참가 버튼을 찾을 수 없습니다",
+    "guest_name_missing": "회의 페이지에 게스트 이름 입력란이 없습니다",
+    "guest_name_input_failed": "게스트 표시 이름을 입력할 수 없었습니다",
+    "meeting_not_found": "제공자에서 회의를 찾을 수 없습니다",
+    "missed": "시작 전에 예정된 회의 시간 창이 이미 지났습니다",
+    "removed": "회의에서 참여가 종료되었습니다(모두를 위해 통화 종료 또는 어시스턴트 제거)",
+    "room_empty": "회의실이 5분 동안 비어 있거나 조용했습니다(자동 퇴장)",
+    "worker_failed": "워커 프로세스가 예기치 않게 종료되었습니다",
+    "worker_startup_failed": "워커에서 브라우저를 시작하지 못했습니다"
+  },
+  "privacy": {
+    "page_title": "개인정보 보호 및 투명성 – {assistant_name}",
+    "open_ui_btn": "웹 UI 열기 →",
+    "language_label": "언어",
+    "hero_title": "개인정보 보호 및 투명성 안내 ({assistant_name})",
+    "hero_subtitle": "Google Meet, Microsoft Teams, Zoom 및 Cisco Webex의 자동 회의 전사에 관한 참가자 안내입니다.",
+    "sec1_heading": "1. {assistant_name}이(가) 이 회의에 참가하는 이유",
+    "sec1_body": "어시스턴트 {assistant_name_strong}은(는) 화자별 문자 회의록(전사)을 작성하기 위해 회의 참가자의 초대로 참여했습니다. 입장 시 회의 채팅에서 자기소개와 초대자를 알리고 이 개인정보 안내 링크를 공유합니다.",
+    "asr_local_parakeet": "로컬 Parakeet TDT v3 ONNX 모델",
+    "asr_local_qwen3": "로컬 Qwen3-ASR 모델",
+    "asr_local_generic": "로컬 음성 인식 모델",
+    "ai_pill_local": "100% 자체 호스팅 · 외부 클라우드 전송 없음",
+    "ai_card_title_local": "외부 클라우드 AI 미사용",
+    "ai_card_body_local": "오디오 수집 및 음성 인식은 {asr_local}을 사용하여 전적으로 자체 호스팅 인프라에서 실행됩니다. 오디오나 전사 데이터는 제3자 클라우드로 전송되지 않습니다.",
+    "ai_pill_query": "자체 호스팅 ASR · 외부 검색어 확장",
+    "ai_card_title_query": "로컬 음성 인식 및 검색어 전용 AI",
+    "ai_card_body_query": "오디오 수집, 음성 인식{asr_model} 및 회의록 저장은 자체 호스팅 인프라에서 실행됩니다. 짧은 MCP 검색어와 활성 용어집(오디오 및 회의록 본문 제외)만 설정된 OpenAI 호환 엔드포인트로 전송됩니다.",
+    "ai_pill_external": "자체 호스팅 ASR · 설정된 외부 AI 엔드포인트 활성",
+    "ai_card_title_external": "로컬 음성 인식 및 설정된 AI 엔드포인트",
+    "ai_card_body_external": "오디오 수집 및 음성 인식{asr_model}은 자체 호스팅 인프라에서 실행됩니다. 회의 후 요약, 대화형 회의록 질의응답 및 슬라이드 텍스트 추출을 위해 사용자 질문과 일치하는 회의록 발췌 및 정지 슬라이드 스냅샷(옵트아웃 화자 및 #pause 구간 제외)이 운영자가 설정한 OpenAI 호환 엔드포인트로 전송됩니다.",
+    "ai_card_body_external_with_query": "오디오 수집 및 음성 인식{asr_model}은 자체 호스팅 인프라에서 실행됩니다. 회의 후 요약, 대화형 회의록 질의응답, 슬라이드 텍스트 추출 및 검색어 확장을 위해 사용자 질문과 일치하는 회의록 발췌 및 정지 슬라이드 스냅샷(옵트아웃 화자 및 #pause 구간 제외)이 운영자가 설정한 OpenAI 호환 엔드포인트로 전송됩니다.",
+    "video_title_keyframes": "음성 지문 없음 & 카메라 영상 없음",
+    "video_body_keyframes": "참가자 카메라 피드와 연속 영상은 절대 녹화되지 않으며, 슬라이드 및 다이어그램 맥락을 보존하기 위해 활성 화면 공유의 정지 스냅샷(키프레임)만 수집됩니다. 화자 구분은 생체 음성 지문이 아닌 분리된 WebRTC 트랙에만 의존합니다.",
+    "video_title_no_keyframes": "음성 지문 없음 & 영상 녹화 없음",
+    "video_body_no_keyframes": "카메라 영상과 화면 공유 모두 녹화되지 않습니다. 화자 구분은 생체 음성 지문이 아닌 분리된 WebRTC 트랙에만 의존합니다.",
+    "sec2_heading": "2. 접근 제어 및 자동 삭제 기간",
+    "access_label": "회의록 접근 권한:",
+    "access_body": "기본적으로 초대한 사용자와 확인된 캘린더 초대자(및 명시적으로 공유된 읽기 전용 링크 보유자)만 전사 내용을 볼 수 있습니다.",
+    "email_label": "이메일 회의록 발송:",
+    "email_body": "이 인스턴스에서 이메일 발송이 활성화된 경우 전사 완료 후 초대자에게 회의록 이메일이 1회 전송됩니다. 내부 수신자는 로그인 보호 웹 UI 링크(임베디드 토큰 없음)를 받으며 외부 이메일에는 웹 UI 링크가 포함되지 않습니다.",
+    "raw_audio_label": "원본 오디오:",
+    "raw_audio_body": "화자별 임시 PCM 세그먼트는 비동기 전사에만 사용되며 {audio_hours_strong} 후 자동으로 삭제됩니다.",
+    "audio_hours_unit": "{hours}시간",
+    "transcript_days_unit": "{days}일",
+    "retention_keyframes_label": "전사, 화면 공유 스냅샷 및 내보내기:",
+    "retention_keyframes_body": "완료된 전사와 수집된 화면 스냅샷은 {transcript_days_strong} 후 자동으로 만료되며 언제든지 즉시 삭제할 수 있습니다.",
+    "retention_no_keyframes_label": "전사 및 내보내기:",
+    "retention_no_keyframes_body": "완료된 전사는 {transcript_days_strong} 후 자동으로 만료되며 언제든지 즉시 삭제할 수 있습니다.",
+    "sec3_heading": "3. 개별 채팅 옵트아웃 및 녹음 중지",
+    "optout_label": "본인 발언만 제외하기 (Chat Opt-out):",
+    "optout_intro": "통화 중 언제든지 회의 채팅에 {kbd_no} 또는 {kbd_opt_out}을 입력하기만 하면 됩니다.",
+    "optout_effect_keyframes": "{assistant_name}은(는) 즉시 귀하의 오디오 트랙과 화면 공유를 폐기하고 이미 기록된 귀하의 모든 발언과 화면 스냅샷을 삭제하며, 다른 참가자에 대한 전사는 계속합니다.",
+    "optout_effect_no_keyframes": "{assistant_name}은(는) 즉시 귀하의 오디오 트랙을 폐기하고 이미 기록된 귀하의 모든 발언을 삭제하며, 다른 참가자에 대한 전사는 계속합니다.",
+    "pause_label": "비공식 일시정지 (Off the record):",
+    "pause_body": "회의 채팅에 {kbd_pause}를 입력하면 오디오 및 화면 수집이 즉시 일시 중지되며(비디오 타일에 \"OFF THE RECORD\" 표시, 메모리에서 미디어 폐기) {kbd_resume}이 전송될 때까지 유지됩니다.",
+    "stop_label": "전체 녹음 중지:",
+    "stop_body": "참가자 목록에서 {assistant_name_strong}을(를) 제거하거나 {ui_link}에서 녹음을 취소/삭제할 수 있습니다.",
+    "ui_link_text": "wortlaut 웹 UI"
+  },
+  "oauth": {
+    "consent_title": "MCP 접근 승인 – {assistant_name}",
+    "consent_heading": "{client_name}을(를) {assistant_name}에 연결할까요?",
+    "consent_subtitle": "이 AI / MCP 클라이언트가 회의에 대한 인증된 접근을 요청하고 있습니다.",
+    "signed_in_label": "로그인 계정",
+    "callback_label": "클라이언트 콜백",
+    "read_title": "회의, 화자 전사 및 캘린더 읽기 (mcp:read)",
+    "read_desc": "접근 가능한 녹음을 검색하고 전문 전사, 요약, 내보내기 및 예정된 캘린더 일정을 읽습니다.",
+    "write_title": "녹음 예약 및 회의록 편집 (mcp:write)",
+    "write_desc": "녹음 시작 또는 취소, 화자 이름/용어집 업데이트, 요약 생성 및 캘린더 자동 녹음 전환을 수행합니다.",
+    "token_label": "인스턴스 API 키 또는 세션 토큰",
+    "token_placeholder": "WORTLAUT_API_TOKEN 붙여넣기 (이 인스턴스에서는 OIDC가 비활성화됨)",
+    "allow_label": "클라이언트 승인",
+    "deny_label": "취소",
+    "revoke_hint": "연결된 MCP 클라이언트는 언제든지 wortlaut 웹 UI의 “MCP & AI 클라이언트”에서 확인하고 철회할 수 있습니다.",
+    "invalid_token_error": "API 키 또는 세션 토큰이 유효하지 않습니다.",
+    "chooser_title": "로그인 – {assistant_name}",
+    "chooser_heading": "{client_name} 연결을 위해 로그인",
+    "chooser_subtitle": "계속할 ID 공급자를 선택하세요.",
+    "sign_in_with": "{provider_label}(으)로 로그인"
+  },
+  "mail": {
+    "subject_with_title": "wortlaut · 회의록: {title} ({date_short})",
+    "subject_no_title": "wortlaut · 회의록 ({provider}, {date_short})",
+    "fallback_title": "회의 ({provider})",
+    "speaker_fallback": "화자",
+    "topic_fallback": "주제",
+    "owner_fallback": "팀",
+    "notice_capture_anomaly": "회의실에 참가자가 감지되었지만 활성 음성 패킷이 수신되지 않았습니다(수집 오류 가능성).",
+    "notice_audio_gaps": "녹음 중 짧은 오디오 끊김이 발생했습니다.",
+    "notice_failed_asr": "일부 오디오 구간을 완전히 전사하지 못했습니다.",
+    "provenance_result_recipient": "이 wortlaut 인스턴스의 설정된 회의록 수신자로 이 이메일을 받으셨습니다.",
+    "provenance_inviter": "이 회의에 wortlaut을 예약하셨기 때문에 이 이메일을 받으셨습니다.",
+    "attach_raw_plain": "첨부: Markdown (.md), 텍스트 (.txt), 자막 (.vtt), 원본 데이터 (.json)",
+    "attach_raw_html_label": "첨부 파일:",
+    "attach_raw_html_body": "Markdown 회의록({md}), 텍스트 전사({txt}), 자막({vtt}) 및 구조화된 메타데이터({json}).",
+    "attach_zip_plain": "첨부: 4가지 전체 내보내기 파일(.md, .txt, .vtt, .json)이 ZIP 첨부 파일에 포함되어 있습니다.",
+    "attach_zip_html_body": "4가지 전체 내보내기 파일({md}, {txt}, {vtt}, {json})이 ZIP 첨부 파일에 묶여 있습니다.",
+    "attach_limit_html_label": "첨부 안내:",
+    "attach_limit_internal_plain": "전체 내보내기 파일이 첨부 크기 제한을 초과합니다. 웹 보기에서 전체 회의록을 여세요:\n{url}",
+    "attach_limit_internal_html": "전체 내보내기 파일이 첨부 크기 제한을 초과하여 첨부되지 않았습니다. 위 버튼을 눌러 웹 보기에서 전체 회의록을 여세요.",
+    "attach_limit_external": "전체 내보내기 파일이 첨부 크기 제한을 초과하여 첨부되지 않았습니다. 필요 시 회의 주최자에게 문의하세요.",
+    "transcript_heading_upper": "전문 전사",
+    "transcript_heading": "전문 전사",
+    "transcript_empty": "녹음 기간 동안 감지된 발화 구간이 없습니다.",
+    "pause_from": "{ts}부터",
+    "pause_label": "비공식 일시정지",
+    "transcript_truncated_internal_plain": "… 전체 전사는 첨부된 Markdown 문서(.md)와 웹 보기에서 확인할 수 있습니다.",
+    "transcript_truncated_external_plain": "… 전체 전사는 첨부된 Markdown 문서(.md)에서 확인할 수 있습니다.",
+    "transcript_truncated_internal_html": "전체 전사는 첨부된 Markdown 문서({md}) 또는 대화형 웹 보기에서 확인할 수 있습니다.",
+    "transcript_truncated_external_html": "전체 전사는 첨부된 Markdown 문서({md})에서 확인할 수 있습니다.",
+    "summary_and_actions_heading": "요약 및 실행 항목",
+    "summary_heading_upper": "요약",
+    "decisions_heading": "결정 사항",
+    "topics_heading": "논의 주제 및 결과",
+    "due_label": "(기한: {due})",
+    "todo_heading": "실행 항목",
+    "todo_heading_upper": "실행 항목",
+    "todo_empty": "합의된 미결 작업이 없습니다.",
+    "speakers_heading": "화자별 발화 비중",
+    "speakers_heading_upper": "화자별 발화 비중",
+    "speech_summary": "{duration} (화자 {count}명)",
+    "speech_summary_empty": "오디오 수집됨 (발화 구간 미감지)",
+    "plain_header": "회의록 · {title}",
+    "label_platform": "플랫폼:",
+    "label_period": "일정:",
+    "label_speech": "발화 시간:",
+    "label_web_view": "웹 보기:",
+    "notices_heading_plain": "세션 참고:",
+    "notices_heading_html": "세션 안내",
+    "slide_singular": "공유 슬라이드 {count}장",
+    "slide_plural": "공유 슬라이드 {count}장",
+    "cta_open_browser": "브라우저에서 회의록 열기 →"
+  },
+  "chat_intro": {
+    "default_inviter": "참가자",
+    "with_keyframes": "{bot_label}({who})가 이 통화를 전사 중입니다(+ 슬라이드 스냅샷, 카메라 없음). 채팅: \"no\" / \"opt out\" | #pause / #resume. 안내: {privacy_url}",
+    "without_keyframes": "{bot_label}({who})가 이 통화를 전사 중입니다. 채팅: \"no\" / \"opt out\" | #pause / #resume. 안내: {privacy_url}"
+  },
+  "live_transcript": {
+    "share_audio": "화면 공유",
+    "participant": "참가자"
+  },
+  "templates": {
+    "default": {
+      "name": "표준 회의록",
+      "when_to_use": "특정 형식이 없는 일반 회의 — 결정 사항과 실행 항목이 포함된 자유 주제 블록.",
+      "summary_guidance": "",
+      "sections": []
+    },
+    "scrum_daily": {
+      "name": "스크럼 데일리",
+      "when_to_use": "개인별 진행 상황, 블로커 및 보류 안건을 다루는 짧은 일일 스탠드업.",
+      "summary_guidance": "스프린트 진행 상황, 핵심 블로커, 오늘의 주요 우선순위를 2~3문장으로 간결하게 요약하세요.",
+      "sections": [
+        {
+          "title": "상태 및 진행 상황",
+          "instruction": "각 화자가 완료한 작업과 다음 집중 항목을 언급된 티켓 또는 PR 번호와 함께 요약하세요."
+        },
+        {
+          "title": "블로커 및 의존성",
+          "instruction": "모든 블로커, 대기 중인 리뷰, 환경 문제 또는 외부 의존성과 영향받는 담당자를 정리하세요."
+        },
+        {
+          "title": "보류 안건 및 후속 논의",
+          "instruction": "스탠드업에서 별도 후속 논의로 명시적으로 미룬 주제를 기록하세요."
+        }
+      ]
+    },
+    "architecture_review": {
+      "name": "아키텍처 리뷰",
+      "when_to_use": "시스템 맥락, 트레이드오프, 기술 리스크를 다루는 기술 설계, RFC 또는 아키텍처 리뷰.",
+      "summary_guidance": "아키텍처 문제, 선호 설계 방향 및 주요 트레이드오프를 간결하게 요약하세요.",
+      "sections": [
+        {
+          "title": "배경 및 목표",
+          "instruction": "기술적 문제, 영향받는 서비스/구성 요소 및 핵심 제약 조건이나 요구 사항을 설명하세요."
+        },
+        {
+          "title": "선택지 및 트레이드오프",
+          "instruction": "논의된 설계 대안과 각각의 장단점(성능, 운영, 비용, 보안)을 비교하세요."
+        },
+        {
+          "title": "리스크 및 미결 질문",
+          "instruction": "해결되지 않은 기술 리스크, 마이그레이션 예외 상황 및 검증이 필요한 미결 질문을 문서화하세요."
+        }
+      ]
+    },
+    "customer_discovery": {
+      "name": "고객 디스커버리",
+      "when_to_use": "요구 사항, 우려 사항 및 다음 단계에 초점을 맞춘 고객 디스커버리, 요구 수집 또는 제품 피드백 통화.",
+      "summary_guidance": "고객의 현황, 핵심 요구 사항 및 통화의 구체적 결과를 간결하게 요약하세요.",
+      "sections": [
+        {
+          "title": "고객 배경 및 요구 사항",
+          "instruction": "고객의 현재 구성, 주요 사용 사례, 우선순위 및 요청 기능을 정리하세요."
+        },
+        {
+          "title": "어려움 및 우려 사항",
+          "instruction": "기존 도구의 불편 사항, 우려(보안, 규정 준수, 통합, 예산) 및 미결 질문을 기록하세요."
+        },
+        {
+          "title": "일정 및 다음 단계",
+          "instruction": "언급된 일정, 이해관계자 및 합의된 데모, 제안서 또는 평가를 기록하세요."
+        }
+      ]
+    },
+    "retrospective": {
+      "name": "회고",
+      "when_to_use": "성과, 마찰 지점 및 구체적인 프로세스 개선을 점검하는 스프린트 또는 프로젝트 회고.",
+      "summary_guidance": "회고의 핵심 시사점, 반복되는 마찰 요인 및 우선 개선 약속을 요약하세요.",
+      "sections": [
+        {
+          "title": "잘된 점",
+          "instruction": "긍정적 성과, 효과적이었던 방식 및 팀의 성과를 요약하세요."
+        },
+        {
+          "title": "개선할 점",
+          "instruction": "워크플로 병목, 마찰 지점 및 근본 원인을 객관적으로 나열하세요."
+        },
+        {
+          "title": "실험 및 개선 방안",
+          "instruction": "다음 주기에 시도하기로 합의한 프로세스 변경이나 실험을 기록하세요."
+        }
+      ]
+    }
+  }
+}

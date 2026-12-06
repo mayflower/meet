@@ -1,0 +1,242 @@
+{
+  "failure_reasons": {
+    "lobby_timeout": "Waktu tunggu di ruang tunggu habis (asisten tidak diizinkan masuk)",
+    "admission_denied": "Permintaan bergabung ditolak oleh penyelenggara atau penyedia rapat",
+    "prejoin_denied": "Partisipasi rapat ditolak oleh penyedia sebelum bergabung",
+    "human_verification_required": "Google Meet memerlukan verifikasi keamanan manusia / CAPTCHA",
+    "consent_required": "Dialog persetujuan dalam rapat menghalangi penggabungan otomatis",
+    "teams_auth_required": "Microsoft Teams memerlukan login akun (tamu tidak diizinkan)",
+    "teams_verification_required": "Microsoft Teams memerlukan kode verifikasi",
+    "teams_prejoin_timeout": "Halaman gabung Microsoft Teams tidak termuat tepat waktu",
+    "zoom_auth_required": "Zoom memerlukan login akun atau pendaftaran email (tamu anonim tidak diizinkan)",
+    "zoom_passcode_required": "Zoom memerlukan kode sandi rapat (hilang atau tidak valid)",
+    "zoom_web_client_disabled": "Bergabung melalui klien web Zoom dinonaktifkan oleh penyelenggara",
+    "zoom_prejoin_timeout": "Halaman gabung Zoom tidak termuat tepat waktu",
+    "auth_session_missing": "Sesi login hilang atau kedaluwarsa",
+    "join_button_missing": "Tombol gabung tidak ditemukan di halaman rapat",
+    "guest_name_missing": "Kolom nama tamu tidak tersedia di halaman rapat",
+    "guest_name_input_failed": "Tidak dapat memasukkan nama tampilan tamu",
+    "meeting_not_found": "Rapat tidak ditemukan di penyedia",
+    "missed": "Jadwal waktu rapat telah berlalu sebelum dimulai",
+    "removed": "Partisipasi diakhiri oleh konferensi (panggilan diakhiri untuk semua atau asisten dikeluarkan)",
+    "room_empty": "Ruang rapat kosong atau hening selama 5 menit (keluar otomatis)",
+    "worker_failed": "Proses worker berhenti secara tidak terduga",
+    "worker_startup_failed": "Gagal memulai peramban di dalam worker"
+  },
+  "privacy": {
+    "page_title": "Privasi & Transparansi – {assistant_name}",
+    "open_ui_btn": "Buka Web-UI →",
+    "language_label": "Bahasa",
+    "hero_title": "Pemberitahuan Privasi & Transparansi ({assistant_name})",
+    "hero_subtitle": "Informasi peserta mengenai transkripsi rapat otomatis di Google Meet, Microsoft Teams, Zoom, dan Cisco Webex.",
+    "sec1_heading": "1. Mengapa {assistant_name} bergabung dalam rapat ini?",
+    "sec1_body": "Asisten {assistant_name_strong} diundang oleh salah satu peserta rapat untuk membuat transkrip tertulis yang diatribusikan per pembicara. Saat bergabung, asisten memperkenalkan diri di obrolan rapat, menyebutkan pengundang, dan membagikan tautan pemberitahuan ini.",
+    "asr_local_parakeet": "model lokal Parakeet TDT v3 ONNX",
+    "asr_local_qwen3": "model lokal Qwen3-ASR",
+    "asr_local_generic": "model pengenalan ucapan lokal",
+    "ai_pill_local": "100% Self-Hosted · Tanpa Transfer ke Cloud Eksternal",
+    "ai_card_title_local": "Tanpa AI Cloud Eksternal",
+    "ai_card_body_local": "Perekaman audio dan pengenalan ucapan berjalan sepenuhnya di infrastruktur self-hosted menggunakan {asr_local}. Tidak ada data audio atau transkrip yang dikirim ke cloud pihak ketiga.",
+    "ai_pill_query": "ASR Self-Hosted · Perluasan Istilah Pencarian Eksternal",
+    "ai_card_title_query": "Pengenalan Ucapan Lokal & AI Khusus Kueri",
+    "ai_card_body_query": "Perekaman audio, pengenalan ucapan{asr_model}, dan penyimpanan transkrip berjalan di infrastruktur self-hosted. Hanya kueri pencarian MCP singkat dan istilah glosarium aktif (tidak pernah audio atau teks transkrip) yang dikirim ke titik akhir OpenAI yang dikonfigurasi.",
+    "ai_pill_external": "ASR Self-Hosted · Titik Akhir AI Eksternal Terkonfigurasi Aktif",
+    "ai_card_title_external": "Pengenalan Ucapan Lokal & Titik Akhir AI Terkonfigurasi",
+    "ai_card_body_external": "Perekaman audio dan pengenalan ucapan{asr_model} berjalan di infrastruktur self-hosted. Untuk ringkasan pascarapat, tanya jawab interaktif notulen, dan ekstraksi teks slide, pertanyaan pengguna beserta kutipan notulen yang sesuai dan tangkapan layar slide statis (tidak termasuk pembicara opt-out dan jeda #pause) dikirim ke titik akhir kompatibel OpenAI yang dikonfigurasi operator.",
+    "ai_card_body_external_with_query": "Perekaman audio dan pengenalan ucapan{asr_model} berjalan di infrastruktur self-hosted. Untuk ringkasan pascarapat, tanya jawab interaktif notulen, ekstraksi teks slide, dan perluasan kueri pencarian, pertanyaan pengguna beserta kutipan notulen yang sesuai dan tangkapan layar slide statis (tidak termasuk pembicara opt-out dan jeda #pause) dikirim ke titik akhir kompatibel OpenAI yang dikonfigurasi operator.",
+    "video_title_keyframes": "Tanpa Sidik Suara & Tanpa Video Kamera",
+    "video_body_keyframes": "Kamera peserta dan video berkelanjutan tidak pernah direkam; hanya tangkapan gambar statis (keyframe) dari berbagi layar aktif yang disimpan untuk konteks slide dan diagram. Atribusi pembicara murni bergantung pada jalur WebRTC terpisah — tidak pernah menggunakan sidik suara biometrik.",
+    "video_title_no_keyframes": "Tanpa Sidik Suara & Tanpa Video",
+    "video_body_no_keyframes": "Baik video kamera maupun berbagi layar tidak direkam. Atribusi pembicara murni bergantung pada jalur WebRTC terpisah — tidak pernah menggunakan sidik suara biometrik.",
+    "sec2_heading": "2. Kontrol Akses & Retensi Otomatis",
+    "access_label": "Akses notulen:",
+    "access_body": "Secara default, hanya pengguna pengundang dan tamu kalender terkonfirmasi (serta pemegang tautan baca-saja yang dibagikan secara eksplisit) yang dapat melihat transkrip.",
+    "email_label": "Pengiriman Notulen via Email:",
+    "email_body": "Jika pengiriman email aktif pada instansi ini, pengundang menerima satu email notulen setelah transkripsi selesai. Penerima internal menerima tautan Web-UI yang dilindungi login (tanpa token tertanam); email eksternal tidak memuat tautan Web-UI.",
+    "raw_audio_label": "Audio Mentah:",
+    "raw_audio_body": "Segmen PCM sementara per pembicara hanya digunakan untuk transkripsi asinkron dan dihapus otomatis setelah {audio_hours_strong}.",
+    "audio_hours_unit": "{hours} jam",
+    "transcript_days_unit": "{days} hari",
+    "retention_keyframes_label": "Transkrip, Tangkapan Layar & Ekspor:",
+    "retention_keyframes_body": "Transkrip selesai dan tangkapan layar otomatis kedaluwarsa setelah {transcript_days_strong} dan dapat dihapus segera kapan saja.",
+    "retention_no_keyframes_label": "Transkrip & Ekspor:",
+    "retention_no_keyframes_body": "Transkrip selesai otomatis kedaluwarsa setelah {transcript_days_strong} dan dapat dihapus segera kapan saja.",
+    "sec3_heading": "3. Opt-Out Obrolan Individu & Menghentikan Rekaman",
+    "optout_label": "Kecualikan pernyataan Anda saja (Chat Opt-out):",
+    "optout_intro": "Cukup ketik {kbd_no} atau {kbd_opt_out} di obrolan rapat kapan saja selama panggilan.",
+    "optout_effect_keyframes": "{assistant_name} langsung membuang jalur audio dan berbagi layar Anda serta menghapus semua pernyataan dan tangkapan layar Anda yang sudah terekam, sambil melanjutkan transkrip untuk peserta lain.",
+    "optout_effect_no_keyframes": "{assistant_name} langsung membuang jalur audio Anda serta menghapus semua pernyataan Anda yang sudah terekam, sambil melanjutkan transkrip untuk peserta lain.",
+    "pause_label": "Jeda di luar catatan (Off the record):",
+    "pause_body": "Ketik {kbd_pause} di obrolan rapat untuk menjeda perekaman audio dan layar seketika (ubin video menampilkan \"OFF THE RECORD\" dan media dibuang di memori) hingga {kbd_resume} dikirim.",
+    "stop_label": "Hentikan seluruh rekaman:",
+    "stop_body": "Keluarkan {assistant_name_strong} dari daftar peserta atau batalkan/hapus rekaman di {ui_link}.",
+    "ui_link_text": "wortlaut Web-UI"
+  },
+  "oauth": {
+    "consent_title": "Otorisasi Akses MCP – {assistant_name}",
+    "consent_heading": "Hubungkan {client_name} ke {assistant_name}?",
+    "consent_subtitle": "Klien AI / MCP ini meminta akses terautentikasi ke rapat Anda.",
+    "signed_in_label": "Masuk sebagai",
+    "callback_label": "Callback klien",
+    "read_title": "Baca rapat, transkrip pembicara & kalender (mcp:read)",
+    "read_desc": "Cari rekaman yang dapat diakses serta baca transkrip verbatim, ringkasan, ekspor, dan acara kalender mendatang.",
+    "write_title": "Jadwalkan rekaman & edit notulen (mcp:write)",
+    "write_desc": "Mulai atau batalkan rekaman, perbarui nama pembicara/glosarium, buat ringkasan, dan ubah perekaman otomatis kalender.",
+    "token_label": "Kunci API instansi atau token sesi",
+    "token_placeholder": "Tempel WORTLAUT_API_TOKEN (OIDC tidak diaktifkan di instansi ini)",
+    "allow_label": "Otorisasi klien",
+    "deny_label": "Batal",
+    "revoke_hint": "Anda dapat meninjau dan mencabut klien MCP yang terhubung kapan saja di wortlaut Web-UI pada bagian “Klien MCP & AI”.",
+    "invalid_token_error": "Kunci API atau token sesi tidak valid.",
+    "chooser_title": "Masuk – {assistant_name}",
+    "chooser_heading": "Masuk untuk menghubungkan {client_name}",
+    "chooser_subtitle": "Pilih penyedia identitas Anda untuk melanjutkan.",
+    "sign_in_with": "Masuk dengan {provider_label}"
+  },
+  "mail": {
+    "subject_with_title": "wortlaut · Notulen: {title} ({date_short})",
+    "subject_no_title": "wortlaut · Notulen ({provider}, {date_short})",
+    "fallback_title": "Rapat ({provider})",
+    "speaker_fallback": "Pembicara",
+    "topic_fallback": "Topik",
+    "owner_fallback": "Tim",
+    "notice_capture_anomaly": "Peserta terdeteksi di ruangan, tetapi tidak ada paket suara aktif yang diterima (kemungkinan gangguan perekaman).",
+    "notice_audio_gaps": "Terjadi jeda audio singkat selama perekaman.",
+    "notice_failed_asr": "Beberapa segmen audio tidak dapat ditranskripsikan sepenuhnya.",
+    "provenance_result_recipient": "Anda menerima email ini sebagai penerima notulen terkonfigurasi untuk instansi wortlaut ini.",
+    "provenance_inviter": "Anda menerima email ini karena Anda menjadwalkan wortlaut untuk rapat ini.",
+    "attach_raw_plain": "Lampiran: Markdown (.md), Teks (.txt), Subtitel (.vtt), Data mentah (.json)",
+    "attach_raw_html_label": "File terlampir:",
+    "attach_raw_html_body": "Notulen Markdown ({md}), transkrip teks ({txt}), subtitel ({vtt}), dan metadata terstruktur ({json}).",
+    "attach_zip_plain": "Lampiran: Keempat ekspor lengkap (.md, .txt, .vtt, .json) disertakan dalam lampiran ZIP.",
+    "attach_zip_html_body": "Keempat ekspor lengkap ({md}, {txt}, {vtt}, {json}) digabungkan dalam lampiran ZIP.",
+    "attach_limit_html_label": "Catatan lampiran:",
+    "attach_limit_internal_plain": "Ekspor lengkap melebihi batas ukuran lampiran. Buka notulen lengkap di tampilan web:\n{url}",
+    "attach_limit_internal_html": "Ekspor lengkap melebihi batas ukuran lampiran sehingga tidak dilampirkan. Buka notulen lengkap melalui tombol di atas pada tampilan web.",
+    "attach_limit_external": "Ekspor lengkap melebihi batas ukuran lampiran sehingga tidak dilampirkan. Silakan hubungi penyelenggara rapat jika diperlukan.",
+    "transcript_heading_upper": "TRANSKRIP",
+    "transcript_heading": "Transkrip",
+    "transcript_empty": "Tidak ada segmen ucapan yang terdeteksi selama periode perekaman.",
+    "pause_from": "mulai {ts}",
+    "pause_label": "Jeda di luar catatan",
+    "transcript_truncated_internal_plain": "… Transkrip lengkap tersedia di dokumen Markdown terlampir (.md) dan di tampilan web.",
+    "transcript_truncated_external_plain": "… Transkrip lengkap tersedia di dokumen Markdown terlampir (.md).",
+    "transcript_truncated_internal_html": "Transkrip lengkap di dokumen Markdown terlampir ({md}) atau di tampilan web interaktif.",
+    "transcript_truncated_external_html": "Transkrip lengkap di dokumen Markdown terlampir ({md}).",
+    "summary_and_actions_heading": "Ringkasan & Tindak Lanjut",
+    "summary_heading_upper": "RINGKASAN",
+    "decisions_heading": "Keputusan",
+    "topics_heading": "Topik & Hasil",
+    "due_label": "(Batas waktu: {due})",
+    "todo_heading": "Daftar Tugas",
+    "todo_heading_upper": "DAFTAR TUGAS",
+    "todo_empty": "Tidak ada tugas terbuka yang disepakati.",
+    "speakers_heading": "Porsi Pembicara",
+    "speakers_heading_upper": "PORSI PEMBICARA",
+    "speech_summary": "{duration} ({count} pembicara)",
+    "speech_summary_empty": "Audio terekam (tidak ada segmen ucapan terdeteksi)",
+    "plain_header": "NOTULEN · {title}",
+    "label_platform": "Platform:",
+    "label_period": "Jadwal:",
+    "label_speech": "Durasi bicara:",
+    "label_web_view": "Tampilan web:",
+    "notices_heading_plain": "Catatan sesi:",
+    "notices_heading_html": "Pemberitahuan sesi",
+    "slide_singular": "{count} slide bersama",
+    "slide_plural": "{count} slide bersama",
+    "cta_open_browser": "Buka notulen di peramban →"
+  },
+  "chat_intro": {
+    "default_inviter": "seorang peserta",
+    "with_keyframes": "{bot_label} ({who}) mentranskripsikan panggilan ini (+ tangkapan slide, tanpa kamera). Chat: \"no\" / \"opt out\" | #pause / #resume. Info: {privacy_url}",
+    "without_keyframes": "{bot_label} ({who}) mentranskripsikan panggilan ini. Chat: \"no\" / \"opt out\" | #pause / #resume. Info: {privacy_url}"
+  },
+  "live_transcript": {
+    "share_audio": "Berbagi Layar",
+    "participant": "Peserta"
+  },
+  "templates": {
+    "default": {
+      "name": "Notulen Standar",
+      "when_to_use": "Rapat umum tanpa format khusus — blok topik bebas dengan keputusan dan tindak lanjut.",
+      "summary_guidance": "",
+      "sections": []
+    },
+    "scrum_daily": {
+      "name": "Scrum Daily",
+      "when_to_use": "Standup harian singkat yang mencakup kemajuan per orang, hambatan, dan topik tertunda.",
+      "summary_guidance": "Ringkas kemajuan sprint, hambatan kritis, dan prioritas utama hari ini dalam 2–3 kalimat singkat.",
+      "sections": [
+        {
+          "title": "Status & Kemajuan",
+          "instruction": "Ringkas pekerjaan selesai dan fokus berikutnya dari tiap pembicara termasuk nomor tiket atau PR yang disebut."
+        },
+        {
+          "title": "Hambatan & Ketergantungan",
+          "instruction": "Daftar semua hambatan, review tertunda, masalah lingkungan, atau ketergantungan eksternal beserta pihak terdampak."
+        },
+        {
+          "title": "Topik Tertunda & Tindak Lanjut",
+          "instruction": "Catat topik yang sengaja dipindahkan dari standup untuk diskusi lanjutan terpisah."
+        }
+      ]
+    },
+    "architecture_review": {
+      "name": "Tinjauan Arsitektur",
+      "when_to_use": "Tinjauan desain teknis, RFC, atau arsitektur yang membahas konteks sistem, trade-off, dan risiko.",
+      "summary_guidance": "Ringkas masalah arsitektur, arah desain pilihan, dan trade-off utama secara padat.",
+      "sections": [
+        {
+          "title": "Konteks & Tujuan",
+          "instruction": "Jelaskan masalah teknis, layanan/komponen terdampak, serta batasan atau persyaratan utama."
+        },
+        {
+          "title": "Opsi & Trade-off",
+          "instruction": "Bandingkan opsi desain yang dibahas beserta kelebihan/kekurangannya (kinerja, operasional, biaya, keamanan)."
+        },
+        {
+          "title": "Risiko & Pertanyaan Terbuka",
+          "instruction": "Dokumentasikan risiko teknis belum terselesaikan, kasus tepi migrasi, dan pertanyaan terbuka untuk divalidasi."
+        }
+      ]
+    },
+    "customer_discovery": {
+      "name": "Diskusi Penjajakan Pelanggan",
+      "when_to_use": "Panggilan discovery pelanggan, pengumpulan kebutuhan, atau umpan balik produk terkait kebutuhan, keberatan, dan langkah berikutnya.",
+      "summary_guidance": "Ringkas situasi pelanggan, kebutuhan utama, dan hasil konkret panggilan secara padat.",
+      "sections": [
+        {
+          "title": "Konteks & Kebutuhan Pelanggan",
+          "instruction": "Catat konfigurasi pelanggan saat ini, kasus penggunaan utama, prioritas, dan fitur yang diminta."
+        },
+        {
+          "title": "Kendala & Keberatan",
+          "instruction": "Catat keluhan terhadap alat saat ini, kekhawatiran (keamanan, kepatuhan, integrasi, anggaran), dan pertanyaan terbuka."
+        },
+        {
+          "title": "Linimasa & Langkah Berikutnya",
+          "instruction": "Catat jadwal yang disebutkan, pemangku kepentingan, dan demo, proposal, atau evaluasi yang disepakati."
+        }
+      ]
+    },
+    "retrospective": {
+      "name": "Retrospektif",
+      "when_to_use": "Retrospektif sprint atau proyek yang meninjau keberhasilan, titik hambatan, dan perbaikan proses nyata.",
+      "summary_guidance": "Ringkas poin utama retrospektif, hambatan berulang, dan komitmen perbaikan teratas.",
+      "sections": [
+        {
+          "title": "Yang Berjalan Baik",
+          "instruction": "Ringkas hasil positif, praktik efektif, dan pencapaian tim."
+        },
+        {
+          "title": "Yang Bisa Ditingkatkan",
+          "instruction": "Daftar secara faktual hambatan alur kerja, titik gesekan, dan akar penyebabnya."
+        },
+        {
+          "title": "Eksperimen & Perbaikan",
+          "instruction": "Catat perubahan proses atau eksperimen yang disepakati untuk siklus berikutnya."
+        }
+      ]
+    }
+  }
+}

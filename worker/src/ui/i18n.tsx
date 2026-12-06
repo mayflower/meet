@@ -4,10 +4,214 @@ import React, {
   useContext,
   useEffect,
   useMemo,
+  useRef,
   useState,
 } from 'react';
 
-export type UiLang = 'de' | 'en';
+export type UiLang =
+  | 'de'
+  | 'en'
+  | 'fr'
+  | 'es'
+  | 'it'
+  | 'pt'
+  | 'nl'
+  | 'pl'
+  | 'cs'
+  | 'da'
+  | 'sv'
+  | 'fi'
+  | 'hu'
+  | 'ro'
+  | 'el'
+  | 'mk'
+  | 'ru'
+  | 'tr'
+  | 'ar'
+  | 'fa'
+  | 'hi'
+  | 'zh'
+  | 'yue'
+  | 'ja'
+  | 'ko'
+  | 'th'
+  | 'vi'
+  | 'id'
+  | 'ms'
+  | 'fil';
+
+export type TextDir = 'ltr' | 'rtl';
+
+export interface UiLanguageMeta {
+  code: UiLang;
+  asrId: string;
+  bcp47: string;
+  de: string;
+  en: string;
+  native: string;
+  dir: TextDir;
+}
+
+export const UI_LANGUAGES: ReadonlyArray<UiLanguageMeta> = [
+  { code: 'de', asrId: 'German', bcp47: 'de-DE', de: 'Deutsch', en: 'German', native: 'Deutsch', dir: 'ltr' },
+  { code: 'en', asrId: 'English', bcp47: 'en-US', de: 'Englisch', en: 'English', native: 'English', dir: 'ltr' },
+  { code: 'fr', asrId: 'French', bcp47: 'fr-FR', de: 'Französisch', en: 'French', native: 'Français', dir: 'ltr' },
+  { code: 'es', asrId: 'Spanish', bcp47: 'es-ES', de: 'Spanisch', en: 'Spanish', native: 'Español', dir: 'ltr' },
+  { code: 'it', asrId: 'Italian', bcp47: 'it-IT', de: 'Italienisch', en: 'Italian', native: 'Italiano', dir: 'ltr' },
+  { code: 'pt', asrId: 'Portuguese', bcp47: 'pt-PT', de: 'Portugiesisch', en: 'Portuguese', native: 'Português', dir: 'ltr' },
+  { code: 'nl', asrId: 'Dutch', bcp47: 'nl-NL', de: 'Niederländisch', en: 'Dutch', native: 'Nederlands', dir: 'ltr' },
+  { code: 'pl', asrId: 'Polish', bcp47: 'pl-PL', de: 'Polnisch', en: 'Polish', native: 'Polski', dir: 'ltr' },
+  { code: 'cs', asrId: 'Czech', bcp47: 'cs-CZ', de: 'Tschechisch', en: 'Czech', native: 'Čeština', dir: 'ltr' },
+  { code: 'da', asrId: 'Danish', bcp47: 'da-DK', de: 'Dänisch', en: 'Danish', native: 'Dansk', dir: 'ltr' },
+  { code: 'sv', asrId: 'Swedish', bcp47: 'sv-SE', de: 'Schwedisch', en: 'Swedish', native: 'Svenska', dir: 'ltr' },
+  { code: 'fi', asrId: 'Finnish', bcp47: 'fi-FI', de: 'Finnisch', en: 'Finnish', native: 'Suomi', dir: 'ltr' },
+  { code: 'hu', asrId: 'Hungarian', bcp47: 'hu-HU', de: 'Ungarisch', en: 'Hungarian', native: 'Magyar', dir: 'ltr' },
+  { code: 'ro', asrId: 'Romanian', bcp47: 'ro-RO', de: 'Rumänisch', en: 'Romanian', native: 'Română', dir: 'ltr' },
+  { code: 'el', asrId: 'Greek', bcp47: 'el-GR', de: 'Griechisch', en: 'Greek', native: 'Ελληνικά', dir: 'ltr' },
+  { code: 'mk', asrId: 'Macedonian', bcp47: 'mk-MK', de: 'Mazedonisch', en: 'Macedonian', native: 'Македонски', dir: 'ltr' },
+  { code: 'ru', asrId: 'Russian', bcp47: 'ru-RU', de: 'Russisch', en: 'Russian', native: 'Русский', dir: 'ltr' },
+  { code: 'tr', asrId: 'Turkish', bcp47: 'tr-TR', de: 'Türkisch', en: 'Turkish', native: 'Türkçe', dir: 'ltr' },
+  { code: 'ar', asrId: 'Arabic', bcp47: 'ar-SA', de: 'Arabisch', en: 'Arabic', native: 'العربية', dir: 'rtl' },
+  { code: 'fa', asrId: 'Persian', bcp47: 'fa-IR', de: 'Persisch', en: 'Persian', native: 'فارسی', dir: 'rtl' },
+  { code: 'hi', asrId: 'Hindi', bcp47: 'hi-IN', de: 'Hindi', en: 'Hindi', native: 'हिन्दी', dir: 'ltr' },
+  { code: 'zh', asrId: 'Chinese', bcp47: 'zh-CN', de: 'Chinesisch', en: 'Chinese', native: '中文', dir: 'ltr' },
+  { code: 'yue', asrId: 'Cantonese', bcp47: 'zh-HK', de: 'Kantonesisch', en: 'Cantonese', native: '粵語', dir: 'ltr' },
+  { code: 'ja', asrId: 'Japanese', bcp47: 'ja-JP', de: 'Japanisch', en: 'Japanese', native: '日本語', dir: 'ltr' },
+  { code: 'ko', asrId: 'Korean', bcp47: 'ko-KR', de: 'Koreanisch', en: 'Korean', native: '한국어', dir: 'ltr' },
+  { code: 'th', asrId: 'Thai', bcp47: 'th-TH', de: 'Thailändisch', en: 'Thai', native: 'ไทย', dir: 'ltr' },
+  { code: 'vi', asrId: 'Vietnamese', bcp47: 'vi-VN', de: 'Vietnamesisch', en: 'Vietnamese', native: 'Tiếng Việt', dir: 'ltr' },
+  { code: 'id', asrId: 'Indonesian', bcp47: 'id-ID', de: 'Indonesisch', en: 'Indonesian', native: 'Bahasa Indonesia', dir: 'ltr' },
+  { code: 'ms', asrId: 'Malay', bcp47: 'ms-MY', de: 'Malaiisch', en: 'Malay', native: 'Bahasa Melayu', dir: 'ltr' },
+  { code: 'fil', asrId: 'Filipino', bcp47: 'fil-PH', de: 'Filipino', en: 'Filipino', native: 'Tagalog', dir: 'ltr' },
+];
+
+const UI_LANG_BY_CODE = new Map<string, UiLanguageMeta>(
+  UI_LANGUAGES.map((item) => [item.code, item])
+);
+const UI_LANG_BY_ASR_ID = new Map<string, UiLanguageMeta>(
+  UI_LANGUAGES.map((item) => [item.asrId.toLowerCase(), item])
+);
+
+export type ExtraUiLang = Exclude<UiLang, 'de' | 'en'>;
+
+const LOCALE_LOADERS: Record<
+  ExtraUiLang,
+  () => Promise<{ default: Record<string, string> }>
+> = {
+  fr: () => import('./locales/fr.json'),
+  es: () => import('./locales/es.json'),
+  it: () => import('./locales/it.json'),
+  pt: () => import('./locales/pt.json'),
+  nl: () => import('./locales/nl.json'),
+  pl: () => import('./locales/pl.json'),
+  cs: () => import('./locales/cs.json'),
+  da: () => import('./locales/da.json'),
+  sv: () => import('./locales/sv.json'),
+  fi: () => import('./locales/fi.json'),
+  hu: () => import('./locales/hu.json'),
+  ro: () => import('./locales/ro.json'),
+  el: () => import('./locales/el.json'),
+  mk: () => import('./locales/mk.json'),
+  ru: () => import('./locales/ru.json'),
+  tr: () => import('./locales/tr.json'),
+  ar: () => import('./locales/ar.json'),
+  fa: () => import('./locales/fa.json'),
+  hi: () => import('./locales/hi.json'),
+  zh: () => import('./locales/zh.json'),
+  yue: () => import('./locales/yue.json'),
+  ja: () => import('./locales/ja.json'),
+  ko: () => import('./locales/ko.json'),
+  th: () => import('./locales/th.json'),
+  vi: () => import('./locales/vi.json'),
+  id: () => import('./locales/id.json'),
+  ms: () => import('./locales/ms.json'),
+  fil: () => import('./locales/fil.json'),
+};
+
+const catalogCache: Partial<Record<UiLang, Record<string, string>>> = {};
+const inflightLoads = new Map<UiLang, Promise<Record<string, string> | null>>();
+
+export function normalizeUiLang(
+  raw: string | null | undefined,
+  fallback?: UiLang
+): UiLang | null {
+  const cleaned = (raw || '').trim().toLowerCase().replace(/_/g, '-');
+  if (!cleaned) return fallback ?? null;
+  if (UI_LANG_BY_CODE.has(cleaned)) return cleaned as UiLang;
+  if (
+    cleaned === 'zh-hk' ||
+    cleaned.startsWith('zh-hk-') ||
+    cleaned === 'zh-yue' ||
+    cleaned.startsWith('yue-')
+  ) {
+    return 'yue';
+  }
+  if (cleaned === 'tl' || cleaned.startsWith('tl-') || cleaned === 'tagalog') {
+    return 'fil';
+  }
+  if (cleaned === 'cmn' || cleaned.startsWith('cmn-') || cleaned === 'zh' || cleaned.startsWith('zh-')) {
+    return 'zh';
+  }
+  if (cleaned === 'jp') return 'ja';
+  if (cleaned === 'cz') return 'cs';
+  if (cleaned === 'gr') return 'el';
+  if (cleaned === 'farsi') return 'fa';
+  const byAsr = UI_LANG_BY_ASR_ID.get(cleaned);
+  if (byAsr) return byAsr.code;
+  const primary = cleaned.split('-', 1)[0];
+  if (UI_LANG_BY_CODE.has(primary)) return primary as UiLang;
+  if (primary === 'tl') return 'fil';
+  return fallback ?? null;
+}
+
+export function isRtlLang(lang: UiLang): boolean {
+  return UI_LANG_BY_CODE.get(lang)?.dir === 'rtl';
+}
+
+export function textDirForLang(lang: UiLang): TextDir {
+  return isRtlLang(lang) ? 'rtl' : 'ltr';
+}
+
+export function localeTagForLang(lang: UiLang): string {
+  return UI_LANG_BY_CODE.get(lang)?.bcp47 ?? 'de-DE';
+}
+
+export function getUiLanguageMeta(lang: UiLang): UiLanguageMeta {
+  return UI_LANG_BY_CODE.get(lang) ?? UI_LANGUAGES[0];
+}
+
+export async function loadLocaleCatalog(
+  lang: UiLang
+): Promise<Record<string, string> | null> {
+  if (lang === 'de' || lang === 'en') {
+    return null;
+  }
+  const existing = catalogCache[lang];
+  if (existing) {
+    return existing;
+  }
+  const pending = inflightLoads.get(lang);
+  if (pending) {
+    return pending;
+  }
+  const loader = LOCALE_LOADERS[lang];
+  if (!loader) {
+    return null;
+  }
+  const promise = loader()
+    .then((mod) => {
+      const dict = mod?.default ?? {};
+      catalogCache[lang] = dict;
+      inflightLoads.delete(lang);
+      return dict;
+    })
+    .catch(() => {
+      inflightLoads.delete(lang);
+      return null;
+    });
+  inflightLoads.set(lang, promise);
+  return promise;
+}
 
 const LANG_STORAGE_KEY = 'wortlaut_lang';
 
@@ -17,8 +221,8 @@ export function loadInitialLang(): UiLang {
   if (typeof window !== 'undefined') {
     try {
       const params = new URLSearchParams(window.location.search);
-      const qLang = params.get('lang')?.trim().toLowerCase();
-      if (qLang === 'en' || qLang === 'de') {
+      const qLang = normalizeUiLang(params.get('lang'));
+      if (qLang) {
         currentModuleLang = qLang;
         return qLang;
       }
@@ -26,75 +230,161 @@ export function loadInitialLang(): UiLang {
       // ignore URL parse errors
     }
     try {
-      const stored = localStorage.getItem(LANG_STORAGE_KEY);
-      if (stored === 'en' || stored === 'de') {
+      const stored = normalizeUiLang(localStorage.getItem(LANG_STORAGE_KEY));
+      if (stored) {
         currentModuleLang = stored;
         return stored;
       }
     } catch {
       // ignore storage errors
     }
-    const instDefault = window.__WORTLAUT_BOOT__?.instance?.defaultLocale;
-    if (instDefault === 'en' || instDefault === 'de') {
+    const instDefault = normalizeUiLang(
+      window.__WORTLAUT_BOOT__?.instance?.defaultLocale
+    );
+    if (instDefault) {
       currentModuleLang = instDefault;
       return instDefault;
     }
-    if (typeof navigator !== 'undefined' && navigator.language) {
-      const nav = navigator.language.toLowerCase();
-      currentModuleLang = nav.startsWith('de') ? 'de' : 'en';
-      return currentModuleLang;
+    if (typeof navigator !== 'undefined') {
+      const candidates = Array.isArray(navigator.languages) && navigator.languages.length > 0
+        ? navigator.languages
+        : navigator.language
+          ? [navigator.language]
+          : [];
+      for (const candidate of candidates) {
+        const matched = normalizeUiLang(candidate);
+        if (matched) {
+          currentModuleLang = matched;
+          return matched;
+        }
+      }
     }
   }
   return 'de';
+}
+
+export async function preloadInitialLocale(): Promise<void> {
+  const initial = loadInitialLang();
+  if (typeof document !== 'undefined') {
+    document.documentElement.lang = initial;
+    document.documentElement.dir = textDirForLang(initial);
+  }
+  await loadLocaleCatalog(initial);
 }
 
 export function getCurrentLang(): UiLang {
   return currentModuleLang;
 }
 
+export type TranslationVars = Record<string, string | number>;
+
+function interpolate(template: string, vars?: TranslationVars): string {
+  if (!vars) return template;
+  return template.replace(/\{([a-zA-Z0-9_]+)\}/g, (full, key: string) => {
+    const val = vars[key];
+    return val === undefined ? full : String(val);
+  });
+}
+
+export function translateStatic(
+  de: string,
+  en: string,
+  vars?: TranslationVars,
+  langOverride?: UiLang
+): string {
+  const active = langOverride ?? currentModuleLang;
+  let template: string;
+  if (active === 'de') {
+    template = de;
+  } else if (active === 'en') {
+    template = en;
+  } else {
+    const dict = catalogCache[active];
+    template = (dict && dict[en]) || en;
+  }
+  return interpolate(template, vars);
+}
+
 export interface I18nContextValue {
   lang: UiLang;
-  localeTag: 'de-DE' | 'en-US';
+  dir: TextDir;
+  localeTag: string;
+  isLoadingLocale: boolean;
   setLang: (next: UiLang) => void;
-  tr: (de: string, en: string) => string;
+  tr: (de: string, en: string, vars?: TranslationVars) => string;
 }
 
 const I18nContext = createContext<I18nContextValue>({
   lang: 'de',
+  dir: 'ltr',
   localeTag: 'de-DE',
+  isLoadingLocale: false,
   setLang: () => {},
-  tr: (de) => de,
+  tr: (de, _en, vars) => interpolate(de, vars),
 });
 
 export function I18nProvider({ children }: { children: React.ReactNode }) {
   const [lang, setLangState] = useState<UiLang>(loadInitialLang);
+  const [catalogVersion, setCatalogVersion] = useState(0);
+  const [isLoadingLocale, setIsLoadingLocale] = useState(false);
+  const pendingSeqRef = useRef(0);
 
   useEffect(() => {
     currentModuleLang = lang;
     if (typeof document !== 'undefined') {
       document.documentElement.lang = lang;
+      document.documentElement.dir = textDirForLang(lang);
+    }
+    if (lang !== 'de' && lang !== 'en' && !catalogCache[lang]) {
+      const seq = ++pendingSeqRef.current;
+      setIsLoadingLocale(true);
+      void loadLocaleCatalog(lang).then(() => {
+        if (pendingSeqRef.current === seq) {
+          setCatalogVersion((v) => v + 1);
+          setIsLoadingLocale(false);
+        }
+      });
     }
   }, [lang]);
 
-  const setLang = useCallback((next: UiLang) => {
-    currentModuleLang = next;
-    setLangState(next);
+  const setLang = useCallback((nextRaw: UiLang) => {
+    const next = normalizeUiLang(nextRaw, 'de') ?? 'de';
     try {
       localStorage.setItem(LANG_STORAGE_KEY, next);
     } catch {
       // ignore storage errors
     }
+    const seq = ++pendingSeqRef.current;
+    if (next === 'de' || next === 'en' || catalogCache[next]) {
+      currentModuleLang = next;
+      setIsLoadingLocale(false);
+      setLangState(next);
+      return;
+    }
+    setIsLoadingLocale(true);
+    void loadLocaleCatalog(next).then(() => {
+      if (pendingSeqRef.current !== seq) return;
+      currentModuleLang = next;
+      setIsLoadingLocale(false);
+      setCatalogVersion((v) => v + 1);
+      setLangState(next);
+    });
   }, []);
 
-  const localeTag: 'de-DE' | 'en-US' = lang === 'en' ? 'en-US' : 'de-DE';
+  const dir = textDirForLang(lang);
+  const localeTag = localeTagForLang(lang);
+
   const tr = useCallback(
-    (de: string, en: string): string => (lang === 'en' ? en : de),
-    [lang]
+    (de: string, en: string, vars?: TranslationVars): string => {
+      void catalogVersion;
+      return translateStatic(de, en, vars, lang);
+    },
+    [lang, catalogVersion]
   );
 
   const value = useMemo(
-    () => ({ lang, localeTag, setLang, tr }),
-    [lang, localeTag, setLang, tr]
+    () => ({ lang, dir, localeTag, isLoadingLocale, setLang, tr }),
+    [lang, dir, localeTag, isLoadingLocale, setLang, tr]
   );
 
   return <I18nContext.Provider value={value}>{children}</I18nContext.Provider>;
@@ -152,58 +442,195 @@ const KEYFRAME_CAPABILITY_EN: Record<string, string> = {
   unsupported: 'Unsupported (SDK mode)',
 };
 
-export const KEYFRAME_STRINGS = {
-  de: {
-    screenShareBadge: 'Bildschirmfreigabe',
-    slideSnapshotAlt: 'Folie aus Bildschirmfreigabe',
-    openPreview: 'Folie vergrößern',
-    closePreview: 'Vorschau schließen',
-    deleteSlide: 'Folie dauerhaft löschen',
-    confirmDeleteSlide:
-      'Diese Bildschirmfreigabe-Folie dauerhaft aus dem Protokoll und Objektspeicher löschen?',
-    loadingSlide: 'Folie lädt…',
-    slideUnavailable: 'Folie nicht verfügbar',
-    diagHeading: 'Bildschirmfreigabe-Keyframes',
-    diagCapability: 'Status',
-    diagActiveShare: 'Aktive Freigabe',
-    diagEvaluatedTicks: 'Geprüfte Ticks (1 Hz)',
-    diagEmitted: 'Erkannte Folienwechsel',
-    diagUploaded: 'Gespeicherte Keyframes',
-    diagDroppedUnverified: 'Verworfen (Kamera / unbestätigt)',
-    diagDroppedOptedOut: 'Verworfen (Widerspruch / Opt-Out)',
-    diagDroppedQueueFull: 'Verworfen (Warteschlange voll)',
-  },
-  en: {
-    screenShareBadge: 'Screen share',
-    slideSnapshotAlt: 'Screen-share slide snapshot',
-    openPreview: 'Enlarge slide',
-    closePreview: 'Close preview',
-    deleteSlide: 'Delete slide permanently',
-    confirmDeleteSlide:
-      'Permanently delete this screen-share slide from the protocol and object storage?',
-    loadingSlide: 'Loading slide…',
-    slideUnavailable: 'Slide unavailable',
-    diagHeading: 'Screen-Share Keyframes',
-    diagCapability: 'Capability',
-    diagActiveShare: 'Active share',
-    diagEvaluatedTicks: 'Evaluated ticks (1 Hz)',
-    diagEmitted: 'Emitted slide changes',
-    diagUploaded: 'Uploaded keyframes',
-    diagDroppedUnverified: 'Dropped (camera / unverified)',
-    diagDroppedOptedOut: 'Dropped (opted out)',
-    diagDroppedQueueFull: 'Dropped (queue full)',
-  },
-} as const;
+const PROCESSING_EN: Record<string, string> = {
+  pending: 'Pending',
+  processing: 'Transcribing',
+  completed: 'Completed',
+  failed: 'Failed',
+};
+
+const FAILURE_REASONS_PAIR: Record<string, readonly [string, string]> = {
+  lobby_timeout: [
+    'Zeitüberschreitung im Wartebereich (Bot wurde nicht eingelassen)',
+    'Lobby wait timed out (assistant was not admitted)',
+  ],
+  admission_denied: [
+    'Beitritt wurde vom Host oder Meeting-Provider abgelehnt',
+    'Join request was denied by the host or meeting provider',
+  ],
+  prejoin_denied: [
+    'Meeting-Teilnahme wurde vor dem Beitritt vom Provider verweigert',
+    'Meeting participation was denied by the provider before joining',
+  ],
+  human_verification_required: [
+    'Google Meet verlangt eine menschliche Sicherheits-/CAPTCHA-Prüfung',
+    'Google Meet requires a human security / CAPTCHA check',
+  ],
+  consent_required: [
+    'Zustimmungsdialog im Meeting blockiert den automatischen Beitritt',
+    'An in-meeting consent dialog blocked automatic joining',
+  ],
+  teams_auth_required: [
+    'Microsoft Teams verlangt eine Konto-Anmeldung (Gastbeitritt nicht erlaubt)',
+    'Microsoft Teams requires account sign-in (guest join not allowed)',
+  ],
+  teams_verification_required: [
+    'Microsoft Teams verlangt einen Bestätigungscode',
+    'Microsoft Teams requires a verification code',
+  ],
+  teams_prejoin_timeout: [
+    'Microsoft Teams Beitrittsseite hat nicht rechtzeitig geladen',
+    'Microsoft Teams join page did not load in time',
+  ],
+  zoom_auth_required: [
+    'Zoom verlangt eine Konto-Anmeldung oder E-Mail-Registrierung (anonymer Gastbeitritt nicht erlaubt)',
+    'Zoom requires account sign-in or email registration (anonymous guest join not allowed)',
+  ],
+  zoom_passcode_required: [
+    'Zoom verlangt einen Meeting-Kenncode (Passcode fehlt oder ungültig)',
+    'Zoom requires a meeting passcode (missing or invalid)',
+  ],
+  zoom_web_client_disabled: [
+    'Der Beitritt über den Zoom Web-Client ist vom Host deaktiviert',
+    'Joining via the Zoom web client is disabled by the host',
+  ],
+  zoom_prejoin_timeout: [
+    'Zoom Beitrittsseite hat nicht rechtzeitig geladen',
+    'Zoom join page did not load in time',
+  ],
+  auth_session_missing: [
+    'Anmeldesitzung fehlt oder ist abgelaufen',
+    'Sign-in session is missing or expired',
+  ],
+  join_button_missing: [
+    'Beitrittsschaltfläche auf der Meeting-Seite nicht gefunden',
+    'Join button could not be found on the meeting page',
+  ],
+  guest_name_missing: [
+    'Gast-Namensfeld auf der Meeting-Seite nicht verfügbar',
+    'Guest name input field is not available on the meeting page',
+  ],
+  guest_name_input_failed: [
+    'Gastname konnte nicht eingegeben werden',
+    'Could not enter the guest display name',
+  ],
+  meeting_not_found: [
+    'Besprechung wurde beim Provider nicht gefunden',
+    'Meeting was not found at the provider',
+  ],
+  missed: [
+    'Terminzeitfenster war vor dem Start bereits abgelaufen',
+    'Scheduled meeting window already elapsed before start',
+  ],
+  removed: [
+    'Teilnahme wurde von der Konferenz beendet (Anruf für alle beendet oder Bot entfernt)',
+    'Participation ended by the conference (call ended for everyone or assistant removed)',
+  ],
+  room_empty: [
+    'Meeting-Raum war für 5 Minuten leer oder ohne Audioaktivität (automatisch verlassen)',
+    'Meeting room was empty or silent for 5 minutes (left automatically)',
+  ],
+  worker_failed: [
+    'Worker-Prozess wurde unerwartet beendet',
+    'Worker process exited unexpectedly',
+  ],
+  worker_startup_failed: [
+    'Browser-Start im Worker fehlgeschlagen',
+    'Browser startup in the worker failed',
+  ],
+};
+
+export function localizeFailureReasonsMap(
+  lang: UiLang,
+  bootFallback?: Record<string, string>
+): Record<string, string> {
+  const out: Record<string, string> = { ...(bootFallback || {}) };
+  for (const [code, [de, en]] of Object.entries(FAILURE_REASONS_PAIR)) {
+    out[code] = translateStatic(de, en, undefined, lang);
+  }
+  return out;
+}
+
+export interface KeyframeStrings {
+  screenShareBadge: string;
+  slideSnapshotAlt: string;
+  openPreview: string;
+  closePreview: string;
+  deleteSlide: string;
+  confirmDeleteSlide: string;
+  loadingSlide: string;
+  slideUnavailable: string;
+  diagHeading: string;
+  diagCapability: string;
+  diagActiveShare: string;
+  diagEvaluatedTicks: string;
+  diagEmitted: string;
+  diagUploaded: string;
+  diagDroppedUnverified: string;
+  diagDroppedOptedOut: string;
+  diagDroppedQueueFull: string;
+}
+
+const KEYFRAME_PAIRS: Record<keyof KeyframeStrings, readonly [string, string]> = {
+  screenShareBadge: ['Bildschirmfreigabe', 'Screen share'],
+  slideSnapshotAlt: ['Folie aus Bildschirmfreigabe', 'Screen-share slide snapshot'],
+  openPreview: ['Folie vergrößern', 'Enlarge slide'],
+  closePreview: ['Vorschau schließen', 'Close preview'],
+  deleteSlide: ['Folie dauerhaft löschen', 'Delete slide permanently'],
+  confirmDeleteSlide: [
+    'Diese Bildschirmfreigabe-Folie dauerhaft aus dem Protokoll und Objektspeicher löschen?',
+    'Permanently delete this screen-share slide from the protocol and object storage?',
+  ],
+  loadingSlide: ['Folie lädt…', 'Loading slide…'],
+  slideUnavailable: ['Folie nicht verfügbar', 'Slide unavailable'],
+  diagHeading: ['Bildschirmfreigabe-Keyframes', 'Screen-Share Keyframes'],
+  diagCapability: ['Status', 'Capability'],
+  diagActiveShare: ['Aktive Freigabe', 'Active share'],
+  diagEvaluatedTicks: ['Geprüfte Ticks (1 Hz)', 'Evaluated ticks (1 Hz)'],
+  diagEmitted: ['Erkannte Folienwechsel', 'Emitted slide changes'],
+  diagUploaded: ['Gespeicherte Keyframes', 'Uploaded keyframes'],
+  diagDroppedUnverified: [
+    'Verworfen (Kamera / unbestätigt)',
+    'Dropped (camera / unverified)',
+  ],
+  diagDroppedOptedOut: [
+    'Verworfen (Widerspruch / Opt-Out)',
+    'Dropped (opted out)',
+  ],
+  diagDroppedQueueFull: ['Verworfen (Warteschlange voll)', 'Dropped (queue full)'],
+};
+
+export function getKeyframeStrings(lang: UiLang): KeyframeStrings {
+  return {
+    screenShareBadge: translateStatic(...KEYFRAME_PAIRS.screenShareBadge, undefined, lang),
+    slideSnapshotAlt: translateStatic(...KEYFRAME_PAIRS.slideSnapshotAlt, undefined, lang),
+    openPreview: translateStatic(...KEYFRAME_PAIRS.openPreview, undefined, lang),
+    closePreview: translateStatic(...KEYFRAME_PAIRS.closePreview, undefined, lang),
+    deleteSlide: translateStatic(...KEYFRAME_PAIRS.deleteSlide, undefined, lang),
+    confirmDeleteSlide: translateStatic(...KEYFRAME_PAIRS.confirmDeleteSlide, undefined, lang),
+    loadingSlide: translateStatic(...KEYFRAME_PAIRS.loadingSlide, undefined, lang),
+    slideUnavailable: translateStatic(...KEYFRAME_PAIRS.slideUnavailable, undefined, lang),
+    diagHeading: translateStatic(...KEYFRAME_PAIRS.diagHeading, undefined, lang),
+    diagCapability: translateStatic(...KEYFRAME_PAIRS.diagCapability, undefined, lang),
+    diagActiveShare: translateStatic(...KEYFRAME_PAIRS.diagActiveShare, undefined, lang),
+    diagEvaluatedTicks: translateStatic(...KEYFRAME_PAIRS.diagEvaluatedTicks, undefined, lang),
+    diagEmitted: translateStatic(...KEYFRAME_PAIRS.diagEmitted, undefined, lang),
+    diagUploaded: translateStatic(...KEYFRAME_PAIRS.diagUploaded, undefined, lang),
+    diagDroppedUnverified: translateStatic(...KEYFRAME_PAIRS.diagDroppedUnverified, undefined, lang),
+    diagDroppedOptedOut: translateStatic(...KEYFRAME_PAIRS.diagDroppedOptedOut, undefined, lang),
+    diagDroppedQueueFull: translateStatic(...KEYFRAME_PAIRS.diagDroppedQueueFull, undefined, lang),
+  };
+}
 
 export function localizeParticipation(
   state: string,
   lang: UiLang,
   fallbackDe: Record<string, string>
 ): string {
-  if (lang === 'en') {
-    return PARTICIPATION_EN[state] || state;
-  }
-  return fallbackDe[state] || state;
+  const en = PARTICIPATION_EN[state];
+  const de = fallbackDe[state];
+  if (!en) return de || state;
+  return translateStatic(de || en, en, undefined, lang);
 }
 
 export function localizeDeliveryStatus(
@@ -211,10 +638,10 @@ export function localizeDeliveryStatus(
   lang: UiLang,
   fallbackDe: Record<string, string>
 ): string {
-  if (lang === 'en') {
-    return DELIVERY_STATUS_EN[status] || status;
-  }
-  return fallbackDe[status] || status;
+  const en = DELIVERY_STATUS_EN[status];
+  const de = fallbackDe[status];
+  if (!en) return de || status;
+  return translateStatic(de || en, en, undefined, lang);
 }
 
 export function localizeDeliveryReason(
@@ -222,10 +649,10 @@ export function localizeDeliveryReason(
   lang: UiLang,
   fallbackDe: Record<string, string>
 ): string {
-  if (lang === 'en') {
-    return DELIVERY_SUPPRESSION_REASON_EN[reason] || reason;
-  }
-  return fallbackDe[reason] || reason;
+  const en = DELIVERY_SUPPRESSION_REASON_EN[reason];
+  const de = fallbackDe[reason];
+  if (!en) return de || reason;
+  return translateStatic(de || en, en, undefined, lang);
 }
 
 export function localizeAttributionStatus(
@@ -233,51 +660,89 @@ export function localizeAttributionStatus(
   lang: UiLang,
   fallbackDe: Record<string, string>
 ): string {
-  if (lang === 'en') {
-    return ATTRIBUTION_STATUS_EN[status] || status;
-  }
-  return fallbackDe[status] || status;
+  const en = ATTRIBUTION_STATUS_EN[status];
+  const de = fallbackDe[status];
+  if (!en) return de || status;
+  return translateStatic(de || en, en, undefined, lang);
+}
+
+export function localizeKeyframeCapability(
+  capability: string,
+  lang: UiLang,
+  fallbackDe: Record<string, string>
+): string {
+  const en = KEYFRAME_CAPABILITY_EN[capability];
+  const de = fallbackDe[capability];
+  if (!en) return de || capability;
+  return translateStatic(de || en, en, undefined, lang);
+}
+
+export function localizeProcessing(
+  status: string,
+  lang: UiLang,
+  fallbackDe: Record<string, string>
+): string {
+  const en = PROCESSING_EN[status];
+  const de = fallbackDe[status];
+  if (!en) return de || status;
+  return translateStatic(de || en, en, undefined, lang);
 }
 
 export const QWEN_ASR_LANGUAGE_META: ReadonlyArray<{
   id: string;
+  code: UiLang;
   de: string;
   en: string;
   native: string;
-}> = [
-  { id: 'German', de: 'Deutsch', en: 'German', native: 'Deutsch' },
-  { id: 'English', de: 'Englisch', en: 'English', native: 'English' },
-  { id: 'French', de: 'Französisch', en: 'French', native: 'Français' },
-  { id: 'Spanish', de: 'Spanisch', en: 'Spanish', native: 'Español' },
-  { id: 'Italian', de: 'Italienisch', en: 'Italian', native: 'Italiano' },
-  { id: 'Portuguese', de: 'Portugiesisch', en: 'Portuguese', native: 'Português' },
-  { id: 'Dutch', de: 'Niederländisch', en: 'Dutch', native: 'Nederlands' },
-  { id: 'Polish', de: 'Polnisch', en: 'Polish', native: 'Polski' },
-  { id: 'Czech', de: 'Tschechisch', en: 'Czech', native: 'Čeština' },
-  { id: 'Danish', de: 'Dänisch', en: 'Danish', native: 'Dansk' },
-  { id: 'Swedish', de: 'Schwedisch', en: 'Swedish', native: 'Svenska' },
-  { id: 'Finnish', de: 'Finnisch', en: 'Finnish', native: 'Suomi' },
-  { id: 'Hungarian', de: 'Ungarisch', en: 'Hungarian', native: 'Magyar' },
-  { id: 'Romanian', de: 'Rumänisch', en: 'Romanian', native: 'Română' },
-  { id: 'Greek', de: 'Griechisch', en: 'Greek', native: 'Ελληνικά' },
-  { id: 'Macedonian', de: 'Mazedonisch', en: 'Macedonian', native: 'Македонски' },
-  { id: 'Russian', de: 'Russisch', en: 'Russian', native: 'Русский' },
-  { id: 'Turkish', de: 'Türkisch', en: 'Turkish', native: 'Türkçe' },
-  { id: 'Arabic', de: 'Arabisch', en: 'Arabic', native: 'العربية' },
-  { id: 'Persian', de: 'Persisch', en: 'Persian', native: 'فارسی' },
-  { id: 'Hindi', de: 'Hindi', en: 'Hindi', native: 'हिन्दी' },
-  { id: 'Chinese', de: 'Chinesisch', en: 'Chinese', native: '中文' },
-  { id: 'Cantonese', de: 'Kantonesisch', en: 'Cantonese', native: '粵語' },
-  { id: 'Japanese', de: 'Japanisch', en: 'Japanese', native: '日本語' },
-  { id: 'Korean', de: 'Koreanisch', en: 'Korean', native: '한국어' },
-  { id: 'Thai', de: 'Thailändisch', en: 'Thai', native: 'ไทย' },
-  { id: 'Vietnamese', de: 'Vietnamesisch', en: 'Vietnamese', native: 'Tiếng Việt' },
-  { id: 'Indonesian', de: 'Indonesisch', en: 'Indonesian', native: 'Bahasa Indonesia' },
-  { id: 'Malay', de: 'Malaiisch', en: 'Malay', native: 'Bahasa Melayu' },
-  { id: 'Filipino', de: 'Filipino', en: 'Filipino', native: 'Tagalog' },
-];
+}> = UI_LANGUAGES.map((l) => ({
+  id: l.asrId,
+  code: l.code,
+  de: l.de,
+  en: l.en,
+  native: l.native,
+}));
 
 const ASR_META_BY_ID = new Map(QWEN_ASR_LANGUAGE_META.map((m) => [m.id, m]));
+
+const displayNamesCache = new Map<string, Intl.DisplayNames | null>();
+
+function getLanguageDisplayNames(lang: UiLang): Intl.DisplayNames | null {
+  const tag = localeTagForLang(lang);
+  if (displayNamesCache.has(tag)) {
+    return displayNamesCache.get(tag) ?? null;
+  }
+  try {
+    if (typeof Intl !== 'undefined' && typeof Intl.DisplayNames === 'function') {
+      const dn = new Intl.DisplayNames([tag], { type: 'language' });
+      displayNamesCache.set(tag, dn);
+      return dn;
+    }
+  } catch {
+    // ignore unsupported Intl.DisplayNames locale
+  }
+  displayNamesCache.set(tag, null);
+  return null;
+}
+
+function localizedLanguageName(
+  item: { code: UiLang; de: string; en: string; native: string },
+  lang: UiLang
+): string {
+  if (lang === 'de') return item.de;
+  if (lang === 'en') return item.en;
+  const dn = getLanguageDisplayNames(lang);
+  if (dn) {
+    try {
+      const resolved = dn.of(item.code);
+      if (resolved && resolved.toLowerCase() !== item.code.toLowerCase()) {
+        return resolved.charAt(0).toUpperCase() + resolved.slice(1);
+      }
+    } catch {
+      // fall through
+    }
+  }
+  return item.native || item.en;
+}
 
 export function buildAsrLanguageOptions(
   lang: UiLang,
@@ -286,22 +751,26 @@ export function buildAsrLanguageOptions(
   const options: Array<{ value: string; label: string }> = [
     {
       value: 'auto',
-      label:
-        lang === 'en'
-          ? 'Auto-detect language'
-          : 'Sprache automatisch erkennen',
+      label: translateStatic(
+        'Sprache automatisch erkennen',
+        'Auto-detect language',
+        undefined,
+        lang
+      ),
     },
     {
       value: 'German,English',
-      label:
-        lang === 'en'
-          ? 'German + English (Bilingual)'
-          : 'Deutsch + Englisch (Zweisprachig)',
+      label: translateStatic(
+        'Deutsch + Englisch (Zweisprachig)',
+        'German + English (Bilingual)',
+        undefined,
+        lang
+      ),
     },
     ...QWEN_ASR_LANGUAGE_META.map((item) => {
-      const localName = lang === 'en' ? item.en : item.de;
+      const localName = localizedLanguageName(item, lang);
       const label =
-        localName === item.native
+        localName.toLowerCase() === item.native.toLowerCase()
           ? localName
           : `${localName} (${item.native})`;
       return { value: item.id, label };
@@ -329,11 +798,14 @@ export function formatAsrLanguageLabel(
   const clean = (raw || '').trim();
   if (!clean || clean === 'auto' || clean === '*') {
     if (compact) {
-      return 'Auto';
+      return translateStatic('Auto', 'Auto', undefined, lang);
     }
-    return lang === 'en'
-      ? 'Auto-detect language'
-      : 'Sprache automatisch erkennen';
+    return translateStatic(
+      'Sprache automatisch erkennen',
+      'Auto-detect language',
+      undefined,
+      lang
+    );
   }
   const parts = clean
     .split(',')
@@ -343,46 +815,22 @@ export function formatAsrLanguageLabel(
     .map((p) => {
       const meta = ASR_META_BY_ID.get(p);
       if (!meta) return p;
-      return lang === 'en' ? meta.en : meta.de;
+      return localizedLanguageName(meta, lang);
     })
     .join(' + ');
 }
 
-export function localizeKeyframeCapability(
-  capability: string,
-  lang: UiLang,
-  fallbackDe: Record<string, string>
-): string {
-  if (lang === 'en') {
-    return KEYFRAME_CAPABILITY_EN[capability] || capability;
-  }
-  return fallbackDe[capability] || capability;
-}
-
-const PROCESSING_EN: Record<string, string> = {
-  pending: 'Pending',
-  processing: 'Transcribing',
-  completed: 'Completed',
-  failed: 'Failed',
-};
-
-export function localizeProcessing(
-  status: string,
-  lang: UiLang,
-  fallbackDe: Record<string, string>
-): string {
-  if (lang === 'en') {
-    return PROCESSING_EN[status] || status;
-  }
-  return fallbackDe[status] || status;
-}
-
-export function localeTagForLang(lang: UiLang): 'en-US' | 'de-DE' {
-  return lang === 'en' ? 'en-US' : 'de-DE';
-}
-
 export function formatPercent(value: number, lang: UiLang): string {
-  return lang === 'en' ? `${value}%` : `${value} %`;
+  if (lang === 'de') return `${value} %`;
+  if (lang === 'en') return `${value}%`;
+  try {
+    return new Intl.NumberFormat(localeTagForLang(lang), {
+      style: 'percent',
+      maximumFractionDigits: 0,
+    }).format(value / 100);
+  } catch {
+    return `${value}%`;
+  }
 }
 
 export function formatShortDate(
@@ -399,6 +847,29 @@ export function formatShortDate(
   });
 }
 
+function formatRelativeDay(offsetDays: -1 | 0 | 1, lang: UiLang): string {
+  if (lang === 'de') {
+    return offsetDays === 0 ? 'Heute' : offsetDays === 1 ? 'Morgen' : 'Gestern';
+  }
+  if (lang === 'en') {
+    return offsetDays === 0 ? 'Today' : offsetDays === 1 ? 'Tomorrow' : 'Yesterday';
+  }
+  try {
+    if (typeof Intl !== 'undefined' && typeof Intl.RelativeTimeFormat === 'function') {
+      const rtf = new Intl.RelativeTimeFormat(localeTagForLang(lang), {
+        numeric: 'auto',
+      });
+      const formatted = rtf.format(offsetDays, 'day');
+      if (formatted) {
+        return formatted.charAt(0).toUpperCase() + formatted.slice(1);
+      }
+    }
+  } catch {
+    // ignore unsupported locale
+  }
+  return offsetDays === 0 ? 'Today' : offsetDays === 1 ? 'Tomorrow' : 'Yesterday';
+}
+
 export function formatMeetingSlot(
   startsAt: string | null,
   endsAt: string | null | undefined,
@@ -406,7 +877,7 @@ export function formatMeetingSlot(
   options: { includeYesterday?: boolean; includeYearIfDifferent?: boolean } = {}
 ): string {
   const localeTag = localeTagForLang(lang);
-  if (!startsAt) return lang === 'en' ? 'Recurring' : 'Serie';
+  if (!startsAt) return translateStatic('Serie', 'Recurring', undefined, lang);
   const start = new Date(startsAt);
   const now = new Date();
   const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
@@ -420,14 +891,14 @@ export function formatMeetingSlot(
 
   let dayPrefix: string;
   if (targetDay.getTime() === today.getTime()) {
-    dayPrefix = lang === 'en' ? 'Today' : 'Heute';
+    dayPrefix = formatRelativeDay(0, lang);
   } else if (targetDay.getTime() === tomorrow.getTime()) {
-    dayPrefix = lang === 'en' ? 'Tomorrow' : 'Morgen';
+    dayPrefix = formatRelativeDay(1, lang);
   } else if (
     options.includeYesterday &&
     targetDay.getTime() === yesterday.getTime()
   ) {
-    dayPrefix = lang === 'en' ? 'Yesterday' : 'Gestern';
+    dayPrefix = formatRelativeDay(-1, lang);
   } else {
     dayPrefix = start.toLocaleDateString(localeTag, {
       weekday: 'short',

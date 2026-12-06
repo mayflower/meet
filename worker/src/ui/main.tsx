@@ -11,7 +11,7 @@ import {
   UiErrorBoundary,
   type ThemeMode,
 } from './components/ui/primitives';
-import { I18nProvider } from './i18n';
+import { I18nProvider, preloadInitialLocale } from './i18n';
 
 const THEME_STORAGE_KEY = 'wortlaut_theme_mode';
 
@@ -65,9 +65,11 @@ function Root() {
 
 const container = document.getElementById('root');
 if (container) {
-  createRoot(container).render(
-    <React.StrictMode>
-      <Root />
-    </React.StrictMode>
-  );
+  void preloadInitialLocale().finally(() => {
+    createRoot(container).render(
+      <React.StrictMode>
+        <Root />
+      </React.StrictMode>
+    );
+  });
 }

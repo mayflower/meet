@@ -256,18 +256,16 @@ export function TemplatesWorkspace({
       if (draft.editingId) {
         await updateSummaryTemplate(token, draft.editingId, payload);
         setNotice(
-          tr(
-            `Vorlage „${payload.name}“ gespeichert.`,
-            `Saved template “${payload.name}”.`
-          )
+          tr('Vorlage „{name}“ gespeichert.', 'Saved template “{name}”.', {
+            name: payload.name,
+          })
         );
       } else {
         await createSummaryTemplate(token, payload);
         setNotice(
-          tr(
-            `Vorlage „${payload.name}“ erstellt.`,
-            `Created template “${payload.name}”.`
-          )
+          tr('Vorlage „{name}“ erstellt.', 'Created template “{name}”.', {
+            name: payload.name,
+          })
         );
       }
       setDraft(null);
@@ -326,7 +324,9 @@ export function TemplatesWorkspace({
         setPreviewResult(null);
       }
       setNotice(
-        tr(`Vorlage „${tpl.name}“ gelöscht.`, `Deleted template “${tpl.name}”.`)
+        tr('Vorlage „{name}“ gelöscht.', 'Deleted template “{name}”.', {
+          name: tpl.name,
+        })
       );
       onRefresh();
     } catch (err) {
@@ -576,10 +576,9 @@ export function TemplatesWorkspace({
                               weight="semibold"
                               color="primary"
                             >
-                              {tr(
-                                `Abschnitte (${draft.sections.length}/8)`,
-                                `Sections (${draft.sections.length}/8)`
-                              )}
+                              {tr('Abschnitte ({count}/8)', 'Sections ({count}/8)', {
+                                count: draft.sections.length,
+                              })}
                             </Text>
                             {draft.sections.length < 8 && (
                               <Button
@@ -620,10 +619,9 @@ export function TemplatesWorkspace({
                               >
                                 <TextInput
                                   size="sm"
-                                  label={tr(
-                                    `Abschnitt ${idx + 1}`,
-                                    `Section ${idx + 1}`
-                                  )}
+                                  label={tr('Abschnitt {index}', 'Section {index}', {
+                                    index: idx + 1,
+                                  })}
                                   value={sec.title}
                                   onChange={(val) =>
                                     setDraft((prev) =>
@@ -817,7 +815,7 @@ export function TemplatesWorkspace({
                                         >
                                           {tr('Entscheidungen', 'Decisions')}
                                         </Text>
-                                        <ul className="list-disc pl-5 space-y-0.5 text-[13px] text-[var(--color-text-secondary)]">
+                                        <ul className="list-disc ps-5 space-y-0.5 text-[13px] text-[var(--color-text-secondary)]">
                                           {(previewResult.decisions || []).map(
                                             (d, i) => (
                                               <li key={i}>{d.text}</li>
@@ -836,7 +834,7 @@ export function TemplatesWorkspace({
                                         >
                                           {tr('Aufgaben', 'Action items')}
                                         </Text>
-                                        <ul className="list-disc pl-5 space-y-0.5 text-[13px] text-[var(--color-text-secondary)]">
+                                        <ul className="list-disc ps-5 space-y-0.5 text-[13px] text-[var(--color-text-secondary)]">
                                           {(
                                             previewResult.action_items || []
                                           ).map((a, i) => (
@@ -952,8 +950,9 @@ export function TemplatesWorkspace({
       description={
         confirmDeleteTpl
           ? tr(
-              `Möchten Sie die Vorlage „${confirmDeleteTpl.name}“ wirklich löschen? Bestehende Protokolle bleiben unverändert.`,
-              `Are you sure you want to permanently delete the template “${confirmDeleteTpl.name}”? Existing protocols remain unchanged.`
+              'Möchten Sie die Vorlage „{name}“ wirklich löschen? Bestehende Protokolle bleiben unverändert.',
+              'Are you sure you want to permanently delete the template “{name}”? Existing protocols remain unchanged.',
+              { name: confirmDeleteTpl.name }
             )
           : ''
       }

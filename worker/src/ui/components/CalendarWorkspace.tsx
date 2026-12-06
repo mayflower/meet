@@ -111,7 +111,7 @@ export function CalendarWorkspace({
 }: CalendarWorkspaceProps) {
   const { lang, tr } = useI18n();
   const instance = getInstanceInfo();
-  const failureReasons = getFailureReasons();
+  const failureReasons = getFailureReasons(lang);
   const [copiedMail, setCopiedMail] = useState(false);
   const [copiedProtocolId, setCopiedProtocolId] = useState<string | null>(null);
   const [oauthBusy, setOauthBusy] = useState<string | null>(null);
@@ -164,8 +164,12 @@ export function CalendarWorkspace({
   const microsoftConn =
     connections.find((c) => c.provider === 'microsoft') || null;
   const hasMultipleConnections = Boolean(googleConn && microsoftConn);
-  const statusMap =
-    lang === 'en' ? CALENDAR_STATUS_LABELS_EN : CALENDAR_STATUS_LABELS_DE;
+  const statusMap: Record<string, string> = Object.fromEntries(
+    Object.keys(CALENDAR_STATUS_LABELS_EN).map((key) => [
+      key,
+      tr(CALENDAR_STATUS_LABELS_DE[key] || CALENDAR_STATUS_LABELS_EN[key], CALENDAR_STATUS_LABELS_EN[key]),
+    ])
+  );
 
   const handleCopyMail = async () => {
     if (!instance.botEmail || !navigator.clipboard) return;
@@ -1029,14 +1033,12 @@ export function CalendarWorkspace({
                           }
                           label={
                             showPastSynced
-                              ? tr(
-                                  `Vergangene ausblenden (${pastSyncedEvents.length})`,
-                                  `Hide past (${pastSyncedEvents.length})`
-                                )
-                              : tr(
-                                  `Vergangene 7 Tage (${pastSyncedEvents.length})`,
-                                  `Past 7 days (${pastSyncedEvents.length})`
-                                )
+                              ? tr('Vergangene ausblenden ({count})', 'Hide past ({count})', {
+                                  count: pastSyncedEvents.length,
+                                })
+                              : tr('Vergangene 7 Tage ({count})', 'Past 7 days ({count})', {
+                                  count: pastSyncedEvents.length,
+                                })
                           }
                           onClick={() => setShowPastSynced((prev) => !prev)}
                         />
@@ -1267,14 +1269,12 @@ export function CalendarWorkspace({
                               }
                               label={
                                 showPastIcs
-                                  ? tr(
-                                      `Vergangene ausblenden (${pastIcsRows.length})`,
-                                      `Hide past (${pastIcsRows.length})`
-                                    )
-                                  : tr(
-                                      `Vergangene anzeigen (${pastIcsRows.length})`,
-                                      `Show past (${pastIcsRows.length})`
-                                    )
+                                  ? tr('Vergangene ausblenden ({count})', 'Hide past ({count})', {
+                                      count: pastIcsRows.length,
+                                    })
+                                  : tr('Vergangene anzeigen ({count})', 'Show past ({count})', {
+                                      count: pastIcsRows.length,
+                                    })
                               }
                               onClick={() => setShowPastIcs((prev) => !prev)}
                             />

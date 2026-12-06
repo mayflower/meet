@@ -212,13 +212,13 @@ export function CalendarConnectionCard({
       <AlertDialog
         isOpen={confirmDisconnectOpen}
         onOpenChange={setConfirmDisconnectOpen}
-        title={tr(
-          `${titleLabel} wirklich trennen?`,
-          `Disconnect ${titleLabel}?`
-        )}
+        title={tr('{provider} wirklich trennen?', 'Disconnect {provider}?', {
+          provider: titleLabel,
+        })}
         description={tr(
-          `Die automatische Terminsynchronisation für ${conn.account_email} wird beendet und gespeicherte Zugangs-Tokens werden gelöscht. Bereits aufgezeichnete Protokolle bleiben erhalten.`,
-          `Automatic calendar sync for ${conn.account_email} will stop and stored access tokens will be removed. Existing meeting protocols remain intact.`
+          'Die automatische Terminsynchronisation für {email} wird beendet und gespeicherte Zugangs-Tokens werden gelöscht. Bereits aufgezeichnete Protokolle bleiben erhalten.',
+          'Automatic calendar sync for {email} will stop and stored access tokens will be removed. Existing meeting protocols remain intact.',
+          { email: conn.account_email }
         )}
         actionLabel={tr('Verbindung trennen', 'Disconnect')}
         cancelLabel={tr('Abbrechen', 'Cancel')}

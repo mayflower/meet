@@ -3,7 +3,6 @@
 import logging
 import uuid
 from datetime import UTC, datetime
-from typing import Literal
 
 from fastapi import APIRouter, HTTPException, Request, Response
 from pydantic import BaseModel, Field
@@ -319,9 +318,11 @@ def calendar_oauth_update_event_template(
 def get_summary_templates_endpoint(
     db: Db,
     principal: AuthPrincipal,
-    lang: Literal["de", "en"] | None = None,
+    lang: str | None = None,
 ):
-    effective_lang = lang or get_settings().default_locale
+    from wortlaut.languages import normalize_ui_locale
+
+    effective_lang = normalize_ui_locale(lang, default=get_settings().default_locale)
     return list_summary_templates(db, principal, lang=effective_lang)
 
 

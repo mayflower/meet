@@ -4,6 +4,7 @@ import {
   BookOpen,
   Calendar,
   FileText,
+  Globe,
   KeyRound,
   LayoutTemplate,
   Monitor,
@@ -22,10 +23,7 @@ import { VStack } from '@astryxdesign/core/VStack';
 import { Text } from '@astryxdesign/core/Text';
 import { StatusDot } from '@astryxdesign/core/StatusDot';
 import { Token } from '@astryxdesign/core/Token';
-import {
-  SegmentedControl,
-  SegmentedControlItem,
-} from '@astryxdesign/core/SegmentedControl';
+import { Selector } from '@astryxdesign/core/Selector';
 import {
   SideNav,
   SideNavHeading,
@@ -33,7 +31,12 @@ import {
   SideNavSection,
 } from '@astryxdesign/core/SideNav';
 import type { AuthMode } from '../types';
-import { useI18n, type UiLang } from '../i18n';
+import {
+  getUiLanguageMeta,
+  UI_LANGUAGES,
+  useI18n,
+  type UiLang,
+} from '../i18n';
 import { useThemeMode, type ThemeMode } from './ui/primitives';
 
 export type NavSection =
@@ -71,6 +74,47 @@ function nextThemeMode(cur: ThemeMode): ThemeMode {
   return 'dark';
 }
 
+const LANGUAGE_SELECTOR_OPTIONS = UI_LANGUAGES.map((item) => ({
+  value: item.code,
+  label:
+    item.native.toLowerCase() === item.en.toLowerCase()
+      ? item.native
+      : `${item.native} · ${item.en}`,
+}));
+
+function LanguageSwitcher() {
+  const { lang, isLoadingLocale, setLang, tr } = useI18n();
+  const currentMeta = getUiLanguageMeta(lang);
+
+  return (
+    <span
+      data-testid="language-switcher"
+      className="min-w-0 max-w-[144px] shrink"
+    >
+      <Selector
+        size="sm"
+        variant="ghost"
+        label={tr('Sprache', 'Language')}
+        isLabelHidden
+        hasSearch
+        searchPlaceholder={tr('Suche', 'Search')}
+        isLoading={isLoadingLocale}
+        startIcon={<Globe className="h-3.5 w-3.5 shrink-0" />}
+        options={LANGUAGE_SELECTOR_OPTIONS}
+        value={lang}
+        onChange={(val) => {
+          if (val) setLang(val as UiLang);
+        }}
+        renderValue={() => (
+          <span className="block max-w-[92px] truncate">
+            {currentMeta.native}
+          </span>
+        )}
+      />
+    </span>
+  );
+}
+
 export function ReaderTopBar({
   healthy,
   authMode,
@@ -86,7 +130,7 @@ export function ReaderTopBar({
   | 'onOpenAuthDialog'
 >) {
   const { mode, setMode } = useThemeMode();
-  const { lang, setLang, tr } = useI18n();
+  const { tr } = useI18n();
 
   const themeIcon =
     mode === 'light' ? (
@@ -171,15 +215,7 @@ export function ReaderTopBar({
       </HStack>
 
       <HStack gap={2} vAlign="center" wrap="wrap">
-        <SegmentedControl
-          size="sm"
-          label={tr('Sprache', 'Language')}
-          value={lang}
-          onChange={(v) => setLang(v as UiLang)}
-        >
-          <SegmentedControlItem value="de" label="DE" />
-          <SegmentedControlItem value="en" label="EN" />
-        </SegmentedControl>
+        <LanguageSwitcher />
 
         <span
           title={tr(
@@ -239,7 +275,7 @@ export function HeaderBar({
   onOpenCommandPalette,
 }: HeaderBarProps) {
   const { mode, setMode } = useThemeMode();
-  const { lang, setLang, tr } = useI18n();
+  const { tr } = useI18n();
   const isMeetingsSelected = activeNav === 'meetings' || hasSelectedRecording;
 
   const themeIcon =
@@ -318,8 +354,9 @@ export function HeaderBar({
       }
       footer={
         <VStack gap={2} paddingInline={2} paddingBlock={1.5}>
-          <HStack justify="between" vAlign="center" gap={1.5}>
+          <HStack justify="between" vAlign="center" gap={1}>
             <span
+              className="shrink-0"
               title={tr(
                 'Darstellung wechseln (Dunkel / Hell / Auto)',
                 'Cycle appearance (Dark / Light / Auto)'
@@ -333,22 +370,14 @@ export function HeaderBar({
                 onClick={() => setMode(nextThemeMode(mode))}
               />
             </span>
-            <SegmentedControl
-              size="sm"
-              label={tr('Sprache', 'Language')}
-              value={lang}
-              onChange={(v) => setLang(v as UiLang)}
-            >
-              <SegmentedControlItem value="de" label="DE" />
-              <SegmentedControlItem value="en" label="EN" />
-            </SegmentedControl>
+            <LanguageSwitcher />
           </HStack>
 
           {authMode.kind === 'operator' && authMode.user ? (
             <button
               type="button"
               onClick={onOpenAuthDialog}
-              className="flex w-full items-center gap-2.5 rounded-lg p-1.5 text-left transition-colors hover:bg-[var(--color-background-muted)] cursor-pointer"
+              className="flex w-full items-center gap-2.5 rounded-lg p-1.5 text-start transition-colors hover:bg-[var(--color-background-muted)] cursor-pointer"
             >
               <Avatar
                 size="sm"
@@ -452,7 +481,7 @@ export function HeaderBar({
               }
             />
             <SideNavItem
-              label="System"
+              label={tr('System', 'System')}
               icon={<Server className="h-4 w-4" />}
               isSelected={activeNav === 'system'}
               onClick={() => onChangeNav('system')}
