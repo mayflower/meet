@@ -3,7 +3,6 @@ import {
   ArrowRight,
   Calendar,
   CalendarPlus,
-  FileText,
   FolderOpen,
   History,
   Play,
@@ -11,7 +10,6 @@ import {
   RefreshCw,
   Repeat,
   Search,
-  ShieldCheck,
   SlidersHorizontal,
   Tag,
   Video,
@@ -48,6 +46,10 @@ import {
   toggleCalendarSyncedEvent,
   validateMeetingUrlClient,
 } from '../api';
+import {
+  FirstRunOnboarding,
+  isOnboardingDismissed,
+} from './FirstRunOnboarding';
 import {
   formatCalendarSkipReasonLabel,
   isPastCalendarSlot,
@@ -161,6 +163,9 @@ export function RecordingSidebar({
   const submittingRef = useRef(false);
   const [quickJoinError, setQuickJoinError] = useState<string | null>(null);
   const [calendarBusyId, setCalendarBusyId] = useState<string | null>(null);
+  const [onboardingDismissed, setOnboardingDismissed] = useState<boolean>(() =>
+    isOnboardingDismissed()
+  );
   const [pendingSeriesToggle, setPendingSeriesToggle] = useState<{
     ev: CalendarSyncedEventInfo;
     enabled: boolean;
@@ -753,6 +758,23 @@ export function RecordingSidebar({
                 </div>
               ))}
 
+              {!hasActiveFilter &&
+                recordings.length > 0 &&
+                !hasConnectedCalendar &&
+                !onboardingDismissed && (
+                  <FirstRunOnboarding
+                    mode="compact"
+                    calendarConnections={calendarConnections}
+                    upcomingSyncedEvents={upcomingSyncedEvents}
+                    onToggleUpcomingEvent={handleToggleUpcomingEvent}
+                    toggleBusyId={calendarBusyId}
+                    onFocusQuickJoin={focusQuickJoinInput}
+                    onOpenIcsImport={onOpenIcsImport}
+                    onNavigateCalendar={onNavigateCalendar}
+                    onDismiss={() => setOnboardingDismissed(true)}
+                  />
+                )}
+
               {!hasActiveFilter && upcomingSyncedEvents.length > 0 && (
                 <VStack gap={2} id="upcoming-calendar-section">
                   <HStack justify="between" vAlign="center" wrap="wrap" gap={2}>
@@ -1047,8 +1069,19 @@ export function RecordingSidebar({
                     ))}
                   </div>
                 ) : recordings.length === 0 ? (
-                  loadError ? null : (
-                  <VStack gap={5}>
+                  loadError ? null : !hasActiveFilter && !onboardingDismissed ? (
+                    <FirstRunOnboarding
+                      mode="full"
+                      calendarConnections={calendarConnections}
+                      upcomingSyncedEvents={upcomingSyncedEvents}
+                      onToggleUpcomingEvent={handleToggleUpcomingEvent}
+                      toggleBusyId={calendarBusyId}
+                      onFocusQuickJoin={focusQuickJoinInput}
+                      onOpenIcsImport={onOpenIcsImport}
+                      onNavigateCalendar={onNavigateCalendar}
+                      onDismiss={() => setOnboardingDismissed(true)}
+                    />
+                  ) : (
                     <EmptyState
                       headingLevel={2}
                       icon={<FolderOpen className="h-8 w-8" />}
@@ -1108,68 +1141,29 @@ export function RecordingSidebar({
                                   onClick={onNavigateCalendar}
                                 />
                               )}
+                              <Button
+                                variant="ghost"
+                                size="sm"
+                                label={tr(
+                                  'Erste Schritte anzeigen',
+                                  'Show getting started'
+                                )}
+                                onClick={() => {
+                                  try {
+                                    window.localStorage.removeItem(
+                                      'meet_onboarding_dismissed'
+                                    );
+                                  } catch {
+                                    // ignore storage errors
+                                  }
+                                  setOnboardingDismissed(false);
+                                }}
+                              />
                             </>
                           )}
                         </HStack>
                       }
                     />
-
-                    {!hasActiveFilter && (
-                      <div className="border-t border-[var(--color-border)] pt-5 grid grid-cols-1 gap-5 sm:grid-cols-3">
-                        <div className="flex items-start gap-2.5">
-                          <Video className="h-4 w-4 shrink-0 mt-0.5 text-[var(--color-text-secondary)]" />
-                          <VStack gap={0.5}>
-                            <Text type="supporting" weight="semibold">
-                              {tr(
-                                'Meeting-Link oder Kalender',
-                                'Meeting link or calendar'
-                              )}
-                            </Text>
-                            <Text type="supporting" color="secondary">
-                              {tr(
-                                'Google Meet, Teams, Webex oder Zoom direkt starten oder automatisch synchronisieren.',
-                                'Join Google Meet, Teams, Webex, or Zoom directly or sync automatically.'
-                              )}
-                            </Text>
-                          </VStack>
-                        </div>
-                        <div className="flex items-start gap-2.5">
-                          <ShieldCheck className="h-4 w-4 shrink-0 mt-0.5 text-[var(--color-text-secondary)]" />
-                          <VStack gap={0.5}>
-                            <Text type="supporting" weight="semibold">
-                              {tr(
-                                'Still dabei, volle Kontrolle im Chat',
-                                'Silent participant, full chat control'
-                              )}
-                            </Text>
-                            <Text type="supporting" color="secondary">
-                              {tr(
-                                'Isolierte Sprecherspuren ohne Stimmprofile — jederzeit per „no“ oder „#pause“ steuerbar.',
-                                'Isolated speaker tracks with zero voiceprints — controllable anytime via “no” or “#pause”.'
-                              )}
-                            </Text>
-                          </VStack>
-                        </div>
-                        <div className="flex items-start gap-2.5">
-                          <FileText className="h-4 w-4 shrink-0 mt-0.5 text-[var(--color-text-secondary)]" />
-                          <VStack gap={0.5}>
-                            <Text type="supporting" weight="semibold">
-                              {tr(
-                                'Protokoll prüfen & teilen',
-                                'Review & share protocol'
-                              )}
-                            </Text>
-                            <Text type="supporting" color="secondary">
-                              {tr(
-                                'Wortprotokoll, Zusammenfassung, Exporte und Rückfragen direkt nach dem Gespräch.',
-                                'Verbatim transcript, summary, exports, and Q&A right after the call.'
-                              )}
-                            </Text>
-                          </VStack>
-                        </div>
-                      </div>
-                    )}
-                  </VStack>
                   )
                 ) : (
                   <>

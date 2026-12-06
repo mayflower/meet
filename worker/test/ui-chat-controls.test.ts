@@ -3366,3 +3366,254 @@ test('Web-UI 30-language Globe switcher lazy-loads FR/JA/AR chunks, switches dir
     await new Promise<void>((resolve) => server.close(() => resolve()));
   }
 });
+
+test('Web-UI renders first-run onboarding (2-step activation, inline toggle, dismiss/replay, and compact calendar prompt)', async () => {
+  const workerRoot = fileURLToPath(new URL('..', import.meta.url));
+  const uiDistDir = join(workerRoot, 'dist', 'ui');
+  if (!existsSync(join(uiDistDir, 'app.js'))) {
+    await build({
+      root: workerRoot,
+      configFile: fileURLToPath(new URL('../vite.ui.config.ts', import.meta.url)),
+      logLevel: 'silent',
+    });
+  }
+
+  const eventId = randomUUID();
+  const connId = randomUUID();
+  const recId = randomUUID();
+  const futureStart = new Date(Date.now() + 60 * 60 * 1000).toISOString();
+  const futureEnd = new Date(Date.now() + 90 * 60 * 1000).toISOString();
+
+  let scenario: 'empty_unconnected' | 'empty_connected' | 'has_recording_unconnected' = 'empty_unconnected';
+  let syncedAutoRecord = false;
+  const toggleCalls: Array<{id: string; enabled: boolean}> = [];
+
+  const bootPayload = {
+    failureReasons: {},
+    instance: {
+      assistantName: 'mAIstack meet',
+      defaultLocale: 'de',
+      botEmail: null,
+      providers: {
+        google_meet: true,
+        google_meet_auth_session: false,
+        teams: true,
+        webex: true,
+        zoom: true,
+      },
+      mail: {imapEnabled: false, smtpEnabled: false, senderAuth: 'gateway', allowedDomains: []},
+      limits: {maxActiveMeetings: 15, lobbyTimeoutSeconds: 600, emptyRoomTimeoutSeconds: 300},
+      retention: {audioHours: 24, transcriptDays: 30},
+      oidc: {enabled: false, issuer: '', clientId: 'meet', allowedDomains: []},
+      calendarOAuth: {
+        googleEnabled: true,
+        microsoftEnabled: true,
+        googleClientId: 'google-client-id',
+        microsoftClientId: 'ms-client-id',
+        microsoftTenantId: 'common',
+      },
+      privacyUrl: '/privacy',
+      enable_keyframes: true,
+      llmSummaryEnabled: true,
+      llmModel: 'qwen3.8:latest',
+    },
+  };
+
+  const uiHtml = `<!DOCTYPE html>
+<html lang="de" data-theme="dark" data-astryx-theme="stone">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>mAIstack meet Onboarding Test</title>
+  <link rel="stylesheet" href="/sdk/ui/app.css">
+</head>
+<body>
+  <div id="root"></div>
+  <script>window.__MEET_BOOT__ = ${JSON.stringify(bootPayload)};</script>
+  <script type="module" src="/sdk/ui/app.js"></script>
+</body>
+</html>`;
+
+  const makeSyncedEvent = () => ({
+    id: eventId,
+    connection_id: connId,
+    provider: 'google',
+    external_event_id: 'ext-1',
+    title: 'Kunden-Kickoff Q2',
+    starts_at: futureStart,
+    ends_at: futureEnd,
+    meeting_url: 'https://meet.google.com/abc-defg-hij',
+    meeting_provider: 'google_meet',
+    auto_record: syncedAutoRecord,
+    recording_id: null,
+    series_id: null,
+    recurrence_key: null,
+    is_private: false,
+    attendee_count: 4,
+    template_id: null,
+    template_source: null,
+  });
+
+  const server = createServer(async (req, res) => {
+    const u = new URL(req.url ?? '/', 'http://127.0.0.1');
+    if (u.pathname === '/ui') {
+      res.writeHead(200, {'Content-Type': 'text/html; charset=utf-8'});
+      res.end(uiHtml);
+      return;
+    }
+    if (u.pathname.startsWith('/sdk/ui/')) {
+      const rel = normalize(u.pathname.slice('/sdk/ui/'.length)).replace(/^(\.\.(\/|\\|$))+/, '');
+      const fullPath = join(uiDistDir, rel);
+      try {
+        const bytes = await readFile(fullPath);
+        res.writeHead(200, {
+          'Content-Type': MIME_BY_EXT[extname(fullPath)] ?? 'application/octet-stream',
+        });
+        res.end(bytes);
+      } catch {
+        res.writeHead(404);
+        res.end();
+      }
+      return;
+    }
+    if (u.pathname === '/health/ready') {
+      res.writeHead(200, {'Content-Type': 'application/json'});
+      res.end(JSON.stringify({status: 'ready'}));
+      return;
+    }
+    if (u.pathname === '/v1/summary-templates') {
+      res.writeHead(200, {'Content-Type': 'application/json'});
+      res.end(JSON.stringify({items: []}));
+      return;
+    }
+    if (u.pathname === '/v1/calendar') {
+      res.writeHead(200, {'Content-Type': 'application/json'});
+      if (scenario === 'empty_connected') {
+        res.end(
+          JSON.stringify({
+            events: [],
+            connections: [
+              {
+                id: connId,
+                provider: 'google',
+                account_email: 'alex.weber@mayflower.de',
+                owner_email: 'alex.weber@mayflower.de',
+                last_synced_at: new Date().toISOString(),
+                sync_error: null,
+                created_at: new Date().toISOString(),
+              },
+            ],
+            synced_events: [makeSyncedEvent()],
+          }),
+        );
+      } else {
+        res.end(JSON.stringify({events: [], connections: [], synced_events: []}));
+      }
+      return;
+    }
+    if (u.pathname === `/v1/calendar/oauth/events/${eventId}/toggle` && req.method === 'POST') {
+      const chunks: Buffer[] = [];
+      for await (const ch of req) chunks.push(Buffer.from(ch));
+      const body = JSON.parse(Buffer.concat(chunks).toString('utf-8')) as {enabled?: boolean};
+      syncedAutoRecord = Boolean(body.enabled);
+      toggleCalls.push({id: eventId, enabled: syncedAutoRecord});
+      res.writeHead(200, {'Content-Type': 'application/json'});
+      res.end(JSON.stringify(makeSyncedEvent()));
+      return;
+    }
+    if (u.pathname === '/v1/recordings' && req.method === 'GET') {
+      res.writeHead(200, {'Content-Type': 'application/json'});
+      if (scenario === 'has_recording_unconnected') {
+        res.end(
+          JSON.stringify({
+            items: [
+              {
+                id: recId,
+                provider: 'google_meet',
+                title: 'Sprint Review #42',
+                guest_name: 'mAIstack meet',
+                language: 'de',
+                owner_email: 'alex.weber@mayflower.de',
+                starts_at: '2026-11-18T10:00:00Z',
+                ends_at: '2026-11-18T10:30:00Z',
+                participation: 'ended',
+                processing: 'completed',
+                processing_error: null,
+                participation_reason: 'room_empty',
+                cancelled_at: null,
+                audio_deleted_at: null,
+                transcript_deleted_at: null,
+                metadata_deleted_at: null,
+                active_attempt_id: null,
+                calendar_entry_id: null,
+                calendar_conflict: false,
+                recurrence_key: null,
+              },
+            ],
+            next_cursor: null,
+          }),
+        );
+      } else {
+        res.end(JSON.stringify({items: [], next_cursor: null}));
+      }
+      return;
+    }
+    res.writeHead(404);
+    res.end();
+  });
+
+  server.listen(0, '127.0.0.1');
+  await once(server, 'listening');
+  const baseUrl = `http://127.0.0.1:${(server.address() as {port: number}).port}`;
+
+  const browser = await chromium.launch({headless: true, chromiumSandbox: true});
+  try {
+    const context = await browser.newContext({viewport: {width: 1440, height: 900}});
+    const page = await context.newPage();
+
+    // 1. Empty state without calendar connection -> full 2-step onboarding (0/2)
+    await page.goto(`${baseUrl}/ui#token=operator-secret-token`);
+    const onboarding = page.locator('[data-testid="onboarding-first-run"]');
+    await onboarding.waitFor({state: 'visible', timeout: 10000});
+    await onboarding.getByText('0/2', {exact: true}).waitFor({state: 'visible', timeout: 5000});
+    await onboarding.getByRole('button', {name: 'Google Calendar verbinden'}).waitFor({state: 'visible'});
+    await onboarding.getByRole('button', {name: 'Microsoft 365 verbinden'}).waitFor({state: 'visible'});
+
+    // Dismiss persists to localStorage and reveals replay button
+    await onboarding.getByRole('button', {name: 'Ausblenden'}).click();
+    await onboarding.waitFor({state: 'hidden', timeout: 5000});
+    assert.equal(await page.evaluate(() => window.localStorage.getItem('meet_onboarding_dismissed')), '1');
+    await page.getByRole('button', {name: 'Erste Schritte anzeigen'}).click();
+    await onboarding.waitFor({state: 'visible', timeout: 5000});
+
+    // 2. Empty state with connected calendar + upcoming meeting -> Step 1 done (1/2) & inline Switch toggles Step 2 -> 2/2
+    scenario = 'empty_connected';
+    await page.evaluate(() => window.localStorage.removeItem('meet_onboarding_dismissed'));
+    await page.reload();
+    await onboarding.waitFor({state: 'visible', timeout: 10000});
+    await onboarding.getByText('Verbunden', {exact: true}).waitFor({state: 'visible', timeout: 5000});
+    await onboarding.getByText('alex.weber@mayflower.de').waitFor({state: 'visible', timeout: 5000});
+    await onboarding.getByText('1/2', {exact: true}).waitFor({state: 'visible', timeout: 5000});
+    await onboarding.getByText('Kunden-Kickoff Q2').waitFor({state: 'visible', timeout: 5000});
+
+    const recordSwitch = onboarding.getByRole('switch', {name: 'Aufnehmen'});
+    await recordSwitch.click();
+    await onboarding.getByText('2/2', {exact: true}).waitFor({state: 'visible', timeout: 5000});
+    assert.deepEqual(toggleCalls, [{id: eventId, enabled: true}]);
+
+    // 3. Recordings present without connected calendar -> compact 1-click calendar strip
+    scenario = 'has_recording_unconnected';
+    await page.reload();
+    const compactStrip = page.locator('[data-testid="onboarding-compact-strip"]');
+    await compactStrip.waitFor({state: 'visible', timeout: 10000});
+    await compactStrip.getByRole('button', {name: 'Google Calendar'}).waitFor({state: 'visible'});
+    await compactStrip.getByRole('button', {name: 'Microsoft 365'}).waitFor({state: 'visible'});
+    await page.getByRole('button', {name: 'Sprint Review #42'}).waitFor({state: 'visible', timeout: 5000});
+
+    await context.close();
+  } finally {
+    await browser.close();
+    server.closeAllConnections();
+    await new Promise<void>((resolve) => server.close(() => resolve()));
+  }
+});
