@@ -6,6 +6,7 @@ import {
   FolderOpen,
   History,
   Play,
+  Plus,
   RefreshCw,
   Repeat,
   Search,
@@ -253,10 +254,12 @@ export function RecordingSidebar({
 
   const focusQuickJoinInput = () => {
     const input = urlWrapRef.current?.querySelector('input');
-    if (input) {
+    if (input && input.offsetParent !== null) {
       input.focus();
       input.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      return;
     }
+    onOpenNewRecording();
   };
 
   const handleQuickStart = async (e: React.FormEvent) => {
@@ -375,11 +378,15 @@ export function RecordingSidebar({
       renderCell: (row) => {
         const { reasonHint } = getRowErrorState(row);
         return (
-          <VStack gap={0.5} hAlign="start">
+          <VStack gap={0.5} hAlign="start" className="min-w-0">
             <button
               type="button"
-              onClick={() => onSelectRecording(row.id)}
-              className="text-left font-semibold text-[14px] text-[var(--color-text-primary)] wl-hover-accent cursor-pointer transition-colors"
+              dir="auto"
+              onClick={(e) => {
+                e.stopPropagation();
+                onSelectRecording(row.id);
+              }}
+              className="text-left font-semibold text-[14px] text-[var(--color-text-primary)] wl-hover-accent wl-break-anywhere cursor-pointer transition-colors"
             >
               {formatRecordingTitle(row)}
             </button>
@@ -564,9 +571,22 @@ export function RecordingSidebar({
       header={
         <LayoutHeader hasDivider>
           <div className="wl-page-container">
-            <HStack gap={2} vAlign="center" id="welcome-intro">
-              <Heading level={1}>{tr('Aufnahmen', 'Recordings')}</Heading>
-              <Token size="sm" color="gray" label={String(totalCount)} />
+            <HStack justify="between" vAlign="center" wrap="wrap" gap={2}>
+              <HStack gap={2} vAlign="center" id="welcome-intro">
+                <Heading level={1}>{tr('Aufnahmen', 'Recordings')}</Heading>
+                <Token size="sm" color="gray" label={String(totalCount)} />
+              </HStack>
+              {token && (
+                <div className="md:hidden">
+                  <Button
+                    variant="primary"
+                    size="sm"
+                    icon={<Plus className="h-3.5 w-3.5" />}
+                    label={tr('Neue Aufnahme', 'New recording')}
+                    onClick={onOpenNewRecording}
+                  />
+                </div>
+              )}
             </HStack>
           </div>
         </LayoutHeader>
@@ -579,7 +599,7 @@ export function RecordingSidebar({
                 <form
                   id="dispatch-form"
                   onSubmit={handleQuickStart}
-                  className="wl-dispatch-bar"
+                  className="wl-dispatch-bar hidden md:block"
                 >
                   <VStack gap={2}>
                     <HStack gap={2} vAlign="center" wrap="wrap">
@@ -612,6 +632,7 @@ export function RecordingSidebar({
                         type="button"
                         variant={showQuickOptions ? 'secondary' : 'ghost'}
                         size="sm"
+                        aria-expanded={showQuickOptions}
                         icon={<SlidersHorizontal className="h-3.5 w-3.5" />}
                         label={tr('Optionen', 'Options')}
                         onClick={() => setShowQuickOptions((v) => !v)}
@@ -619,7 +640,7 @@ export function RecordingSidebar({
 
                       <Button
                         type="submit"
-                        variant="primary"
+                        variant={meetingUrl.trim() ? 'primary' : 'secondary'}
                         size="sm"
                         isLoading={submitting}
                         isDisabled={!meetingUrl.trim()}
@@ -777,9 +798,9 @@ export function RecordingSidebar({
                     />
                   )}
 
-                  {/* Mobile stacked rows (< md) */}
+                  {/* Mobile stacked rows (< md): keep compact so recordings stay reachable */}
                   <div className="md:hidden divide-y divide-[var(--color-border)] rounded-lg border border-[var(--color-border)] bg-[var(--color-background-surface)]">
-                    {upcomingSyncedEvents.map((ev) => {
+                    {upcomingSyncedEvents.slice(0, 2).map((ev) => {
                       const toggleBusy = calendarBusyId === `toggle-${ev.id}`;
                       const skipLabel = formatCalendarSkipReasonLabel(ev, lang);
                       const effectiveValue =
@@ -879,36 +900,41 @@ export function RecordingSidebar({
               )}
 
               <VStack gap={3}>
-                {Boolean(
-                  token &&
-                    instance.llmSummaryEnabled &&
-                    (totalCount > 0 || hasActiveFilter)
-                ) && (
-                  <AskProtocolBox
-                    token={token ?? ''}
-                    providerFilter={providerFilter || undefined}
-                    onSelectCitation={(citation: ProtocolAskCitation) => {
-                      const hasDirectTarget =
-                        citation.keyframe_id != null ||
-                        citation.offset_seconds != null;
-                      const section = hasDirectTarget
-                        ? null
-                        : citation.chunk_kind === 'notes'
-                          ? 'notes'
-                          : citation.chunk_kind === 'summary' ||
-                              citation.chunk_kind === 'decision' ||
-                              citation.chunk_kind === 'action_item' ||
-                              citation.chunk_kind === 'topic'
-                            ? 'summary'
-                            : null;
-                      onSelectRecording(citation.recording_id, {
-                        offsetSeconds: citation.offset_seconds,
-                        keyframeId: citation.keyframe_id,
-                        section,
-                      });
-                    }}
-                  />
-                )}
+                <HStack justify="between" vAlign="center" wrap="wrap" gap={2}>
+                  <Heading level={2}>
+                    {tr('Aufnahmen & Protokolle', 'Recordings & Protocols')}
+                  </Heading>
+                  {Boolean(
+                    token &&
+                      instance.llmSummaryEnabled &&
+                      (totalCount > 0 || hasActiveFilter)
+                  ) && (
+                    <AskProtocolBox
+                      token={token ?? ''}
+                      providerFilter={providerFilter || undefined}
+                      onSelectCitation={(citation: ProtocolAskCitation) => {
+                        const hasDirectTarget =
+                          citation.keyframe_id != null ||
+                          citation.offset_seconds != null;
+                        const section = hasDirectTarget
+                          ? null
+                          : citation.chunk_kind === 'notes'
+                            ? 'notes'
+                            : citation.chunk_kind === 'summary' ||
+                                citation.chunk_kind === 'decision' ||
+                                citation.chunk_kind === 'action_item' ||
+                                citation.chunk_kind === 'topic'
+                              ? 'summary'
+                              : null;
+                        onSelectRecording(citation.recording_id, {
+                          offsetSeconds: citation.offset_seconds,
+                          keyframeId: citation.keyframe_id,
+                          section,
+                        });
+                      }}
+                    />
+                  )}
+                </HStack>
 
                 {(totalCount > 0 || hasActiveFilter) && (
                   <HStack justify="between" vAlign="center" wrap="wrap" gap={2}>
@@ -1000,9 +1026,24 @@ export function RecordingSidebar({
                 )}
 
                 {isLoading && recordings.length === 0 ? (
-                  <Text type="supporting" color="secondary">
-                    {tr('Lade Aufnahmen…', 'Loading recordings…')}
-                  </Text>
+                  <div
+                    role="status"
+                    aria-label={tr('Lade Aufnahmen…', 'Loading recordings…')}
+                    className="rounded-lg border border-[var(--color-border)] divide-y divide-[var(--color-border)]"
+                  >
+                    {[0, 1, 2, 3].map((idx) => (
+                      <div
+                        key={idx}
+                        className="flex items-center justify-between gap-4 px-4 py-3.5 animate-pulse"
+                      >
+                        <div className="flex items-center gap-3 min-w-0 flex-1">
+                          <div className="h-3.5 w-24 rounded bg-[var(--color-background-muted)]" />
+                          <div className="h-3.5 w-48 max-w-[50%] rounded bg-[var(--color-background-muted)]" />
+                        </div>
+                        <div className="h-3.5 w-20 rounded bg-[var(--color-background-muted)]" />
+                      </div>
+                    ))}
+                  </div>
                 ) : recordings.length === 0 ? (
                   loadError ? null : (
                   <EmptyState

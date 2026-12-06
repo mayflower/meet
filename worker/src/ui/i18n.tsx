@@ -288,8 +288,8 @@ export function buildAsrLanguageOptions(
       value: 'auto',
       label:
         lang === 'en'
-          ? 'Auto-detect (all 30 languages)'
-          : 'Automatisch (alle 30 Sprachen)',
+          ? 'Auto-detect language'
+          : 'Sprache automatisch erkennen',
     },
     {
       value: 'German,English',
@@ -329,11 +329,11 @@ export function formatAsrLanguageLabel(
   const clean = (raw || '').trim();
   if (!clean || clean === 'auto' || clean === '*') {
     if (compact) {
-      return lang === 'en' ? 'Auto (30)' : 'Auto (30)';
+      return 'Auto';
     }
     return lang === 'en'
-      ? 'Auto (all 30 languages)'
-      : 'Automatisch (alle 30 Sprachen)';
+      ? 'Auto-detect language'
+      : 'Sprache automatisch erkennen';
   }
   const parts = clean
     .split(',')

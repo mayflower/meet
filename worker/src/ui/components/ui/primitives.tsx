@@ -181,16 +181,10 @@ export function ProviderBadge({
   provider: Provider;
   size?: 'sm' | 'md' | 'lg';
 }) {
-  const colorMap: Record<Provider, 'green' | 'purple' | 'blue' | 'cyan'> = {
-    google_meet: 'green',
-    teams: 'purple',
-    webex: 'blue',
-    zoom: 'cyan',
-  };
   return (
     <Token
       size={size}
-      color={colorMap[provider] || 'gray'}
+      color="gray"
       icon={<ProviderIcon provider={provider} size={size === 'lg' ? 16 : 13} />}
       label={PROVIDER_LABELS[provider] || provider}
     />
@@ -229,11 +223,13 @@ export function StatusBadge({
   processing,
   hasError,
   hasSpeech,
+  isPaused = false,
 }: {
   participation: ParticipationState;
   processing?: string;
   hasError?: boolean;
   hasSpeech?: boolean;
+  isPaused?: boolean;
 }) {
   const { lang, tr } = useI18n();
   let variant: 'success' | 'warning' | 'error' | 'accent' | 'neutral' = 'neutral';
@@ -242,10 +238,17 @@ export function StatusBadge({
   let label = localizeParticipation(participation, lang, PARTICIPATION_LABELS);
 
   if (participation === 'capturing') {
-    variant = 'success';
-    isPulsing = true;
-    showWaveform = true;
-    label = tr('Zeichnet live auf', 'Recording live');
+    if (isPaused) {
+      variant = 'warning';
+      isPulsing = false;
+      showWaveform = false;
+      label = tr('Pausiert (Off the Record)', 'Paused (Off the Record)');
+    } else {
+      variant = 'success';
+      isPulsing = true;
+      showWaveform = true;
+      label = tr('Zeichnet live auf', 'Recording live');
+    }
   } else if (participation === 'waiting_admission') {
     variant = 'warning';
     isPulsing = true;

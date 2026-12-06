@@ -84,7 +84,7 @@ export function formatAuthProviderLabel(
   if (provider.label && provider.label !== 'SSO (OIDC)') {
     return tr(`Mit ${provider.label} anmelden`, `Sign in with ${provider.label}`);
   }
-  return tr('Mit SSO anmelden (OIDC)', 'Sign in with SSO (OIDC)');
+  return tr('Mit SSO anmelden', 'Sign in with SSO');
 }
 
 export interface AuthGateDialogProps {

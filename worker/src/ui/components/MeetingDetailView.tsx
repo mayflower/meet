@@ -29,6 +29,8 @@ import { Selector } from '@astryxdesign/core/Selector';
 import { DropdownMenu } from '@astryxdesign/core/DropdownMenu';
 import { MoreMenu } from '@astryxdesign/core/MoreMenu';
 import { AlertDialog } from '@astryxdesign/core/AlertDialog';
+import { Dialog, DialogHeader } from '@astryxdesign/core/Dialog';
+import { IconButton } from '@astryxdesign/core/IconButton';
 import { TabList, Tab } from '@astryxdesign/core/TabList';
 import { Token } from '@astryxdesign/core/Token';
 import { EmptyState } from '@astryxdesign/core/EmptyState';
@@ -119,6 +121,13 @@ export function MeetingDetailView({
   const [copiedTranscript, setCopiedTranscript] = useState(false);
   const [copiedShareLink, setCopiedShareLink] = useState(false);
   const [confirmDeleteOpen, setConfirmDeleteOpen] = useState(false);
+  const [confirmCancelOpen, setConfirmCancelOpen] = useState(false);
+  const [languageDialogOpen, setLanguageDialogOpen] = useState(false);
+  const [manualCopyPayload, setManualCopyPayload] = useState<{
+    title: string;
+    value: string;
+    multiline?: boolean;
+  } | null>(null);
   const [isEditingTitle, setIsEditingTitle] = useState(false);
   const [titleDraft, setTitleDraft] = useState('');
 
@@ -215,7 +224,6 @@ export function MeetingDetailView({
     transcript.time_origin_utc || transcript.scheduled_period?.start;
 
   const handleCopyTranscript = async () => {
-    if (!navigator.clipboard) return;
     setActionError(null);
     const singleLine = (val?: string | null) =>
       (val || '').replace(/\s+/g, ' ').trim();
@@ -384,13 +392,21 @@ export function MeetingDetailView({
       }
       body = mdLines.join('\n').trimEnd() + '\n';
     }
-    try {
-      await navigator.clipboard.writeText(body);
-      setCopiedTranscript(true);
-      setTimeout(() => setCopiedTranscript(false), 1800);
-    } catch (err) {
-      setActionError(err instanceof Error ? err.message : String(err));
+    if (navigator.clipboard?.writeText) {
+      try {
+        await navigator.clipboard.writeText(body);
+        setCopiedTranscript(true);
+        setTimeout(() => setCopiedTranscript(false), 1800);
+        return;
+      } catch {
+        // Fallback to manual selectable copy dialog below
+      }
     }
+    setManualCopyPayload({
+      title: tr('Markdown manuell kopieren', 'Copy Markdown manually'),
+      value: body,
+      multiline: true,
+    });
   };
 
   const runExclusiveAction = async (
@@ -436,11 +452,21 @@ export function MeetingDetailView({
     await runExclusiveAction('share', async () => {
       const res = await issueReaderToken(token, recording.id);
       const shareUrl = `${window.location.origin}/ui#token=${encodeURIComponent(res.ui_token)}`;
-      if (navigator.clipboard) {
-        await navigator.clipboard.writeText(shareUrl);
+      if (navigator.clipboard?.writeText) {
+        try {
+          await navigator.clipboard.writeText(shareUrl);
+          setCopiedShareLink(true);
+          setTimeout(() => setCopiedShareLink(false), 2500);
+          return;
+        } catch {
+          // Fallback to manual selectable copy dialog below
+        }
       }
-      setCopiedShareLink(true);
-      setTimeout(() => setCopiedShareLink(false), 2500);
+      setManualCopyPayload({
+        title: tr('Leselink manuell kopieren', 'Copy read-only link manually'),
+        value: shareUrl,
+        multiline: false,
+      });
     });
   };
 
@@ -451,9 +477,10 @@ export function MeetingDetailView({
     });
   };
 
-  const handleCancel = async () => {
+  const handleCancelConfirmed = async () => {
     await runExclusiveAction('cancel', async () => {
       await cancelRecording(token, recording.id);
+      setConfirmCancelOpen(false);
       onRefresh();
     });
   };
@@ -543,6 +570,19 @@ export function MeetingDetailView({
   );
 
   const operatorMenuItems = [
+    ...(isOperator && recording.participation === 'ended'
+      ? [
+          {
+            id: 'switch-language',
+            label: tr(
+              'Transkriptionssprache ändern…',
+              'Change transcription language…'
+            ),
+            icon: <Globe className="h-3.5 w-3.5" />,
+            onClick: () => setLanguageDialogOpen(true),
+          },
+        ]
+      : []),
     ...(isOperator && recording.processing === 'completed'
       ? [
           {
@@ -574,16 +614,6 @@ export function MeetingDetailView({
           },
         ]
       : []),
-    ...(canCancel
-      ? [
-          {
-            id: 'cancel',
-            label: tr('Aufzeichnung beenden', 'Stop recording'),
-            icon: <Square className="h-3.5 w-3.5" />,
-            onClick: handleCancel,
-          },
-        ]
-      : []),
     {
       id: 'delete',
       label: tr('Aufnahme löschen…', 'Delete recording…'),
@@ -610,13 +640,15 @@ export function MeetingDetailView({
                       {tr('Aufnahmen', 'Recordings')}
                     </BreadcrumbItem>
                     <BreadcrumbItem isCurrent>
-                      {formatRecordingTitle(recording)}
+                      <span className="inline-block max-w-[210px] sm:max-w-none truncate align-bottom">
+                        {formatRecordingTitle(recording)}
+                      </span>
                     </BreadcrumbItem>
                   </Breadcrumbs>
                 )}
 
-                <HStack justify="between" vAlign="start" wrap="wrap" gap={3}>
-                  <VStack gap={1.5} className="min-w-0">
+                <div className="flex flex-wrap md:flex-nowrap items-start justify-between gap-3">
+                  <VStack gap={1.5} className="min-w-0 flex-1">
                     {isEditingTitle ? (
                       <form
                         onSubmit={(e) => {
@@ -660,30 +692,28 @@ export function MeetingDetailView({
                       </form>
                     ) : (
                       <div
-                        className="flex items-start gap-2 min-w-0 max-w-full"
+                        className="inline-flex items-start gap-1.5 min-w-0 max-w-full"
                         dir="auto"
                       >
-                        <div className="min-w-0 flex-1 wl-break-anywhere">
+                        <div className="min-w-0 wl-break-anywhere">
                           <Heading level={1}>
                             {formatRecordingTitle(recording)}
                           </Heading>
                         </div>
                         {isOperator && (
-                          <button
-                            type="button"
-                            onClick={() => {
-                              setTitleDraft(formatRecordingTitle(recording));
-                              setIsEditingTitle(true);
-                            }}
-                            className="shrink-0 rounded p-1 text-[var(--color-text-secondary)] hover:bg-[var(--color-background-muted)] hover:text-[var(--color-text-primary)] transition-colors cursor-pointer"
-                            aria-label={tr('Titel bearbeiten', 'Edit title')}
-                            title={tr(
-                              'Titel bearbeiten',
-                              'Edit title'
-                            )}
-                          >
-                            <Edit3 className="h-3.5 w-3.5" />
-                          </button>
+                          <span className="shrink-0 mt-0.5">
+                            <IconButton
+                              variant="ghost"
+                              size="sm"
+                              label={tr('Titel bearbeiten', 'Edit title')}
+                              tooltip={tr('Titel bearbeiten', 'Edit title')}
+                              icon={<Edit3 className="h-3.5 w-3.5" />}
+                              onClick={() => {
+                                setTitleDraft(formatRecordingTitle(recording));
+                                setIsEditingTitle(true);
+                              }}
+                            />
+                          </span>
                         )}
                       </div>
                     )}
@@ -693,6 +723,7 @@ export function MeetingDetailView({
                         participation={recording.participation}
                         processing={recording.processing}
                         hasError={hasError}
+                        isPaused={Boolean(recording.live_status?.paused)}
                         hasSpeech={
                           transcript.segments.length > 0 ||
                           sampleSec > 0 ||
@@ -702,10 +733,19 @@ export function MeetingDetailView({
                     </HStack>
                   </VStack>
 
-                  <HStack gap={1.5} vAlign="center" wrap="wrap">
+                  <HStack
+                    gap={1.5}
+                    vAlign="center"
+                    wrap="wrap"
+                    className="md:shrink-0"
+                  >
                     <span id="copy-transcript-btn">
                       <Button
-                        variant="primary"
+                        variant={
+                          recording.processing === 'completed'
+                            ? 'primary'
+                            : 'secondary'
+                        }
                         size="sm"
                         icon={
                           copiedTranscript ? (
@@ -787,7 +827,7 @@ export function MeetingDetailView({
                               isLoading={busyAction === 'cancel'}
                               icon={<Square className="h-3.5 w-3.5" />}
                               label={tr('Stopp', 'Stop')}
-                              onClick={handleCancel}
+                              onClick={() => setConfirmCancelOpen(true)}
                             />
                           </span>
                         )}
@@ -803,7 +843,21 @@ export function MeetingDetailView({
                       </>
                     )}
                   </HStack>
-                </HStack>
+                </div>
+
+                <span className="sr-only" aria-live="polite" aria-atomic="true">
+                  {copiedTranscript
+                    ? tr(
+                        'Protokoll als Markdown in die Zwischenablage kopiert.',
+                        'Protocol copied to clipboard as Markdown.'
+                      )
+                    : copiedShareLink
+                      ? tr(
+                          'Leselink in die Zwischenablage kopiert.',
+                          'Read-only share link copied to clipboard.'
+                        )
+                      : ''}
+                </span>
 
                 {/* Compact single-line session metadata */}
                 <HStack gap={2} vAlign="center" wrap="wrap">
@@ -818,13 +872,13 @@ export function MeetingDetailView({
                       : ''}
                   </Text>
 
-                  {isOperator ? (
+                  {isOperator && recording.participation !== 'ended' ? (
                     <div
                       id="recording-asr-language-switcher"
-                      className="w-48 max-w-full"
+                      className="w-auto min-w-[13.5rem] max-w-full"
                       title={tr(
-                        'Transkriptionssprache wechseln',
-                        'Switch transcription language'
+                        'Transkriptionssprache wechseln (wirkt auf laufende und neu verarbeitete Abschnitte)',
+                        'Switch transcription language (applies to upcoming and reprocessed audio)'
                       )}
                     >
                       <Selector
@@ -848,6 +902,7 @@ export function MeetingDetailView({
                   ) : (
                     <Token
                       size="sm"
+                      color="gray"
                       icon={<Globe className="h-3 w-3" />}
                       label={formatAsrLanguageLabel(
                         transcript.language || recording.language || 'auto',
@@ -937,6 +992,7 @@ export function MeetingDetailView({
                     isOperator={isOperator}
                     participation={recording.participation}
                     processing={recording.processing}
+                    isPaused={Boolean(recording.live_status?.paused)}
                     timeOriginUtc={timeOriginUtc}
                     audioAvailable={Boolean(transcript.audio_available)}
                     summary={transcript.summary}
@@ -988,6 +1044,127 @@ export function MeetingDetailView({
           </LayoutContent>
         }
       />
+
+      <AlertDialog
+        isOpen={confirmCancelOpen}
+        onOpenChange={setConfirmCancelOpen}
+        title={tr('Aufzeichnung jetzt beenden?', 'Stop recording now?')}
+        description={tr(
+          `Der Zuhörer verlässt „${formatRecordingTitle(recording)}“ sofort. Bereits erfasste Redebeiträge bleiben vollständig erhalten.`,
+          `The assistant will leave “${formatRecordingTitle(recording)}” immediately. Already captured statements will be preserved.`
+        )}
+        actionLabel={tr('Aufzeichnung beenden', 'Stop recording')}
+        cancelLabel={tr('Weiter aufzeichnen', 'Keep recording')}
+        actionVariant="destructive"
+        isActionLoading={busyAction === 'cancel'}
+        onAction={handleCancelConfirmed}
+      />
+
+      <Dialog
+        isOpen={languageDialogOpen}
+        onOpenChange={setLanguageDialogOpen}
+        width={440}
+      >
+        <Layout
+          height="auto"
+          header={
+            <DialogHeader
+              title={tr('Transkriptionssprache', 'Transcription language')}
+              subtitle={tr(
+                'Ändert die hinterlegte Sprache für zukünftige oder erneut verarbeitete Abschnitte. Bestehende Segmente bleiben unverändert.',
+                'Updates the configured language for upcoming or reprocessed audio. Existing segments remain unchanged.'
+              )}
+              onOpenChange={setLanguageDialogOpen}
+            />
+          }
+          content={
+            <LayoutContent>
+              <VStack gap={3}>
+                <Selector
+                  label={tr('Sprache', 'Language')}
+                  isDisabled={busyAction === 'language'}
+                  options={buildAsrLanguageOptions(
+                    lang,
+                    transcript.language || recording.language || 'auto'
+                  )}
+                  value={transcript.language || recording.language || 'auto'}
+                  onChange={async (val) => {
+                    await handleSwitchAsrLanguage(val);
+                    setLanguageDialogOpen(false);
+                  }}
+                />
+                <HStack justify="end">
+                  <Button
+                    variant="secondary"
+                    size="sm"
+                    label={tr('Schließen', 'Close')}
+                    onClick={() => setLanguageDialogOpen(false)}
+                  />
+                </HStack>
+              </VStack>
+            </LayoutContent>
+          }
+        />
+      </Dialog>
+
+      <Dialog
+        isOpen={Boolean(manualCopyPayload)}
+        onOpenChange={(open) => {
+          if (!open) setManualCopyPayload(null);
+        }}
+        width={520}
+      >
+        {manualCopyPayload && (
+          <Layout
+            height="auto"
+            header={
+              <DialogHeader
+                title={manualCopyPayload.title}
+                subtitle={tr(
+                  'Automatischer Zwischenablage-Zugriff ist in diesem Browser-Kontext nicht verfügbar. Bitte Inhalt markieren und kopieren (Strg+C / ⌘C).',
+                  'Automatic clipboard access is unavailable in this browser context. Please select and copy the text below (Ctrl+C / ⌘C).'
+                )}
+                onOpenChange={(open) => {
+                  if (!open) setManualCopyPayload(null);
+                }}
+              />
+            }
+            content={
+              <LayoutContent>
+                <VStack gap={3}>
+                  {manualCopyPayload.multiline ? (
+                    <textarea
+                      readOnly
+                      rows={8}
+                      aria-label={manualCopyPayload.title}
+                      value={manualCopyPayload.value}
+                      onFocus={(e) => e.currentTarget.select()}
+                      className="w-full rounded-md border border-[var(--color-border)] bg-[var(--color-background-surface)] px-3 py-2 text-[13px] font-mono text-[var(--color-text-primary)] wl-focus-accent"
+                    />
+                  ) : (
+                    <input
+                      type="text"
+                      readOnly
+                      aria-label={manualCopyPayload.title}
+                      value={manualCopyPayload.value}
+                      onFocus={(e) => e.currentTarget.select()}
+                      className="w-full rounded-md border border-[var(--color-border)] bg-[var(--color-background-surface)] px-3 py-2 text-[13px] font-mono text-[var(--color-text-primary)] wl-focus-accent"
+                    />
+                  )}
+                  <HStack justify="end">
+                    <Button
+                      variant="primary"
+                      size="sm"
+                      label={tr('Schließen', 'Close')}
+                      onClick={() => setManualCopyPayload(null)}
+                    />
+                  </HStack>
+                </VStack>
+              </LayoutContent>
+            }
+          />
+        )}
+      </Dialog>
 
       <AlertDialog
         isOpen={confirmDeleteOpen}

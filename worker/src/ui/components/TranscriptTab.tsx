@@ -102,6 +102,7 @@ export interface TranscriptTabProps {
   isOperator?: boolean;
   participation: ParticipationState;
   processing: ProcessingState;
+  isPaused?: boolean;
   timeOriginUtc?: string | null;
   audioAvailable?: boolean;
   summary?: ProtocolSummary | null;
@@ -158,6 +159,7 @@ export function TranscriptTab({
   isOperator = false,
   participation,
   processing,
+  isPaused = false,
   timeOriginUtc,
   audioAvailable = false,
   summary,
@@ -185,6 +187,7 @@ export function TranscriptTab({
   const [searchQuery, setSearchQuery] = useState('');
   const [copiedTurnId, setCopiedTurnId] = useState<string | null>(null);
   const [citedElementId, setCitedElementId] = useState<string | null>(null);
+  const [citationNotice, setCitationNotice] = useState('');
   const citeTimerRef = useRef<number | null>(null);
 
   // AI Summary, Decisions & manual To-Do editor state
@@ -454,12 +457,20 @@ export function TranscriptTab({
           return;
         }
         el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        el.focus({ preventScroll: true });
         setCitedElementId(bestDomId);
+        setCitationNotice(
+          tr(
+            'Zur zitierten Stelle im Protokoll gesprungen.',
+            'Jumped to cited statement in transcript.'
+          )
+        );
         if (citeTimerRef.current !== null) {
           window.clearTimeout(citeTimerRef.current);
         }
         citeTimerRef.current = window.setTimeout(() => {
           setCitedElementId((cur) => (cur === bestDomId ? null : cur));
+          setCitationNotice('');
           citeTimerRef.current = null;
         }, 2600);
       };
@@ -474,6 +485,7 @@ export function TranscriptTab({
       selectedSourceFilter,
       onSelectedSourceFilterChange,
       requestKeyframeImage,
+      tr,
     ]
   );
 
@@ -530,12 +542,20 @@ export function TranscriptTab({
               return;
             }
             el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+            el.focus({ preventScroll: true });
             setCitedElementId(domId);
+            setCitationNotice(
+              tr(
+                'Zur zitierten Folie im Protokoll gesprungen.',
+                'Jumped to cited slide in transcript.'
+              )
+            );
             if (citeTimerRef.current) {
               window.clearTimeout(citeTimerRef.current);
             }
             citeTimerRef.current = window.setTimeout(() => {
               setCitedElementId((cur) => (cur === domId ? null : cur));
+              setCitationNotice('');
               citeTimerRef.current = null;
             }, 2600);
           };
@@ -566,6 +586,7 @@ export function TranscriptTab({
       requestKeyframeImage,
       jumpToProtocolOffset,
       focusNotesSection,
+      tr,
     ]
   );
 
@@ -1155,6 +1176,7 @@ export function TranscriptTab({
       {/* 1. Flat Editorial Summary & Action Items (no nested cards) */}
       <ProtocolSummarySection
         summary={summary}
+        participation={participation}
         isOperator={isOperator}
         hasSegments={segments.length > 0}
         llmSummaryEnabled={llmSummaryEnabled}
@@ -1236,6 +1258,7 @@ export function TranscriptTab({
             <Button
               variant={showTermBar ? 'secondary' : 'ghost'}
               size="sm"
+              aria-expanded={showTermBar}
               icon={<Replace className="h-3.5 w-3.5" />}
               label={
                 activeTermEntries.length > 0
@@ -1388,7 +1411,7 @@ export function TranscriptTab({
                           onClick={() =>
                             handlePromoteTermReplacement(fromTerm, toTerm)
                           }
-                          className="ml-0.5 text-[var(--color-text-secondary)] hover:text-[var(--color-text-primary)] cursor-pointer disabled:opacity-50"
+                          className="wl-icon-hit rounded-full text-[var(--color-text-secondary)] hover:bg-[var(--color-background-surface)] hover:text-[var(--color-text-primary)] cursor-pointer disabled:opacity-50"
                           aria-label={tr(
                             `${fromTerm} → ${toTerm} dauerhaft ins Glossar übernehmen`,
                             `Save ${fromTerm} → ${toTerm} permanently to Glossary`
@@ -1398,20 +1421,20 @@ export function TranscriptTab({
                             'Save permanently to Glossary'
                           )}
                         >
-                          <BookOpen className="h-3 w-3" />
+                          <BookOpen className="h-3.5 w-3.5" />
                         </button>
                       )}
                       <button
                         type="button"
                         onClick={() => handleRemoveTermReplacement(fromTerm)}
-                        className="ml-0.5 text-[var(--color-text-secondary)] hover:text-[var(--color-text-primary)] cursor-pointer"
+                        className="wl-icon-hit rounded-full text-[var(--color-text-secondary)] hover:bg-[var(--color-background-surface)] hover:text-[var(--color-text-primary)] cursor-pointer"
                         aria-label={tr(
                           `${fromTerm} entfernen`,
                           `Remove ${fromTerm}`
                         )}
                         title={tr('Entfernen', 'Remove')}
                       >
-                        <X className="h-3 w-3" />
+                        <X className="h-3.5 w-3.5" />
                       </button>
                     </span>
                   ))}
@@ -1565,15 +1588,18 @@ export function TranscriptTab({
                     className="wl-turn-row"
                   >
                     <HStack gap={3} vAlign="start">
-                      <span className="mt-0.5 inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-full wl-warn-badge">
+                      <span className="mt-0.5 inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-[var(--color-background-muted)] text-[var(--color-text-secondary)]">
                         <MicOff className="h-3.5 w-3.5" />
                       </span>
                       <div className="min-w-0 flex-1">
                         <HStack gap={2} vAlign="center" wrap="wrap">
                           <Token
                             size="sm"
-                            color="orange"
-                            label="(OPTED OUT COMMENT)"
+                            color="gray"
+                            label={tr(
+                              'Auf Wunsch ausgenommen',
+                              'Omitted (opt-out)'
+                            )}
                           />
                           <Text
                             type="supporting"
@@ -1585,8 +1611,8 @@ export function TranscriptTab({
                         </HStack>
                         <Text type="supporting" color="secondary">
                           {tr(
-                            'Beitrag aufgrund von Opt-out nicht aufgezeichnet.',
-                            'Contribution omitted due to opt-out.'
+                            'Teilnehmende haben die Aufzeichnung im Konferenz-Chat ausgenommen.',
+                            'Participant opted out of recording via meeting chat.'
                           )}
                         </Text>
                       </div>
@@ -1643,6 +1669,7 @@ export function TranscriptTab({
                 <div
                   key={turn.id}
                   id={`seg-${turn.id}`}
+                  tabIndex={-1}
                   className={`group wl-turn-row ${
                     citedElementId === `seg-${turn.id}` ? 'wl-turn-cited' : ''
                   }`}
@@ -1663,6 +1690,7 @@ export function TranscriptTab({
                         <HStack gap={2} vAlign="center" wrap="wrap">
                           <button
                             type="button"
+                            dir="auto"
                             onClick={() =>
                               onSelectedSourceFilterChange(
                                 selectedSourceFilter === turn.filterKey
@@ -1670,7 +1698,7 @@ export function TranscriptTab({
                                   : turn.filterKey
                               )
                             }
-                            className={`font-semibold text-[14px] leading-snug cursor-pointer ${
+                            className={`text-left font-semibold text-[14px] leading-snug cursor-pointer wl-break-anywhere ${
                               selectedSourceFilter === turn.filterKey
                                 ? 'wl-text-accent'
                                 : 'text-[var(--color-text-primary)] wl-hover-accent'
@@ -1695,7 +1723,7 @@ export function TranscriptTab({
                               disabled={isLoadingAudio}
                               className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[12px] leading-4 font-medium transition-colors cursor-pointer ${
                                 isPlaying
-                                  ? 'bg-emerald-600 text-white'
+                                  ? 'wl-audio-playing'
                                   : 'bg-[var(--color-background-muted)] text-[var(--color-text-secondary)] hover:text-[var(--color-text-primary)]'
                               }`}
                               title={tr(
@@ -1719,15 +1747,22 @@ export function TranscriptTab({
                           )}
 
                           {!isBound && (
-                            <Token
-                              size="sm"
-                              color="orange"
-                              label={localizeAttributionStatus(
-                                turn.attributionStatus,
-                                lang,
-                                ATTRIBUTION_STATUS_LABELS
+                            <span
+                              title={tr(
+                                'Diese Audiospur konnte im Konferenz-Client keiner eindeutigen Teilnehmer-Sitzung zugeordnet werden.',
+                                'This audio track could not be bound to a verified participant session in the conference client.'
                               )}
-                            />
+                            >
+                              <Token
+                                size="sm"
+                                color="gray"
+                                label={localizeAttributionStatus(
+                                  turn.attributionStatus,
+                                  lang,
+                                  ATTRIBUTION_STATUS_LABELS
+                                )}
+                              />
+                            </span>
                           )}
                         </HStack>
 
@@ -1774,7 +1809,15 @@ export function TranscriptTab({
                       </HStack>
 
                       {isEditing ? (
-                        <div className="mt-2 rounded-md border border-[var(--color-border)] bg-[var(--color-background-muted)] p-3">
+                        <div
+                          className="mt-2 rounded-md border border-[var(--color-border)] bg-[var(--color-background-muted)] p-3"
+                          onKeyDown={(e) => {
+                            if (e.key === 'Escape') {
+                              e.stopPropagation();
+                              setEditingTurnId(null);
+                            }
+                          }}
+                        >
                           <VStack gap={2}>
                             <div className="w-72 max-w-full">
                               <TextInput
@@ -1858,20 +1901,45 @@ export function TranscriptTab({
               );
             })}
 
-            {participation === 'capturing' && (
-              <div className="py-3.5 px-2 flex items-center gap-2.5 text-[14px] text-[var(--color-text-secondary)]">
-                <LiveWaveform />
-                <span>
-                  {tr(
-                    'Hört aktiv zu — neue Wortbeiträge erscheinen hier automatisch…',
-                    'Actively listening — new statements appear here automatically…'
-                  )}
-                </span>
-              </div>
-            )}
+            {participation === 'capturing' &&
+              (isPaused ? (
+                <div
+                  data-testid="transcript-paused-footer"
+                  className="py-3.5 px-2 flex items-center gap-2.5 text-[14px] text-[var(--color-text-secondary)]"
+                >
+                  <span className="inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-full wl-warn-badge">
+                    <Pause className="h-3 w-3" />
+                  </span>
+                  <span>
+                    {tr(
+                      'Off the Record — Aufnahme pausiert („#resume“ im Konferenz-Chat zum Fortfahren)',
+                      'Off the Record — Recording paused (send “#resume” in meeting chat to continue)'
+                    )}
+                  </span>
+                </div>
+              ) : (
+                <div className="py-3.5 px-2 flex items-center gap-2.5 text-[14px] text-[var(--color-text-secondary)]">
+                  <LiveWaveform />
+                  <span>
+                    {tr(
+                      'Hört aktiv zu — neue Wortbeiträge erscheinen hier automatisch…',
+                      'Actively listening — new statements appear here automatically…'
+                    )}
+                  </span>
+                </div>
+              ))}
           </div>
         )}
       </div>
+
+      <span className="sr-only" aria-live="polite" aria-atomic="true">
+        {copiedTurnId
+          ? tr(
+              'Redebeitrag in die Zwischenablage kopiert.',
+              'Statement copied to clipboard.'
+            )
+          : citationNotice}
+      </span>
 
       <KeyframePreviewModal
         previewKeyframe={previewKeyframe}

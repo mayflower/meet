@@ -53,6 +53,14 @@ export function AskProtocolBox({
   const { lang, tr } = useI18n();
   const [expanded, setExpanded] = useState(false);
   const [question, setQuestion] = useState('');
+  const panelRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    if (!expanded) return;
+    window.requestAnimationFrame(() => {
+      panelRef.current?.querySelector('input')?.focus();
+    });
+  }, [expanded]);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [result, setResult] = useState<ProtocolAskResponse | null>(null);
@@ -167,6 +175,7 @@ export function AskProtocolBox({
         <Button
           variant="ghost"
           size="sm"
+          aria-expanded={false}
           icon={<Sparkles className="h-3.5 w-3.5" />}
           label={toggleLabel}
           onClick={() => setExpanded(true)}
@@ -182,6 +191,7 @@ export function AskProtocolBox({
 
   return (
     <div
+      ref={panelRef}
       className={containerClass}
       data-testid="ask-ai-panel"
       onKeyDown={(e) => {

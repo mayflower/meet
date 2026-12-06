@@ -31,6 +31,7 @@ import {
   type TableColumn,
 } from '@astryxdesign/core/Table';
 import {
+  PROVIDER_LABELS,
   disconnectCalendarConnection,
   getFailureReasons,
   getInstanceInfo,
@@ -55,7 +56,7 @@ import {
   SeriesToggleScopePrompt,
   usePreviousSeriesContext,
 } from './CalendarSeriesContext';
-import { ProviderBadge, StatusIndicator } from './ui/primitives';
+import { ProviderBadge, ProviderIcon, StatusIndicator } from './ui/primitives';
 
 export interface CalendarWorkspaceProps {
   token: string;
@@ -343,7 +344,7 @@ export function CalendarWorkspace({
     {
       key: 'title',
       header: tr('Termin', 'Meeting'),
-      width: proportional(3.2, { minWidth: 260 }),
+      width: proportional(3.8, { minWidth: 320 }),
       renderCell: (ev) => {
         const skipLabel = formatSkipReasonLabel(ev);
         const canShowPrevious = Boolean(
@@ -351,15 +352,30 @@ export function CalendarWorkspace({
             ev.status !== 'cancelled' &&
             !isPastCalendarSlot(ev.ends_at, nowMs)
         );
+        const roleLabel = ev.is_self_organized
+          ? tr('Organisator', 'Organizer')
+          : tr('Gast', 'Attendee');
         return (
           <VStack gap={0.5} className="min-w-0">
             <HStack gap={2} vAlign="center" wrap="nowrap">
-              <span className="shrink-0">
-                <ProviderBadge provider={ev.meeting_provider} />
+              <span
+                className="shrink-0 inline-flex items-center"
+                title={
+                  PROVIDER_LABELS[ev.meeting_provider] || ev.meeting_provider
+                }
+              >
+                <ProviderIcon provider={ev.meeting_provider} size={15} />
               </span>
-              <Text type="body" weight="semibold" color="primary" maxLines={1}>
-                {ev.title || tr('Kalendertermin', 'Calendar event')}
-              </Text>
+              <div dir="auto" className="min-w-0 flex-1 wl-break-anywhere">
+                <Text
+                  type="body"
+                  weight="semibold"
+                  color="primary"
+                  maxLines={1}
+                >
+                  {ev.title || tr('Kalendertermin', 'Calendar event')}
+                </Text>
+              </div>
               {ev.series_id && (
                 <span
                   className="shrink-0 text-[var(--color-text-secondary)]"
@@ -383,40 +399,33 @@ export function CalendarWorkspace({
                 </span>
               )}
             </HStack>
-            {canShowPrevious && (
-              <div
-                className="flex items-center"
-                data-testid={`previous-context-btn-${ev.id}`}
-              >
-                <Button
-                  variant={
-                    prevSeries.openEvent?.id === ev.id ? 'secondary' : 'ghost'
-                  }
-                  size="sm"
-                  icon={<History className="h-3.5 w-3.5" />}
-                  label={tr('Letzte Sitzung', 'Last session')}
-                  onClick={() => {
-                    setPendingSeriesToggle(null);
-                    prevSeries.toggleEvent(ev);
-                  }}
-                />
-              </div>
-            )}
+            <HStack gap={2} vAlign="center" wrap="wrap">
+              <Text type="supporting" color="secondary">
+                {roleLabel}
+              </Text>
+              {canShowPrevious && (
+                <div
+                  className="flex items-center"
+                  data-testid={`previous-context-btn-${ev.id}`}
+                >
+                  <Button
+                    variant={
+                      prevSeries.openEvent?.id === ev.id ? 'secondary' : 'ghost'
+                    }
+                    size="sm"
+                    icon={<History className="h-3.5 w-3.5" />}
+                    label={tr('Letzte Sitzung', 'Last session')}
+                    onClick={() => {
+                      setPendingSeriesToggle(null);
+                      prevSeries.toggleEvent(ev);
+                    }}
+                  />
+                </div>
+              )}
+            </HStack>
           </VStack>
         );
       },
-    },
-    {
-      key: 'organizer_email',
-      header: tr('Rolle', 'Role'),
-      width: pixel(105),
-      renderCell: (ev) => (
-        <Text type="supporting" color="secondary" maxLines={1}>
-          {ev.is_self_organized
-            ? tr('Organisator', 'Organizer')
-            : tr('Gast', 'Attendee')}
-        </Text>
-      ),
     },
     {
       key: 'starts_at',
@@ -719,7 +728,7 @@ export function CalendarWorkspace({
                     label={
                       copiedMail
                         ? tr('Kopiert', 'Copied')
-                        : instance.botEmail
+                        : `${tr('Per E-Mail einladen:', 'Invite via email:')} ${instance.botEmail}`
                     }
                     onClick={handleCopyMail}
                   />
@@ -767,7 +776,7 @@ export function CalendarWorkspace({
                 </Heading>
                 <div
                   id="calendar-oauth-panel"
-                  className="grid grid-cols-1 gap-4 md:grid-cols-2"
+                  className="grid grid-cols-1 gap-4 md:grid-cols-2 items-start"
                 >
                   {renderConnectionCard(
                     'google',
@@ -1033,14 +1042,96 @@ export function CalendarWorkspace({
                         />
                       </HStack>
                       {showPastSynced && (
-                        <Table<SyncedEventRow>
-                          idKey="id"
-                          density="compact"
-                          dividers="rows"
-                          hasHover
-                          data={pastSyncedEvents as SyncedEventRow[]}
-                          columns={syncedColumns}
-                        />
+                        <>
+                          <div className="hidden md:block">
+                            <Table<SyncedEventRow>
+                              idKey="id"
+                              density="compact"
+                              dividers="rows"
+                              hasHover
+                              data={pastSyncedEvents as SyncedEventRow[]}
+                              columns={syncedColumns}
+                            />
+                          </div>
+                          <div className="md:hidden rounded-lg border border-[var(--color-border)] divide-y divide-[var(--color-border)]">
+                            {pastSyncedEvents.map((ev) => (
+                              <div key={ev.id} className="p-3.5">
+                                <VStack gap={1.5}>
+                                  <HStack justify="between" vAlign="start" gap={2}>
+                                    <div
+                                      dir="auto"
+                                      className="min-w-0 flex-1 wl-break-anywhere"
+                                    >
+                                      <Text
+                                        type="body"
+                                        weight="semibold"
+                                        color="primary"
+                                      >
+                                        {ev.title ||
+                                          tr('Kalendertermin', 'Calendar event')}
+                                      </Text>
+                                    </div>
+                                    <StatusIndicator
+                                      variant={
+                                        ev.status === 'cancelled'
+                                          ? 'error'
+                                          : ev.recording_id
+                                            ? 'success'
+                                            : 'neutral'
+                                      }
+                                      weight="medium"
+                                      label={
+                                        ev.status === 'cancelled'
+                                          ? tr('Abgesagt', 'Cancelled')
+                                          : ev.recording_id
+                                            ? tr('Erfasst', 'Recorded')
+                                            : tr('Beendet', 'Ended')
+                                      }
+                                    />
+                                  </HStack>
+                                  <HStack
+                                    justify="between"
+                                    vAlign="center"
+                                    wrap="wrap"
+                                    gap={2}
+                                  >
+                                    <HStack gap={2} vAlign="center" wrap="wrap">
+                                      <ProviderBadge
+                                        provider={ev.meeting_provider}
+                                        size="sm"
+                                      />
+                                      <Text
+                                        type="supporting"
+                                        color="secondary"
+                                        hasTabularNumbers
+                                      >
+                                        {formatMeetingSlot(
+                                          ev.starts_at,
+                                          ev.ends_at,
+                                          lang,
+                                          CALENDAR_SLOT_OPTIONS
+                                        )}
+                                      </Text>
+                                    </HStack>
+                                    {ev.recording_id && (
+                                      <Button
+                                        variant="ghost"
+                                        size="sm"
+                                        label={tr('Öffnen', 'Open')}
+                                        endContent={
+                                          <ArrowRight className="h-3.5 w-3.5" />
+                                        }
+                                        onClick={() =>
+                                          onSelectRecording(ev.recording_id!)
+                                        }
+                                      />
+                                    )}
+                                  </HStack>
+                                </VStack>
+                              </div>
+                            ))}
+                          </div>
+                        </>
                       )}
                     </VStack>
                   )}
@@ -1189,14 +1280,80 @@ export function CalendarWorkspace({
                             />
                           </HStack>
                           {showPastIcs && (
-                            <Table<IcsEventRow>
-                              idKey="_rowKey"
-                              density="compact"
-                              dividers="rows"
-                              hasHover
-                              data={pastIcsRows}
-                              columns={icsColumns}
-                            />
+                            <>
+                              <div className="hidden md:block">
+                                <Table<IcsEventRow>
+                                  idKey="_rowKey"
+                                  density="compact"
+                                  dividers="rows"
+                                  hasHover
+                                  data={pastIcsRows}
+                                  columns={icsColumns}
+                                />
+                              </div>
+                              <div className="md:hidden rounded-lg border border-[var(--color-border)] divide-y divide-[var(--color-border)]">
+                                {pastIcsRows.map((ev) => {
+                                  const recId =
+                                    ev.recording_id ||
+                                    (ev.recording_ids && ev.recording_ids[0]) ||
+                                    null;
+                                  return (
+                                    <div key={ev._rowKey} className="p-3.5">
+                                      <VStack gap={1.5}>
+                                        <div
+                                          dir="auto"
+                                          className="min-w-0 wl-break-anywhere"
+                                        >
+                                          <Text
+                                            type="body"
+                                            weight="semibold"
+                                            color="primary"
+                                          >
+                                            {ev.title ||
+                                              tr(
+                                                'Kalendertermin',
+                                                'Calendar event'
+                                              )}
+                                          </Text>
+                                        </div>
+                                        <HStack
+                                          justify="between"
+                                          vAlign="center"
+                                          wrap="wrap"
+                                          gap={2}
+                                        >
+                                          <Text
+                                            type="supporting"
+                                            color="secondary"
+                                            hasTabularNumbers
+                                          >
+                                            {formatMeetingSlot(
+                                              ev.starts_at,
+                                              ev.ends_at,
+                                              lang,
+                                              CALENDAR_SLOT_OPTIONS
+                                            )}
+                                          </Text>
+                                          {recId && (
+                                            <Button
+                                              variant="ghost"
+                                              size="sm"
+                                              label={tr('Öffnen', 'Open')}
+                                              endContent={
+                                                <ArrowRight className="h-3.5 w-3.5" />
+                                              }
+                                              onClick={() =>
+                                                onSelectRecording(recId)
+                                              }
+                                            />
+                                          )}
+                                        </HStack>
+                                      </VStack>
+                                    </div>
+                                  );
+                                })}
+                              </div>
+                            </>
                           )}
                         </VStack>
                       )}

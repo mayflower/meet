@@ -545,12 +545,15 @@ export function GlossaryWorkspace({
                   {bulkMode ? (
                     <VStack gap={2}>
                       <HStack justify="between" vAlign="center" wrap="wrap" gap={2}>
-                        <Text type="supporting" weight="semibold" color="primary">
+                        <label
+                          htmlFor="glossary-bulk-textarea"
+                          className="text-[13px] font-semibold text-[var(--color-text-primary)]"
+                        >
                           {tr(
                             'Mehrere Begriffe oder Zuordnungen einfügen (Komma oder Zeilenumbruch)',
                             'Paste multiple terms or mappings (comma or newline separated)'
                           )}
-                        </Text>
+                        </label>
                         <Button
                           type="button"
                           variant="ghost"
@@ -560,6 +563,7 @@ export function GlossaryWorkspace({
                         />
                       </HStack>
                       <textarea
+                        id="glossary-bulk-textarea"
                         rows={4}
                         dir="auto"
                         value={bulkText}

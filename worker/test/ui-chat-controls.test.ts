@@ -336,7 +336,7 @@ test('Web-UI renders live Off-the-Record paused banner, inline chat markers & pa
     const page = await context.newPage();
     await page.goto(`${baseUrl}/ui#token=wortlaut-read-${recordingId}.readerfixturetoken`);
 
-    // 1. Live Off-the-Record paused banner renders in DE
+    // 1. Live Off-the-Record paused banner renders in DE and never contradicts with green "Zeichnet live auf" / "Hört aktiv zu"
     const liveBanner = page.locator('#live-status-banner');
     await liveBanner.waitFor({state: 'visible', timeout: 10000});
     const bannerTextDe = await liveBanner.innerText();
@@ -345,6 +345,10 @@ test('Web-UI renders live Off-the-Record paused banner, inline chat markers & pa
       `Expected paused banner in DE, got: ${bannerTextDe}`,
     );
     assert.ok(bannerTextDe.includes('#resume'));
+    await page.getByText('Pausiert (Off the Record)').waitFor({state: 'visible', timeout: 5000});
+    assert.equal(await page.getByText('Zeichnet live auf').count(), 0);
+    await page.locator('[data-testid="transcript-paused-footer"]').waitFor({state: 'visible', timeout: 5000});
+    assert.equal(await page.getByText('Hört aktiv zu').count(), 0);
 
     // 2. Verify inline chronological order in #transcript-view:
     //    seg-1 (10s) -> pause-0 (35s) -> seg-2 (80s)
@@ -1157,7 +1161,7 @@ test('Web-UI fixes glossary tab/count mismatch (#15), merged multi-ID speaker fi
     await page.getByText('· 57m').waitFor({state: 'visible', timeout: 5000});
     assert.equal(await page.getByText('171m').count(), 0);
     await page.getByText('Audiospuren zugeordnet: 3/3').waitFor({state: 'visible', timeout: 5000});
-    await page.locator('[data-testid="opted-out-comment-row"]').getByText('(OPTED OUT COMMENT)').waitFor({
+    await page.locator('[data-testid="opted-out-comment-row"]').getByText('Auf Wunsch ausgenommen').waitFor({
       state: 'visible',
       timeout: 5000,
     });
@@ -2440,12 +2444,10 @@ test('Web-UI templates workspace supports duplicate, dry-run preview, creation, 
     await createDone;
     assert.equal(calls.find((c) => c.kind === 'create_tpl')?.body.name, 'Mein Team Daily');
 
-    // Verify two-step delete confirmation works without instant deletion on first click
+    // Verify two-step AlertDialog delete confirmation works without instant deletion on first click
     await page.getByRole('button', {name: 'Löschen'}).click();
     assert.equal(calls.some((c) => c.kind === 'delete_tpl'), false);
-    const confirmDeleteBtn = page.locator(
-      '[data-testid="confirm-delete-template-btn-mein-daily"] button',
-    );
+    const confirmDeleteBtn = page.getByRole('button', {name: 'Dauerhaft löschen'});
     await confirmDeleteBtn.waitFor({state: 'visible', timeout: 5000});
     const deleteDone = page.waitForResponse(
       (res) =>
@@ -2457,7 +2459,7 @@ test('Web-UI templates workspace supports duplicate, dry-run preview, creation, 
     await deleteDone;
     assert.equal(calls.some((c) => c.kind === 'delete_tpl'), true);
 
-    // 2. Open recording detail, switch template dropdown to Scrum Daily, regenerate summary
+    // 2. Open recording detail, switch template dropdown to Scrum Daily, confirm overwrite AlertDialog & regenerate summary
     await page.goto(`${baseUrl}/ui#view=meetings&id=${recId}&token=operator-secret-token`);
     const selectorTrigger = page.locator('[data-testid="summary-template-selector"] button');
     await selectorTrigger.waitFor({state: 'visible', timeout: 5000});
@@ -2469,6 +2471,7 @@ test('Web-UI templates workspace supports duplicate, dry-run preview, creation, 
       {timeout: 5000},
     );
     await page.locator('[data-testid="regenerate-summary-btn"] button').click();
+    await page.getByRole('alertdialog').getByRole('button', {name: 'Neu erstellen'}).click();
     await regenDone;
 
     const regenCall = calls.find((c) => c.kind === 'regen_summary');

@@ -1,5 +1,13 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { CalendarPlus, Check, Link2, Upload, Video } from 'lucide-react';
+import {
+  CalendarPlus,
+  Check,
+  ChevronDown,
+  ChevronUp,
+  Link2,
+  Upload,
+  Video,
+} from 'lucide-react';
 import { Dialog, DialogHeader } from '@astryxdesign/core/Dialog';
 import { Layout, LayoutContent } from '@astryxdesign/core/Layout';
 import { FormLayout } from '@astryxdesign/core/FormLayout';
@@ -92,16 +100,18 @@ export function NewRecordingDialog({
   const [submitting, setSubmitting] = useState(false);
   const submittingRef = useRef(false);
   const [error, setError] = useState<string | null>(null);
+  const [showAdvanced, setShowAdvanced] = useState(false);
 
   useEffect(() => {
     if (open) {
       setTab(initialTab);
       setError(null);
       setTemplateId('__auto__');
+      setShowAdvanced(false);
       const defaults = buildDefaultScheduleRange();
       setMinDateTime(defaults.min);
-      setStartsAt((prev) => prev || defaults.start);
-      setEndsAt((prev) => prev || defaults.end);
+      setStartsAt((prev) => (!prev || prev < defaults.min ? defaults.start : prev));
+      setEndsAt((prev) => (!prev || prev <= defaults.min ? defaults.end : prev));
     }
   }, [open, initialTab]);
 
@@ -325,10 +335,12 @@ export function NewRecordingDialog({
                           'Meeting-Link (Meet, Teams, Webex oder Zoom)',
                           'Meeting URL (Meet, Teams, Webex, or Zoom)'
                         )}
-                        isRequired
                         value={meetingUrl}
                         onChange={setMeetingUrl}
-                        placeholder="https://meet.google.com/… · https://teams.microsoft.com/… · https://zoom.us/j/…"
+                        placeholder={tr(
+                          'https://meet.google.com/… (oder Teams / Webex / Zoom)',
+                          'https://meet.google.com/… (or Teams / Webex / Zoom)'
+                        )}
                         startIcon={<Video className="h-4 w-4" />}
                       />
                       {detectedProvider && (
@@ -341,27 +353,16 @@ export function NewRecordingDialog({
                       )}
                     </VStack>
 
-                    <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                      <TextInput
-                        type="text"
-                        label={tr('Titel', 'Title')}
-                        isOptional
-                        value={title}
-                        onChange={setTitle}
-                        placeholder={tr(
-                          'z. B. Architektur-Sync',
-                          'e.g. Architecture Sync'
-                        )}
-                      />
-                      <TextInput
-                        type="text"
-                        label={tr('Bot-Name', 'Bot name')}
-                        isOptional
-                        value={guestName}
-                        onChange={setGuestName}
-                        placeholder={instance.assistantName}
-                      />
-                    </div>
+                    <TextInput
+                      type="text"
+                      label={tr('Titel (optional)', 'Title (optional)')}
+                      value={title}
+                      onChange={setTitle}
+                      placeholder={tr(
+                        'z. B. Architektur-Sync',
+                        'e.g. Architecture Sync'
+                      )}
+                    />
 
                     <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                       <Selector
@@ -384,47 +385,15 @@ export function NewRecordingDialog({
                       )}
                     </div>
 
-                    <div id="modal-asr-language-field">
-                      <Selector
-                        label={tr(
-                          'Sprache (Qwen3-ASR · 30 Sprachen)',
-                          'Language (Qwen3-ASR · 30 languages)'
-                        )}
-                        options={asrLanguageOptions}
-                        value={asrLanguage}
-                        onChange={setAsrLanguage}
-                      />
-                    </div>
-
-                    {summaryTemplates.length > 0 && (
-                      <div id="modal-template-field">
-                        <Selector
-                          label={tr('Protokoll-Vorlage', 'Protocol template')}
-                          options={[
-                            {
-                              value: '__auto__',
-                              label: tr(
-                                'Automatisch / Standard',
-                                'Automatic / Default'
-                              ),
-                            },
-                            ...summaryTemplates.map((tpl) => ({
-                              value: tpl.id,
-                              label: tpl.name,
-                            })),
-                          ]}
-                          value={effectiveTemplateId}
-                          onChange={setTemplateId}
-                        />
-                      </div>
-                    )}
-
                     {joinMode === 'scheduled' && (
                       <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                         <VStack gap={1} id="modal-start-field">
-                          <Text as="label" type="supporting" weight="semibold">
+                          <label
+                            htmlFor="modal-starts-at"
+                            className="text-[13px] font-semibold text-[var(--color-text-primary)]"
+                          >
                             {tr('Startzeit', 'Start time')}
-                          </Text>
+                          </label>
                           <input
                             id="modal-starts-at"
                             type="datetime-local"
@@ -448,9 +417,12 @@ export function NewRecordingDialog({
                           />
                         </VStack>
                         <VStack gap={1} id="modal-end-field">
-                          <Text as="label" type="supporting" weight="semibold">
+                          <label
+                            htmlFor="modal-ends-at"
+                            className="text-[13px] font-semibold text-[var(--color-text-primary)]"
+                          >
                             {tr('Endzeit', 'End time')}
-                          </Text>
+                          </label>
                           <input
                             id="modal-ends-at"
                             type="datetime-local"
@@ -463,6 +435,87 @@ export function NewRecordingDialog({
                       </div>
                     )}
 
+                    <div className="pt-1 border-t border-[var(--color-border)]">
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="sm"
+                        aria-expanded={showAdvanced}
+                        icon={
+                          showAdvanced ? (
+                            <ChevronUp className="h-3.5 w-3.5" />
+                          ) : (
+                            <ChevronDown className="h-3.5 w-3.5" />
+                          )
+                        }
+                        label={tr(
+                          'Erweiterte Optionen (Sprache, Vorlage, Bot-Name)',
+                          'Advanced options (language, template, bot name)'
+                        )}
+                        onClick={() => setShowAdvanced((v) => !v)}
+                      />
+
+                      {showAdvanced && (
+                        <VStack gap={3} paddingBlockStart={2}>
+                          <TextInput
+                            type="text"
+                            label={tr(
+                              'Bot-Name (optional)',
+                              'Bot name (optional)'
+                            )}
+                            value={guestName}
+                            onChange={setGuestName}
+                            placeholder={instance.assistantName}
+                          />
+
+                          <div id="modal-asr-language-field">
+                            <Selector
+                              label={tr(
+                                'Transkriptionssprache',
+                                'Transcription language'
+                              )}
+                              options={asrLanguageOptions}
+                              value={asrLanguage}
+                              onChange={setAsrLanguage}
+                            />
+                          </div>
+
+                          {summaryTemplates.length > 0 && (
+                            <div id="modal-template-field">
+                              <Selector
+                                label={tr(
+                                  'Protokoll-Vorlage',
+                                  'Protocol template'
+                                )}
+                                options={[
+                                  {
+                                    value: '__auto__',
+                                    label: tr(
+                                      'Automatisch / Standard',
+                                      'Automatic / Default'
+                                    ),
+                                  },
+                                  ...summaryTemplates.map((tpl) => ({
+                                    value: tpl.id,
+                                    label: tpl.name,
+                                  })),
+                                ]}
+                                value={effectiveTemplateId}
+                                onChange={setTemplateId}
+                              />
+                            </div>
+                          )}
+                        </VStack>
+                      )}
+                    </div>
+
+                    <Text type="supporting" color="secondary">
+                      {tr(
+                        'Chat im Meeting: „#pause“ (Off the Record) · „no“ (Opt-out) · „#stop“ (Beenden)',
+                        'In-call chat: “#pause” (Off the Record) · “no” (opt-out) · “#stop” (leave)'
+                      )}
+                    </Text>
+
                     <HStack justify="end" gap={2}>
                       <Button
                         type="button"
@@ -474,6 +527,7 @@ export function NewRecordingDialog({
                         type="submit"
                         variant="primary"
                         isLoading={submitting}
+                        isDisabled={!meetingUrl.trim()}
                         label={
                           submitting
                             ? tr('Wird gespeichert…', 'Saving…')
@@ -491,8 +545,8 @@ export function NewRecordingDialog({
                     {instance.mail.allowedDomains.length > 0 && (
                       <Text type="supporting" color="secondary">
                         {tr(
-                          `Hinweis: ORGANIZER muss zu ${instance.mail.allowedDomains.map((d) => `@${d}`).join(', ')} gehören. Für externe Termine bitte den Reiter Meeting-Link nutzen.`,
-                          `Note: ORGANIZER must belong to ${instance.mail.allowedDomains.map((d) => `@${d}`).join(', ')}. For external calls, use the Meeting URL tab.`
+                          `Hinweis: Der Organisator muss zu ${instance.mail.allowedDomains.map((d) => `@${d}`).join(', ')} gehören. Für externe Termine bitte den Reiter Meeting-Link nutzen.`,
+                          `Note: The organizer must belong to ${instance.mail.allowedDomains.map((d) => `@${d}`).join(', ')}. For external calls, use the Meeting URL tab.`
                         )}
                       </Text>
                     )}
@@ -544,6 +598,13 @@ export function NewRecordingDialog({
                       placeholder="BEGIN:VCALENDAR..."
                     />
 
+                    <Text type="supporting" color="secondary">
+                      {tr(
+                        'Chat im Meeting: „#pause“ (Off the Record) · „no“ (Opt-out) · „#stop“ (Beenden)',
+                        'In-call chat: “#pause” (Off the Record) · “no” (opt-out) · “#stop” (leave)'
+                      )}
+                    </Text>
+
                     <HStack justify="end" gap={2}>
                       <Button
                         type="button"
@@ -555,6 +616,7 @@ export function NewRecordingDialog({
                         type="submit"
                         variant="primary"
                         isLoading={submitting}
+                        isDisabled={!meetingUrl.trim()}
                         label={
                           submitting
                             ? tr('Importiere…', 'Importing…')

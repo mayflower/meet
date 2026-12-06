@@ -4,13 +4,13 @@ import {
   BookOpen,
   Calendar,
   FileText,
-  HelpCircle,
   KeyRound,
   LayoutTemplate,
   Monitor,
   Moon,
   Plus,
   Search,
+  Server,
   ShieldCheck,
   Sun,
   Terminal,
@@ -145,7 +145,11 @@ export function ReaderTopBar({
             <span id="health-dot">
               <StatusDot
                 variant={healthy ? 'success' : 'error'}
-                label=""
+                label={
+                  healthy
+                    ? tr('System bereit', 'System ready')
+                    : tr('System nicht erreichbar', 'System unreachable')
+                }
                 tooltip={
                   healthy
                     ? tr('System bereit', 'System ready')
@@ -159,7 +163,7 @@ export function ReaderTopBar({
         {authMode.kind === 'reader' && (
           <Token
             size="sm"
-            color="blue"
+            color="gray"
             icon={<ShieldCheck className="h-3 w-3" />}
             label={tr('Lese-Ansicht', 'Read-only view')}
           />
@@ -177,13 +181,20 @@ export function ReaderTopBar({
           <SegmentedControlItem value="en" label="EN" />
         </SegmentedControl>
 
-        <Button
-          variant="ghost"
-          size="sm"
-          icon={themeIcon}
-          label={themeLabel}
-          onClick={() => setMode(nextThemeMode(mode))}
-        />
+        <span
+          title={tr(
+            'Darstellung wechseln (Dunkel / Hell / Auto)',
+            'Cycle appearance (Dark / Light / Auto)'
+          )}
+        >
+          <Button
+            variant="ghost"
+            size="sm"
+            icon={themeIcon}
+            label={themeLabel}
+            onClick={() => setMode(nextThemeMode(mode))}
+          />
+        </span>
 
         {authMode.kind === 'reader' && hasSavedAccount && onReturnToAccount && (
           <span id="return-to-account-btn">
@@ -219,7 +230,6 @@ export function HeaderBar({
   recordingsCount,
   activeLiveCount,
   calendarCount,
-  calendarConnectedCount = 0,
   glossaryCount = 0,
   glossaryTooltip,
   templatesCount = 0,
@@ -251,7 +261,7 @@ export function HeaderBar({
     <SideNav
       collapsible={{ defaultIsCollapsed: false, hasButton: true }}
       header={
-        <div id="brand-home-link" onClick={() => onChangeNav('meetings')}>
+        <div id="brand-home-link">
           <SideNavHeading
             icon={
               <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg wl-brand-badge">
@@ -264,7 +274,11 @@ export function HeaderBar({
               <span id="health-dot">
                 <StatusDot
                   variant={healthy ? 'success' : 'error'}
-                  label=""
+                  label={
+                    healthy
+                      ? tr('System bereit', 'System ready')
+                      : tr('System nicht erreichbar', 'System unreachable')
+                  }
                   tooltip={
                     healthy
                       ? tr('System bereit', 'System ready')
@@ -305,13 +319,20 @@ export function HeaderBar({
       footer={
         <VStack gap={2} paddingInline={2} paddingBlock={1.5}>
           <HStack justify="between" vAlign="center" gap={1.5}>
-            <Button
-              variant="ghost"
-              size="sm"
-              icon={themeIcon}
-              label={themeLabel}
-              onClick={() => setMode(nextThemeMode(mode))}
-            />
+            <span
+              title={tr(
+                'Darstellung wechseln (Dunkel / Hell / Auto)',
+                'Cycle appearance (Dark / Light / Auto)'
+              )}
+            >
+              <Button
+                variant="ghost"
+                size="sm"
+                icon={themeIcon}
+                label={themeLabel}
+                onClick={() => setMode(nextThemeMode(mode))}
+              />
+            </span>
             <SegmentedControl
               size="sm"
               label={tr('Sprache', 'Language')}
@@ -361,90 +382,83 @@ export function HeaderBar({
       }
     >
       {authMode.kind === 'operator' && (
-        <SideNavSection title="Navigation" isHeaderHidden>
-          <SideNavItem
-            label={tr('Aufnahmen', 'Recordings')}
-            icon={<FileText className="h-4 w-4" />}
-            isSelected={isMeetingsSelected}
-            onClick={() => onChangeNav('meetings')}
-            endContent={
-              <HStack gap={1} vAlign="center">
-                {activeLiveCount > 0 && (
-                  <StatusDot
-                    variant="success"
-                    isPulsing
-                    label={`${activeLiveCount} live`}
-                  />
-                )}
-                <Token size="sm" label={String(recordingsCount)} />
-              </HStack>
-            }
-          />
-          <SideNavItem
-            label={tr('Kalender', 'Calendar')}
-            icon={<Calendar className="h-4 w-4" />}
-            isSelected={activeNav === 'calendar'}
-            onClick={() => onChangeNav('calendar')}
-            endContent={
-              <HStack gap={1} vAlign="center">
-                {calendarConnectedCount > 0 && (
-                  <StatusDot
-                    variant="success"
-                    label=""
-                    tooltip={tr(
-                      'Kalender-Synchronisation aktiv',
-                      'Calendar sync active'
-                    )}
-                  />
-                )}
+        <>
+          <SideNavSection title={tr('Arbeitsbereich', 'Workspace')}>
+            <SideNavItem
+              label={tr('Aufnahmen', 'Recordings')}
+              icon={<FileText className="h-4 w-4" />}
+              isSelected={isMeetingsSelected}
+              onClick={() => onChangeNav('meetings')}
+              endContent={
+                <HStack gap={1} vAlign="center">
+                  {activeLiveCount > 0 && (
+                    <StatusDot
+                      variant="success"
+                      isPulsing
+                      label={`${activeLiveCount} live`}
+                    />
+                  )}
+                  <Token size="sm" label={String(recordingsCount)} />
+                </HStack>
+              }
+            />
+            <SideNavItem
+              label={tr('Kalender', 'Calendar')}
+              icon={<Calendar className="h-4 w-4" />}
+              isSelected={activeNav === 'calendar'}
+              onClick={() => onChangeNav('calendar')}
+              endContent={
                 <span id="calendar-count">
                   <Token size="sm" label={String(calendarCount)} />
                 </span>
-              </HStack>
-            }
-          />
-          <SideNavItem
-            label={tr('Glossar', 'Glossary')}
-            icon={<BookOpen className="h-4 w-4" />}
-            isSelected={activeNav === 'glossary'}
-            onClick={() => onChangeNav('glossary')}
-            endContent={
-              glossaryCount > 0 ? (
-                <span title={glossaryTooltip}>
-                  <Token size="sm" label={String(glossaryCount)} />
-                </span>
-              ) : undefined
-            }
-          />
-          <SideNavItem
-            label={tr('Vorlagen', 'Templates')}
-            icon={<LayoutTemplate className="h-4 w-4" />}
-            isSelected={activeNav === 'templates'}
-            onClick={() => onChangeNav('templates')}
-            endContent={
-              templatesCount > 0 ? (
-                <Token size="sm" label={String(templatesCount)} />
-              ) : undefined
-            }
-          />
-          <SideNavItem
-            label="MCP"
-            icon={<Terminal className="h-4 w-4" />}
-            isSelected={activeNav === 'mcp'}
-            onClick={() => onChangeNav('mcp')}
-            endContent={
-              mcpGrantCount > 0 ? (
-                <Token size="sm" color="green" label={String(mcpGrantCount)} />
-              ) : undefined
-            }
-          />
-          <SideNavItem
-            label="System"
-            icon={<HelpCircle className="h-4 w-4" />}
-            isSelected={activeNav === 'system'}
-            onClick={() => onChangeNav('system')}
-          />
-        </SideNavSection>
+              }
+            />
+          </SideNavSection>
+
+          <SideNavSection title={tr('Konfiguration', 'Configuration')}>
+            <SideNavItem
+              label={tr('Glossar', 'Glossary')}
+              icon={<BookOpen className="h-4 w-4" />}
+              isSelected={activeNav === 'glossary'}
+              onClick={() => onChangeNav('glossary')}
+              endContent={
+                glossaryCount > 0 ? (
+                  <span title={glossaryTooltip}>
+                    <Token size="sm" label={String(glossaryCount)} />
+                  </span>
+                ) : undefined
+              }
+            />
+            <SideNavItem
+              label={tr('Vorlagen', 'Templates')}
+              icon={<LayoutTemplate className="h-4 w-4" />}
+              isSelected={activeNav === 'templates'}
+              onClick={() => onChangeNav('templates')}
+              endContent={
+                templatesCount > 0 ? (
+                  <Token size="sm" label={String(templatesCount)} />
+                ) : undefined
+              }
+            />
+            <SideNavItem
+              label="MCP"
+              icon={<Terminal className="h-4 w-4" />}
+              isSelected={activeNav === 'mcp'}
+              onClick={() => onChangeNav('mcp')}
+              endContent={
+                mcpGrantCount > 0 ? (
+                  <Token size="sm" color="gray" label={String(mcpGrantCount)} />
+                ) : undefined
+              }
+            />
+            <SideNavItem
+              label="System"
+              icon={<Server className="h-4 w-4" />}
+              isSelected={activeNav === 'system'}
+              onClick={() => onChangeNav('system')}
+            />
+          </SideNavSection>
+        </>
       )}
     </SideNav>
   );

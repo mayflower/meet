@@ -106,9 +106,17 @@ export function ProtocolNotesSection({
                 </Text>
               )}
               {isOperator && notesSaveState === 'error' && (
-                <Text type="supporting" color="secondary">
-                  {tr('Speichern fehlgeschlagen', 'Save failed')}
-                </Text>
+                <HStack gap={1.5} vAlign="center">
+                  <span className="text-[13px] font-medium wl-warn-text">
+                    {tr('Speichern fehlgeschlagen', 'Save failed')}
+                  </span>
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    label={tr('Erneut versuchen', 'Retry')}
+                    onClick={() => void onSaveNotesNow(notesDraftRef.current)}
+                  />
+                </HStack>
               )}
             </HStack>
 
@@ -130,8 +138,10 @@ export function ProtocolNotesSection({
                 )}
                 {llmSummaryEnabled &&
                   hasSegments &&
-                  (notesDirtySinceSummary ||
-                    (!hasSummary && notesDraft.trim().length > 0)) && (
+                  ((hasSummary && notesDirtySinceSummary) ||
+                    (!hasSummary &&
+                      participation === 'capturing' &&
+                      notesDraft.trim().length > 0)) && (
                     <Button
                       variant="secondary"
                       size="sm"
@@ -154,6 +164,8 @@ export function ProtocolNotesSection({
 
           {isOperator ? (
             <textarea
+              id="protocol-notes-textarea"
+              aria-label={tr('Meeting-Notizen', 'Meeting notes')}
               data-testid="protocol-notes-textarea"
               rows={4}
               dir="auto"
@@ -192,7 +204,7 @@ export function ProtocolNotesSection({
           ) : (
             <div
               dir="auto"
-              className="max-w-[72ch] whitespace-pre-wrap wl-break-anywhere"
+              className="max-w-[62ch] whitespace-pre-wrap wl-break-anywhere"
             >
               <Text type="body" color="primary">
                 {notes}

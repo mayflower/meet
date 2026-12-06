@@ -1,7 +1,9 @@
-import { Trash2, X } from 'lucide-react';
+import { Trash2 } from 'lucide-react';
 import { AlertDialog } from '@astryxdesign/core/AlertDialog';
+import { Button } from '@astryxdesign/core/Button';
+import { Dialog, DialogHeader } from '@astryxdesign/core/Dialog';
 import { HStack } from '@astryxdesign/core/HStack';
-import { IconButton } from '@astryxdesign/core/IconButton';
+import { Layout, LayoutContent } from '@astryxdesign/core/Layout';
 import { Text } from '@astryxdesign/core/Text';
 import { Token } from '@astryxdesign/core/Token';
 import { formatWallClockTime } from '../api';
@@ -40,70 +42,77 @@ export function KeyframePreviewModal({
 
   return (
     <>
-      {previewKeyframe && (
-        <div
-          role="dialog"
-          aria-modal="true"
-          aria-label={`${kStr.slideSnapshotAlt} — ${previewKeyframe.presenter}`}
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4"
-          onClick={onClosePreview}
-        >
-          <div
-            className="relative max-h-[92vh] max-w-[92vw] overflow-hidden rounded-xl border border-[var(--color-border)] bg-[var(--color-background-surface)] shadow-2xl flex flex-col"
-            onClick={(e) => e.stopPropagation()}
-          >
-            <div className="flex items-center justify-between gap-3 border-b border-[var(--color-border)] px-4 py-2.5">
-              <HStack gap={2} vAlign="center" wrap="wrap">
-                <Text type="body" weight="semibold" color="primary">
-                  {previewKeyframe.presenter}
-                </Text>
-                <Text type="supporting" color="secondary" hasTabularNumbers>
-                  {formatWallClockTime(
-                    previewKeyframe.offset_seconds,
-                    timeOriginUtc
-                  )}
-                </Text>
-                <Token size="sm" color="blue" label={kStr.screenShareBadge} />
-              </HStack>
-              <HStack gap={1} vAlign="center">
-                {isOperator && (
-                  <IconButton
-                    variant="ghost"
-                    size="sm"
-                    label={kStr.deleteSlide}
-                    tooltip={kStr.deleteSlide}
-                    icon={<Trash2 className="h-4 w-4" />}
-                    onClick={() => onRequestDelete(previewKeyframe)}
-                  />
-                )}
-                <IconButton
-                  variant="ghost"
-                  size="sm"
-                  label={kStr.closePreview}
-                  tooltip={kStr.closePreview}
-                  icon={<X className="h-4 w-4" />}
-                  onClick={onClosePreview}
-                />
-              </HStack>
-            </div>
-            <div className="overflow-auto bg-black/90 p-2 flex items-center justify-center">
-              {keyframeBlobUrls[previewKeyframe.id] ? (
-                <img
-                  src={keyframeBlobUrls[previewKeyframe.id]}
-                  alt={`${kStr.slideSnapshotAlt} — ${previewKeyframe.presenter}`}
-                  className="max-h-[82vh] max-w-[88vw] object-contain"
-                />
-              ) : (
-                <div className="p-8 text-[14px] text-white/80">
-                  {keyframeErrors[previewKeyframe.id]
-                    ? kStr.slideUnavailable
-                    : kStr.loadingSlide}
+      <Dialog
+        isOpen={Boolean(previewKeyframe)}
+        onOpenChange={(open) => {
+          if (!open) onClosePreview();
+        }}
+        width={960}
+      >
+        {previewKeyframe && (
+          <Layout
+            height="auto"
+            header={
+              <DialogHeader
+                title={previewKeyframe.presenter}
+                subtitle={`${formatWallClockTime(previewKeyframe.offset_seconds, timeOriginUtc)} · ${kStr.screenShareBadge}`}
+                onOpenChange={(open) => {
+                  if (!open) onClosePreview();
+                }}
+              />
+            }
+            content={
+              <LayoutContent>
+                <div className="flex flex-col gap-3">
+                  <div className="overflow-auto rounded-lg border border-[var(--color-border)] bg-black/90 p-2 flex items-center justify-center">
+                    {keyframeBlobUrls[previewKeyframe.id] ? (
+                      <img
+                        src={keyframeBlobUrls[previewKeyframe.id]}
+                        alt={`${kStr.slideSnapshotAlt} — ${previewKeyframe.presenter}`}
+                        className="max-h-[72vh] max-w-full object-contain"
+                      />
+                    ) : (
+                      <div className="p-8 text-[14px] text-white/80">
+                        {keyframeErrors[previewKeyframe.id]
+                          ? kStr.slideUnavailable
+                          : kStr.loadingSlide}
+                      </div>
+                    )}
+                  </div>
+                  <HStack justify="between" vAlign="center" wrap="wrap" gap={2}>
+                    <HStack gap={2} vAlign="center">
+                      <Token
+                        size="sm"
+                        color="gray"
+                        label={kStr.screenShareBadge}
+                      />
+                      <Text
+                        type="supporting"
+                        color="secondary"
+                        hasTabularNumbers
+                      >
+                        {formatWallClockTime(
+                          previewKeyframe.offset_seconds,
+                          timeOriginUtc
+                        )}
+                      </Text>
+                    </HStack>
+                    {isOperator && (
+                      <Button
+                        variant="ghost"
+                        size="sm"
+                        icon={<Trash2 className="h-3.5 w-3.5" />}
+                        label={kStr.deleteSlide}
+                        onClick={() => onRequestDelete(previewKeyframe)}
+                      />
+                    )}
+                  </HStack>
                 </div>
-              )}
-            </div>
-          </div>
-        </div>
-      )}
+              </LayoutContent>
+            }
+          />
+        )}
+      </Dialog>
 
       <AlertDialog
         isOpen={Boolean(confirmDeleteKeyframe)}

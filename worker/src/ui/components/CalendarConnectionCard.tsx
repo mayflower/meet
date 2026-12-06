@@ -1,4 +1,6 @@
+import { useState } from 'react';
 import { Link2, RefreshCw, Trash2 } from 'lucide-react';
+import { AlertDialog } from '@astryxdesign/core/AlertDialog';
 import { Button } from '@astryxdesign/core/Button';
 import { Card } from '@astryxdesign/core/Card';
 import { HStack } from '@astryxdesign/core/HStack';
@@ -39,8 +41,10 @@ export function CalendarConnectionCard({
   onUpdateSetting,
 }: CalendarConnectionCardProps) {
   const { localeTag, tr } = useI18n();
+  const [confirmDisconnectOpen, setConfirmDisconnectOpen] = useState(false);
 
   return (
+    <>
     <Card>
       <VStack gap={2}>
         <HStack justify="between" vAlign="center" gap={2}>
@@ -136,7 +140,7 @@ export function CalendarConnectionCard({
                       label: tr('Verbindung trennen', 'Disconnect'),
                       variant: 'destructive',
                       icon: <Trash2 className="h-3.5 w-3.5" />,
-                      onClick: () => onDisconnect(conn.id),
+                      onClick: () => setConfirmDisconnectOpen(true),
                     },
                   ]}
                 />
@@ -204,5 +208,28 @@ export function CalendarConnectionCard({
         )}
       </VStack>
     </Card>
+    {conn && (
+      <AlertDialog
+        isOpen={confirmDisconnectOpen}
+        onOpenChange={setConfirmDisconnectOpen}
+        title={tr(
+          `${titleLabel} wirklich trennen?`,
+          `Disconnect ${titleLabel}?`
+        )}
+        description={tr(
+          `Die automatische Terminsynchronisation für ${conn.account_email} wird beendet und gespeicherte Zugangs-Tokens werden gelöscht. Bereits aufgezeichnete Protokolle bleiben erhalten.`,
+          `Automatic calendar sync for ${conn.account_email} will stop and stored access tokens will be removed. Existing meeting protocols remain intact.`
+        )}
+        actionLabel={tr('Verbindung trennen', 'Disconnect')}
+        cancelLabel={tr('Abbrechen', 'Cancel')}
+        actionVariant="destructive"
+        isActionLoading={oauthBusy === `disconnect-${conn.id}`}
+        onAction={() => {
+          setConfirmDisconnectOpen(false);
+          onDisconnect(conn.id);
+        }}
+      />
+    )}
+    </>
   );
 }

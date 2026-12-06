@@ -90,9 +90,11 @@ export function SourcesTab({
               <Avatar size="sm" shape="circle" name={displayLabel} />
               <VStack gap={0.5} hAlign="start" className="min-w-0">
                 <HStack gap={2} vAlign="center">
-                  <Text type="body" weight="semibold" color="primary" maxLines={1}>
-                    {displayLabel}
-                  </Text>
+                  <div dir="auto" className="min-w-0 wl-break-anywhere">
+                    <Text type="body" weight="semibold" color="primary" maxLines={1}>
+                      {displayLabel}
+                    </Text>
+                  </div>
                   {!hasName && (
                     <StatusIndicator
                       variant={hasId ? 'accent' : 'warning'}
@@ -131,7 +133,7 @@ export function SourcesTab({
               className="h-full rounded-full"
               style={{
                 width: `${Math.max(src.share_pct > 0 ? 5 : 0, src.share_pct)}%`,
-                background: 'var(--wl-accent)',
+                background: 'var(--color-text-secondary)',
               }}
             />
           </div>
@@ -231,9 +233,11 @@ export function SourcesTab({
                     <Avatar size="sm" shape="circle" name={displayLabel} />
                     <VStack gap={0.5}>
                       <HStack gap={1.5} vAlign="center" wrap="wrap">
-                        <Text type="body" weight="semibold" color="primary">
-                          {displayLabel}
-                        </Text>
+                        <div dir="auto" className="min-w-0 wl-break-anywhere">
+                          <Text type="body" weight="semibold" color="primary">
+                            {displayLabel}
+                          </Text>
+                        </div>
                         {!hasName && (
                           <StatusIndicator
                             variant={hasId ? 'accent' : 'warning'}

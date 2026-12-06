@@ -1,13 +1,17 @@
 import type React from 'react';
+import { useEffect, useState } from 'react';
 import {
   Check,
   CheckSquare,
+  ChevronDown,
+  ChevronUp,
   Edit3,
   Plus,
   Sparkles,
   Trash2,
   X,
 } from 'lucide-react';
+import { AlertDialog } from '@astryxdesign/core/AlertDialog';
 import { Button } from '@astryxdesign/core/Button';
 import { Heading } from '@astryxdesign/core/Heading';
 import { HStack } from '@astryxdesign/core/HStack';
@@ -19,7 +23,11 @@ import { Token } from '@astryxdesign/core/Token';
 import { VStack } from '@astryxdesign/core/VStack';
 import { formatWallClockTime } from '../api';
 import { useI18n } from '../i18n';
-import type { ProtocolSummary, SummaryTemplateItem } from '../types';
+import type {
+  ParticipationState,
+  ProtocolSummary,
+  SummaryTemplateItem,
+} from '../types';
 
 export interface DecisionDraftRow {
   text: string;
@@ -44,6 +52,7 @@ export interface ActionItemDraftRow {
 
 export interface ProtocolSummarySectionProps {
   summary?: ProtocolSummary | null;
+  participation?: ParticipationState;
   isOperator: boolean;
   hasSegments: boolean;
   llmSummaryEnabled: boolean;
@@ -75,6 +84,7 @@ export interface ProtocolSummarySectionProps {
 
 export function ProtocolSummarySection({
   summary,
+  participation,
   isOperator,
   hasSegments,
   llmSummaryEnabled,
@@ -100,8 +110,24 @@ export function ProtocolSummarySection({
   onJumpToOffset,
 }: ProtocolSummarySectionProps) {
   const { tr } = useI18n();
+  const [summaryCollapsed, setSummaryCollapsed] = useState(false);
+  const [confirmRegenerateOpen, setConfirmRegenerateOpen] = useState(false);
+
+  useEffect(() => {
+    if (!editingSummary) return;
+    const handleBeforeUnload = (e: BeforeUnloadEvent) => {
+      e.preventDefault();
+      e.returnValue = '';
+    };
+    window.addEventListener('beforeunload', handleBeforeUnload);
+    return () => window.removeEventListener('beforeunload', handleBeforeUnload);
+  }, [editingSummary]);
 
   if (!summary && !(isOperator && hasSegments)) {
+    return null;
+  }
+
+  if (participation === 'capturing' && !summary && !editingSummary) {
     return null;
   }
 
@@ -114,6 +140,26 @@ export function ProtocolSummarySection({
         <HStack justify="between" vAlign="center" wrap="wrap" gap={2}>
           <HStack gap={2} vAlign="center" wrap="wrap">
             <Heading level={2}>{tr('Zusammenfassung', 'Summary')}</Heading>
+            {summary && !editingSummary && (
+              <Button
+                variant="ghost"
+                size="sm"
+                aria-expanded={!summaryCollapsed}
+                icon={
+                  summaryCollapsed ? (
+                    <ChevronDown className="h-3.5 w-3.5" />
+                  ) : (
+                    <ChevronUp className="h-3.5 w-3.5" />
+                  )
+                }
+                label={
+                  summaryCollapsed
+                    ? tr('Anzeigen', 'Expand')
+                    : tr('Einklappen', 'Collapse')
+                }
+                onClick={() => setSummaryCollapsed((v) => !v)}
+              />
+            )}
             {summary?.template_name &&
               summary.template_id &&
               summary.template_id !== 'default' &&
@@ -124,7 +170,7 @@ export function ProtocolSummarySection({
                 hasSegments &&
                 summaryTemplates.length > 0
               ) && (
-                <Token size="sm" color="blue" label={summary.template_name} />
+                <Token size="sm" color="gray" label={summary.template_name} />
               )}
           </HStack>
 
@@ -169,7 +215,13 @@ export function ProtocolSummarySection({
                         ? tr('Neu erstellen', 'Regenerate')
                         : tr('KI-Zusammenfassung', 'AI summary')
                     }
-                    onClick={onGenerateSummary}
+                    onClick={() => {
+                      if (summary) {
+                        setConfirmRegenerateOpen(true);
+                      } else {
+                        onGenerateSummary();
+                      }
+                    }}
                   />
                 </div>
               )}
@@ -189,12 +241,24 @@ export function ProtocolSummarySection({
         </HStack>
 
         {editingSummary ? (
+          <div
+            onKeyDown={(e) => {
+              if (e.key === 'Escape') {
+                e.stopPropagation();
+                onCancelEditSummary();
+              }
+            }}
+          >
           <VStack gap={3}>
             <VStack gap={1}>
-              <Text type="supporting" weight="semibold" color="secondary">
+              <label
+                htmlFor="summary-overview-textarea"
+                className="text-[13px] font-semibold text-[var(--color-text-secondary)]"
+              >
                 {tr('Überblick', 'Overview')}
-              </Text>
+              </label>
               <textarea
+                id="summary-overview-textarea"
                 rows={3}
                 dir="auto"
                 value={summaryDraft}
@@ -522,10 +586,12 @@ export function ProtocolSummarySection({
               />
             </HStack>
           </VStack>
+          </div>
         ) : summary ? (
+          summaryCollapsed ? null : (
           <VStack gap={3}>
             {summary.summary && (
-              <div dir="auto" className="max-w-[72ch] wl-break-anywhere">
+              <div dir="auto" className="max-w-[62ch] wl-break-anywhere">
                 <Text type="body" color="primary">
                   {summary.summary}
                 </Text>
@@ -547,30 +613,32 @@ export function ProtocolSummarySection({
                         key={idx}
                         gap={2}
                         vAlign="start"
-                        className="max-w-[72ch]"
+                        className="max-w-[62ch]"
                       >
                         <Check className="h-4 w-4 shrink-0 mt-0.5 wl-text-accent" />
-                        <Text type="supporting" color="primary">
-                          {dec.text}
-                          {citeLbl ? (
-                            <button
-                              type="button"
-                              className="wl-citation-chip"
-                              onClick={() =>
-                                onJumpToOffset(
-                                  dec.offset_seconds,
-                                  dec.timestamp
-                                )
-                              }
-                              title={tr(
-                                'Zur belegenden Stelle im Protokoll springen',
-                                'Jump to cited source in transcript'
-                              )}
-                            >
-                              {citeLbl}
-                            </button>
-                          ) : null}
-                        </Text>
+                        <div dir="auto" className="min-w-0 flex-1 wl-break-anywhere">
+                          <Text type="supporting" color="primary">
+                            {dec.text}
+                            {citeLbl ? (
+                              <button
+                                type="button"
+                                className="wl-citation-chip"
+                                onClick={() =>
+                                  onJumpToOffset(
+                                    dec.offset_seconds,
+                                    dec.timestamp
+                                  )
+                                }
+                                title={tr(
+                                  'Zur belegenden Stelle im Protokoll springen',
+                                  'Jump to cited source in transcript'
+                                )}
+                              >
+                                {citeLbl}
+                              </button>
+                            ) : null}
+                          </Text>
+                        </div>
                       </HStack>
                     );
                   })}
@@ -587,7 +655,7 @@ export function ProtocolSummarySection({
                 )}
                 <ul
                   dir="auto"
-                  className="m-0 list-disc pl-5 space-y-1.5 max-w-[72ch] text-[14px] leading-relaxed text-[var(--color-text-secondary)]"
+                  className="m-0 list-disc pl-5 space-y-1.5 max-w-[62ch] text-[14px] leading-relaxed text-[var(--color-text-secondary)] wl-break-anywhere"
                 >
                   {summary.topics.map((t, idx) => {
                     const citeLbl =
@@ -647,39 +715,41 @@ export function ProtocolSummarySection({
                         key={idx}
                         gap={2}
                         vAlign="start"
-                        className="max-w-[72ch]"
+                        className="max-w-[62ch]"
                       >
                         <CheckSquare className="h-4 w-4 shrink-0 mt-0.5 wl-text-accent" />
-                        <Text type="supporting" color="primary">
-                          <strong className="font-semibold">
-                            {item.owner}:
-                          </strong>{' '}
-                          {item.task}
-                          {item.due ? (
-                            <span className="text-[var(--color-text-secondary)]">
-                              {' '}
-                              ({item.due})
-                            </span>
-                          ) : null}
-                          {citeLbl ? (
-                            <button
-                              type="button"
-                              className="wl-citation-chip"
-                              onClick={() =>
-                                onJumpToOffset(
-                                  item.offset_seconds,
-                                  item.timestamp
-                                )
-                              }
-                              title={tr(
-                                'Zur belegenden Stelle im Protokoll springen',
-                                'Jump to cited source in transcript'
-                              )}
-                            >
-                              {citeLbl}
-                            </button>
-                          ) : null}
-                        </Text>
+                        <div dir="auto" className="min-w-0 flex-1 wl-break-anywhere">
+                          <Text type="supporting" color="primary">
+                            <strong className="font-semibold">
+                              {item.owner}:
+                            </strong>{' '}
+                            {item.task}
+                            {item.due ? (
+                              <span className="text-[var(--color-text-secondary)]">
+                                {' '}
+                                ({item.due})
+                              </span>
+                            ) : null}
+                            {citeLbl ? (
+                              <button
+                                type="button"
+                                className="wl-citation-chip"
+                                onClick={() =>
+                                  onJumpToOffset(
+                                    item.offset_seconds,
+                                    item.timestamp
+                                  )
+                                }
+                                title={tr(
+                                  'Zur belegenden Stelle im Protokoll springen',
+                                  'Jump to cited source in transcript'
+                                )}
+                              >
+                                {citeLbl}
+                              </button>
+                            ) : null}
+                          </Text>
+                        </div>
                       </HStack>
                     );
                   })}
@@ -687,12 +757,33 @@ export function ProtocolSummarySection({
               </VStack>
             )}
           </VStack>
+          )
         ) : (
           <Text type="supporting" color="secondary">
             {tr('Noch keine Zusammenfassung hinterlegt.', 'No summary added yet.')}
           </Text>
         )}
       </VStack>
+      <AlertDialog
+        isOpen={confirmRegenerateOpen}
+        onOpenChange={setConfirmRegenerateOpen}
+        title={tr(
+          'Zusammenfassung neu erstellen?',
+          'Regenerate summary?'
+        )}
+        description={tr(
+          'Die bestehende Zusammenfassung inklusive eventueller manueller Anpassungen an Entscheidungen, Themen und Aufgaben wird durch eine neu generierte Fassung ersetzt.',
+          'The existing summary, including any manual edits to decisions, topics, and action items, will be replaced with a newly generated version.'
+        )}
+        actionLabel={tr('Neu erstellen', 'Regenerate')}
+        cancelLabel={tr('Abbrechen', 'Cancel')}
+        actionVariant="destructive"
+        isActionLoading={generatingSummary}
+        onAction={() => {
+          setConfirmRegenerateOpen(false);
+          onGenerateSummary();
+        }}
+      />
     </section>
   );
 }

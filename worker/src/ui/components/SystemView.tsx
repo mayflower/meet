@@ -197,7 +197,9 @@ export function SystemView({
                       {activeJobs.length} / {instance.limits.maxActiveMeetings}
                     </span>
                   </MetadataListItem>
-                  <MetadataListItem label="ASR (GPU)">
+                  <MetadataListItem
+                    label={tr('Spracherkennung', 'Speech recognition')}
+                  >
                     {asrQueueLabel}
                   </MetadataListItem>
                   <MetadataListItem
@@ -367,6 +369,47 @@ export function SystemView({
                   </MetadataList>
                 </VStack>
               </div>
+
+              <VStack gap={2}>
+                <Heading level={2}>
+                  {tr(
+                    'Steuerung im Konferenz-Chat',
+                    'In-Call Chat Controls'
+                  )}
+                </Heading>
+                <Text type="supporting" color="secondary" className="max-w-[62ch]">
+                  {tr(
+                    'Alle Teilnehmenden können die Aufzeichnung direkt im Meeting-Chat steuern — ohne Anmeldung in Wortlaut.',
+                    'Any meeting participant can control capture directly via the conference chat without signing in.'
+                  )}
+                </Text>
+                <MetadataList columns="multi">
+                  <MetadataListItem label="no / nein / opt out">
+                    {tr(
+                      'Eigene Stimme und geteilte Folien sofort ausnehmen und verwerfen',
+                      'Immediately exclude and purge your own voice and shared slides'
+                    )}
+                  </MetadataListItem>
+                  <MetadataListItem label="#pause">
+                    {tr(
+                      'Aufzeichnung für den gesamten Raum pausieren (Off the Record)',
+                      'Pause capture for the entire room (Off the Record)'
+                    )}
+                  </MetadataListItem>
+                  <MetadataListItem label="#resume / #weiter">
+                    {tr(
+                      'Pausierte Aufzeichnung wieder fortsetzen',
+                      'Resume a paused recording'
+                    )}
+                  </MetadataListItem>
+                  <MetadataListItem label="#stop">
+                    {tr(
+                      'Zuhörer sofort aus der Besprechung verabschieden',
+                      'Have the assistant leave the meeting immediately'
+                    )}
+                  </MetadataListItem>
+                </MetadataList>
+              </VStack>
 
               {problemRecordings.length > 0 && (
                 <VStack gap={2}>

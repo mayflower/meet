@@ -93,6 +93,17 @@
   }
 }
 
+@layer components {
+  :root,
+  [data-astryx-theme] {
+    /* Crisp ≥1.3x heading hierarchy (28px / 21px / 16px) with calm semibold h3 */
+    --text-heading-1-size: 1.75rem;
+    --text-heading-2-size: 1.3125rem;
+    --text-heading-3-size: 1rem;
+    --text-heading-3-weight: 600;
+  }
+}
+
 .wl-page-container {
   width: 100%;
   max-width: 1040px;
@@ -113,8 +124,22 @@
 }
 
 .wl-focus-accent:focus {
-  outline: none;
   border-color: var(--wl-accent);
+}
+
+.wl-icon-hit {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 28px;
+  min-height: 28px;
+}
+
+@media (pointer: coarse) {
+  .wl-icon-hit {
+    min-width: 40px;
+    min-height: 40px;
+  }
 }
 
 .wl-brand-badge {
@@ -126,6 +151,11 @@
 .wl-warn-badge {
   background-color: var(--wl-warn-bg);
   color: var(--wl-warn-text);
+}
+
+.wl-audio-playing {
+  background-color: var(--wl-accent);
+  color: #ffffff;
 }
 
 @keyframes wlWavePulse {
@@ -310,7 +340,7 @@
 }
 
 .wl-row-actions {
-  opacity: 0;
+  opacity: 0.45;
   transition: opacity 150ms ease;
 }
 

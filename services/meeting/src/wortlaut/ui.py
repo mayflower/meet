@@ -215,7 +215,7 @@ _PRIVACY_STYLE_BLOCK = (
       margin: 0;
       font-size: 14px;
       color: var(--muted);
-      max-width: 72ch;
+      max-width: 58ch;
     }
     .priv-grid {
       display: grid;
@@ -252,7 +252,7 @@ _PRIVACY_STYLE_BLOCK = (
       display: flex;
       flex-direction: column;
       gap: 10px;
-      max-width: 72ch;
+      max-width: 58ch;
     }
     .priv-list strong, .priv-section p strong, .priv-callout p strong {
       color: var(--text);
@@ -285,7 +285,7 @@ _PRIVACY_STYLE_BLOCK = (
       margin: 0;
       font-size: 14px;
       color: var(--muted);
-      max-width: 72ch;
+      max-width: 58ch;
     }
     .priv-callout a {
       color: var(--amber);

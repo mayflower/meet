@@ -7,10 +7,10 @@ import {
   Edit3,
   LayoutTemplate,
   Plus,
-  RefreshCw,
   Sparkles,
   Trash2,
 } from 'lucide-react';
+import { AlertDialog } from '@astryxdesign/core/AlertDialog';
 import { Layout, LayoutContent, LayoutHeader } from '@astryxdesign/core/Layout';
 import { Heading } from '@astryxdesign/core/Heading';
 import { Text } from '@astryxdesign/core/Text';
@@ -74,7 +74,6 @@ export function TemplatesWorkspace({
   token,
   templates,
   recordings,
-  isLoading = false,
   loadError = null,
   onRefresh,
 }: TemplatesWorkspaceProps) {
@@ -86,7 +85,8 @@ export function TemplatesWorkspace({
   const [saving, setSaving] = useState(false);
   const saveLockRef = useRef(false);
   const [deletingId, setDeletingId] = useState<string | null>(null);
-  const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
+  const [confirmDeleteTpl, setConfirmDeleteTpl] =
+    useState<SummaryTemplateItem | null>(null);
   const deleteLockRef = useRef(false);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
@@ -120,6 +120,16 @@ export function TemplatesWorkspace({
     }
   }, [completedRecordings, previewRecId]);
 
+  useEffect(() => {
+    if (!draft) return;
+    const handleBeforeUnload = (e: BeforeUnloadEvent) => {
+      e.preventDefault();
+      e.returnValue = '';
+    };
+    window.addEventListener('beforeunload', handleBeforeUnload);
+    return () => window.removeEventListener('beforeunload', handleBeforeUnload);
+  }, [draft]);
+
   const builtinTemplates = useMemo(
     () => templates.filter((t) => t.is_builtin),
     [templates]
@@ -134,7 +144,7 @@ export function TemplatesWorkspace({
     setPreviewing(false);
     setError(null);
     setNotice(null);
-    setConfirmDeleteId(null);
+    setConfirmDeleteTpl(null);
     setPreviewResult(null);
     setDraft(emptyDraft());
     window.requestAnimationFrame(() =>
@@ -147,7 +157,7 @@ export function TemplatesWorkspace({
     setPreviewing(false);
     setError(null);
     setNotice(null);
-    setConfirmDeleteId(null);
+    setConfirmDeleteTpl(null);
     setPreviewResult(null);
     setDraft({
       editingId: null,
@@ -170,7 +180,7 @@ export function TemplatesWorkspace({
     setPreviewing(false);
     setError(null);
     setNotice(null);
-    setConfirmDeleteId(null);
+    setConfirmDeleteTpl(null);
     setPreviewResult(null);
     setDraft({
       editingId: tpl.id,
@@ -304,7 +314,7 @@ export function TemplatesWorkspace({
     if (deleteLockRef.current) return;
     deleteLockRef.current = true;
     setDeletingId(tpl.id);
-    setConfirmDeleteId(null);
+    setConfirmDeleteTpl(null);
     setError(null);
     setNotice(null);
     try {
@@ -360,7 +370,7 @@ export function TemplatesWorkspace({
               {tpl.auto_select && (
                 <Token
                   size="sm"
-                  color="blue"
+                  color="gray"
                   icon={<Sparkles className="h-3 w-3" />}
                   label={tr('Auto-Auswahl', 'Auto-select')}
                 />
@@ -394,50 +404,25 @@ export function TemplatesWorkspace({
                   icon={<Edit3 className="h-3.5 w-3.5" />}
                   onClick={() => openEditDraft(tpl)}
                 />
-                {confirmDeleteId === tpl.id ? (
-                  <HStack gap={1} vAlign="center">
-                    <div data-testid={`confirm-delete-template-btn-${tpl.slug}`}>
-                      <Button
-                        variant="primary"
-                        size="sm"
-                        isLoading={deletingId === tpl.id}
-                        label={tr('Wirklich löschen?', 'Confirm delete')}
-                        onClick={() => handleDeleteTemplate(tpl)}
-                      />
-                    </div>
-                    <Button
-                      variant="ghost"
-                      size="sm"
-                      label={tr('Abbrechen', 'Cancel')}
-                      onClick={() => setConfirmDeleteId(null)}
-                    />
-                  </HStack>
-                ) : (
-                  <IconButton
-                    variant="ghost"
-                    size="sm"
-                    isLoading={deletingId === tpl.id}
-                    label={tr('Löschen', 'Delete')}
-                    icon={<Trash2 className="h-3.5 w-3.5" />}
-                    onClick={() => setConfirmDeleteId(tpl.id)}
-                  />
-                )}
+                <IconButton
+                  variant="ghost"
+                  size="sm"
+                  isLoading={deletingId === tpl.id}
+                  label={tr('Löschen', 'Delete')}
+                  icon={<Trash2 className="h-3.5 w-3.5" />}
+                  onClick={() => setConfirmDeleteTpl(tpl)}
+                />
               </>
             )}
           </HStack>
         </HStack>
 
         {tpl.sections.length > 0 && (
-          <HStack gap={1.5} wrap="wrap">
-            {tpl.sections.map((sec, idx) => (
-              <Token
-                key={`${tpl.id}-sec-${idx}`}
-                size="sm"
-                color="gray"
-                label={`${idx + 1}. ${sec.title}`}
-              />
-            ))}
-          </HStack>
+          <Text type="supporting" color="secondary">
+            {tpl.sections
+              .map((sec, idx) => `${idx + 1}. ${sec.title}`)
+              .join(' · ')}
+          </Text>
         )}
 
         {!tpl.is_builtin && tpl.created_by_email && (
@@ -450,6 +435,7 @@ export function TemplatesWorkspace({
   );
 
   return (
+    <>
     <Layout
       height="fill"
       header={
@@ -462,25 +448,15 @@ export function TemplatesWorkspace({
                 </Heading>
                 <Token size="sm" color="gray" label={String(templates.length)} />
               </HStack>
-              <HStack gap={2} vAlign="center">
+              <div data-testid="new-template-btn">
                 <Button
-                  variant="ghost"
+                  variant="primary"
                   size="sm"
-                  isLoading={isLoading}
-                  icon={<RefreshCw className="h-3.5 w-3.5" />}
-                  label={tr('Aktualisieren', 'Refresh')}
-                  onClick={onRefresh}
+                  icon={<Plus className="h-3.5 w-3.5" />}
+                  label={tr('Neue Vorlage', 'New template')}
+                  onClick={openNewDraft}
                 />
-                <div data-testid="new-template-btn">
-                  <Button
-                    variant="primary"
-                    size="sm"
-                    icon={<Plus className="h-3.5 w-3.5" />}
-                    label={tr('Neue Vorlage', 'New template')}
-                    onClick={openNewDraft}
-                  />
-                </div>
-              </HStack>
+              </div>
             </HStack>
           </div>
         </LayoutHeader>
@@ -791,7 +767,7 @@ export function TemplatesWorkspace({
                                     <HStack gap={1.5} vAlign="center">
                                       <Token
                                         size="sm"
-                                        color="blue"
+                                        color="gray"
                                         label={tr('Vorschau', 'Preview')}
                                       />
                                       <Text
@@ -936,7 +912,13 @@ export function TemplatesWorkspace({
                     )}
                   />
                 ) : (
-                  <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
+                  <div
+                    className={
+                      customTemplates.length === 1
+                        ? 'grid grid-cols-1 gap-3'
+                        : 'grid grid-cols-1 gap-3 md:grid-cols-2'
+                    }
+                  >
                     {customTemplates.map(renderTemplateCard)}
                   </div>
                 )}
@@ -946,7 +928,13 @@ export function TemplatesWorkspace({
                 <Heading level={2}>
                   {tr('Standard-Vorlagen', 'Starter Templates')}
                 </Heading>
-                <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
+                <div
+                  className={
+                    builtinTemplates.length === 1
+                      ? 'grid grid-cols-1 gap-3'
+                      : 'grid grid-cols-1 gap-3 md:grid-cols-2'
+                  }
+                >
                   {builtinTemplates.map(renderTemplateCard)}
                 </div>
               </VStack>
@@ -955,5 +943,31 @@ export function TemplatesWorkspace({
         </LayoutContent>
       }
     />
+    <AlertDialog
+      isOpen={Boolean(confirmDeleteTpl)}
+      onOpenChange={(open) => {
+        if (!open) setConfirmDeleteTpl(null);
+      }}
+      title={tr('Vorlage dauerhaft löschen?', 'Permanently delete template?')}
+      description={
+        confirmDeleteTpl
+          ? tr(
+              `Möchten Sie die Vorlage „${confirmDeleteTpl.name}“ wirklich löschen? Bestehende Protokolle bleiben unverändert.`,
+              `Are you sure you want to permanently delete the template “${confirmDeleteTpl.name}”? Existing protocols remain unchanged.`
+            )
+          : ''
+      }
+      actionLabel={tr('Dauerhaft löschen', 'Delete permanently')}
+      cancelLabel={tr('Abbrechen', 'Cancel')}
+      actionVariant="destructive"
+      isActionLoading={Boolean(
+        confirmDeleteTpl && deletingId === confirmDeleteTpl.id
+      )}
+      onAction={() => {
+        if (!confirmDeleteTpl) return;
+        void handleDeleteTemplate(confirmDeleteTpl);
+      }}
+    />
+    </>
   );
 }

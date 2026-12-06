@@ -35,6 +35,40 @@ export interface MeetingStatusBannersProps {
   onOpenCalendar?: () => void;
 }
 
+const REASON_TITLES_DE: Record<string, string> = {
+  lobby_timeout: 'Zeitüberschreitung im Warteraum',
+  empty_room_timeout: 'Meeting ohne aktive Teilnehmende beendet',
+  removed: 'Aus dem Meeting entfernt',
+  join_button_missing: 'Beitritt im Konferenz-Client nicht möglich',
+  join_click_failed: 'Beitritt im Konferenz-Client fehlgeschlagen',
+  guest_name_missing: 'Gast-Beitritt nicht freigegeben',
+  guest_name_input_failed: 'Gastname konnte nicht eingetragen werden',
+  auth_session_missing: 'Anmeldung für diesen Anbieter erforderlich',
+  human_verification_required: 'Manuelle Sicherheitsprüfung erforderlich',
+  microphone_state_unconfirmed: 'Mikrofonstatus konnte nicht gesichert werden',
+  browser_bridge_rejected: 'Browser-Sitzung abgebrochen',
+  worker_failed: 'Aufnahme-Worker abgebrochen',
+  cancelled: 'Aufnahme gestoppt',
+  max_duration_reached: 'Maximale Aufnahmedauer erreicht',
+};
+
+const REASON_TITLES_EN: Record<string, string> = {
+  lobby_timeout: 'Waiting room timed out',
+  empty_room_timeout: 'Meeting ended with no active participants',
+  removed: 'Removed from meeting',
+  join_button_missing: 'Could not join conference room',
+  join_click_failed: 'Conference join failed',
+  guest_name_missing: 'Guest join is not enabled',
+  guest_name_input_failed: 'Could not enter guest name',
+  auth_session_missing: 'Provider sign-in required',
+  human_verification_required: 'Manual security verification required',
+  microphone_state_unconfirmed: 'Could not verify muted microphone state',
+  browser_bridge_rejected: 'Browser capture session rejected',
+  worker_failed: 'Capture worker interrupted',
+  cancelled: 'Recording stopped',
+  max_duration_reached: 'Maximum recording duration reached',
+};
+
 export function MeetingStatusBanners({
   recording,
   transcript,
@@ -55,8 +89,12 @@ export function MeetingStatusBanners({
   onReconnectCalendar,
   onOpenCalendar,
 }: MeetingStatusBannersProps) {
-  const { tr } = useI18n();
+  const { lang, tr } = useI18n();
   const live = recording.live_status;
+  const localizedReasonTitle = reason
+    ? (lang === 'en' ? REASON_TITLES_EN[reason] : REASON_TITLES_DE[reason]) ||
+      tr('Sitzungshinweis', 'Session notice')
+    : tr('Sitzungshinweis', 'Session notice');
 
   const reconnectProvider: 'google' | 'microsoft' | null =
     transcript.calendar_link_provider === 'google' ||
@@ -125,6 +163,8 @@ export function MeetingStatusBanners({
       {live?.is_active && recording.participation === 'capturing' && (
         <div
           id="live-status-banner"
+          role="status"
+          aria-live="polite"
           className={`${live.paused ? 'wl-lobby-card' : 'wl-live-card'} p-3.5`}
         >
           <HStack justify="between" vAlign="center" wrap="wrap" gap={3}>
@@ -190,10 +230,7 @@ export function MeetingStatusBanners({
           <Banner
             status="error"
             container="card"
-            title={tr(
-              `Sitzungshinweis (${reason})`,
-              `Session notice (${reason})`
-            )}
+            title={localizedReasonTitle}
             description={
               explanation ||
               tr(

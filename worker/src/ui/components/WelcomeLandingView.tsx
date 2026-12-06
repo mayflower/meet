@@ -19,7 +19,7 @@ import {
   AuthProviderIcon,
   formatAuthProviderLabel,
 } from './AuthGateDialog';
-import { LiveWaveform, ProviderBadge } from './ui/primitives';
+import { LiveWaveform, ProviderBadge, ProviderIcon } from './ui/primitives';
 
 export interface WelcomeLandingViewProps {
   healthy: boolean;
@@ -115,15 +115,6 @@ export function WelcomeLandingView({
         {/* Left column: Focal value proposition + Sign-in */}
         <VStack gap={5} className="lg:col-span-5">
           <VStack gap={2}>
-            <HStack gap={1.5} wrap="wrap">
-              {instance.providers.google_meet && (
-                <ProviderBadge provider="google_meet" />
-              )}
-              {instance.providers.teams && <ProviderBadge provider="teams" />}
-              {instance.providers.webex && <ProviderBadge provider="webex" />}
-              {instance.providers.zoom && <ProviderBadge provider="zoom" />}
-            </HStack>
-
             <Heading level={1}>
               {tr(
                 'Wortprotokolle auf eigener Infrastruktur',
@@ -136,6 +127,32 @@ export function WelcomeLandingView({
                 'Silent meeting participant with isolated pre-mix speaker attribution — zero cloud sharing and zero voiceprints.'
               )}
             </Text>
+            <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 pt-0.5 text-[13px] text-[var(--color-text-secondary)]">
+              {instance.providers.google_meet && (
+                <span className="inline-flex items-center gap-1.5">
+                  <ProviderIcon provider="google_meet" size={13} />
+                  <span>Google Meet</span>
+                </span>
+              )}
+              {instance.providers.teams && (
+                <span className="inline-flex items-center gap-1.5">
+                  <ProviderIcon provider="teams" size={13} />
+                  <span>Microsoft Teams</span>
+                </span>
+              )}
+              {instance.providers.webex && (
+                <span className="inline-flex items-center gap-1.5">
+                  <ProviderIcon provider="webex" size={13} />
+                  <span>Webex</span>
+                </span>
+              )}
+              {instance.providers.zoom && (
+                <span className="inline-flex items-center gap-1.5">
+                  <ProviderIcon provider="zoom" size={13} />
+                  <span>Zoom</span>
+                </span>
+              )}
+            </div>
           </VStack>
 
           <Card>
@@ -292,8 +309,8 @@ export function WelcomeLandingView({
             <HStack justify="between" vAlign="center" wrap="wrap" gap={2}>
               <Text type="supporting" color="secondary">
                 {tr(
-                  'Lokales Qwen3-ASR · Im Chat steuerbar („no“, „#pause“)',
-                  'Local Qwen3-ASR · In-call chat controls (“no”, “#pause”)'
+                  'Lokale Spracherkennung · Im Chat steuerbar („no“, „#pause“)',
+                  'Local speech recognition · In-call chat controls (“no”, “#pause”)'
                 )}
               </Text>
               <Text type="supporting" color="secondary" hasTabularNumbers>

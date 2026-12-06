@@ -72,6 +72,7 @@ export function KeyframeTimelineCard({
     <div
       ref={containerRef}
       id={`keyframe-${keyframe.id}`}
+      tabIndex={-1}
       className={`group wl-turn-row ${isCited ? 'wl-turn-cited' : ''}`}
     >
       <HStack gap={3} vAlign="start">
@@ -81,8 +82,9 @@ export function KeyframeTimelineCard({
             <HStack gap={2} vAlign="center" wrap="wrap">
               <button
                 type="button"
+                dir="auto"
                 onClick={onToggleFilter}
-                className={`font-semibold text-[14px] leading-snug cursor-pointer ${
+                className={`text-left font-semibold text-[14px] leading-snug cursor-pointer wl-break-anywhere ${
                   isActiveFilter
                     ? 'wl-text-accent'
                     : 'text-[var(--color-text-primary)] wl-hover-accent'
@@ -93,7 +95,7 @@ export function KeyframeTimelineCard({
               <Text type="supporting" color="secondary" hasTabularNumbers>
                 {timeLabel}
               </Text>
-              <Token size="sm" color="blue" label={badgeLabel} />
+              <Token size="sm" color="gray" label={badgeLabel} />
             </HStack>
 
             <HStack

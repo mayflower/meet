@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { Check, Copy, RefreshCw, Terminal, Trash2 } from 'lucide-react';
+import { AlertDialog } from '@astryxdesign/core/AlertDialog';
 import { Layout, LayoutContent, LayoutHeader } from '@astryxdesign/core/Layout';
 import { Heading } from '@astryxdesign/core/Heading';
 import { Text } from '@astryxdesign/core/Text';
@@ -47,6 +48,8 @@ export function McpWorkspace({
   const [snippetMode, setSnippetMode] = useState<SnippetMode>('claude');
   const [copied, setCopied] = useState(false);
   const [revokingId, setRevokingId] = useState<string | null>(null);
+  const [confirmRevokeGrant, setConfirmRevokeGrant] =
+    useState<McpGrantItem | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
   const mcpUrl =
@@ -133,12 +136,7 @@ export function McpWorkspace({
       renderCell: (row) => (
         <HStack gap={1} wrap="wrap">
           {(row.scopes || []).map((sc) => (
-            <Token
-              key={sc}
-              size="sm"
-              color={sc === 'mcp:write' ? 'blue' : 'green'}
-              label={sc}
-            />
+            <Token key={sc} size="sm" color="gray" label={sc} />
           ))}
         </HStack>
       ),
@@ -179,13 +177,14 @@ export function McpWorkspace({
               : tr('Widerrufen', 'Revoke')
           }
           isDisabled={revokingId === row.id}
-          onClick={() => handleRevoke(row.id)}
+          onClick={() => setConfirmRevokeGrant(row)}
         />
       ),
     },
   ];
 
   return (
+    <>
     <Layout
       height="fill"
       header={
@@ -353,7 +352,7 @@ export function McpWorkspace({
                                     : tr('Widerrufen', 'Revoke')
                                 }
                                 isDisabled={revokingId === row.id}
-                                onClick={() => handleRevoke(row.id)}
+                                onClick={() => setConfirmRevokeGrant(row)}
                               />
                             </HStack>
                             {(row.scopes || []).length > 0 && (
@@ -362,7 +361,7 @@ export function McpWorkspace({
                                   <Token
                                     key={sc}
                                     size="sm"
-                                    color={sc === 'mcp:write' ? 'blue' : 'green'}
+                                    color="gray"
                                     label={sc}
                                   />
                                 ))}
@@ -384,9 +383,45 @@ export function McpWorkspace({
                 )}
               </VStack>
             </VStack>
+            <span className="sr-only" aria-live="polite" aria-atomic="true">
+              {copied
+                ? tr(
+                    'MCP-Konfiguration in die Zwischenablage kopiert.',
+                    'MCP configuration copied to clipboard.'
+                  )
+                : ''}
+            </span>
           </div>
         </LayoutContent>
       }
     />
+    <AlertDialog
+      isOpen={Boolean(confirmRevokeGrant)}
+      onOpenChange={(open) => {
+        if (!open) setConfirmRevokeGrant(null);
+      }}
+      title={tr('MCP-Zugriff widerrufen?', 'Revoke MCP access?')}
+      description={
+        confirmRevokeGrant
+          ? tr(
+              `Der verbundene Client „${confirmRevokeGrant.client_name}“ verliert sofort den Zugriff auf Ihre Protokolle und muss sich bei Bedarf erneut anmelden.`,
+              `The connected client “${confirmRevokeGrant.client_name}” will immediately lose access to your protocols and must sign in again if needed.`
+            )
+          : ''
+      }
+      actionLabel={tr('Widerrufen', 'Revoke')}
+      cancelLabel={tr('Abbrechen', 'Cancel')}
+      actionVariant="destructive"
+      isActionLoading={Boolean(
+        confirmRevokeGrant && revokingId === confirmRevokeGrant.id
+      )}
+      onAction={() => {
+        if (!confirmRevokeGrant) return;
+        const targetId = confirmRevokeGrant.id;
+        setConfirmRevokeGrant(null);
+        void handleRevoke(targetId);
+      }}
+    />
+    </>
   );
 }
