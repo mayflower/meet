@@ -70,7 +70,7 @@
     "pause_body": "Напишете {kbd_pause} во чатот за веднаш да го паузирате снимањето на звук и екран (видео-плочката прикажува „OFF THE RECORD“ и податоците се отфрлаат во меморија) додека не се испрати {kbd_resume}.",
     "stop_label": "Запирање на целото снимање:",
     "stop_body": "Отстранете го {assistant_name_strong} од списокот со учесници или откажете/избришете ја снимката во {ui_link}.",
-    "ui_link_text": "meet Web-UI"
+    "ui_link_text": "Meet Web-UI"
   },
   "oauth": {
     "consent_title": "Овласти MCP пристап – {assistant_name}",
@@ -86,7 +86,7 @@
     "token_placeholder": "Залепете MEET_API_TOKEN (OIDC не е вклучен на оваа инстанца)",
     "allow_label": "Овласти клиент",
     "deny_label": "Откажи",
-    "revoke_hint": "Поврзаните MCP-клиенти можете да ги прегледате и отповикате во секое време во meet Web-UI под „MCP & AI клиенти“.",
+    "revoke_hint": "Поврзаните MCP-клиенти можете да ги прегледате и отповикате во секое време во Meet Web-UI под „MCP & AI клиенти“.",
     "invalid_token_error": "Неважечки API-клуч или токен на сесија.",
     "chooser_title": "Најава – {assistant_name}",
     "chooser_heading": "Најавете се за да го поврзете {client_name}",

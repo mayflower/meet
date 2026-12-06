@@ -70,7 +70,7 @@
     "pause_body": "Scrivi {kbd_pause} nella chat per sospendere subito l’acquisizione audio e schermo (il riquadro video mostra «OFF THE RECORD» e scarta i media in memoria) finché non viene inviato {kbd_resume}.",
     "stop_label": "Interrompere l’intera registrazione:",
     "stop_body": "Rimuovi {assistant_name_strong} dall’elenco dei partecipanti oppure annulla/elimina la registrazione in {ui_link}.",
-    "ui_link_text": "meet Web-UI"
+    "ui_link_text": "Meet Web-UI"
   },
   "oauth": {
     "consent_title": "Autorizza accesso MCP – {assistant_name}",

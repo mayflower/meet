@@ -63,10 +63,10 @@
   --tile-ink: #fafaf9;
   --tile-secondary: #b5b0ab;
   --tile-tertiary: #9c9691;
-  --tile-emerald: #2a7fd6;
-  --tile-emerald-ink: #5ab4ff;
-  --tile-emerald-bg: rgba(42, 127, 214, 0.18);
-  --tile-emerald-border: rgba(90, 180, 255, 0.44);
+  --tile-accent: #2a7fd6;
+  --tile-accent-ink: #5ab4ff;
+  --tile-accent-bg: rgba(42, 127, 214, 0.18);
+  --tile-accent-border: rgba(90, 180, 255, 0.44);
   --tile-amber: #fbbf24;
   --tile-amber-bg: rgba(245, 158, 11, 0.12);
   --tile-amber-border: rgba(245, 158, 11, 0.38);
@@ -301,13 +301,18 @@ pre,
 }
 
 .lang-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 34px;
+  min-height: 28px;
   border: none;
   background: transparent;
   color: var(--ink-secondary);
   font-family: var(--font-sans);
   font-size: 12px;
   font-weight: 600;
-  padding: 4px 9px;
+  padding: 4px 10px;
   border-radius: var(--radius-sm);
   cursor: pointer;
   transition: background-color 140ms ease, color 140ms ease;
@@ -474,7 +479,7 @@ pre,
   font-size: clamp(15.5px, 1.3vw, 17px);
   line-height: 1.62;
   color: var(--ink-secondary);
-  max-width: 680px;
+  max-width: 56ch;
   margin: 0 auto 26px;
 }
 
@@ -832,8 +837,10 @@ pre,
 .wl-citation-chip {
   display: inline-flex;
   align-items: center;
+  justify-content: center;
+  min-height: 26px;
   gap: 3px;
-  padding: 1px 8px;
+  padding: 3px 10px;
   border-radius: var(--radius-pill);
   border: 1px solid var(--border);
   background: var(--bg-ground);
@@ -1073,11 +1080,12 @@ pre,
   justify-content: space-between;
   gap: 10px;
   flex-wrap: wrap;
-  padding: 8px 12px;
-  margin: 6px 0;
-  border-radius: var(--radius-md);
+  padding: 9px 12px;
+  margin: 8px 0;
+  border-radius: 0;
   background: var(--wl-warn-bg);
-  border: 1px solid var(--wl-warn-border);
+  border-top: 1px solid var(--wl-warn-border);
+  border-bottom: 1px solid var(--wl-warn-border);
   color: var(--wl-warn-text);
   font-size: 12.5px;
   font-weight: 500;
@@ -1529,9 +1537,9 @@ pre,
   border-radius: var(--radius-pill);
   font-size: 12px;
   font-weight: 600;
-  background: var(--tile-emerald-bg);
-  color: var(--tile-emerald-ink);
-  border: 1px solid var(--tile-emerald-border);
+  background: var(--tile-accent-bg);
+  color: var(--tile-accent-ink);
+  border: 1px solid var(--tile-accent-border);
 }
 
 .horizon-tile.is-paused .ht-status-pill {
@@ -1604,7 +1612,7 @@ pre,
 
 .ht-speaker-sub {
   font-size: 12px;
-  color: var(--tile-emerald-ink);
+  color: var(--tile-accent-ink);
   margin-bottom: 16px;
 }
 
@@ -1618,7 +1626,7 @@ pre,
 .ht-line-seg {
   flex: 1;
   height: 1px;
-  background: var(--tile-emerald-border);
+  background: var(--tile-accent-border);
 }
 
 .ht-wave-11 {
@@ -1626,7 +1634,7 @@ pre,
   align-items: center;
   gap: 4px;
   height: 22px;
-  color: var(--tile-emerald-ink);
+  color: var(--tile-accent-ink);
 }
 
 .ht-wave-11 span {
@@ -1716,8 +1724,8 @@ pre,
   width: 24px;
   height: 24px;
   border-radius: 50%;
-  background: var(--tile-emerald-bg);
-  color: var(--tile-emerald-ink);
+  background: var(--tile-accent-bg);
+  color: var(--tile-accent-ink);
   font-size: 12px;
   font-weight: 600;
   display: inline-flex;
@@ -1880,6 +1888,7 @@ pre,
   background: var(--bg-surface);
   border: 1px solid var(--border);
   border-radius: var(--radius-lg);
+  padding: 6px 8px;
   overflow-x: auto;
 }
 
@@ -2001,8 +2010,8 @@ pre,
 }
 
 .copy-btn:hover {
-  border-color: var(--tile-emerald);
-  color: var(--tile-emerald-ink);
+  border-color: var(--tile-accent);
+  color: var(--tile-accent-ink);
 }
 
 .code-pane {
@@ -2082,8 +2091,15 @@ pre,
 .footer-links {
   display: flex;
   align-items: center;
-  gap: 20px;
+  gap: 16px;
   flex-wrap: wrap;
+}
+
+.footer-links a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 32px;
+  padding: 4px 2px;
 }
 
 .footer-links a:hover {
@@ -2194,7 +2210,12 @@ pre,
     font-size: 12.5px;
   }
   .lang-btn {
-    padding: 3px 7px;
+    min-width: 34px;
+    min-height: 30px;
+    padding: 4px 8px;
+  }
+  .footer-links a {
+    min-height: 40px;
   }
   .hero-section {
     padding: 40px 0 56px;

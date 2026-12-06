@@ -70,7 +70,7 @@
     "pause_body": "Gõ {kbd_pause} trong chat để tạm dừng ngay việc thu âm thanh và màn hình (ô video hiển thị “OFF THE RECORD” và bỏ dữ liệu trong bộ nhớ) cho tới khi gõ {kbd_resume}.",
     "stop_label": "Dừng toàn bộ bản ghi:",
     "stop_body": "Xóa {assistant_name_strong} khỏi danh sách người tham gia hoặc hủy/xóa bản ghi trong {ui_link}.",
-    "ui_link_text": "meet Web-UI"
+    "ui_link_text": "Meet Web-UI"
   },
   "oauth": {
     "consent_title": "Cấp quyền truy cập MCP – {assistant_name}",
@@ -86,7 +86,7 @@
     "token_placeholder": "Dán MEET_API_TOKEN (OIDC chưa bật trên hệ thống này)",
     "allow_label": "Cấp quyền ứng dụng",
     "deny_label": "Hủy",
-    "revoke_hint": "Bạn có thể xem và thu hồi các ứng dụng MCP đã kết nối bất cứ lúc nào trong meet Web-UI tại mục “MCP & AI Clients”.",
+    "revoke_hint": "Bạn có thể xem và thu hồi các ứng dụng MCP đã kết nối bất cứ lúc nào trong Meet Web-UI tại mục “MCP & AI Clients”.",
     "invalid_token_error": "Khóa API hoặc token phiên không hợp lệ.",
     "chooser_title": "Đăng nhập – {assistant_name}",
     "chooser_heading": "Đăng nhập để kết nối {client_name}",

@@ -70,7 +70,7 @@
     "pause_body": "Ses ve ekran kaydını hemen duraklatmak için sohbete {kbd_pause} yazın (video karesi «OFF THE RECORD» gösterir ve medya bellekte atılır), devam etmek için {kbd_resume} yazın.",
     "stop_label": "Tüm kaydı durdurma:",
     "stop_body": "{assistant_name_strong} asistanını katılımcı listesinden çıkarın veya {ui_link} üzerinden kaydı durdurup silin.",
-    "ui_link_text": "meet Web-UI"
+    "ui_link_text": "Meet Web-UI"
   },
   "oauth": {
     "consent_title": "MCP Erişimini Yetkilendir – {assistant_name}",
@@ -86,7 +86,7 @@
     "token_placeholder": "MEET_API_TOKEN yapıştırın (Bu örnekte OIDC etkin değil)",
     "allow_label": "İstemciyi yetkilendir",
     "deny_label": "İptal",
-    "revoke_hint": "Bağlı MCP istemcilerini istediğiniz zaman meet Web-UI’daki «MCP & AI İstemcileri» bölümünden inceleyip iptal edebilirsiniz.",
+    "revoke_hint": "Bağlı MCP istemcilerini istediğiniz zaman Meet Web-UI’daki «MCP & AI İstemcileri» bölümünden inceleyip iptal edebilirsiniz.",
     "invalid_token_error": "Geçersiz API anahtarı veya oturum tokenı.",
     "chooser_title": "Giriş yap – {assistant_name}",
     "chooser_heading": "{client_name} bağlantısı için giriş yapın",

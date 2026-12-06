@@ -70,9 +70,9 @@ STONE_THEME_VARS_CSS = """    :root {
       --accent: light-dark(#205ea5, #2a7fd6);
       --accent-fg: light-dark(#ffffff, #ffffff);
       --accent-hover: light-dark(#1b4183, #5ab4ff);
-      --emerald-ink: light-dark(#1b4183, #5ab4ff);
-      --emerald-bg: light-dark(rgba(32, 94, 165, 0.09), rgba(90, 180, 255, 0.14));
-      --emerald-border: light-dark(rgba(32, 94, 165, 0.28), rgba(90, 180, 255, 0.34));
+      --meet-accent-ink: light-dark(#1b4183, #5ab4ff);
+      --meet-accent-bg: light-dark(rgba(32, 94, 165, 0.09), rgba(90, 180, 255, 0.14));
+      --meet-accent-border: light-dark(rgba(32, 94, 165, 0.28), rgba(90, 180, 255, 0.34));
       --amber: light-dark(#92400e, #fbbf24);
       --amber-bg: light-dark(#fffbeb, rgba(245, 158, 11, 0.09));
       --amber-border: light-dark(#fde68a, rgba(245, 158, 11, 0.34));
@@ -161,9 +161,9 @@ _PRIVACY_STYLE_BLOCK = (
       border-radius: 999px;
       font-size: 11.5px;
       font-weight: 600;
-      color: var(--emerald-ink);
-      background: var(--emerald-bg);
-      border: 1px solid var(--emerald-border);
+      color: var(--meet-accent-ink);
+      background: var(--meet-accent-bg);
+      border: 1px solid var(--meet-accent-border);
     }
     .priv-btn {
       display: inline-flex;

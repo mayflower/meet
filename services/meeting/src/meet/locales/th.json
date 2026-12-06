@@ -70,7 +70,7 @@
     "pause_body": "พิมพ์ {kbd_pause} ในแชตเพื่อหยุดบันทึกเสียงและหน้าจอทันที (ช่องวิดีโอจะแสดง “OFF THE RECORD” และทิ้งข้อมูลในหน่วยความจำ) จนกว่าจะส่ง {kbd_resume}",
     "stop_label": "หยุดการบันทึกทั้งหมด:",
     "stop_body": "นำ {assistant_name_strong} ออกจากรายชื่อผู้เข้าร่วม หรือยกเลิก/ลบการบันทึกใน {ui_link}",
-    "ui_link_text": "meet Web-UI"
+    "ui_link_text": "Meet Web-UI"
   },
   "oauth": {
     "consent_title": "อนุญาตการเข้าถึง MCP – {assistant_name}",
@@ -86,7 +86,7 @@
     "token_placeholder": "วาง MEET_API_TOKEN (อินสแตนซ์นี้ไม่ได้เปิดใช้ OIDC)",
     "allow_label": "อนุญาตไคลเอนต์",
     "deny_label": "ยกเลิก",
-    "revoke_hint": "คุณสามารถตรวจสอบและเพิกถอนไคลเอนต์ MCP ที่เชื่อมต่อได้ตลอดเวลาใน meet Web-UI ที่ “MCP & AI Clients”",
+    "revoke_hint": "คุณสามารถตรวจสอบและเพิกถอนไคลเอนต์ MCP ที่เชื่อมต่อได้ตลอดเวลาใน Meet Web-UI ที่ “MCP & AI Clients”",
     "invalid_token_error": "คีย์ API หรือโทเค็นเซสชันไม่ถูกต้อง",
     "chooser_title": "ลงชื่อเข้าใช้ – {assistant_name}",
     "chooser_heading": "ลงชื่อเข้าใช้เพื่อเชื่อมต่อ {client_name}",

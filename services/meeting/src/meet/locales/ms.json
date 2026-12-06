@@ -70,7 +70,7 @@
     "pause_body": "Taip {kbd_pause} dalam sembang mesyuarat untuk menjeda rakaman audio dan skrin serta-merta (jubin video memaparkan \"OFF THE RECORD\" dan media dibuang dalam memori) sehingga {kbd_resume} dihantar.",
     "stop_label": "Hentikan keseluruhan rakaman:",
     "stop_body": "Keluarkan {assistant_name_strong} daripada senarai peserta atau batal/padam rakaman dalam {ui_link}.",
-    "ui_link_text": "meet Web-UI"
+    "ui_link_text": "Meet Web-UI"
   },
   "oauth": {
     "consent_title": "Benarkan Akses MCP – {assistant_name}",
@@ -86,7 +86,7 @@
     "token_placeholder": "Tampal MEET_API_TOKEN (OIDC tidak diaktifkan pada instans ini)",
     "allow_label": "Benarkan klien",
     "deny_label": "Batal",
-    "revoke_hint": "Anda boleh menyemak dan membatalkan klien MCP yang bersambung pada bila-bila masa dalam meet Web-UI di bawah “Klien MCP & AI”.",
+    "revoke_hint": "Anda boleh menyemak dan membatalkan klien MCP yang bersambung pada bila-bila masa dalam Meet Web-UI di bawah “Klien MCP & AI”.",
     "invalid_token_error": "Kunci API atau token sesi tidak sah.",
     "chooser_title": "Log masuk – {assistant_name}",
     "chooser_heading": "Log masuk untuk menyambungkan {client_name}",

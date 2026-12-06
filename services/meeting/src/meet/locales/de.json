@@ -70,7 +70,7 @@
     "pause_body": "Mit {kbd_pause} im Konferenz-Chat pausieren Sie die Audio- und Bildschirmerfassung sofort (Anzeige „OFF THE RECORD“ auf der Videokachel; verworfene Daten werden nicht gespeichert), bis {kbd_resume} oder {kbd_weiter} geschrieben wird.",
     "stop_label": "Gesamte Aufzeichnung beenden:",
     "stop_body": "Der Bot {assistant_name_strong} kann jederzeit direkt über die Teilnehmerliste von Google Meet, Microsoft Teams, Zoom oder Cisco Webex aus dem Raum entfernt oder durch die einladende Person in der {ui_link} gestoppt und gelöscht werden.",
-    "ui_link_text": "meet Web-UI"
+    "ui_link_text": "Meet Web-UI"
   },
   "oauth": {
     "consent_title": "MCP-Zugriff autorisieren – {assistant_name}",
@@ -86,7 +86,7 @@
     "token_placeholder": "MEET_API_TOKEN eingeben (OIDC ist auf dieser Instanz nicht aktiviert)",
     "allow_label": "Zugriff erlauben",
     "deny_label": "Abbrechen",
-    "revoke_hint": "Verbundene MCP-Clients können jederzeit in der meet Web-UI unter „MCP & KI-Clients“ eingesehen und widerrufen werden.",
+    "revoke_hint": "Verbundene MCP-Clients können jederzeit in der Meet Web-UI unter „MCP & KI-Clients“ eingesehen und widerrufen werden.",
     "invalid_token_error": "Ungültiger API-Schlüssel oder Sitzungs-Token.",
     "chooser_title": "Anmelden – {assistant_name}",
     "chooser_heading": "Anmelden, um {client_name} zu verbinden",

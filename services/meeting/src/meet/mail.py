@@ -151,7 +151,7 @@ _EMAIL_HEAD_STYLE = (
     "   color: #fafaf9 !important; }"
     " .wl-track { background-color: #23252f !important; }"
     " .wl-bar { background-color: #2a7fd6 !important; }"
-    " .wl-emerald-text { color: #5ab4ff !important; }"
+    " .wl-accent-text { color: #5ab4ff !important; }"
     " .wl-cta { background-color: #2a7fd6 !important; color: #ffffff !important; }"
     " .wl-warn { background-color: #451a03 !important;"
     "   border-color: #b45309 !important; color: #fbbf24 !important; }"
@@ -503,7 +503,7 @@ def _render_html_summary_section(
         ]
         summary_parts.append(
             "<div style='margin-top:10px;margin-bottom:12px;'>"
-            "<div class='wl-emerald-text' style='font-size:13px;font-weight:600;"
+            "<div class='wl-accent-text' style='font-size:13px;font-weight:600;"
             f"color:#1b4183;margin-bottom:6px;'>{escape(i18n_t(lang, 'mail.decisions_heading'))}"
             "</div>"
             f"<ul style='margin:0;padding-inline-start:18px;'>{''.join(dec_rows)}</ul></div>"
@@ -556,7 +556,7 @@ def _render_html_summary_section(
     summary_parts.append(
         "<div class='wl-rule-soft' style='margin-top:14px;padding-top:12px;"
         "border-top:1px solid #e7e5e4;'>"
-        "<div class='wl-emerald-text' style='font-size:13px;font-weight:600;"
+        "<div class='wl-accent-text' style='font-size:13px;font-weight:600;"
         f"color:#1b4183;margin-bottom:6px;'>{escape(i18n_t(lang, 'mail.todo_heading'))}</div>"
         f"{action_items_html}</div>"
     )

@@ -30,10 +30,25 @@ export default defineConfig({
             {
               name: 'vendor-react',
               test: /node_modules\/(react|react-dom|scheduler|@tanstack\/react-query)\//,
+              priority: 25,
+            },
+            {
+              name: 'vendor-astryx-table',
+              test: /node_modules\/@astryxdesign\/core\/dist\/Table\//,
+              priority: 22,
+            },
+            {
+              name: 'vendor-astryx-overlays',
+              test: /node_modules\/@astryxdesign\/core\/dist\/(Dialog|AlertDialog|CommandPalette|DropdownMenu|MoreMenu|Selector|Typeahead|Popover|Modal|Menu|ListBox|Tooltip|Overlay)\//,
               priority: 20,
             },
             {
-              name: 'vendor-astryx',
+              name: 'vendor-astryx-forms',
+              test: /node_modules\/@astryxdesign\/core\/dist\/(TextInput|TextArea|Switch|FormLayout|SegmentedControl|CodeBlock|Collapsible|MetadataList)\//,
+              priority: 18,
+            },
+            {
+              name: 'vendor-astryx-core',
               test: /node_modules\/@astryxdesign\//,
               priority: 15,
             },

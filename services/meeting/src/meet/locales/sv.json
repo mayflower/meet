@@ -70,7 +70,7 @@
     "pause_body": "Skriv {kbd_pause} i möteschatten för att omedelbart pausa ljud- och skärminspelning (videorutan visar ”OFF THE RECORD” och media kasseras i minnet) tills {kbd_resume} skickas.",
     "stop_label": "Stoppa hela inspelningen:",
     "stop_body": "Ta bort {assistant_name_strong} från deltagarlistan eller avbryt/radera inspelningen i {ui_link}.",
-    "ui_link_text": "meet Web-UI"
+    "ui_link_text": "Meet Web-UI"
   },
   "oauth": {
     "consent_title": "Godkänn MCP-åtkomst – {assistant_name}",
@@ -86,7 +86,7 @@
     "token_placeholder": "Klistra in MEET_API_TOKEN (OIDC är inte aktiverat på denna instans)",
     "allow_label": "Godkänn klient",
     "deny_label": "Avbryt",
-    "revoke_hint": "Du kan när som helst granska och återkalla anslutna MCP-klienter i meet Web-UI under ”MCP & AI-klienter”.",
+    "revoke_hint": "Du kan när som helst granska och återkalla anslutna MCP-klienter i Meet Web-UI under ”MCP & AI-klienter”.",
     "invalid_token_error": "Ogiltig API-nyckel eller sessionstoken.",
     "chooser_title": "Logga in – {assistant_name}",
     "chooser_heading": "Logga in för att ansluta {client_name}",

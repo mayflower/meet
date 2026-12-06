@@ -388,7 +388,7 @@ export function RecordingSidebar({
                 e.stopPropagation();
                 onSelectRecording(row.id);
               }}
-              className="text-start font-semibold text-[14px] text-[var(--color-text-primary)] wl-hover-accent wl-break-anywhere cursor-pointer transition-colors"
+              className="inline-flex min-h-[32px] max-sm:min-h-[44px] items-center py-1 -my-1 text-start font-semibold text-[14px] text-[var(--color-text-primary)] wl-hover-accent wl-break-anywhere cursor-pointer transition-colors"
             >
               {formatRecordingTitle(row)}
             </button>
