@@ -70,7 +70,7 @@
     "pause_body": "I-type ang {kbd_pause} sa meeting chat upang agad na i-pause ang audio at screen capture (ipapakita sa video tile ang \"OFF THE RECORD\" at itatapon sa memory ang media) hanggang sa ipadala ang {kbd_resume}.",
     "stop_label": "Ihinto ang buong recording:",
     "stop_body": "Alisin si {assistant_name_strong} sa listahan ng mga kalahok o ikansela/burahin ang recording sa {ui_link}.",
-    "ui_link_text": "Meet Web-UI"
+    "ui_link_text": "mAIstack meet Web-UI"
   },
   "oauth": {
     "consent_title": "Pahintulutan ang MCP Access – {assistant_name}",
@@ -86,7 +86,7 @@
     "token_placeholder": "I-paste ang MEET_API_TOKEN (hindi naka-enable ang OIDC sa instance na ito)",
     "allow_label": "Pahintulutan ang client",
     "deny_label": "Kanselahin",
-    "revoke_hint": "Maaari mong suriin at bawiin ang mga nakakonektang MCP client anumang oras sa Meet Web-UI sa ilalim ng “MCP & AI Clients”.",
+    "revoke_hint": "Maaari mong suriin at bawiin ang mga nakakonektang MCP client anumang oras sa mAIstack meet Web-UI sa ilalim ng “MCP & AI Clients”.",
     "invalid_token_error": "Hindi wastong API key o session token.",
     "chooser_title": "Mag-sign in – {assistant_name}",
     "chooser_heading": "Mag-sign in upang ikonekta ang {client_name}",

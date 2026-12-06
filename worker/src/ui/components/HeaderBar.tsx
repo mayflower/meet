@@ -184,7 +184,10 @@ export function ReaderTopBar({
               onReturnToAccount();
             }
           }}
-          title={tr('Zur Meet-Übersicht', 'Go to Meet overview')}
+          title={tr(
+            'Zur mAIstack meet-Übersicht',
+            'Go to mAIstack meet overview'
+          )}
           className="group flex items-center gap-2 rounded-lg px-1.5 py-1 no-underline transition-colors hover:bg-[var(--color-background-muted)]"
         >
           <span className="flex h-7 w-7 items-center justify-center rounded-lg wl-brand-badge">
@@ -192,7 +195,7 @@ export function ReaderTopBar({
           </span>
           <HStack gap={1.5} vAlign="center">
             <Text type="body" weight="bold">
-              Meet
+              mAIstack meet
             </Text>
             <span id="health-dot" className="inline-flex items-center gap-1">
               <StatusDot
@@ -326,7 +329,7 @@ export function HeaderBar({
                 <MeetMark size={24} />
               </span>
             }
-            heading="Meet"
+            heading="mAIstack meet"
             headingHref="#view=meetings"
             headerEndContent={
               <span id="health-dot" className="inline-flex items-center gap-1">

@@ -70,7 +70,7 @@
     "pause_body": "Escreva {kbd_pause} no chat para pausar de imediato a captura de áudio e ecrã (o mosaico apresenta «OFF THE RECORD» e descarta os dados em memória) até ser enviado {kbd_resume}.",
     "stop_label": "Parar toda a gravação:",
     "stop_body": "Remova {assistant_name_strong} da lista de participantes ou cancele/elimine a gravação em {ui_link}.",
-    "ui_link_text": "Meet Web-UI"
+    "ui_link_text": "mAIstack meet Web-UI"
   },
   "oauth": {
     "consent_title": "Autorizar acesso MCP – {assistant_name}",

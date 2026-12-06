@@ -873,7 +873,7 @@ def _build_completed_bodies(
         "<tr><td valign='middle'>"
         f"{_EMAIL_BRAND_MARK_HTML}"
         "<span class='wl-ink' style='font-size:14px;font-weight:700;color:#1c1917;"
-        "vertical-align:middle;letter-spacing:-0.01em;'>Meet</span>"
+        "vertical-align:middle;letter-spacing:-0.01em;'>mAIstack meet</span>"
         f"</td><td align='{end_align}' valign='middle'>"
         "<span class='wl-pill' style='display:inline-block;font-size:13px;font-weight:600;"
         "background:#fafaf9;border:1px solid #e7e5e4;color:#57534e;"
@@ -901,7 +901,7 @@ def _build_completed_bodies(
     return plain_body, html_body
 
 
-DEFAULT_SMTP_FROM_NAME = "Meet Robot"
+DEFAULT_SMTP_FROM_NAME = "mAIstack meet Robot"
 
 
 def format_sender_header(raw_from: str) -> str:

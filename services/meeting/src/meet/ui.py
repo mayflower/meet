@@ -348,7 +348,7 @@ UI_HTML = """<!DOCTYPE html>
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Meet – Meeting-Transkription</title>
+  <title>mAIstack meet – Meeting-Transkription</title>
   <link rel="icon" type="image/svg+xml" href="__FAVICON_DATA_URI__">
   <link rel="stylesheet" href="/sdk/ui/v/__ASSET_VERSION__/app.css">
 </head>
@@ -400,7 +400,7 @@ def _build_instance_info() -> dict:
         s = get_settings()
     except Exception:
         return {
-            "assistantName": "Meet",
+            "assistantName": "mAIstack meet",
             "defaultLocale": "de",
             "botEmail": None,
             "providers": {
@@ -455,7 +455,7 @@ def _build_instance_info() -> dict:
         bot_email = s.imap_username
 
     return {
-        "assistantName": s.assistant_name or "Meet",
+        "assistantName": s.assistant_name or "mAIstack meet",
         "defaultLocale": s.default_locale,
         "botEmail": bot_email,
         "providers": {
@@ -538,7 +538,7 @@ def _priv_esc(lang: str, key: str, **kwargs) -> str:
 def render_privacy(lang: str | None = None, *, accept_language: str | None = None) -> str:
     try:
         s = get_settings()
-        assistant_name = s.assistant_name or "Meet"
+        assistant_name = s.assistant_name or "mAIstack meet"
         audio_hours = s.audio_retention_hours
         transcript_days = s.transcript_retention_days
         enable_keyframes = bool(s.enable_keyframes)
@@ -548,7 +548,7 @@ def render_privacy(lang: str | None = None, *, accept_language: str | None = Non
         raw_asr_backend = (s.asr_backend or "").strip().lower()
         default_locale = normalize_ui_locale(s.default_locale)
     except Exception:
-        assistant_name = "Meet"
+        assistant_name = "mAIstack meet"
         audio_hours = 24
         transcript_days = 30
         enable_keyframes = True
@@ -681,7 +681,7 @@ def render_privacy(lang: str | None = None, *, accept_language: str | None = Non
   <nav class="priv-topbar" aria-label="Meet">
     <div class="priv-topbar-inner">
       <div style="display: flex; align-items: center; gap: 10px; flex-wrap: wrap;">
-        <a href="/ui" class="priv-brand">{_BRAND_MARK_SVG}<span>Meet</span></a>
+        <a href="/ui" class="priv-brand">{_BRAND_MARK_SVG}<span>mAIstack meet</span></a>
         <span class="priv-pill">{ai_pill}</span>
       </div>
       <div style="display: flex; align-items: center; gap: 8px;">

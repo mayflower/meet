@@ -96,7 +96,7 @@ export function getFailureReasons(lang?: UiLang): Record<string, string> {
 export function getInstanceInfo(): InstanceInfo {
   return (
     window.__MEET_BOOT__?.instance || {
-      assistantName: 'Meet',
+      assistantName: 'mAIstack meet',
       botEmail: null,
       providers: {
         google_meet: true,

@@ -70,7 +70,7 @@
     "pause_body": "Type {kbd_pause} in the meeting chat to immediately pause audio and screen capture (the bot's video tile switches to \"OFF THE RECORD\" and drops media in memory) until {kbd_resume} is sent.",
     "stop_label": "Stop the entire recording:",
     "stop_body": "Remove {assistant_name_strong} from the call roster or cancel/delete the recording in the {ui_link}.",
-    "ui_link_text": "Meet Web-UI"
+    "ui_link_text": "mAIstack meet Web-UI"
   },
   "oauth": {
     "consent_title": "Authorize MCP Access – {assistant_name}",
@@ -86,7 +86,7 @@
     "token_placeholder": "Paste MEET_API_TOKEN (OIDC is not enabled on this instance)",
     "allow_label": "Authorize client",
     "deny_label": "Cancel",
-    "revoke_hint": "You can review and revoke connected MCP clients at any time in the Meet Web-UI under “MCP & AI Clients”.",
+    "revoke_hint": "You can review and revoke connected MCP clients at any time in the mAIstack meet Web-UI under “MCP & AI Clients”.",
     "invalid_token_error": "Invalid API key or session token.",
     "chooser_title": "Sign in – {assistant_name}",
     "chooser_heading": "Sign in to connect {client_name}",

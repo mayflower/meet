@@ -70,7 +70,7 @@
     "pause_body": "Írja be a {kbd_pause} parancsot a chatbe a hang- és képernyőrögzítés azonnali szüneteltetéséhez (a videócsempe „OFF THE RECORD” feliratot mutat, a memóriaadatok eldobásra kerülnek), amíg a {kbd_resume} parancs meg nem érkezik.",
     "stop_label": "A teljes felvétel leállítása:",
     "stop_body": "Távolítsa el a(z) {assistant_name_strong} botot a résztvevők listájáról, vagy állítsa le/törölje a felvételt a {ui_link} felületen.",
-    "ui_link_text": "Meet Web-UI"
+    "ui_link_text": "mAIstack meet Web-UI"
   },
   "oauth": {
     "consent_title": "MCP-hozzáférés engedélyezése – {assistant_name}",
@@ -86,7 +86,7 @@
     "token_placeholder": "Illessze be a MEET_API_TOKEN értékét (az OIDC nincs engedélyezve ezen a példányon)",
     "allow_label": "Kliens engedélyezése",
     "deny_label": "Mégse",
-    "revoke_hint": "A csatlakoztatott MCP-klienseket bármikor megtekintheti és visszavonhatja a Meet Web-UI „MCP és AI kliensek” részében.",
+    "revoke_hint": "A csatlakoztatott MCP-klienseket bármikor megtekintheti és visszavonhatja a mAIstack meet Web-UI „MCP és AI kliensek” részében.",
     "invalid_token_error": "Érvénytelen API-kulcs vagy munkamenet-token.",
     "chooser_title": "Bejelentkezés – {assistant_name}",
     "chooser_heading": "Jelentkezzen be a(z) {client_name} csatlakoztatásához",

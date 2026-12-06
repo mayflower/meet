@@ -70,7 +70,7 @@
     "pause_body": "Γράψτε {kbd_pause} στη συνομιλία για άμεση παύση καταγραφής ήχου και οθόνης (το πλακίδιο βίντεο δείχνει «OFF THE RECORD» και τα δεδομένα απορρίπτονται στη μνήμη) μέχρι να σταλεί {kbd_resume}.",
     "stop_label": "Διακοπή ολόκληρης της καταγραφής:",
     "stop_body": "Αφαιρέστε το {assistant_name_strong} από τη λίστα συμμετεχόντων ή ακυρώστε/διαγράψτε την καταγραφή στο {ui_link}.",
-    "ui_link_text": "Meet Web-UI"
+    "ui_link_text": "mAIstack meet Web-UI"
   },
   "oauth": {
     "consent_title": "Εξουσιοδότηση πρόσβασης MCP – {assistant_name}",
@@ -86,7 +86,7 @@
     "token_placeholder": "Επικολλήστε το MEET_API_TOKEN (το OIDC δεν είναι ενεργό σε αυτή την εγκατάσταση)",
     "allow_label": "Εξουσιοδότηση πελάτη",
     "deny_label": "Ακύρωση",
-    "revoke_hint": "Μπορείτε να ελέγξετε και να ανακαλέσετε συνδεδεμένους πελάτες MCP ανά πάσα στιγμή στο Meet Web-UI στην ενότητα «Πελάτες MCP & AI».",
+    "revoke_hint": "Μπορείτε να ελέγξετε και να ανακαλέσετε συνδεδεμένους πελάτες MCP ανά πάσα στιγμή στο mAIstack meet Web-UI στην ενότητα «Πελάτες MCP & AI».",
     "invalid_token_error": "Μη έγκυρο κλειδί API ή token συνεδρίας.",
     "chooser_title": "Σύνδεση – {assistant_name}",
     "chooser_heading": "Συνδεθείτε για να συνδέσετε το {client_name}",

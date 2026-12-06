@@ -153,7 +153,11 @@ def test_meet_bootstrap_uses_browser_configuration_without_webex(client, monkeyp
     result = response.json()
     assert result["provider"] == "google_meet"
     assert result["meeting_url"] == MEET
-    assert result["meet"] == {"display_name": "Meet", "locale": "de-DE", "auth_mode": "guest"}
+    assert result["meet"] == {
+        "display_name": "mAIstack meet",
+        "locale": "de-DE",
+        "auth_mode": "guest",
+    }
     assert "guest" not in result and "sdk_page_url" not in result
     monkeypatch.setenv("MEET_ENABLE_GOOGLE_MEET", "false")
     get_settings.cache_clear()
@@ -254,7 +258,7 @@ def test_webex_browser_bootstrap_does_not_issue_sdk_credentials(client, monkeypa
     assert response.headers["Cache-Control"] == "no-store"
     result = response.json()
     assert result["provider"] == "webex"
-    assert result["webex_browser"] == {"display_name": "Meet"}
+    assert result["webex_browser"] == {"display_name": "mAIstack meet"}
     assert "guest" not in result and "sdk_page_url" not in result
 
 
@@ -304,7 +308,7 @@ def test_teams_bootstrap_is_independent_and_preserves_passcode(client, database,
     data = response.json()
     assert data["provider"] == "teams"
     assert data["meeting_url"] == url
-    assert data["teams"] == {"display_name": "Meet", "locale": "en-US"}
+    assert data["teams"] == {"display_name": "mAIstack meet", "locale": "en-US"}
     assert "guest" not in data and "sdk_page_url" not in data and "meet" not in data
     monkeypatch.setenv("MEET_ENABLE_TEAMS", "false")
     get_settings.cache_clear()
@@ -405,7 +409,11 @@ def test_zoom_bootstrap_and_calendar_invite(client, database, monkeypatch):
     data = response.json()
     assert data["provider"] == "zoom"
     assert data["meeting_url"] == expected_url
-    assert data["zoom"] == {"display_name": "Meet", "locale": "en-US", "auth_mode": "guest"}
+    assert data["zoom"] == {
+        "display_name": "mAIstack meet",
+        "locale": "en-US",
+        "auth_mode": "guest",
+    }
     assert "guest" not in data and "sdk_page_url" not in data and "meet" not in data
     monkeypatch.setenv("MEET_ENABLE_ZOOM", "false")
     get_settings.cache_clear()

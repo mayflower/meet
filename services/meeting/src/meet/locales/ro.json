@@ -70,7 +70,7 @@
     "pause_body": "Scrieți {kbd_pause} în chat pentru a suspenda imediat captarea audio și de ecran (caseta video afișează „OFF THE RECORD”, iar datele sunt eliminate din memorie) până la trimiterea {kbd_resume}.",
     "stop_label": "Oprirea întregii înregistrări:",
     "stop_body": "Eliminați {assistant_name_strong} din lista participanților sau anulați/ștergeți înregistrarea din {ui_link}.",
-    "ui_link_text": "Meet Web-UI"
+    "ui_link_text": "mAIstack meet Web-UI"
   },
   "oauth": {
     "consent_title": "Autorizează accesul MCP – {assistant_name}",

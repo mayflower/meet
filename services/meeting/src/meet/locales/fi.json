@@ -70,7 +70,7 @@
     "pause_body": "Kirjoita chattiin {kbd_pause} keskeyttääksesi äänen ja näytön tallennuksen heti (videoruudussa näkyy ”OFF THE RECORD” ja data hylätään muistissa), kunnes {kbd_resume} lähetetään.",
     "stop_label": "Lopeta koko tallennus:",
     "stop_body": "Poista {assistant_name_strong} osallistujalistalta tai peruuta/poista tallenne osoitteessa {ui_link}.",
-    "ui_link_text": "Meet Web-UI"
+    "ui_link_text": "mAIstack meet Web-UI"
   },
   "oauth": {
     "consent_title": "Valtuuta MCP-käyttö – {assistant_name}",

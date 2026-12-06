@@ -83,7 +83,7 @@ class Settings(BaseSettings):
     result_recipients: dict[str, list[str]] = {}
     mail_attachment_limit_bytes: int = Field(default=10 * 1024**2, ge=1)
     mail_max_attempts: int = Field(default=3, ge=1)
-    assistant_name: str = "Meet"
+    assistant_name: str = "mAIstack meet"
     default_locale: UiLocale = "de"
     enable_chat_intro: bool = True
     enable_keyframes: bool = True

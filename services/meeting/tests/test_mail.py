@@ -245,8 +245,8 @@ def test_successful_real_smtp_has_four_exports_and_suppresses_without_transcript
         "json",
     }
     assert smtp.envelopes == [["operator@example.org"]]
-    assert parseaddr(message["From"]) == ("Meet Robot", "bot@example.org")
-    assert format_sender_header("robot@meet") == "Meet Robot <robot@meet>"
+    assert parseaddr(message["From"]) == ("mAIstack meet Robot", "bot@example.org")
+    assert format_sender_header("robot@meet") == "mAIstack meet Robot <robot@meet>"
     assert format_sender_header("Custom Name <bot@example.org>") == (
         "Custom Name <bot@example.org>"
     )

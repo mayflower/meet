@@ -553,9 +553,11 @@ export interface ProtocolAskResponse {
 
 export function formatBotDisplayName(
   recording: { guest_name?: string | null; owner_email?: string | null },
-  assistantName = 'Meet'
+  assistantName = 'mAIstack meet'
 ): string {
-  const base = (recording.guest_name || assistantName || 'Meet').trim() || 'Meet';
+  const base =
+    (recording.guest_name || assistantName || 'mAIstack meet').trim() ||
+    'mAIstack meet';
   const rawOwner = (recording.owner_email || '').trim();
   if (!rawOwner) return base;
   const local = rawOwner.split('@')[0].trim();

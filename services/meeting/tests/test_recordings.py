@@ -302,7 +302,7 @@ def test_bootstrap_reports_guest_expiry_and_reuses_occurrence_subject(client, mo
         )
         assert deadline > expires
         assert deadline == datetime.fromisoformat(body["ends_at"])
-    assert issued == [(f"meet:{recording}", "Meet")] * 2
+    assert issued == [(f"meet:{recording}", "mAIstack meet")] * 2
     monkeypatch.setattr(
         app_module, "guest_token", lambda *args: {"access_token": "fixture-guest", "expires_in": 20}
     )
@@ -1726,7 +1726,7 @@ def test_oidc_dex_pkce_exchange_and_per_user_isolation(client, database, monkeyp
     assert boot_data["invited_by"] == "mara.lindner@acme.example.org"
     assert boot_data["invited_by_name"] == "Mara Lindner"
     assert boot_data["default_locale"] == "de"
-    assert boot_data["meet"]["display_name"] == "Meet (Mara Lindner)"
+    assert boot_data["meet"]["display_name"] == "mAIstack meet (Mara Lindner)"
     assert "mara.lindner@acme.example.org" in boot_data["chat_intro"]
     assert "meet-read-" not in boot_data["chat_intro"]
     assert "/ui#view=meetings" not in boot_data["chat_intro"]

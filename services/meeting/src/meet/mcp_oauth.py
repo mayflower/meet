@@ -661,7 +661,7 @@ def _render_oauth_card_html(*, lang: str, title: str, body_html: str) -> str:
     <div class="card-top">
       <span class="brand">
         <span class="brand-mark" aria-hidden="true">{BRAND_WAVEFORM_SVG}</span>
-        <span>Meet</span>
+        <span>mAIstack meet</span>
       </span>
       <span class="proto-pill">MCP · OAuth 2.1</span>
     </div>

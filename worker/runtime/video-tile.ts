@@ -353,7 +353,7 @@ function browserInitVideoTile(cfg: InitTileConfig) {
     c.fillStyle = '#fafaf9';
     c.font = `700 27px ${FONT_SANS}`;
     c.direction = 'ltr';
-    c.fillText('Meet', titleX, 68);
+    c.fillText('mAIstack meet', titleX, 68);
     c.direction = copy.dir;
 
     const metaParts: string[] = [];
@@ -799,7 +799,7 @@ function browserInitVideoTile(cfg: InitTileConfig) {
       track.contentHint = 'detail';
       Object.defineProperty(track, 'label', {
         configurable: true,
-        get: () => 'Meet Live-Protokoll (16:9)',
+        get: () => 'mAIstack meet Live-Protokoll (16:9)',
       });
       const origGetSettings = track.getSettings.bind(track);
       track.getSettings = () =>
@@ -860,7 +860,7 @@ function browserInitVideoTile(cfg: InitTileConfig) {
     const virtualCamDevice = {
       deviceId: 'meet-virtual-camera',
       kind: 'videoinput' as MediaDeviceKind,
-      label: 'Meet Live-Protokoll',
+      label: 'mAIstack meet Live-Protokoll',
       groupId: 'meet-virtual-group',
       toJSON() {
         return {

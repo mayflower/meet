@@ -70,7 +70,7 @@
     "pause_body": "Typ {kbd_pause} in de chat om audio- en schermopname direct te pauzeren (de videotegel toont «OFF THE RECORD» en media wordt in het geheugen verworpen) totdat {kbd_resume} wordt verstuurd.",
     "stop_label": "Volledige opname stoppen:",
     "stop_body": "Verwijder {assistant_name_strong} uit de deelnemerslijst of annuleer/verwijder de opname in de {ui_link}.",
-    "ui_link_text": "Meet Web-UI"
+    "ui_link_text": "mAIstack meet Web-UI"
   },
   "oauth": {
     "consent_title": "MCP-toegang autoriseren – {assistant_name}",
@@ -86,7 +86,7 @@
     "token_placeholder": "Plak MEET_API_TOKEN (OIDC is niet ingeschakeld op deze instantie)",
     "allow_label": "Client autoriseren",
     "deny_label": "Annuleren",
-    "revoke_hint": "U kunt verbonden MCP-clients op elk moment bekijken en intrekken in de Meet Web-UI onder «MCP & AI-clients».",
+    "revoke_hint": "U kunt verbonden MCP-clients op elk moment bekijken en intrekken in de mAIstack meet Web-UI onder «MCP & AI-clients».",
     "invalid_token_error": "Ongeldige API-sleutel of sessietoken.",
     "chooser_title": "Aanmelden – {assistant_name}",
     "chooser_heading": "Aanmelden om {client_name} te verbinden",
