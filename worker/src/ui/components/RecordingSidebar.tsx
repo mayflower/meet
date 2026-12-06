@@ -3,6 +3,7 @@ import {
   ArrowRight,
   Calendar,
   CalendarPlus,
+  FileText,
   FolderOpen,
   History,
   Play,
@@ -10,6 +11,7 @@ import {
   RefreshCw,
   Repeat,
   Search,
+  ShieldCheck,
   SlidersHorizontal,
   Tag,
   Video,
@@ -576,7 +578,7 @@ export function RecordingSidebar({
                 <Heading level={1}>{tr('Aufnahmen', 'Recordings')}</Heading>
                 <Token size="sm" color="gray" label={String(totalCount)} />
               </HStack>
-              {token && (
+              {token && (totalCount > 0 || hasActiveFilter) && (
                 <div className="md:hidden">
                   <Button
                     variant="primary"
@@ -1046,70 +1048,128 @@ export function RecordingSidebar({
                   </div>
                 ) : recordings.length === 0 ? (
                   loadError ? null : (
-                  <EmptyState
-                    headingLevel={2}
-                    icon={<FolderOpen className="h-8 w-8" />}
-                    title={
-                      hasActiveFilter
-                        ? tr(
-                            'Keine passenden Aufnahmen gefunden',
-                            'No matching recordings'
-                          )
-                        : tr(
-                            'Noch keine Besprechungen aufgezeichnet',
-                            'No meetings recorded yet'
-                          )
-                    }
-                    description={
-                      hasActiveFilter
-                        ? tr(
-                            'Passen Sie den Suchbegriff an oder setzen Sie die Filter zurück.',
-                            'Adjust your search query or reset the active filters.'
-                          )
-                        : tr(
-                            'Fügen Sie oben einen Konferenz-Link ein oder verbinden Sie Ihren Kalender für automatische Protokolle.',
-                            'Paste a meeting link above or connect your calendar for automatic protocols.'
-                          )
-                    }
-                    actions={
-                      <HStack gap={2}>
-                        {hasActiveFilter ? (
-                          <Button
-                            variant="secondary"
-                            size="sm"
-                            label={tr('Filter zurücksetzen', 'Reset filters')}
-                            onClick={() => {
-                              onProviderFilterChange('');
-                              onQuickFilterChange('all');
-                              onTitleSearchChange('');
-                            }}
-                          />
-                        ) : (
-                          <>
+                  <VStack gap={5}>
+                    <EmptyState
+                      headingLevel={2}
+                      icon={<FolderOpen className="h-8 w-8" />}
+                      title={
+                        hasActiveFilter
+                          ? tr(
+                              'Keine passenden Aufnahmen gefunden',
+                              'No matching recordings'
+                            )
+                          : tr(
+                              'Noch keine Besprechungen aufgezeichnet',
+                              'No meetings recorded yet'
+                            )
+                      }
+                      description={
+                        hasActiveFilter
+                          ? tr(
+                              'Passen Sie den Suchbegriff an oder setzen Sie die Filter zurück.',
+                              'Adjust your search query or reset the active filters.'
+                            )
+                          : tr(
+                              'Fügen Sie einen Konferenz-Link ein oder verbinden Sie Ihren Kalender für automatische Protokolle.',
+                              'Paste a meeting link or connect your calendar for automatic protocols.'
+                            )
+                      }
+                      actions={
+                        <HStack gap={2} wrap="wrap" justify="center">
+                          {hasActiveFilter ? (
                             <Button
-                              variant="primary"
+                              variant="secondary"
                               size="sm"
-                              icon={<Video className="h-3.5 w-3.5" />}
-                              label={tr('Link einfügen', 'Paste link')}
-                              onClick={focusQuickJoinInput}
+                              label={tr('Filter zurücksetzen', 'Reset filters')}
+                              onClick={() => {
+                                onProviderFilterChange('');
+                                onQuickFilterChange('all');
+                                onTitleSearchChange('');
+                              }}
                             />
-                            {onNavigateCalendar && !hasConnectedCalendar && (
+                          ) : (
+                            <>
                               <Button
-                                variant="secondary"
+                                variant="primary"
                                 size="sm"
-                                icon={<Calendar className="h-3.5 w-3.5" />}
-                                label={tr(
-                                  'Kalender verbinden',
-                                  'Connect calendar'
-                                )}
-                                onClick={onNavigateCalendar}
+                                icon={<Video className="h-3.5 w-3.5" />}
+                                label={tr('Link einfügen', 'Paste link')}
+                                onClick={focusQuickJoinInput}
                               />
-                            )}
-                          </>
-                        )}
-                      </HStack>
-                    }
-                  />
+                              {onNavigateCalendar && !hasConnectedCalendar && (
+                                <Button
+                                  variant="secondary"
+                                  size="sm"
+                                  icon={<Calendar className="h-3.5 w-3.5" />}
+                                  label={tr(
+                                    'Kalender verbinden',
+                                    'Connect calendar'
+                                  )}
+                                  onClick={onNavigateCalendar}
+                                />
+                              )}
+                            </>
+                          )}
+                        </HStack>
+                      }
+                    />
+
+                    {!hasActiveFilter && (
+                      <div className="border-t border-[var(--color-border)] pt-5 grid grid-cols-1 gap-5 sm:grid-cols-3">
+                        <div className="flex items-start gap-2.5">
+                          <Video className="h-4 w-4 shrink-0 mt-0.5 text-[var(--color-text-secondary)]" />
+                          <VStack gap={0.5}>
+                            <Text type="supporting" weight="semibold">
+                              {tr(
+                                'Meeting-Link oder Kalender',
+                                'Meeting link or calendar'
+                              )}
+                            </Text>
+                            <Text type="supporting" color="secondary">
+                              {tr(
+                                'Google Meet, Teams, Webex oder Zoom direkt starten oder automatisch synchronisieren.',
+                                'Join Google Meet, Teams, Webex, or Zoom directly or sync automatically.'
+                              )}
+                            </Text>
+                          </VStack>
+                        </div>
+                        <div className="flex items-start gap-2.5">
+                          <ShieldCheck className="h-4 w-4 shrink-0 mt-0.5 text-[var(--color-text-secondary)]" />
+                          <VStack gap={0.5}>
+                            <Text type="supporting" weight="semibold">
+                              {tr(
+                                'Still dabei, volle Kontrolle im Chat',
+                                'Silent participant, full chat control'
+                              )}
+                            </Text>
+                            <Text type="supporting" color="secondary">
+                              {tr(
+                                'Isolierte Sprecherspuren ohne Stimmprofile — jederzeit per „no“ oder „#pause“ steuerbar.',
+                                'Isolated speaker tracks with zero voiceprints — controllable anytime via “no” or “#pause”.'
+                              )}
+                            </Text>
+                          </VStack>
+                        </div>
+                        <div className="flex items-start gap-2.5">
+                          <FileText className="h-4 w-4 shrink-0 mt-0.5 text-[var(--color-text-secondary)]" />
+                          <VStack gap={0.5}>
+                            <Text type="supporting" weight="semibold">
+                              {tr(
+                                'Protokoll prüfen & teilen',
+                                'Review & share protocol'
+                              )}
+                            </Text>
+                            <Text type="supporting" color="secondary">
+                              {tr(
+                                'Wortprotokoll, Zusammenfassung, Exporte und Rückfragen direkt nach dem Gespräch.',
+                                'Verbatim transcript, summary, exports, and Q&A right after the call.'
+                              )}
+                            </Text>
+                          </VStack>
+                        </div>
+                      </div>
+                    )}
+                  </VStack>
                   )
                 ) : (
                   <>

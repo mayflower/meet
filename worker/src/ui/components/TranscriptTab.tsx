@@ -19,9 +19,11 @@ import {
   Play,
   Plus,
   Replace,
+  RotateCcw,
   Search,
   X,
 } from 'lucide-react';
+import { AlertDialog } from '@astryxdesign/core/AlertDialog';
 import { HStack } from '@astryxdesign/core/HStack';
 import { VStack } from '@astryxdesign/core/VStack';
 import { Text } from '@astryxdesign/core/Text';
@@ -297,6 +299,11 @@ export function TranscriptTab({
   const [editSpeakerName, setEditSpeakerName] = useState('');
   const [editTurnText, setEditTurnText] = useState('');
   const [savingEdit, setSavingEdit] = useState(false);
+  const [confirmDiscardTurnEdit, setConfirmDiscardTurnEdit] = useState(false);
+
+  // Speaker chips overflow & keyboard turn navigation
+  const [showAllSpeakers, setShowAllSpeakers] = useState(false);
+  const [kbActiveTurnId, setKbActiveTurnId] = useState<string | null>(null);
 
   // Term replacement bar state
   const [showTermBar, setShowTermBar] = useState(false);
@@ -306,6 +313,11 @@ export function TranscriptTab({
   const [termSavedNotice, setTermSavedNotice] = useState<string | null>(null);
   const [savingTerm, setSavingTerm] = useState(false);
   const savingTermRef = useRef(false);
+  const [removedTermUndo, setRemovedTermUndo] = useState<{
+    from: string;
+    to: string;
+  } | null>(null);
+  const removedTermUndoTimerRef = useRef<number | null>(null);
   const [learnedSuggestions, setLearnedSuggestions] = useState<
     Array<{ from: string; to: string; status: 'pending' | 'saving' | 'saved' }>
   >([]);
@@ -1101,6 +1113,7 @@ export function TranscriptTab({
 
   const handleRemoveTermReplacement = async (key: string) => {
     if (!token || savingTerm) return;
+    const previousValue = termReplacements[key] ?? '';
     setSummaryError(null);
     setSavingTerm(true);
     try {
@@ -1109,12 +1122,119 @@ export function TranscriptTab({
           [key]: '',
         },
       });
+      if (previousValue) {
+        if (removedTermUndoTimerRef.current) {
+          window.clearTimeout(removedTermUndoTimerRef.current);
+        }
+        setRemovedTermUndo({ from: key, to: previousValue });
+        removedTermUndoTimerRef.current = window.setTimeout(() => {
+          setRemovedTermUndo(null);
+        }, 6500);
+      }
       onProtocolUpdated?.();
     } catch (err) {
       setSummaryError(err instanceof Error ? err.message : String(err));
     } finally {
       setSavingTerm(false);
     }
+  };
+
+  const handleRestoreRemovedTerm = async () => {
+    if (!token || !removedTermUndo || savingTerm) return;
+    const target = removedTermUndo;
+    if (removedTermUndoTimerRef.current) {
+      window.clearTimeout(removedTermUndoTimerRef.current);
+      removedTermUndoTimerRef.current = null;
+    }
+    setRemovedTermUndo(null);
+    setSummaryError(null);
+    setSavingTerm(true);
+    try {
+      await updateRecordingProtocol(token, recordingId, {
+        term_replacements: {
+          [target.from]: target.to,
+        },
+      });
+      onProtocolUpdated?.();
+    } catch (err) {
+      setSummaryError(err instanceof Error ? err.message : String(err));
+    } finally {
+      setSavingTerm(false);
+    }
+  };
+
+  useEffect(() => {
+    return () => {
+      if (removedTermUndoTimerRef.current) {
+        window.clearTimeout(removedTermUndoTimerRef.current);
+      }
+    };
+  }, []);
+
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.metaKey || e.ctrlKey || e.altKey) return;
+      const target = e.target as HTMLElement | null;
+      if (
+        target &&
+        (target.tagName === 'INPUT' ||
+          target.tagName === 'TEXTAREA' ||
+          target.tagName === 'SELECT' ||
+          target.isContentEditable)
+      ) {
+        return;
+      }
+      if (e.key === '/') {
+        const searchInput = document.querySelector<HTMLInputElement>(
+          '#segment-search input'
+        );
+        if (searchInput) {
+          e.preventDefault();
+          searchInput.focus();
+          searchInput.select();
+        }
+        return;
+      }
+      if (
+        (e.key === 'j' || e.key === 'k') &&
+        !editingTurnId &&
+        !editingSummary &&
+        groupedTurns.length > 0
+      ) {
+        e.preventDefault();
+        const curIdx = kbActiveTurnId
+          ? groupedTurns.findIndex((t) => t.id === kbActiveTurnId)
+          : -1;
+        const nextIdx =
+          e.key === 'j'
+            ? curIdx < 0
+              ? 0
+              : Math.min(groupedTurns.length - 1, curIdx + 1)
+            : curIdx <= 0
+              ? 0
+              : curIdx - 1;
+        const nextTurn = groupedTurns[nextIdx];
+        if (nextTurn) {
+          setKbActiveTurnId(nextTurn.id);
+          const el = document.getElementById(`seg-${nextTurn.id}`);
+          el?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        }
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [editingSummary, editingTurnId, groupedTurns, kbActiveTurnId]);
+
+  const requestCancelTurnEdit = (turn: GroupedTurn) => {
+    const origText = turn.paragraphs.map((p) => p.text).join(' ');
+    const isDirty =
+      editSpeakerName.trim() !== turn.speakerLabel ||
+      editTurnText.trim() !== origText;
+    if (isDirty) {
+      setConfirmDiscardTurnEdit(true);
+      return;
+    }
+    setEditingTurnId(null);
   };
 
   const totalSpeechSec = useMemo(() => {
@@ -1191,6 +1311,41 @@ export function TranscriptTab({
     </div>
   );
 
+  const showAskAi = Boolean(
+    isOperator &&
+      llmSummaryEnabled &&
+      processing === 'completed' &&
+      (segments.length > 0 ||
+        Boolean(summary) ||
+        notes.trim().length > 0 ||
+        keyframes.length > 0)
+  );
+  const showSummarySection = Boolean(
+    (summary || (isOperator && segments.length > 0)) &&
+      !(participation === 'capturing' && !summary && !editingSummary)
+  );
+  const showNotesSection = Boolean(isOperator || notes.trim().length > 0);
+  const hasContextRail = showAskAi || showSummarySection || showNotesSection;
+  const useTwoColumnSplit = hasContextRail && !editingSummary;
+
+  const MAX_VISIBLE_SPEAKERS = 5;
+  const hiddenSpeakerCount = Math.max(0, sources.length - MAX_VISIBLE_SPEAKERS);
+  const visibleSources = useMemo(() => {
+    if (showAllSpeakers || sources.length <= MAX_VISIBLE_SPEAKERS) {
+      return sources;
+    }
+    const base = sources.slice(0, MAX_VISIBLE_SPEAKERS);
+    if (selectedSourceFilter) {
+      const selectedSrc = sources.find(
+        (s) => getSourceFilterKey(s) === selectedSourceFilter
+      );
+      if (selectedSrc && !base.includes(selectedSrc)) {
+        return [...base, selectedSrc];
+      }
+    }
+    return base;
+  }, [selectedSourceFilter, showAllSpeakers, sources]);
+
   return (
     <VStack gap={4}>
       {summaryError && (
@@ -1203,182 +1358,245 @@ export function TranscriptTab({
         />
       )}
 
-      {isOperator &&
-        llmSummaryEnabled &&
-        processing === 'completed' &&
-        (segments.length > 0 ||
-          Boolean(summary) ||
-          notes.trim().length > 0 ||
-          keyframes.length > 0) && (
-          <AskProtocolBox
-            token={token}
-            recordingId={recordingId}
-            variant="inline"
-            onSelectCitation={handleSelectAskCitation}
-          />
-        )}
-
-      {/* 1. Flat Editorial Summary & Action Items (no nested cards) */}
-      <ProtocolSummarySection
-        summary={summary}
-        participation={participation}
-        isOperator={isOperator}
-        hasSegments={segments.length > 0}
-        llmSummaryEnabled={llmSummaryEnabled}
-        summaryTemplates={summaryTemplates}
-        effectiveSelectedTemplateId={effectiveSelectedTemplateId}
-        generatingSummary={generatingSummary}
-        editingSummary={editingSummary}
-        savingSummary={savingSummary}
-        summaryDraft={summaryDraft}
-        decisionsDraft={decisionsDraft}
-        topicsDraft={topicsDraft}
-        actionItemsDraft={actionItemsDraft}
-        timeOriginUtc={timeOriginUtc}
-        onSelectTemplate={(val) => {
-          templateUserPickedRef.current = true;
-          setSelectedTemplateId(val);
-        }}
-        onGenerateSummary={handleGenerateSummary}
-        onStartEditSummary={handleStartEditSummary}
-        onCancelEditSummary={() => setEditingSummary(false)}
-        onSaveSummaryDraft={() => {
-          void handleSaveSummaryDraft();
-        }}
-        onSummaryDraftChange={setSummaryDraft}
-        onDecisionsDraftChange={setDecisionsDraft}
-        onTopicsDraftChange={setTopicsDraft}
-        onActionItemsDraftChange={setActionItemsDraft}
-        onJumpToOffset={jumpToProtocolOffset}
-      />
-
-      {/* 1b. Hybrid Notes Scratchpad (live during capture & post-call) */}
-      <ProtocolNotesSection
-        notesSectionRef={notesSectionRef}
-        notesFocusedRef={notesFocusedRef}
-        notesDraftRef={notesDraftRef}
-        lastSavedNotesRef={lastSavedNotesRef}
-        isOperator={isOperator}
-        participation={participation}
-        notes={notes}
-        notesDraft={notesDraft}
-        notesExpanded={notesExpanded}
-        notesSaveState={notesSaveState}
-        llmSummaryEnabled={llmSummaryEnabled}
-        blendNotes={blendNotes}
-        savingBlendToggle={savingBlendToggle}
-        hasSegments={segments.length > 0}
-        notesDirtySinceSummary={notesDirtySinceSummary}
-        hasSummary={Boolean(summary)}
-        generatingSummary={generatingSummary}
-        onExpand={() => setNotesExpanded(true)}
-        onCollapse={() => setNotesExpanded(false)}
-        onNotesChange={handleNotesChange}
-        onSaveNotesNow={saveNotesNow}
-        onToggleBlendNotes={handleToggleBlendNotes}
-        onGenerateSummary={handleGenerateSummary}
-      />
-
-      {/* Single Unified Search + Speaker Filter Toolbar */}
-      <VStack gap={2}>
-        <HStack justify="between" vAlign="center" wrap="wrap" gap={2}>
-          <div
-            id="segment-search"
-            className="flex flex-1 min-w-[240px] max-w-md items-center gap-2"
-            onKeyDownCapture={(e) => {
-              if (e.key === 'Escape' && searchQuery) {
-                e.stopPropagation();
-                setSearchQuery('');
-              }
-            }}
-          >
-            <div className="min-w-0 flex-1">
-              <TextInput
-                type="search"
-                size="sm"
-                label={tr('Im Transkript suchen', 'Search transcript')}
-                isLabelHidden
-                value={searchQuery}
-                onChange={setSearchQuery}
-                hasClear
-                placeholder={tr(
-                  'Im Protokoll suchen…',
-                  'Search protocol…'
-                )}
-                startIcon={<Search className="h-3.5 w-3.5" />}
-              />
-            </div>
-            {deferredSearchQuery.trim() && (
-              <span
-                className="shrink-0 rounded-full border border-[var(--color-border)] bg-[var(--color-background-muted)] px-2 py-0.5 text-[12px] font-medium tabular-nums text-[var(--color-text-secondary)]"
-                aria-live="polite"
-              >
-                {groupedTurns.length} / {segments.length}
-              </span>
-            )}
-          </div>
-
-          {isOperator && (
-            <Button
-              variant={showTermBar ? 'secondary' : 'ghost'}
-              size="sm"
-              aria-expanded={showTermBar}
-              icon={<Replace className="h-3.5 w-3.5" />}
-              label={
-                activeTermEntries.length > 0
-                  ? `${tr('Korrekturen', 'Corrections')} (${activeTermEntries.length})`
-                  : tr('Korrekturen', 'Corrections')
-              }
-              onClick={() => setShowTermBar((v) => !v)}
-            />
+      {removedTermUndo && (
+        <Banner
+          status="info"
+          container="card"
+          title={tr(
+            'Korrektur „{from} → {to}“ entfernt.',
+            'Correction “{from} → {to}” removed.',
+            { from: removedTermUndo.from, to: removedTermUndo.to }
           )}
-        </HStack>
+          endContent={
+            <Button
+              variant="secondary"
+              size="sm"
+              icon={<RotateCcw className="h-3.5 w-3.5" />}
+              label={tr('Rückgängig', 'Undo')}
+              onClick={() => void handleRestoreRemovedTerm()}
+            />
+          }
+          isDismissable
+          onDismiss={() => setRemovedTermUndo(null)}
+        />
+      )}
 
-        {sources.length > 0 && (
-          <HStack gap={1.5} wrap="wrap" vAlign="center">
-            <button
-              type="button"
-              aria-pressed={!selectedSourceFilter}
-              onClick={() => onSelectedSourceFilterChange('')}
-              className={`wl-speaker-chip ${!selectedSourceFilter ? 'active' : ''}`}
-            >
-              <span>{allSpeakersLabel}</span>
-            </button>
-            {sources.map((src, idx) => {
-              const filterKey = getSourceFilterKey(src);
-              const isSelected = selectedSourceFilter === filterKey;
-              const pct = Math.min(
-                100,
-                Math.round(((src.speech_seconds || 0) / totalSpeechSec) * 100)
-              );
-              const name =
-                src.participant_name ||
-                src.speaker_label ||
-                tr('Teilnehmer {index}', 'Participant {index}', {
-                  index: idx + 1,
-                });
-              return (
-                <button
-                  key={filterKey}
-                  type="button"
-                  aria-pressed={isSelected}
-                  onClick={() =>
-                    onSelectedSourceFilterChange(isSelected ? '' : filterKey)
-                  }
-                  className={`wl-speaker-chip ${isSelected ? 'active' : ''}`}
-                  title={name}
-                >
-                  <span className="wl-speaker-chip-label" dir="auto">
-                    {name}
-                  </span>
-                  <span className="wl-speaker-chip-pct">
-                    {formatPercent(pct, lang)}
-                  </span>
-                </button>
-              );
-            })}
-          </HStack>
+      <div
+        className={
+          useTwoColumnSplit
+            ? 'grid grid-cols-1 gap-6 lg:grid-cols-12 lg:items-start'
+            : 'flex flex-col gap-4'
+        }
+      >
+        {hasContextRail && (
+          <aside
+            className={
+              useTwoColumnSplit
+                ? 'order-1 lg:order-2 lg:col-span-5 xl:col-span-4 lg:sticky lg:top-14 lg:border-s lg:border-[var(--color-border)] lg:ps-6 min-w-0'
+                : 'min-w-0'
+            }
+          >
+            <VStack gap={4}>
+              {showAskAi && (
+                <AskProtocolBox
+                  token={token}
+                  recordingId={recordingId}
+                  variant="inline"
+                  onSelectCitation={handleSelectAskCitation}
+                />
+              )}
+
+              {/* 1. Flat Editorial Summary & Action Items (no nested cards) */}
+              <ProtocolSummarySection
+                summary={summary}
+                participation={participation}
+                isOperator={isOperator}
+                hasSegments={segments.length > 0}
+                llmSummaryEnabled={llmSummaryEnabled}
+                summaryTemplates={summaryTemplates}
+                effectiveSelectedTemplateId={effectiveSelectedTemplateId}
+                generatingSummary={generatingSummary}
+                editingSummary={editingSummary}
+                savingSummary={savingSummary}
+                summaryDraft={summaryDraft}
+                decisionsDraft={decisionsDraft}
+                topicsDraft={topicsDraft}
+                actionItemsDraft={actionItemsDraft}
+                timeOriginUtc={timeOriginUtc}
+                onSelectTemplate={(val) => {
+                  templateUserPickedRef.current = true;
+                  setSelectedTemplateId(val);
+                }}
+                onGenerateSummary={handleGenerateSummary}
+                onStartEditSummary={handleStartEditSummary}
+                onCancelEditSummary={() => setEditingSummary(false)}
+                onSaveSummaryDraft={() => {
+                  void handleSaveSummaryDraft();
+                }}
+                onSummaryDraftChange={setSummaryDraft}
+                onDecisionsDraftChange={setDecisionsDraft}
+                onTopicsDraftChange={setTopicsDraft}
+                onActionItemsDraftChange={setActionItemsDraft}
+                onJumpToOffset={jumpToProtocolOffset}
+              />
+
+              {/* 1b. Hybrid Notes Scratchpad (live during capture & post-call) */}
+              <ProtocolNotesSection
+                notesSectionRef={notesSectionRef}
+                notesFocusedRef={notesFocusedRef}
+                notesDraftRef={notesDraftRef}
+                lastSavedNotesRef={lastSavedNotesRef}
+                isOperator={isOperator}
+                participation={participation}
+                notes={notes}
+                notesDraft={notesDraft}
+                notesExpanded={notesExpanded}
+                notesSaveState={notesSaveState}
+                llmSummaryEnabled={llmSummaryEnabled}
+                blendNotes={blendNotes}
+                savingBlendToggle={savingBlendToggle}
+                hasSegments={segments.length > 0}
+                notesDirtySinceSummary={notesDirtySinceSummary}
+                hasSummary={Boolean(summary)}
+                generatingSummary={generatingSummary}
+                onExpand={() => setNotesExpanded(true)}
+                onCollapse={() => setNotesExpanded(false)}
+                onNotesChange={handleNotesChange}
+                onSaveNotesNow={saveNotesNow}
+                onToggleBlendNotes={handleToggleBlendNotes}
+                onGenerateSummary={handleGenerateSummary}
+              />
+            </VStack>
+          </aside>
         )}
+
+        <div
+          className={
+            useTwoColumnSplit
+              ? 'order-2 lg:order-1 lg:col-span-7 xl:col-span-8 min-w-0'
+              : 'min-w-0'
+          }
+        >
+          <VStack gap={4}>
+            {/* Single Unified Search + Speaker Filter Toolbar */}
+            <VStack gap={2}>
+              <HStack justify="between" vAlign="center" wrap="wrap" gap={2}>
+                <div
+                  id="segment-search"
+                  className="flex flex-1 min-w-[220px] max-w-md items-center gap-2"
+                  onKeyDownCapture={(e) => {
+                    if (e.key === 'Escape' && searchQuery) {
+                      e.stopPropagation();
+                      setSearchQuery('');
+                    }
+                  }}
+                >
+                  <div className="min-w-0 flex-1">
+                    <TextInput
+                      type="search"
+                      size="sm"
+                      label={tr('Im Transkript suchen', 'Search transcript')}
+                      isLabelHidden
+                      value={searchQuery}
+                      onChange={setSearchQuery}
+                      hasClear
+                      placeholder={tr(
+                        'Im Protokoll suchen…',
+                        'Search protocol…'
+                      )}
+                      startIcon={<Search className="h-3.5 w-3.5" />}
+                    />
+                  </div>
+                  {deferredSearchQuery.trim() && (
+                    <span
+                      className="shrink-0 rounded-full border border-[var(--color-border)] bg-[var(--color-background-muted)] px-2 py-0.5 text-[12px] font-medium tabular-nums text-[var(--color-text-secondary)]"
+                      aria-live="polite"
+                    >
+                      {groupedTurns.length} / {segments.length}
+                    </span>
+                  )}
+                </div>
+
+                {isOperator && (
+                  <Button
+                    variant={showTermBar ? 'secondary' : 'ghost'}
+                    size="sm"
+                    aria-expanded={showTermBar}
+                    icon={<Replace className="h-3.5 w-3.5" />}
+                    label={
+                      activeTermEntries.length > 0
+                        ? `${tr('Korrekturen', 'Corrections')} (${activeTermEntries.length})`
+                        : tr('Korrekturen', 'Corrections')
+                    }
+                    onClick={() => setShowTermBar((v) => !v)}
+                  />
+                )}
+              </HStack>
+
+              {sources.length > 0 && (
+                <HStack gap={1.5} wrap="wrap" vAlign="center">
+                  <button
+                    type="button"
+                    aria-pressed={!selectedSourceFilter}
+                    onClick={() => onSelectedSourceFilterChange('')}
+                    className={`wl-speaker-chip ${!selectedSourceFilter ? 'active' : ''}`}
+                  >
+                    <span>{allSpeakersLabel}</span>
+                  </button>
+                  {visibleSources.map((src, idx) => {
+                    const filterKey = getSourceFilterKey(src);
+                    const isSelected = selectedSourceFilter === filterKey;
+                    const pct = Math.min(
+                      100,
+                      Math.round(
+                        ((src.speech_seconds || 0) / totalSpeechSec) * 100
+                      )
+                    );
+                    const name =
+                      src.participant_name ||
+                      src.speaker_label ||
+                      tr('Teilnehmer {index}', 'Participant {index}', {
+                        index: idx + 1,
+                      });
+                    return (
+                      <button
+                        key={filterKey}
+                        type="button"
+                        aria-pressed={isSelected}
+                        onClick={() =>
+                          onSelectedSourceFilterChange(
+                            isSelected ? '' : filterKey
+                          )
+                        }
+                        className={`wl-speaker-chip ${isSelected ? 'active' : ''}`}
+                        title={name}
+                      >
+                        <span className="wl-speaker-chip-label" dir="auto">
+                          {name}
+                        </span>
+                        <span className="wl-speaker-chip-pct">
+                          {formatPercent(pct, lang)}
+                        </span>
+                      </button>
+                    );
+                  })}
+                  {hiddenSpeakerCount > 0 && (
+                    <button
+                      type="button"
+                      onClick={() => setShowAllSpeakers((v) => !v)}
+                      className="wl-speaker-chip"
+                    >
+                      <span>
+                        {showAllSpeakers
+                          ? tr('Weniger', 'Show less')
+                          : tr('+{count} mehr', '+{count} more', {
+                              count: hiddenSpeakerCount,
+                            })}
+                      </span>
+                    </button>
+                  )}
+                </HStack>
+              )}
 
         {/* Progressive-Disclosure Term Replacement Bar */}
         {isOperator && showTermBar && (
@@ -1738,7 +1956,9 @@ export function TranscriptTab({
                   tabIndex={-1}
                   className={`group wl-turn-row ${
                     citedElementId === `seg-${turn.id}` ? 'wl-turn-cited' : ''
-                  } ${isPlaying ? 'wl-turn-playing' : ''}`}
+                  } ${isPlaying ? 'wl-turn-playing' : ''} ${
+                    kbActiveTurnId === turn.id ? 'wl-turn-kb-active' : ''
+                  }`}
                 >
                   <div className="flex items-start gap-3">
                     <span className="wl-turn-avatar" aria-hidden="true">
@@ -1757,7 +1977,7 @@ export function TranscriptTab({
                                   : turn.filterKey
                               )
                             }
-                            className={`text-start font-semibold text-[14px] leading-snug cursor-pointer wl-break-anywhere ${
+                            className={`inline-flex min-h-[24px] items-center text-start font-semibold text-[14px] leading-snug cursor-pointer wl-break-anywhere ${
                               selectedSourceFilter === turn.filterKey
                                 ? 'wl-text-accent'
                                 : 'text-[var(--color-text-primary)] wl-hover-accent'
@@ -1776,7 +1996,7 @@ export function TranscriptTab({
                               type="button"
                               onClick={() => handlePlaySnippet(turn)}
                               disabled={isLoadingAudio}
-                              className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-[12px] leading-4 font-medium transition-colors cursor-pointer ${
+                              className={`wl-audio-btn inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-[12px] leading-4 font-medium transition-colors cursor-pointer ${
                                 isPlaying
                                   ? 'wl-audio-playing'
                                   : 'bg-[var(--color-background-muted)] text-[var(--color-text-secondary)] hover:text-[var(--color-text-primary)]'
@@ -1865,7 +2085,7 @@ export function TranscriptTab({
                           onKeyDown={(e) => {
                             if (e.key === 'Escape') {
                               e.stopPropagation();
-                              setEditingTurnId(null);
+                              requestCancelTurnEdit(turn);
                             }
                           }}
                         >
@@ -1920,7 +2140,7 @@ export function TranscriptTab({
                                 variant="ghost"
                                 size="sm"
                                 label={tr('Abbrechen', 'Cancel')}
-                                onClick={() => setEditingTurnId(null)}
+                                onClick={() => requestCancelTurnEdit(turn)}
                               />
                             </HStack>
                           </VStack>
@@ -1983,6 +2203,9 @@ export function TranscriptTab({
           </div>
         )}
       </div>
+          </VStack>
+        </div>
+      </div>
 
       <span className="sr-only" aria-live="polite" aria-atomic="true">
         {copiedTurnId
@@ -1992,6 +2215,26 @@ export function TranscriptTab({
             )
           : citationNotice}
       </span>
+
+      <AlertDialog
+        isOpen={confirmDiscardTurnEdit}
+        onOpenChange={setConfirmDiscardTurnEdit}
+        title={tr(
+          'Ungespeicherte Änderungen verwerfen?',
+          'Discard unsaved changes?'
+        )}
+        description={tr(
+          'Ihre Korrektur an diesem Redebeitrag wurde noch nicht gespeichert.',
+          'Your edit to this statement has not been saved yet.'
+        )}
+        actionLabel={tr('Änderungen verwerfen', 'Discard changes')}
+        cancelLabel={tr('Weiter bearbeiten', 'Keep editing')}
+        actionVariant="destructive"
+        onAction={() => {
+          setConfirmDiscardTurnEdit(false);
+          setEditingTurnId(null);
+        }}
+      />
 
       {(previewKeyframe || confirmDeleteKeyframe) && (
         <Suspense fallback={null}>

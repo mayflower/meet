@@ -3,6 +3,7 @@ import './styles.css';
 import React, { useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { InternationalizationProvider } from '@astryxdesign/core/i18n';
 import { Theme } from '@astryxdesign/core/theme';
 import { stoneTheme } from '@astryxdesign/theme-stone/built';
 import { App } from './App';
@@ -11,7 +12,12 @@ import {
   UiErrorBoundary,
   type ThemeMode,
 } from './components/ui/primitives';
-import { I18nProvider, preloadInitialLocale } from './i18n';
+import {
+  I18nProvider,
+  isRtlLang,
+  preloadInitialLocale,
+  useI18n,
+} from './i18n';
 
 const THEME_STORAGE_KEY = 'wortlaut_theme_mode';
 
@@ -36,6 +42,32 @@ const queryClient = new QueryClient({
   },
 });
 
+function AstryxLocaleBridge({
+  mode,
+  children,
+}: {
+  mode: ThemeMode;
+  children: React.ReactNode;
+}) {
+  const { lang, localeTag, tr } = useI18n();
+  const skipLabel = tr('Zum Inhalt springen', 'Skip to content');
+  return (
+    <InternationalizationProvider
+      locale={localeTag}
+      dir={isRtlLang(lang) ? 'rtl' : 'ltr'}
+      overrides={{
+        [localeTag]: {
+          '@astryx.appShell.skipToContent': skipLabel,
+        },
+      }}
+    >
+      <Theme theme={stoneTheme} mode={mode}>
+        {children}
+      </Theme>
+    </InternationalizationProvider>
+  );
+}
+
 function Root() {
   const [mode, setModeState] = useState<ThemeMode>(loadInitialThemeMode);
 
@@ -51,13 +83,13 @@ function Root() {
   return (
     <ThemeModeContext.Provider value={{ mode, setMode }}>
       <I18nProvider>
-        <Theme theme={stoneTheme} mode={mode}>
+        <AstryxLocaleBridge mode={mode}>
           <QueryClientProvider client={queryClient}>
             <UiErrorBoundary>
               <App />
             </UiErrorBoundary>
           </QueryClientProvider>
-        </Theme>
+        </AstryxLocaleBridge>
       </I18nProvider>
     </ThemeModeContext.Provider>
   );

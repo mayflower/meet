@@ -127,8 +127,8 @@ export function getInstanceInfo(): InstanceInfo {
 
 export const PARTICIPATION_LABELS: Record<string, string> = {
   scheduled: 'Geplant',
-  starting: 'Worker startet',
-  preparing: 'Worker startet',
+  starting: 'Assistent startet',
+  preparing: 'Assistent startet',
   joining: 'Tritt Meeting bei…',
   waiting_admission: 'Im Warteraum',
   capturing: 'Zeichnet auf',

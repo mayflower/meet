@@ -69,6 +69,7 @@ export function KeyframePreviewModal({
                       <img
                         src={keyframeBlobUrls[previewKeyframe.id]}
                         alt={`${kStr.slideSnapshotAlt} — ${previewKeyframe.presenter}`}
+                        decoding="async"
                         className="max-h-[72vh] max-w-full object-contain"
                       />
                     ) : (

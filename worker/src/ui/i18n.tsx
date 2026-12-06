@@ -310,7 +310,10 @@ export interface I18nContextValue {
   dir: TextDir;
   localeTag: string;
   isLoadingLocale: boolean;
+  failedLocale: UiLang | null;
   setLang: (next: UiLang) => void;
+  retryFailedLocale: () => void;
+  dismissLocaleError: () => void;
   tr: (de: string, en: string, vars?: TranslationVars) => string;
 }
 
@@ -319,7 +322,10 @@ const I18nContext = createContext<I18nContextValue>({
   dir: 'ltr',
   localeTag: 'de-DE',
   isLoadingLocale: false,
+  failedLocale: null,
   setLang: () => {},
+  retryFailedLocale: () => {},
+  dismissLocaleError: () => {},
   tr: (de, _en, vars) => interpolate(de, vars),
 });
 
@@ -327,6 +333,7 @@ export function I18nProvider({ children }: { children: React.ReactNode }) {
   const [lang, setLangState] = useState<UiLang>(loadInitialLang);
   const [catalogVersion, setCatalogVersion] = useState(0);
   const [isLoadingLocale, setIsLoadingLocale] = useState(false);
+  const [failedLocale, setFailedLocale] = useState<UiLang | null>(null);
   const pendingSeqRef = useRef(0);
 
   useEffect(() => {
@@ -338,10 +345,14 @@ export function I18nProvider({ children }: { children: React.ReactNode }) {
     if (lang !== 'de' && lang !== 'en' && !catalogCache[lang]) {
       const seq = ++pendingSeqRef.current;
       setIsLoadingLocale(true);
-      void loadLocaleCatalog(lang).then(() => {
-        if (pendingSeqRef.current === seq) {
+      void loadLocaleCatalog(lang).then((loaded) => {
+        if (pendingSeqRef.current !== seq) return;
+        setIsLoadingLocale(false);
+        if (loaded) {
+          setFailedLocale(null);
           setCatalogVersion((v) => v + 1);
-          setIsLoadingLocale(false);
+        } else {
+          setFailedLocale(lang);
         }
       });
     }
@@ -349,26 +360,49 @@ export function I18nProvider({ children }: { children: React.ReactNode }) {
 
   const setLang = useCallback((nextRaw: UiLang) => {
     const next = normalizeUiLang(nextRaw, 'de') ?? 'de';
-    try {
-      localStorage.setItem(LANG_STORAGE_KEY, next);
-    } catch {
-      // ignore storage errors
-    }
     const seq = ++pendingSeqRef.current;
     if (next === 'de' || next === 'en' || catalogCache[next]) {
+      try {
+        localStorage.setItem(LANG_STORAGE_KEY, next);
+      } catch {
+        // ignore storage errors
+      }
       currentModuleLang = next;
       setIsLoadingLocale(false);
+      setFailedLocale(null);
       setLangState(next);
       return;
     }
     setIsLoadingLocale(true);
-    void loadLocaleCatalog(next).then(() => {
+    setFailedLocale(null);
+    void loadLocaleCatalog(next).then((loaded) => {
       if (pendingSeqRef.current !== seq) return;
-      currentModuleLang = next;
       setIsLoadingLocale(false);
+      if (!loaded) {
+        // Preserve the currently working locale/dir instead of flipping into
+        // untranslated RTL or foreign chrome when offline or chunk fetch fails.
+        setFailedLocale(next);
+        return;
+      }
+      try {
+        localStorage.setItem(LANG_STORAGE_KEY, next);
+      } catch {
+        // ignore storage errors
+      }
+      currentModuleLang = next;
       setCatalogVersion((v) => v + 1);
       setLangState(next);
     });
+  }, []);
+
+  const retryFailedLocale = useCallback(() => {
+    if (failedLocale) {
+      setLang(failedLocale);
+    }
+  }, [failedLocale, setLang]);
+
+  const dismissLocaleError = useCallback(() => {
+    setFailedLocale(null);
   }, []);
 
   const dir = textDirForLang(lang);
@@ -383,8 +417,28 @@ export function I18nProvider({ children }: { children: React.ReactNode }) {
   );
 
   const value = useMemo(
-    () => ({ lang, dir, localeTag, isLoadingLocale, setLang, tr }),
-    [lang, dir, localeTag, isLoadingLocale, setLang, tr]
+    () => ({
+      lang,
+      dir,
+      localeTag,
+      isLoadingLocale,
+      failedLocale,
+      setLang,
+      retryFailedLocale,
+      dismissLocaleError,
+      tr,
+    }),
+    [
+      lang,
+      dir,
+      localeTag,
+      isLoadingLocale,
+      failedLocale,
+      setLang,
+      retryFailedLocale,
+      dismissLocaleError,
+      tr,
+    ]
   );
 
   return <I18nContext.Provider value={value}>{children}</I18nContext.Provider>;
@@ -396,8 +450,8 @@ export function useI18n(): I18nContextValue {
 
 const PARTICIPATION_EN: Record<string, string> = {
   scheduled: 'Scheduled',
-  starting: 'Worker starting',
-  preparing: 'Worker starting',
+  starting: 'Starting assistant',
+  preparing: 'Starting assistant',
   joining: 'Joining meeting…',
   waiting_admission: 'Waiting in lobby',
   capturing: 'Recording live',

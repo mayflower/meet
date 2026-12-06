@@ -47,7 +47,7 @@ const REASON_TITLES_DE: Record<string, string> = {
   human_verification_required: 'Manuelle Sicherheitsprüfung erforderlich',
   microphone_state_unconfirmed: 'Mikrofonstatus konnte nicht gesichert werden',
   browser_bridge_rejected: 'Browser-Sitzung abgebrochen',
-  worker_failed: 'Aufnahme-Worker abgebrochen',
+  worker_failed: 'Aufnahme-Assistent unerwartet beendet',
   cancelled: 'Aufnahme gestoppt',
   max_duration_reached: 'Maximale Aufnahmedauer erreicht',
 };
@@ -64,7 +64,7 @@ const REASON_TITLES_EN: Record<string, string> = {
   human_verification_required: 'Manual security verification required',
   microphone_state_unconfirmed: 'Could not verify muted microphone state',
   browser_bridge_rejected: 'Browser capture session rejected',
-  worker_failed: 'Capture worker interrupted',
+  worker_failed: 'Recording assistant stopped unexpectedly',
   cancelled: 'Recording stopped',
   max_duration_reached: 'Maximum recording duration reached',
 };

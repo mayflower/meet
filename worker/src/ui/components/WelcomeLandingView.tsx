@@ -217,35 +217,32 @@ export function WelcomeLandingView({
             </VStack>
           </Card>
 
-          <HStack gap={2} wrap="wrap" vAlign="center">
+          <VStack gap={1.5} hAlign="start">
             {instance.botEmail && (
-              <Button
-                variant="ghost"
-                size="sm"
-                icon={
-                  copiedMail ? (
-                    <Check className="h-3.5 w-3.5" />
-                  ) : (
-                    <Copy className="h-3.5 w-3.5" />
-                  )
-                }
-                label={
-                  copiedMail
-                    ? tr('Kopiert', 'Copied')
-                    : `${tr('Per E-Mail einladen:', 'Invite via email:')} ${instance.botEmail}`
-                }
+              <button
+                type="button"
                 onClick={handleCopyBotMail}
-              />
-            )}
-            <Text type="supporting" color="secondary">
-              <a
-                href={`/privacy?lang=${lang}`}
-                className="text-[var(--color-text-secondary)] hover:text-[var(--color-text-primary)] underline"
+                className="inline-flex min-h-[28px] items-center gap-1.5 rounded-md text-[13px] text-[var(--color-text-secondary)] hover:text-[var(--color-text-primary)] cursor-pointer transition-colors"
               >
-                {tr('Datenschutz & Löschfristen', 'Privacy & retention')}
-              </a>
-            </Text>
-          </HStack>
+                {copiedMail ? (
+                  <Check className="h-3.5 w-3.5 shrink-0 wl-copy-pop wl-text-accent" />
+                ) : (
+                  <Copy className="h-3.5 w-3.5 shrink-0" />
+                )}
+                <span>
+                  {copiedMail
+                    ? tr('Kopiert', 'Copied')
+                    : `${tr('Per E-Mail einladen:', 'Invite via email:')} ${instance.botEmail}`}
+                </span>
+              </button>
+            )}
+            <a
+              href={`/privacy?lang=${lang}`}
+              className="inline-flex min-h-[28px] items-center text-[13px] text-[var(--color-text-secondary)] hover:text-[var(--color-text-primary)] underline"
+            >
+              {tr('Datenschutz & Löschfristen', 'Privacy & retention')}
+            </a>
+          </VStack>
         </VStack>
 
         {/* Right column: Clean editorial transcript specimen */}
@@ -264,29 +261,52 @@ export function WelcomeLandingView({
             <Divider variant="subtle" />
 
             <div className="divide-y divide-[var(--color-border)]">
-              {exampleLines.map((line) => (
-                <div key={line.time} className="py-3">
-                  <HStack gap={3} vAlign="start">
-                    <Avatar size="sm" shape="circle" name={line.speaker} />
-                    <VStack gap={0.5} className="flex-1 min-w-0">
-                      <HStack justify="between" vAlign="center" gap={2}>
-                        <Text type="supporting" weight="semibold" color="primary">
-                          {line.speaker}
-                        </Text>
+              {exampleLines.map((line, idx) => (
+                <React.Fragment key={line.time}>
+                  <div className="py-3">
+                    <HStack gap={3} vAlign="start">
+                      <Avatar size="sm" shape="circle" name={line.speaker} />
+                      <VStack gap={0.5} className="flex-1 min-w-0">
+                        <HStack justify="between" vAlign="center" gap={2}>
+                          <Text
+                            type="supporting"
+                            weight="semibold"
+                            color="primary"
+                          >
+                            {line.speaker}
+                          </Text>
+                          <Text
+                            type="supporting"
+                            color="secondary"
+                            hasTabularNumbers
+                          >
+                            {line.share} · {line.time}
+                          </Text>
+                        </HStack>
                         <Text
-                          type="supporting"
-                          color="secondary"
-                          hasTabularNumbers
+                          type="body"
+                          color="primary"
+                          className="max-w-[65ch]"
                         >
-                          {line.share} · {line.time}
+                          {line.text}
                         </Text>
-                      </HStack>
-                      <Text type="body" color="primary" className="max-w-[65ch]">
-                        {line.text}
-                      </Text>
-                    </VStack>
-                  </HStack>
-                </div>
+                      </VStack>
+                    </HStack>
+                  </div>
+                  {idx === 1 && (
+                    <div className="py-2.5 flex items-center justify-between gap-2 text-[12px] wl-warn-text">
+                      <span className="font-medium">
+                        {tr(
+                          'Off-the-Record-Pause (#pause) — nichts aufgezeichnet',
+                          'Off-the-Record Pause (#pause) — nothing recorded'
+                        )}
+                      </span>
+                      <span className="tabular-nums opacity-80">
+                        00:00:29 – 00:00:33
+                      </span>
+                    </div>
+                  )}
+                </React.Fragment>
               ))}
             </div>
 

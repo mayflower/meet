@@ -1,5 +1,5 @@
 import type React from 'react';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import {
   Check,
   CheckSquare,
@@ -7,11 +7,13 @@ import {
   ChevronUp,
   Edit3,
   Plus,
+  RotateCcw,
   Sparkles,
   Trash2,
   X,
 } from 'lucide-react';
 import { AlertDialog } from '@astryxdesign/core/AlertDialog';
+import { Banner } from '@astryxdesign/core/Banner';
 import { Button } from '@astryxdesign/core/Button';
 import { Heading } from '@astryxdesign/core/Heading';
 import { HStack } from '@astryxdesign/core/HStack';
@@ -112,6 +114,70 @@ export function ProtocolSummarySection({
   const { tr } = useI18n();
   const [summaryCollapsed, setSummaryCollapsed] = useState(false);
   const [confirmRegenerateOpen, setConfirmRegenerateOpen] = useState(false);
+  const [confirmDiscardOpen, setConfirmDiscardOpen] = useState(false);
+  const [removedRowUndo, setRemovedRowUndo] = useState<
+    | { kind: 'decision'; index: number; row: DecisionDraftRow }
+    | { kind: 'topic'; index: number; row: TopicDraftRow }
+    | { kind: 'action'; index: number; row: ActionItemDraftRow }
+    | null
+  >(null);
+  const initialDraftSnapshotRef = useRef<string>('');
+  const wasEditingRef = useRef(false);
+  const currentDraftSnapshot = editingSummary
+    ? JSON.stringify({
+        summaryDraft,
+        decisionsDraft,
+        topicsDraft,
+        actionItemsDraft,
+      })
+    : '';
+  if (editingSummary && !wasEditingRef.current) {
+    initialDraftSnapshotRef.current = currentDraftSnapshot;
+  }
+  wasEditingRef.current = editingSummary;
+
+  useEffect(() => {
+    if (editingSummary) {
+      setRemovedRowUndo(null);
+    }
+  }, [editingSummary]);
+
+  const isDraftDirty = () =>
+    editingSummary && currentDraftSnapshot !== initialDraftSnapshotRef.current;
+
+  const requestCancelEdit = () => {
+    if (isDraftDirty()) {
+      setConfirmDiscardOpen(true);
+      return;
+    }
+    setRemovedRowUndo(null);
+    onCancelEditSummary();
+  };
+
+  const handleUndoRemovedRow = () => {
+    if (!removedRowUndo) return;
+    const undo = removedRowUndo;
+    setRemovedRowUndo(null);
+    if (undo.kind === 'decision') {
+      onDecisionsDraftChange((prev) => {
+        const next = [...prev];
+        next.splice(Math.min(undo.index, next.length), 0, undo.row);
+        return next;
+      });
+    } else if (undo.kind === 'topic') {
+      onTopicsDraftChange((prev) => {
+        const next = [...prev];
+        next.splice(Math.min(undo.index, next.length), 0, undo.row);
+        return next;
+      });
+    } else {
+      onActionItemsDraftChange((prev) => {
+        const next = [...prev];
+        next.splice(Math.min(undo.index, next.length), 0, undo.row);
+        return next;
+      });
+    }
+  };
 
   useEffect(() => {
     if (!editingSummary) return;
@@ -180,7 +246,7 @@ export function ProtocolSummarySection({
                 hasSegments &&
                 summaryTemplates.length > 0 && (
                   <div
-                    className="w-56 max-w-full"
+                    className="w-full sm:w-48 max-w-full"
                     data-testid="summary-template-selector"
                   >
                     <Selector
@@ -245,11 +311,29 @@ export function ProtocolSummarySection({
             onKeyDown={(e) => {
               if (e.key === 'Escape') {
                 e.stopPropagation();
-                onCancelEditSummary();
+                requestCancelEdit();
               }
             }}
           >
           <VStack gap={3}>
+            {removedRowUndo && (
+              <Banner
+                status="info"
+                container="card"
+                title={tr('Eintrag entfernt.', 'Item removed.')}
+                endContent={
+                  <Button
+                    variant="secondary"
+                    size="sm"
+                    icon={<RotateCcw className="h-3.5 w-3.5" />}
+                    label={tr('Rückgängig', 'Undo')}
+                    onClick={handleUndoRemovedRow}
+                  />
+                }
+                isDismissable
+                onDismiss={() => setRemovedRowUndo(null)}
+              />
+            )}
             <VStack gap={1}>
               <label
                 htmlFor="summary-overview-textarea"
@@ -348,11 +432,16 @@ export function ProtocolSummarySection({
                       size="sm"
                       label={tr('Entfernen', 'Remove')}
                       icon={<Trash2 className="h-3.5 w-3.5" />}
-                      onClick={() =>
+                      onClick={() => {
+                        setRemovedRowUndo({
+                          kind: 'decision',
+                          index: idx,
+                          row: dec,
+                        });
                         onDecisionsDraftChange((prev) =>
                           prev.filter((_, i) => i !== idx)
-                        )
-                      }
+                        );
+                      }}
                     />
                   </div>
                 </div>
@@ -446,11 +535,16 @@ export function ProtocolSummarySection({
                       size="sm"
                       label={tr('Entfernen', 'Remove')}
                       icon={<Trash2 className="h-3.5 w-3.5" />}
-                      onClick={() =>
+                      onClick={() => {
+                        setRemovedRowUndo({
+                          kind: 'topic',
+                          index: idx,
+                          row: topic,
+                        });
                         onTopicsDraftChange((prev) =>
                           prev.filter((_, i) => i !== idx)
-                        )
-                      }
+                        );
+                      }}
                     />
                   </div>
                 </div>
@@ -557,11 +651,16 @@ export function ProtocolSummarySection({
                       size="sm"
                       label={tr('Entfernen', 'Remove')}
                       icon={<Trash2 className="h-3.5 w-3.5" />}
-                      onClick={() =>
+                      onClick={() => {
+                        setRemovedRowUndo({
+                          kind: 'action',
+                          index: idx,
+                          row: item,
+                        });
                         onActionItemsDraftChange((prev) =>
                           prev.filter((_, i) => i !== idx)
-                        )
-                      }
+                        );
+                      }}
                     />
                   </div>
                 </div>
@@ -574,7 +673,7 @@ export function ProtocolSummarySection({
                 size="sm"
                 icon={<X className="h-3.5 w-3.5" />}
                 label={tr('Abbrechen', 'Cancel')}
-                onClick={onCancelEditSummary}
+                onClick={requestCancelEdit}
               />
               <Button
                 variant="primary"
@@ -620,22 +719,25 @@ export function ProtocolSummarySection({
                           <Text type="supporting" color="primary">
                             {dec.text}
                             {citeLbl ? (
-                              <button
-                                type="button"
-                                className="wl-citation-chip"
-                                onClick={() =>
-                                  onJumpToOffset(
-                                    dec.offset_seconds,
-                                    dec.timestamp
-                                  )
-                                }
-                                title={tr(
-                                  'Zur belegenden Stelle im Protokoll springen',
-                                  'Jump to cited source in transcript'
-                                )}
-                              >
-                                {citeLbl}
-                              </button>
+                              <>
+                                {' '}
+                                <button
+                                  type="button"
+                                  className="wl-citation-chip wl-citation-chip--inline"
+                                  onClick={() =>
+                                    onJumpToOffset(
+                                      dec.offset_seconds,
+                                      dec.timestamp
+                                    )
+                                  }
+                                  title={tr(
+                                    'Zur belegenden Stelle im Protokoll springen',
+                                    'Jump to cited source in transcript'
+                                  )}
+                                >
+                                  {citeLbl}
+                                </button>
+                              </>
                             ) : null}
                           </Text>
                         </div>
@@ -671,19 +773,22 @@ export function ProtocolSummarySection({
                           {t.title && t.details ? ' — ' : ''}
                           {t.details}
                           {citeLbl ? (
-                            <button
-                              type="button"
-                              className="wl-citation-chip"
-                              onClick={() =>
-                                onJumpToOffset(t.offset_seconds, t.timestamp)
-                              }
-                              title={tr(
-                                'Zur belegenden Stelle im Protokoll springen',
-                                'Jump to cited source in transcript'
-                              )}
-                            >
-                              {citeLbl}
-                            </button>
+                            <>
+                              {' '}
+                              <button
+                                type="button"
+                                className="wl-citation-chip wl-citation-chip--inline"
+                                onClick={() =>
+                                  onJumpToOffset(t.offset_seconds, t.timestamp)
+                                }
+                                title={tr(
+                                  'Zur belegenden Stelle im Protokoll springen',
+                                  'Jump to cited source in transcript'
+                                )}
+                              >
+                                {citeLbl}
+                              </button>
+                            </>
                           ) : null}
                         </span>
                       </li>
@@ -730,22 +835,25 @@ export function ProtocolSummarySection({
                               </span>
                             ) : null}
                             {citeLbl ? (
-                              <button
-                                type="button"
-                                className="wl-citation-chip"
-                                onClick={() =>
-                                  onJumpToOffset(
-                                    item.offset_seconds,
-                                    item.timestamp
-                                  )
-                                }
-                                title={tr(
-                                  'Zur belegenden Stelle im Protokoll springen',
-                                  'Jump to cited source in transcript'
-                                )}
-                              >
-                                {citeLbl}
-                              </button>
+                              <>
+                                {' '}
+                                <button
+                                  type="button"
+                                  className="wl-citation-chip wl-citation-chip--inline"
+                                  onClick={() =>
+                                    onJumpToOffset(
+                                      item.offset_seconds,
+                                      item.timestamp
+                                    )
+                                  }
+                                  title={tr(
+                                    'Zur belegenden Stelle im Protokoll springen',
+                                    'Jump to cited source in transcript'
+                                  )}
+                                >
+                                  {citeLbl}
+                                </button>
+                              </>
                             ) : null}
                           </Text>
                         </div>
@@ -781,6 +889,26 @@ export function ProtocolSummarySection({
         onAction={() => {
           setConfirmRegenerateOpen(false);
           onGenerateSummary();
+        }}
+      />
+      <AlertDialog
+        isOpen={confirmDiscardOpen}
+        onOpenChange={setConfirmDiscardOpen}
+        title={tr(
+          'Ungespeicherte Änderungen verwerfen?',
+          'Discard unsaved changes?'
+        )}
+        description={tr(
+          'Ihre Änderungen an der Zusammenfassung wurden noch nicht gespeichert.',
+          'Your edits to the summary have not been saved yet.'
+        )}
+        actionLabel={tr('Änderungen verwerfen', 'Discard changes')}
+        cancelLabel={tr('Weiter bearbeiten', 'Keep editing')}
+        actionVariant="destructive"
+        onAction={() => {
+          setConfirmDiscardOpen(false);
+          setRemovedRowUndo(null);
+          onCancelEditSummary();
         }}
       />
     </section>

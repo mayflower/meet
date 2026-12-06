@@ -228,15 +228,16 @@ class _CachedStaticFiles(StaticFiles):
     """Serve versioned or chunked UI assets with immutable browser caching."""
 
     async def get_response(self, path: str, scope):
+        is_versioned_prefix = False
+        if path.startswith("ui/v/"):
+            parts = path.split("/", 3)
+            if len(parts) == 4 and parts[2] and parts[3]:
+                path = f"ui/{parts[3]}"
+                is_versioned_prefix = True
         response = await super().get_response(path, scope)
         if response.status_code == 200 and "cache-control" not in response.headers:
             query = (scope.get("query_string") or b"").decode("latin-1", "ignore")
-            is_immutable = (
-                "v=" in query
-                or "/chunk-" in f"/{path}"
-                or "/asset-" in f"/{path}"
-                or path.startswith(("ui/chunk-", "ui/asset-"))
-            )
+            is_immutable = is_versioned_prefix or "v=" in query
             response.headers["Cache-Control"] = (
                 "public, max-age=31536000, immutable" if is_immutable else "public, max-age=300"
             )

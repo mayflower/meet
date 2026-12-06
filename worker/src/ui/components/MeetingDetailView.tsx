@@ -654,431 +654,472 @@ export function MeetingDetailView({
     <>
       <Layout
         height="fill"
-        header={
-          <LayoutHeader hasDivider paddingBlockEnd={0}>
-            <div className="wl-page-container">
-              <VStack gap={2}>
-                {isOperator && onBackToOverview && (
-                  <Breadcrumbs
-                    variant="supporting"
-                    label={tr('Pfadnavigation', 'Breadcrumb')}
-                  >
-                    <BreadcrumbItem onClick={onBackToOverview}>
-                      {tr('Aufnahmen', 'Recordings')}
-                    </BreadcrumbItem>
-                    <BreadcrumbItem isCurrent>
-                      <span className="inline-block max-w-[210px] sm:max-w-none truncate align-bottom">
-                        {formatRecordingTitle(recording)}
-                      </span>
-                    </BreadcrumbItem>
-                  </Breadcrumbs>
-                )}
-
-                <div className="flex flex-wrap md:flex-nowrap items-start justify-between gap-3">
-                  <VStack gap={1.5} className="min-w-0 flex-1">
-                    {isEditingTitle ? (
-                      <form
-                        onSubmit={(e) => {
-                          e.preventDefault();
-                          handleSaveTitle();
-                        }}
-                        onKeyDown={(e) => {
-                          if (e.key === 'Escape') {
-                            setIsEditingTitle(false);
-                          }
-                        }}
-                      >
-                        <HStack gap={1.5} vAlign="center" wrap="wrap">
-                          <div className="w-64 max-w-full">
-                            <TextInput
-                              label={tr('Sitzungstitel', 'Meeting title')}
-                              isLabelHidden
-                              size="sm"
-                              value={titleDraft}
-                              onChange={(val) => setTitleDraft(val)}
-                              placeholder={tr('Sitzungstitel', 'Meeting title')}
-                            />
-                          </div>
-                          <Button
-                            type="submit"
-                            variant="primary"
-                            size="sm"
-                            isLoading={busyAction === 'title'}
-                            icon={<Check className="h-3.5 w-3.5" />}
-                            label={tr('Speichern', 'Save')}
-                          />
-                          <Button
-                            type="button"
-                            variant="secondary"
-                            size="sm"
-                            icon={<X className="h-3.5 w-3.5" />}
-                            label={tr('Abbrechen', 'Cancel')}
-                            onClick={() => setIsEditingTitle(false)}
-                          />
-                        </HStack>
-                      </form>
-                    ) : (
-                      <div className="inline-flex items-start gap-1.5 min-w-0 max-w-full">
-                        <div dir="auto" className="min-w-0 wl-break-anywhere">
-                          <Heading level={1}>
-                            {formatRecordingTitle(recording)}
-                          </Heading>
-                        </div>
-                        {isOperator && (
-                          <span className="shrink-0 mt-0.5">
-                            <IconButton
-                              variant="ghost"
-                              size="sm"
-                              label={tr('Titel bearbeiten', 'Edit title')}
-                              tooltip={tr('Titel bearbeiten', 'Edit title')}
-                              icon={<Edit3 className="h-3.5 w-3.5" />}
-                              onClick={() => {
-                                setTitleDraft(formatRecordingTitle(recording));
-                                setIsEditingTitle(true);
-                              }}
-                            />
-                          </span>
-                        )}
-                      </div>
-                    )}
-                    <HStack gap={2} vAlign="center" wrap="wrap">
-                      <ProviderBadge provider={recording.provider} />
-                      <StatusBadge
-                        participation={recording.participation}
-                        processing={recording.processing}
-                        hasError={hasError}
-                        isPaused={Boolean(recording.live_status?.paused)}
-                        hasSpeech={
-                          transcript.segments.length > 0 ||
-                          sampleSec > 0 ||
-                          timelineDurationSec > 0
-                        }
-                      />
-                    </HStack>
-                  </VStack>
-
-                  <HStack
-                    gap={1.5}
-                    vAlign="center"
-                    wrap="wrap"
-                    className="md:shrink-0"
-                  >
-                    <span id="copy-transcript-btn">
-                      <Button
-                        variant={
-                          recording.processing === 'completed'
-                            ? 'primary'
-                            : 'secondary'
-                        }
-                        size="sm"
-                        icon={
-                          copiedTranscript ? (
-                            <Check className="h-3.5 w-3.5 wl-copy-pop" />
-                          ) : (
-                            <Copy className="h-3.5 w-3.5" />
-                          )
-                        }
-                        label={
-                          copiedTranscript
-                            ? tr('Markdown kopiert!', 'Markdown copied!')
-                            : tr('Markdown kopieren', 'Copy Markdown')
-                        }
-                        onClick={handleCopyTranscript}
-                      />
-                    </span>
-
-                    {isOperator && (
-                      <span id="share-reader-link-btn">
-                        <Button
-                          variant="secondary"
-                          size="sm"
-                          isLoading={busyAction === 'share'}
-                          icon={
-                            copiedShareLink ? (
-                              <Check className="h-3.5 w-3.5 wl-copy-pop wl-text-accent" />
-                            ) : (
-                              <Share2 className="h-3.5 w-3.5" />
-                            )
-                          }
-                          label={
-                            copiedShareLink
-                              ? tr('Link kopiert!', 'Link copied!')
-                              : tr('Teilen', 'Share')
-                          }
-                          onClick={handleShareReaderLink}
-                        />
-                      </span>
-                    )}
-
-                    <DropdownMenu
-                      button={{
-                        label: tr('Export', 'Export'),
-                        variant: 'secondary',
-                        size: 'sm',
-                        icon: <Download className="h-3.5 w-3.5" />,
-                      }}
-                      items={[
-                        {
-                          id: 'md',
-                          label: 'Markdown (.md)',
-                          onClick: () => handleDownload('md'),
-                        },
-                        {
-                          id: 'txt',
-                          label: tr('Klartext (.txt)', 'Plain text (.txt)'),
-                          onClick: () => handleDownload('txt'),
-                        },
-                        {
-                          id: 'vtt',
-                          label: 'WebVTT (.vtt)',
-                          onClick: () => handleDownload('vtt'),
-                        },
-                        {
-                          id: 'json',
-                          label: 'JSON (.json)',
-                          onClick: () => handleDownload('json'),
-                        },
-                      ]}
-                    />
-
-                    {isOperator && (
-                      <>
-                        {canCancel && (
-                          <span id="cancel-rec-btn">
-                            <Button
-                              variant="destructive"
-                              size="sm"
-                              isLoading={busyAction === 'cancel'}
-                              icon={<Square className="h-3.5 w-3.5" />}
-                              label={tr('Stopp', 'Stop')}
-                              onClick={() => setConfirmCancelOpen(true)}
-                            />
-                          </span>
-                        )}
-                        <span id="delete-rec-btn">
-                          <MoreMenu
-                            size="sm"
-                            variant="secondary"
-                            alignment="end"
-                            label={tr('Weitere Aktionen', 'More actions')}
-                            items={operatorMenuItems}
-                          />
-                        </span>
-                      </>
-                    )}
-                  </HStack>
-                </div>
-
-                <span className="sr-only" aria-live="polite" aria-atomic="true">
-                  {copiedTranscript
-                    ? tr(
-                        'Protokoll als Markdown in die Zwischenablage kopiert.',
-                        'Protocol copied to clipboard as Markdown.'
-                      )
-                    : copiedShareLink
-                      ? tr(
-                          'Leselink in die Zwischenablage kopiert.',
-                          'Read-only share link copied to clipboard.'
-                        )
-                      : ''}
-                </span>
-
-                {/* Compact single-line session metadata */}
-                <HStack gap={2} vAlign="center" wrap="wrap">
-                  <Text
-                    type="supporting"
-                    color="secondary"
-                    hasTabularNumbers
-                  >
-                    {startFormatted}
-                    {timelineDurationSec > 0
-                      ? ` · ${formatDurationHuman(timelineDurationSec)}`
-                      : ''}
-                  </Text>
-
-                  {isOperator && recording.participation !== 'ended' ? (
-                    <div
-                      id="recording-asr-language-switcher"
-                      className="w-auto min-w-[13.5rem] max-w-full"
-                      title={tr(
-                        'Transkriptionssprache wechseln (wirkt auf laufende und neu verarbeitete Abschnitte)',
-                        'Switch transcription language (applies to upcoming and reprocessed audio)'
-                      )}
-                    >
-                      <Selector
-                        size="sm"
-                        label={tr(
-                          'Transkriptionssprache',
-                          'Transcription language'
-                        )}
-                        isLabelHidden
-                        isDisabled={busyAction === 'language'}
-                        options={buildAsrLanguageOptions(
-                          lang,
-                          transcript.language || recording.language || 'auto'
-                        )}
-                        value={
-                          transcript.language || recording.language || 'auto'
-                        }
-                        onChange={handleSwitchAsrLanguage}
-                      />
-                    </div>
-                  ) : (
-                    <Token
-                      size="sm"
-                      color="gray"
-                      icon={<Globe className="h-3 w-3" />}
-                      label={formatAsrLanguageLabel(
-                        transcript.language || recording.language || 'auto',
-                        lang,
-                        true
-                      )}
-                    />
-                  )}
-
-                  {transcript.detected_languages &&
-                    transcript.detected_languages.length > 0 && (
-                      <Text type="supporting" color="secondary">
-                        {`${tr('Erkannt', 'Detected')}: ${transcript.detected_languages
-                          .map((dl) => formatAsrLanguageLabel(dl, lang, true))
-                          .join(', ')}`}
-                      </Text>
-                    )}
-
-                  {transcript.calendar_link_synced_at && (
-                    <Text type="supporting" color="secondary">
-                      · {tr('Im Kalender verlinkt', 'Linked in calendar')}
-                    </Text>
-                  )}
-                </HStack>
-
-                <TabList
-                  size="md"
-                  hasDivider
-                  isFullBleed
-                  value={activeTab}
-                  onChange={(v) =>
-                    setActiveTab(v as 'transcript' | 'sources' | 'diagnostics')
-                  }
-                >
-                  <Tab
-                    value="transcript"
-                    label={`${tr('Protokoll', 'Protocol')} (${transcript.segments?.length || 0})`}
-                  />
-                  <Tab
-                    value="sources"
-                    label={`${tr('Sprecher', 'Speakers')} (${transcript.sources_summary?.length || 0})`}
-                  />
-                  <Tab
-                    value="diagnostics"
-                    label={tr('Diagnose', 'Diagnostics')}
-                  />
-                </TabList>
-              </VStack>
-            </div>
-          </LayoutHeader>
-        }
         content={
           <LayoutContent>
-            <div className="wl-page-container">
-              <VStack gap={4}>
-                <MeetingStatusBanners
-                  recording={recording}
-                  transcript={transcript}
-                  botName={botName}
-                  lobbyTimeoutSeconds={instance.limits.lobbyTimeoutSeconds}
-                  isOperator={isOperator}
-                  isNormalEnd={isNormalEnd}
-                  canRejoin={canRejoin}
-                  reason={reason}
-                  explanation={explanation}
-                  actionError={actionError}
-                  busyAction={busyAction}
-                  dismissedCalendarScopeNotice={dismissedCalendarScopeNotice}
-                  calendarConnections={calendarConnections}
-                  onDismissActionError={() => setActionError(null)}
-                  onDismissCalendarScopeNotice={() =>
-                    setDismissedCalendarScopeNotice(true)
-                  }
-                  onRejoin={handleRejoin}
-                  onReconnectCalendar={(provider) => {
-                    void runExclusiveAction('reconnect-calendar', async () => {
-                      await startCalendarOAuthConnect(provider, recording.id);
-                    });
-                  }}
-                  onOpenCalendar={onOpenCalendar}
-                />
+            <div className="wl-page-container--wide">
+              <VStack gap={3}>
+                <div className="pt-2">
+                  <VStack gap={2}>
+                    {isOperator && onBackToOverview && (
+                      <Breadcrumbs
+                        variant="supporting"
+                        label={tr('Pfadnavigation', 'Breadcrumb')}
+                      >
+                        <BreadcrumbItem onClick={onBackToOverview}>
+                          {tr('Aufnahmen', 'Recordings')}
+                        </BreadcrumbItem>
+                        <BreadcrumbItem isCurrent>
+                          <span className="inline-block max-w-[210px] sm:max-w-none truncate align-bottom">
+                            {formatRecordingTitle(recording)}
+                          </span>
+                        </BreadcrumbItem>
+                      </Breadcrumbs>
+                    )}
 
-                {activeTab === 'transcript' && (
-                  <TranscriptTab
-                    recordingId={recording.id}
-                    token={token}
+                    <div className="flex flex-wrap md:flex-nowrap items-start justify-between gap-3">
+                      <VStack gap={1.5} className="min-w-0 flex-1">
+                        {isEditingTitle ? (
+                          <form
+                            onSubmit={(e) => {
+                              e.preventDefault();
+                              handleSaveTitle();
+                            }}
+                            onKeyDown={(e) => {
+                              if (e.key === 'Escape') {
+                                setIsEditingTitle(false);
+                              }
+                            }}
+                          >
+                            <HStack gap={1.5} vAlign="center" wrap="wrap">
+                              <div className="w-64 max-w-full">
+                                <TextInput
+                                  label={tr('Sitzungstitel', 'Meeting title')}
+                                  isLabelHidden
+                                  size="sm"
+                                  value={titleDraft}
+                                  onChange={(val) => setTitleDraft(val)}
+                                  placeholder={tr(
+                                    'Sitzungstitel',
+                                    'Meeting title'
+                                  )}
+                                />
+                              </div>
+                              <Button
+                                type="submit"
+                                variant="primary"
+                                size="sm"
+                                isLoading={busyAction === 'title'}
+                                icon={<Check className="h-3.5 w-3.5" />}
+                                label={tr('Speichern', 'Save')}
+                              />
+                              <Button
+                                type="button"
+                                variant="secondary"
+                                size="sm"
+                                icon={<X className="h-3.5 w-3.5" />}
+                                label={tr('Abbrechen', 'Cancel')}
+                                onClick={() => setIsEditingTitle(false)}
+                              />
+                            </HStack>
+                          </form>
+                        ) : (
+                          <div dir="auto" className="min-w-0 wl-break-anywhere">
+                            <Heading level={1}>
+                              {formatRecordingTitle(recording)}
+                              {isOperator && (
+                                <span className="inline-flex align-middle ms-1.5 wl-detail-actions">
+                                  <IconButton
+                                    variant="ghost"
+                                    size="sm"
+                                    label={tr('Titel bearbeiten', 'Edit title')}
+                                    tooltip={tr('Titel bearbeiten', 'Edit title')}
+                                    icon={<Edit3 className="h-3.5 w-3.5" />}
+                                    onClick={() => {
+                                      setTitleDraft(
+                                        formatRecordingTitle(recording)
+                                      );
+                                      setIsEditingTitle(true);
+                                    }}
+                                  />
+                                </span>
+                              )}
+                            </Heading>
+                          </div>
+                        )}
+                        <HStack gap={2} vAlign="center" wrap="wrap">
+                          <ProviderBadge provider={recording.provider} />
+                          <StatusBadge
+                            participation={recording.participation}
+                            processing={recording.processing}
+                            hasError={hasError}
+                            isPaused={Boolean(recording.live_status?.paused)}
+                            hasSpeech={
+                              transcript.segments.length > 0 ||
+                              sampleSec > 0 ||
+                              timelineDurationSec > 0
+                            }
+                          />
+                        </HStack>
+                      </VStack>
+
+                      <HStack
+                        gap={1.5}
+                        vAlign="center"
+                        wrap="wrap"
+                        className="md:shrink-0 wl-detail-actions"
+                      >
+                        <span id="copy-transcript-btn">
+                          <Button
+                            variant={
+                              recording.processing === 'completed'
+                                ? 'primary'
+                                : 'secondary'
+                            }
+                            size="sm"
+                            icon={
+                              copiedTranscript ? (
+                                <Check className="h-3.5 w-3.5 wl-copy-pop" />
+                              ) : (
+                                <Copy className="h-3.5 w-3.5" />
+                              )
+                            }
+                            label={
+                              copiedTranscript
+                                ? tr('Markdown kopiert!', 'Markdown copied!')
+                                : tr('Markdown kopieren', 'Copy Markdown')
+                            }
+                            onClick={handleCopyTranscript}
+                          />
+                        </span>
+
+                        {isOperator && (
+                          <span id="share-reader-link-btn">
+                            <Button
+                              variant="secondary"
+                              size="sm"
+                              isLoading={busyAction === 'share'}
+                              icon={
+                                copiedShareLink ? (
+                                  <Check className="h-3.5 w-3.5 wl-copy-pop wl-text-accent" />
+                                ) : (
+                                  <Share2 className="h-3.5 w-3.5" />
+                                )
+                              }
+                              label={
+                                copiedShareLink
+                                  ? tr('Link kopiert!', 'Link copied!')
+                                  : tr('Teilen', 'Share')
+                              }
+                              onClick={handleShareReaderLink}
+                            />
+                          </span>
+                        )}
+
+                        <DropdownMenu
+                          button={{
+                            label: tr('Export', 'Export'),
+                            variant: 'secondary',
+                            size: 'sm',
+                            icon: <Download className="h-3.5 w-3.5" />,
+                          }}
+                          items={[
+                            {
+                              id: 'md',
+                              label: 'Markdown (.md)',
+                              onClick: () => handleDownload('md'),
+                            },
+                            {
+                              id: 'txt',
+                              label: tr('Klartext (.txt)', 'Plain text (.txt)'),
+                              onClick: () => handleDownload('txt'),
+                            },
+                            {
+                              id: 'vtt',
+                              label: 'WebVTT (.vtt)',
+                              onClick: () => handleDownload('vtt'),
+                            },
+                            {
+                              id: 'json',
+                              label: 'JSON (.json)',
+                              onClick: () => handleDownload('json'),
+                            },
+                          ]}
+                        />
+
+                        {isOperator && (
+                          <>
+                            {canCancel && (
+                              <span id="cancel-rec-btn">
+                                <Button
+                                  variant="destructive"
+                                  size="sm"
+                                  isLoading={busyAction === 'cancel'}
+                                  icon={<Square className="h-3.5 w-3.5" />}
+                                  label={tr('Stopp', 'Stop')}
+                                  onClick={() => setConfirmCancelOpen(true)}
+                                />
+                              </span>
+                            )}
+                            <span id="delete-rec-btn">
+                              <MoreMenu
+                                size="sm"
+                                variant="secondary"
+                                alignment="end"
+                                label={tr('Weitere Aktionen', 'More actions')}
+                                items={operatorMenuItems}
+                              />
+                            </span>
+                          </>
+                        )}
+                      </HStack>
+                    </div>
+
+                    <span className="sr-only" aria-live="polite" aria-atomic="true">
+                      {copiedTranscript
+                        ? tr(
+                            'Protokoll als Markdown in die Zwischenablage kopiert.',
+                            'Protocol copied to clipboard as Markdown.'
+                          )
+                        : copiedShareLink
+                          ? tr(
+                              'Leselink in die Zwischenablage kopiert.',
+                              'Read-only share link copied to clipboard.'
+                            )
+                          : ''}
+                    </span>
+
+                    {/* Compact session metadata without dangling separators */}
+                    <HStack gap={2} vAlign="center" wrap="wrap">
+                      <Text
+                        type="supporting"
+                        color="secondary"
+                        hasTabularNumbers
+                      >
+                        {startFormatted}
+                        {timelineDurationSec > 0
+                          ? ` · ${formatDurationHuman(timelineDurationSec)}`
+                          : ''}
+                      </Text>
+
+                      {isOperator && recording.participation !== 'ended' ? (
+                        <div
+                          id="recording-asr-language-switcher"
+                          className="w-auto min-w-[13.5rem] max-w-full"
+                          title={tr(
+                            'Transkriptionssprache wechseln (wirkt auf laufende und neu verarbeitete Abschnitte)',
+                            'Switch transcription language (applies to upcoming and reprocessed audio)'
+                          )}
+                        >
+                          <Selector
+                            size="sm"
+                            label={tr(
+                              'Transkriptionssprache',
+                              'Transcription language'
+                            )}
+                            isLabelHidden
+                            isDisabled={busyAction === 'language'}
+                            options={buildAsrLanguageOptions(
+                              lang,
+                              transcript.language || recording.language || 'auto'
+                            )}
+                            value={
+                              transcript.language || recording.language || 'auto'
+                            }
+                            onChange={handleSwitchAsrLanguage}
+                          />
+                        </div>
+                      ) : (
+                        <Token
+                          size="sm"
+                          color="gray"
+                          icon={<Globe className="h-3 w-3" />}
+                          label={formatAsrLanguageLabel(
+                            transcript.language || recording.language || 'auto',
+                            lang,
+                            true
+                          )}
+                        />
+                      )}
+
+                      {transcript.detected_languages &&
+                        transcript.detected_languages.length > 0 && (
+                          <Text type="supporting" color="secondary">
+                            {`${tr('Erkannt', 'Detected')}: ${transcript.detected_languages
+                              .map((dl) =>
+                                formatAsrLanguageLabel(dl, lang, true)
+                              )
+                              .join(', ')}`}
+                          </Text>
+                        )}
+
+                      {transcript.calendar_link_synced_at && (
+                        <Token
+                          size="sm"
+                          color="gray"
+                          icon={<Link2 className="h-3 w-3" />}
+                          label={tr(
+                            'Im Kalender verlinkt',
+                            'Linked in calendar'
+                          )}
+                        />
+                      )}
+                    </HStack>
+                  </VStack>
+                </div>
+
+                <div className="sticky top-0 z-10 bg-[var(--color-background-surface)]">
+                  <TabList
+                    role="tablist"
+                    aria-label={tr('Protokoll-Ansichten', 'Protocol views')}
+                    size="md"
+                    hasDivider
+                    isFullBleed
+                    value={activeTab}
+                    onChange={(v) =>
+                      setActiveTab(
+                        v as 'transcript' | 'sources' | 'diagnostics'
+                      )
+                    }
+                  >
+                    <Tab
+                      value="transcript"
+                      panelId="protocol-tabpanel-transcript"
+                      label={`${tr('Protokoll', 'Protocol')} (${transcript.segments?.length || 0})`}
+                    />
+                    <Tab
+                      value="sources"
+                      panelId="protocol-tabpanel-sources"
+                      label={`${tr('Sprecher', 'Speakers')} (${transcript.sources_summary?.length || 0})`}
+                    />
+                    <Tab
+                      value="diagnostics"
+                      panelId="protocol-tabpanel-diagnostics"
+                      label={
+                        isOperator
+                          ? tr('Diagnose', 'Diagnostics')
+                          : tr('Datenschutz & Nachweis', 'Privacy & Proof')
+                      }
+                    />
+                  </TabList>
+                </div>
+
+                <VStack gap={4}>
+                  <MeetingStatusBanners
+                    recording={recording}
+                    transcript={transcript}
+                    botName={botName}
+                    lobbyTimeoutSeconds={instance.limits.lobbyTimeoutSeconds}
                     isOperator={isOperator}
-                    participation={recording.participation}
-                    processing={recording.processing}
-                    isPaused={Boolean(recording.live_status?.paused)}
-                    timeOriginUtc={timeOriginUtc}
-                    audioAvailable={Boolean(transcript.audio_available)}
-                    summary={transcript.summary}
-                    pinnedTemplateId={transcript.template_id ?? null}
-                    summaryTemplates={summaryTemplates}
-                    notes={transcript.notes ?? ''}
-                    blendNotesInSummary={transcript.blend_notes_in_summary ?? true}
-                    termReplacements={transcript.term_replacements}
-                    segments={transcript.segments || []}
-                    keyframes={transcript.keyframes ?? []}
-                    focusKeyframeId={focusKeyframeId}
-                    focusTimestampSeconds={focusTimestampSeconds}
-                    focusSection={focusSection}
-                    pauseWindows={transcript.pause_windows ?? []}
-                    optedOutWindows={transcript.opted_out_windows ?? []}
-                    sources={transcript.sources_summary || []}
-                    selectedSourceFilter={selectedSourceFilter}
-                    onSelectedSourceFilterChange={setSelectedSourceFilter}
-                    onProtocolUpdated={onRefresh}
-                    onOpenGlossary={onOpenGlossary}
-                    onGlossaryUpdated={onGlossaryUpdated}
+                    isNormalEnd={isNormalEnd}
+                    canRejoin={canRejoin}
+                    reason={reason}
+                    explanation={explanation}
+                    actionError={actionError}
+                    busyAction={busyAction}
+                    dismissedCalendarScopeNotice={dismissedCalendarScopeNotice}
+                    calendarConnections={calendarConnections}
+                    onDismissActionError={() => setActionError(null)}
+                    onDismissCalendarScopeNotice={() =>
+                      setDismissedCalendarScopeNotice(true)
+                    }
+                    onRejoin={handleRejoin}
+                    onReconnectCalendar={(provider) => {
+                      void runExclusiveAction('reconnect-calendar', async () => {
+                        await startCalendarOAuthConnect(provider, recording.id);
+                      });
+                    }}
+                    onOpenCalendar={onOpenCalendar}
                   />
-                )}
 
-                {activeTab === 'sources' && (
-                  <Suspense
-                    fallback={
-                      <div className="py-8 flex justify-center">
-                        <LiveWaveform />
-                      </div>
-                    }
-                  >
-                    <SourcesTab
-                      sources={transcript.sources_summary || []}
-                      selectedSourceFilter={selectedSourceFilter}
-                      onSelectSourceForTranscript={(sourceId) => {
-                        setSelectedSourceFilter(
-                          selectedSourceFilter === sourceId ? '' : sourceId
-                        );
-                        setActiveTab('transcript');
-                      }}
-                    />
-                  </Suspense>
-                )}
+                  {activeTab === 'transcript' && (
+                    <div
+                      role="tabpanel"
+                      id="protocol-tabpanel-transcript"
+                    >
+                      <TranscriptTab
+                        recordingId={recording.id}
+                        token={token}
+                        isOperator={isOperator}
+                        participation={recording.participation}
+                        processing={recording.processing}
+                        isPaused={Boolean(recording.live_status?.paused)}
+                        timeOriginUtc={timeOriginUtc}
+                        audioAvailable={Boolean(transcript.audio_available)}
+                        summary={transcript.summary}
+                        pinnedTemplateId={transcript.template_id ?? null}
+                        summaryTemplates={summaryTemplates}
+                        notes={transcript.notes ?? ''}
+                        blendNotesInSummary={
+                          transcript.blend_notes_in_summary ?? true
+                        }
+                        termReplacements={transcript.term_replacements}
+                        segments={transcript.segments || []}
+                        keyframes={transcript.keyframes ?? []}
+                        focusKeyframeId={focusKeyframeId}
+                        focusTimestampSeconds={focusTimestampSeconds}
+                        focusSection={focusSection}
+                        pauseWindows={transcript.pause_windows ?? []}
+                        optedOutWindows={transcript.opted_out_windows ?? []}
+                        sources={transcript.sources_summary || []}
+                        selectedSourceFilter={selectedSourceFilter}
+                        onSelectedSourceFilterChange={setSelectedSourceFilter}
+                        onProtocolUpdated={onRefresh}
+                        onOpenGlossary={onOpenGlossary}
+                        onGlossaryUpdated={onGlossaryUpdated}
+                      />
+                    </div>
+                  )}
 
-                {activeTab === 'diagnostics' && (
-                  <Suspense
-                    fallback={
-                      <div className="py-8 flex justify-center">
-                        <LiveWaveform />
-                      </div>
-                    }
-                  >
-                    <DiagnosticsTab
-                      recording={recording}
-                      transcript={transcript}
-                      isAdmin={isAdmin}
-                      onRetryMail={handleRetryMail}
-                      retryingMail={busyAction === 'retry-mail'}
-                    />
-                  </Suspense>
-                )}
+                  {activeTab === 'sources' && (
+                    <div
+                      role="tabpanel"
+                      id="protocol-tabpanel-sources"
+                    >
+                      <Suspense
+                        fallback={
+                          <div className="py-8 flex justify-center">
+                            <LiveWaveform />
+                          </div>
+                        }
+                      >
+                        <SourcesTab
+                          sources={transcript.sources_summary || []}
+                          selectedSourceFilter={selectedSourceFilter}
+                          onSelectSourceForTranscript={(sourceId) => {
+                            setSelectedSourceFilter(
+                              selectedSourceFilter === sourceId ? '' : sourceId
+                            );
+                            setActiveTab('transcript');
+                          }}
+                        />
+                      </Suspense>
+                    </div>
+                  )}
+
+                  {activeTab === 'diagnostics' && (
+                    <div
+                      role="tabpanel"
+                      id="protocol-tabpanel-diagnostics"
+                    >
+                      <Suspense
+                        fallback={
+                          <div className="py-8 flex justify-center">
+                            <LiveWaveform />
+                          </div>
+                        }
+                      >
+                        <DiagnosticsTab
+                          recording={recording}
+                          transcript={transcript}
+                          isOperator={isOperator}
+                          isAdmin={isAdmin}
+                          onRetryMail={handleRetryMail}
+                          retryingMail={busyAction === 'retry-mail'}
+                        />
+                      </Suspense>
+                    </div>
+                  )}
+                </VStack>
               </VStack>
             </div>
           </LayoutContent>

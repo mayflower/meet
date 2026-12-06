@@ -3106,9 +3106,9 @@ test('Web-UI DiagnosticsTab renders suppressed, partial, delivered, and not_conf
       await page.goto('about:blank');
       await page.goto(`${baseUrl}/ui#view=meetings&id=${recId}&token=${token}`);
       await page
-        .getByRole('button', {name: /Diagnose|Diagnostics/})
+        .getByRole('tab', {name: /Diagnose|Diagnostics/})
         .waitFor({state: 'visible', timeout: 8000});
-      await page.getByRole('button', {name: /Diagnose|Diagnostics/}).click();
+      await page.getByRole('tab', {name: /Diagnose|Diagnostics/}).click();
     };
 
     // 1. Suppressed state renders localized label + suppression reason without retry button

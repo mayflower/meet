@@ -84,7 +84,9 @@ STONE_THEME_VARS_CSS = """    :root {
 STONE_THEME_INIT_SCRIPT = """  <script>
     (function () {
       try {
-        var m = localStorage.getItem('wortlaut-theme-mode');
+        var m =
+          localStorage.getItem('wortlaut_theme_mode') ||
+          localStorage.getItem('wortlaut-theme-mode');
         var sys = window.matchMedia('(prefers-color-scheme: dark)').matches;
         var dark = m === 'dark' || (m !== 'light' && sys);
         document.documentElement.setAttribute('data-theme', dark ? 'dark' : 'light');
@@ -345,7 +347,7 @@ UI_HTML = """<!DOCTYPE html>
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Wortlaut.cloud – Meeting-Transkription</title>
   <link rel="icon" type="image/svg+xml" href="__FAVICON_DATA_URI__">
-  <link rel="stylesheet" href="/sdk/ui/app.css?v=__ASSET_VERSION__">
+  <link rel="stylesheet" href="/sdk/ui/v/__ASSET_VERSION__/app.css">
 </head>
 <body
   class="bg-[var(--color-background-body,#111113)]
@@ -358,7 +360,7 @@ UI_HTML = """<!DOCTYPE html>
   <script>
     window.__WORTLAUT_BOOT__ = __BOOT_PAYLOAD_JSON__;
   </script>
-  <script type="module" src="/sdk/ui/app.js?v=__ASSET_VERSION__"></script>
+  <script type="module" src="/sdk/ui/v/__ASSET_VERSION__/app.js"></script>
 </body>
 </html>
 """

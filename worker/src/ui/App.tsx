@@ -10,6 +10,7 @@ import {
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { AppShell } from '@astryxdesign/core/AppShell';
 import { Banner } from '@astryxdesign/core/Banner';
+import { Button } from '@astryxdesign/core/Button';
 import {
   ApiError,
   claimRecordingAccess,
@@ -47,7 +48,7 @@ import {
   UiErrorBoundary,
   useThemeMode,
 } from './components/ui/primitives';
-import { useI18n } from './i18n';
+import { getUiLanguageMeta, useI18n } from './i18n';
 import type { AuthProviderId } from './types';
 
 const AuthGateDialog = lazy(() =>
@@ -111,7 +112,8 @@ function WorkspaceFallback() {
 export function App() {
   const queryClient = useQueryClient();
   const { mode, setMode } = useThemeMode();
-  const { lang, tr } = useI18n();
+  const { lang, failedLocale, retryFailedLocale, dismissLocaleError, tr } =
+    useI18n();
 
   const [token, setToken] = useState<string>(() => loadInitialToken());
   const [authDialogOpen, setAuthDialogOpen] = useState<boolean>(false);
@@ -285,6 +287,7 @@ export function App() {
     queryKey: ['health'],
     queryFn: async () => {
       const res = await fetch('/health/ready');
+      await res.body?.cancel().catch(() => {});
       return res.ok;
     },
     refetchInterval: 15000,
@@ -666,6 +669,35 @@ export function App() {
   };
 
   const detailLoadError = detailQuery.error || transcriptQuery.error || null;
+  const localeErrorBanner = failedLocale ? (
+    <div className="px-4 pt-3">
+      <div className="wl-page-container">
+        <Banner
+          status="warning"
+          container="card"
+          title={tr(
+            'Sprachpaket „{language}“ konnte nicht geladen werden.',
+            'Could not load language pack “{language}”.',
+            { language: `\u2068${getUiLanguageMeta(failedLocale).native}\u2069` }
+          )}
+          description={tr(
+            'Prüfen Sie Ihre Verbindung und versuchen Sie es erneut.',
+            'Check your connection and try again.'
+          )}
+          endContent={
+            <Button
+              variant="secondary"
+              size="sm"
+              label={tr('Erneut laden', 'Retry')}
+              onClick={retryFailedLocale}
+            />
+          }
+          isDismissable
+          onDismiss={dismissLocaleError}
+        />
+      </div>
+    </div>
+  ) : null;
   const offlineBanner = !isOnline ? (
     <div className="px-4 pt-3">
       <div className="wl-page-container">
@@ -698,7 +730,9 @@ export function App() {
           />
         }
       >
-        {offlineBanner}
+        <div id="main-content" tabIndex={-1} className="h-full outline-none">
+          {offlineBanner}
+          {localeErrorBanner}
         <UiErrorBoundary resetKey={`top:${authMode.kind}:${activeRecordingId || 'landing'}`}>
           {authMode.kind === 'unauthenticated' ? (
             <Suspense fallback={<WorkspaceFallback />}>
@@ -722,6 +756,7 @@ export function App() {
             />
           )}
         </UiErrorBoundary>
+        </div>
 
         {authDialogOpen && (
           <Suspense fallback={null}>
@@ -787,7 +822,9 @@ export function App() {
         />
       }
     >
-      {offlineBanner}
+      <div id="main-content" tabIndex={-1} className="h-full outline-none">
+        {offlineBanner}
+        {localeErrorBanner}
       <UiErrorBoundary
         resetKey={`${activeNav}:${selectedId || 'list'}`}
         onResetView={() => {
@@ -944,6 +981,7 @@ export function App() {
           )}
         </Suspense>
       </UiErrorBoundary>
+      </div>
 
       {commandPaletteOpen && (
         <Suspense fallback={null}>

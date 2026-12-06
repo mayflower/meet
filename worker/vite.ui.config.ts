@@ -3,7 +3,7 @@ import react from '@vitejs/plugin-react';
 import tailwindcss from '@tailwindcss/vite';
 
 export default defineConfig({
-  base: '/sdk/ui/',
+  base: './',
   publicDir: false,
   plugins: [react(), tailwindcss()],
   define: {

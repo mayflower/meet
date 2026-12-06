@@ -166,7 +166,7 @@ export function SourcesTab({
     {
       key: 'action',
       header: '',
-      width: pixel(140),
+      width: pixel(185),
       align: 'end',
       renderCell: (src) => {
         const isFiltered =
@@ -184,7 +184,7 @@ export function SourcesTab({
               label={
                 isFiltered
                   ? tr('Gefiltert', 'Filtered')
-                  : tr('Im Protokoll zeigen', 'Filter turns')
+                  : tr('Im Protokoll', 'Filter turns')
               }
               onClick={() => onSelectSourceForTranscript(src.filter_key)}
             />
@@ -243,8 +243,8 @@ export function SourcesTab({
                             variant={hasId ? 'accent' : 'warning'}
                             label={
                               hasId
-                                ? tr('Sitzung', 'Session')
-                                : tr('Offen', 'Pending')
+                                ? tr('Sitzung gebunden', 'Session bound')
+                                : tr('Ungebunden', 'Unbound')
                             }
                           />
                         )}
@@ -269,7 +269,7 @@ export function SourcesTab({
                       label={
                         isFiltered
                           ? tr('Gefiltert', 'Filtered')
-                          : tr('Filtern', 'Filter')
+                          : tr('Im Protokoll', 'Filter turns')
                       }
                       onClick={() => onSelectSourceForTranscript(src.filter_key)}
                     />

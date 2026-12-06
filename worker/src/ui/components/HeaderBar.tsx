@@ -68,6 +68,17 @@ export interface HeaderBarProps {
   onOpenCommandPalette?: () => void;
 }
 
+function isMacPlatform(): boolean {
+  if (typeof navigator === 'undefined') return false;
+  const plat =
+    (navigator as Navigator & { userAgentData?: { platform?: string } })
+      .userAgentData?.platform ||
+    navigator.platform ||
+    navigator.userAgent ||
+    '';
+  return /mac|iphone|ipad|ipod/i.test(plat);
+}
+
 function nextThemeMode(cur: ThemeMode): ThemeMode {
   if (cur === 'dark') return 'light';
   if (cur === 'light') return 'system';
@@ -130,7 +141,7 @@ export function ReaderTopBar({
   | 'onOpenAuthDialog'
 >) {
   const { mode, setMode } = useThemeMode();
-  const { tr } = useI18n();
+  const { lang, tr } = useI18n();
 
   const themeIcon =
     mode === 'light' ? (
@@ -186,7 +197,7 @@ export function ReaderTopBar({
             <Text type="body" weight="bold">
               Wortlaut.cloud
             </Text>
-            <span id="health-dot">
+            <span id="health-dot" className="inline-flex items-center gap-1">
               <StatusDot
                 variant={healthy ? 'success' : 'error'}
                 label={
@@ -200,6 +211,11 @@ export function ReaderTopBar({
                     : tr('System nicht erreichbar', 'System unreachable')
                 }
               />
+              {!healthy && (
+                <span className="text-[11px] font-medium wl-warn-text">
+                  {tr('Offline', 'Offline')}
+                </span>
+              )}
             </span>
           </HStack>
         </a>
@@ -215,6 +231,12 @@ export function ReaderTopBar({
       </HStack>
 
       <HStack gap={2} vAlign="center" wrap="wrap">
+        <a
+          href={`/privacy?lang=${lang}`}
+          className="inline-flex min-h-[28px] items-center rounded-md px-2 text-[13px] text-[var(--color-text-secondary)] hover:bg-[var(--color-background-muted)] hover:text-[var(--color-text-primary)] no-underline transition-colors"
+        >
+          {tr('Datenschutz', 'Privacy')}
+        </a>
         <LanguageSwitcher />
 
         <span
@@ -275,8 +297,11 @@ export function HeaderBar({
   onOpenCommandPalette,
 }: HeaderBarProps) {
   const { mode, setMode } = useThemeMode();
-  const { tr } = useI18n();
+  const { lang, tr } = useI18n();
   const isMeetingsSelected = activeNav === 'meetings' || hasSelectedRecording;
+  const searchShortcutLabel = isMacPlatform()
+    ? tr('Suche (⌘K)', 'Search (⌘K)')
+    : tr('Suche (Strg+K)', 'Search (Ctrl+K)');
 
   const themeIcon =
     mode === 'light' ? (
@@ -307,7 +332,7 @@ export function HeaderBar({
             heading="Wortlaut.cloud"
             headingHref="#view=meetings"
             headerEndContent={
-              <span id="health-dot">
+              <span id="health-dot" className="inline-flex items-center gap-1">
                 <StatusDot
                   variant={healthy ? 'success' : 'error'}
                   label={
@@ -321,6 +346,11 @@ export function HeaderBar({
                       : tr('System nicht erreichbar', 'System unreachable')
                   }
                 />
+                {!healthy && (
+                  <span className="text-[11px] font-medium wl-warn-text">
+                    {tr('Offline', 'Offline')}
+                  </span>
+                )}
               </span>
             }
           />
@@ -345,7 +375,7 @@ export function HeaderBar({
                 size="sm"
                 width="fill"
                 icon={<Search className="h-3.5 w-3.5" />}
-                label={tr('Suche (⌘K)', 'Search (⌘K)')}
+                label={searchShortcutLabel}
                 onClick={onOpenCommandPalette}
               />
             )}
@@ -372,6 +402,14 @@ export function HeaderBar({
             </span>
             <LanguageSwitcher />
           </HStack>
+
+          <a
+            href={`/privacy?lang=${lang}`}
+            className="inline-flex min-h-[28px] items-center gap-1.5 rounded-md px-2 text-[12px] text-[var(--color-text-secondary)] hover:bg-[var(--color-background-muted)] hover:text-[var(--color-text-primary)] no-underline transition-colors"
+          >
+            <ShieldCheck className="h-3.5 w-3.5 shrink-0" />
+            <span>{tr('Datenschutz & Löschfristen', 'Privacy & retention')}</span>
+          </a>
 
           {authMode.kind === 'operator' && authMode.user ? (
             <button

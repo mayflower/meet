@@ -20,31 +20,31 @@ colors:
   stone-ink-light: "#1c1917"
 typography:
   display:
-    fontFamily: "system-ui, -apple-system, 'Liberation Sans', sans-serif"
-    fontSize: "2.25rem"
-    fontWeight: 700
-    lineHeight: 1.15
+    fontFamily: "'Montserrat', system-ui, -apple-system, 'Liberation Sans', sans-serif"
+    fontSize: "1.75rem"
+    fontWeight: 600
+    lineHeight: 1.2
     letterSpacing: "-0.02em"
   headline:
-    fontFamily: "system-ui, -apple-system, 'Liberation Sans', sans-serif"
-    fontSize: "1.375rem"
-    fontWeight: 700
+    fontFamily: "'Montserrat', system-ui, -apple-system, 'Liberation Sans', sans-serif"
+    fontSize: "1.3125rem"
+    fontWeight: 600
     lineHeight: 1.25
   title:
-    fontFamily: "system-ui, -apple-system, 'Liberation Sans', sans-serif"
+    fontFamily: "'Montserrat', system-ui, -apple-system, 'Liberation Sans', sans-serif"
     fontSize: "1rem"
     fontWeight: 600
     lineHeight: 1.35
   body:
-    fontFamily: "system-ui, -apple-system, 'Liberation Sans', sans-serif"
+    fontFamily: "'Figtree', system-ui, -apple-system, 'Liberation Sans', sans-serif"
     fontSize: "0.875rem"
     fontWeight: 400
     lineHeight: 1.6
   label:
-    fontFamily: "'Liberation Mono', 'DejaVu Sans Mono', ui-monospace, monospace"
+    fontFamily: "'JetBrains Mono', 'Liberation Mono', 'DejaVu Sans Mono', ui-monospace, monospace"
     fontSize: "0.8125rem"
-    fontWeight: 600
-    lineHeight: 1.3
+    fontWeight: 500
+    lineHeight: 1.35
 rounded:
   sm: "6px"
   md: "8px"
@@ -89,7 +89,7 @@ components:
 <!-- impeccable:design-map -->
 Name: Wortlaut.cloud
 Colors: primary: emerald-accent #059669; secondary: amber-notice #d97706; neutral: stone-ground-dark #111113
-Fonts: system-ui (display, headline, title, body); Liberation Mono (label)
+Fonts: Montserrat (display, headline, title); Figtree (body); JetBrains Mono (label)
 Spacing: xs 4px, sm 8px, md 16px, lg 24px, xl 32px
 Radius: sm 6px, md 8px, lg 12px, pill 999px
 North Star: "The Quiet Acoustic Ledger"

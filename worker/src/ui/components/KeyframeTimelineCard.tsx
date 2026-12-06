@@ -139,6 +139,8 @@ export function KeyframeTimelineCard({
                   alt={`${altLabel} — ${keyframe.presenter} (${timeLabel})`}
                   width={keyframe.width}
                   height={keyframe.height}
+                  loading="lazy"
+                  decoding="async"
                   className="max-h-56 w-auto object-contain block"
                 />
               </button>

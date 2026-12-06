@@ -1,4 +1,4 @@
-import { BookOpen, RefreshCw } from 'lucide-react';
+import { BookOpen, RefreshCw, ShieldCheck } from 'lucide-react';
 import {
   MetadataList,
   MetadataListItem,
@@ -20,6 +20,8 @@ import { Divider } from '@astryxdesign/core/Divider';
 import {
   DELIVERY_STATUS_LABELS,
   DELIVERY_SUPPRESSION_REASON_LABELS,
+  getFailureReasons,
+  getInstanceInfo,
   KEYFRAME_CAPABILITY_LABELS,
   PROCESSING_LABELS,
 } from '../api';
@@ -41,6 +43,7 @@ import type {
 export interface DiagnosticsTabProps {
   recording: RecordingDetail;
   transcript: TranscriptExport;
+  isOperator: boolean;
   isAdmin: boolean;
   onRetryMail: () => void;
   retryingMail: boolean;
@@ -52,12 +55,102 @@ type RecipientRow = DeliveryRecipientInfo & Record<string, unknown>;
 export function DiagnosticsTab({
   recording,
   transcript,
+  isOperator,
   isAdmin,
   onRetryMail,
   retryingMail,
 }: DiagnosticsTabProps) {
   const { lang, localeTag, tr } = useI18n();
   const kStr = getKeyframeStrings(lang);
+  const instance = getInstanceInfo();
+  const failureReasons = getFailureReasons(lang);
+
+  if (!isOperator) {
+    const sources = transcript.sources_summary || [];
+    const boundCount = sources.filter(
+      (s) => Boolean(s.participant_name) || Boolean(s.signaled_participant_id)
+    ).length;
+    const pauseCount = transcript.pause_windows?.length ?? 0;
+    const optOutCount = transcript.opted_out_windows?.length ?? 0;
+    return (
+      <VStack gap={5}>
+        <VStack gap={2}>
+          <HStack gap={2} vAlign="center">
+            <ShieldCheck className="h-5 w-5 shrink-0 wl-text-accent" />
+            <Heading level={2}>
+              {tr('Zuordnung & Datenschutznachweis', 'Attribution & Privacy Proof')}
+            </Heading>
+          </HStack>
+          <Text type="supporting" color="secondary" className="max-w-[66ch]">
+            {tr(
+              'Jede Audiospur wurde vor dem Konferenz-Mix isoliert erfasst und der jeweiligen Teilnehmersitzung zugeordnet — ohne Stimmprofile, ohne biometrische Erkennung und ohne Cloud-Weitergabe.',
+              'Each audio track was captured in isolation prior to conference mixing and bound to its participant session — with zero voiceprints, zero biometric profiling, and zero cloud sharing.'
+            )}
+          </Text>
+        </VStack>
+
+        <MetadataList columns="multi">
+          <MetadataListItem
+            label={tr('Isolierte Audiospuren', 'Isolated audio tracks')}
+          >
+            <span className="tabular-nums">
+              {sources.length} ({tr('sitzungsgebunden', 'session-bound')}:{' '}
+              {boundCount})
+            </span>
+          </MetadataListItem>
+          <MetadataListItem
+            label={tr('Off-the-Record-Pausen', 'Off-the-Record pauses')}
+          >
+            <span className="tabular-nums">{pauseCount}</span>
+          </MetadataListItem>
+          <MetadataListItem
+            label={tr('Opt-out-Ausnahmen', 'Opt-out exclusions')}
+          >
+            <span className="tabular-nums">{optOutCount}</span>
+          </MetadataListItem>
+          <MetadataListItem label={tr('Verarbeitung', 'Processing')}>
+            {localizeProcessing(recording.processing, lang, PROCESSING_LABELS)}
+          </MetadataListItem>
+          <MetadataListItem
+            label={tr('Roh-Audio-Löschfrist', 'Raw audio retention')}
+          >
+            {tr(
+              'Roh-Audio nach {hours}h gelöscht',
+              'Raw audio deleted after {hours}h',
+              { hours: instance.retention.audioHours }
+            )}
+          </MetadataListItem>
+        </MetadataList>
+
+        <div>
+          <Button
+            variant="secondary"
+            size="sm"
+            href={`/privacy?lang=${lang}`}
+            icon={<ShieldCheck className="h-3.5 w-3.5" />}
+            label={tr(
+              'Datenschutz & Löschfristen öffnen',
+              'Open privacy & retention policy'
+            )}
+          />
+        </div>
+      </VStack>
+    );
+  }
+
+  const formatAttemptEndReason = (endReason?: string | null): string => {
+    if (!endReason) return tr('aktiv', 'active');
+    if (endReason === 'meeting_ended') {
+      return tr('Besprechung beendet', 'Meeting ended');
+    }
+    if (endReason === 'room_empty') {
+      return tr('Raum leer', 'Room empty');
+    }
+    if (endReason === 'normal') {
+      return tr('Normal beendet', 'Completed normally');
+    }
+    return failureReasons[endReason] || endReason;
+  };
   const origin = typeof window !== 'undefined' ? window.location.origin : '';
   const curlSnippet = `curl --fail -H "Authorization: Bearer $WORTLAUT_API_TOKEN" "${origin}/v1/recordings/${recording.id}/exports/json"`;
 
@@ -128,10 +221,10 @@ export function DiagnosticsTab({
     {
       key: 'end_reason',
       header: tr('Endgrund', 'End reason'),
-      width: pixel(160),
+      width: pixel(180),
       renderCell: (a) => (
         <Text type="supporting" color="primary">
-          {a.end_reason || tr('aktiv', 'active')}
+          {formatAttemptEndReason(a.end_reason)}
         </Text>
       ),
     },

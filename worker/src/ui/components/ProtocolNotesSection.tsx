@@ -1,5 +1,5 @@
 import type React from 'react';
-import { FileText, Sparkles } from 'lucide-react';
+import { ChevronDown, ChevronUp, FileText, Sparkles } from 'lucide-react';
 import { Button } from '@astryxdesign/core/Button';
 import { Heading } from '@astryxdesign/core/Heading';
 import { HStack } from '@astryxdesign/core/HStack';
@@ -66,6 +66,8 @@ export function ProtocolNotesSection({
     return null;
   }
 
+  const hasPopulatedNotes = notesDraft.trim().length > 0 || notes.trim().length > 0;
+
   return (
     <section
       id="protocol-notes"
@@ -90,11 +92,42 @@ export function ProtocolNotesSection({
             onClick={onExpand}
           />
         </HStack>
+      ) : !notesExpanded && hasPopulatedNotes ? (
+        <VStack gap={1}>
+          <HStack justify="between" vAlign="center" gap={2}>
+            <HStack gap={2} vAlign="center">
+              <Heading level={3}>{tr('Notizen', 'Notes')}</Heading>
+              <Button
+                variant="ghost"
+                size="sm"
+                aria-expanded={false}
+                icon={<ChevronDown className="h-3.5 w-3.5" />}
+                label={tr('Anzeigen', 'Expand')}
+                onClick={onExpand}
+              />
+            </HStack>
+          </HStack>
+          <div dir="auto" className="max-w-[62ch]">
+            <Text type="supporting" color="secondary" maxLines={1}>
+              {(isOperator ? notesDraft : notes).trim()}
+            </Text>
+          </div>
+        </VStack>
       ) : (
         <VStack gap={2}>
           <HStack justify="between" vAlign="center" wrap="wrap" gap={2}>
             <HStack gap={2} vAlign="center">
               <Heading level={3}>{tr('Notizen', 'Notes')}</Heading>
+              {hasPopulatedNotes && (
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  aria-expanded={true}
+                  icon={<ChevronUp className="h-3.5 w-3.5" />}
+                  label={tr('Einklappen', 'Collapse')}
+                  onClick={onCollapse}
+                />
+              )}
               {isOperator && notesSaveState === 'saving' && (
                 <Text type="supporting" color="secondary">
                   {tr('Speichert…', 'Saving…')}
