@@ -1,5 +1,5 @@
 ---
-name: Meet
+name: mAIstack meet
 description: Self-hosted, speaker-isolated meeting transcription and protocol workspace (mAIstack family)
 colors:
   meet-blue-deep: "#12264A"

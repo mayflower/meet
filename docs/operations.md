@@ -1,6 +1,6 @@
-# Production Operations, Hardening & Disaster Recovery (`meet`)
+# Production Operations, Hardening & Disaster Recovery (mAIstack meet)
 
-This runbook covers day-2 operations for self-hosted `meet` deployments on Kubernetes ([`charts/meet`](../charts/meet)) and Docker Compose ([`docker-compose.yml`](../docker-compose.yml)).
+This runbook covers day-2 operations for self-hosted **mAIstack meet** deployments on Kubernetes ([`charts/meet`](../charts/meet)) and Docker Compose ([`docker-compose.yml`](../docker-compose.yml)).
 
 ---
 
@@ -57,7 +57,7 @@ kubectl -n meet exec -i statefulset/meet-postgres -- \
 
 ## 4. Safe Upgrades & Database Migrations
 
-`meet` runs Alembic migrations cleanly and enforces a single migration head in CI (`make qa`).
+mAIstack meet runs Alembic migrations cleanly and enforces a single migration head in CI (`make qa`).
 
 1. **Snapshot PostgreSQL** before upgrading across minor versions.
 2. **Drain active recordings** (optional, recommended for major upgrades): check `GET /metrics` (`meet_active_attempts == 0`) or wait for active worker Jobs to finish.

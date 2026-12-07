@@ -1,6 +1,6 @@
-# Configuration & Integration Guide
+# Configuration & Integration Guide — mAIstack meet
 
-This guide walks through deployment recipes, URL/encryption basics, authentication, calendar OAuth2 sync and series controls, conference provider sessions, screen-share keyframes, in-call chat controls, Model Context Protocol (MCP) clients, speech/summary/Ask AI models, shared summary templates, structured audit logging, and IMAP/SMTP mail for a self-hosted `meet` instance.
+This guide walks through deployment recipes, URL/encryption basics, authentication, calendar OAuth2 sync and series controls, conference provider sessions, screen-share keyframes, in-call chat controls, Model Context Protocol (MCP) clients, speech/summary/Ask AI models, shared summary templates, structured audit logging, and IMAP/SMTP mail for a self-hosted **mAIstack meet** instance.
 
 ---
 
@@ -39,11 +39,11 @@ MEET_ENCRYPTION_KEY=                        # Generate e.g. `openssl rand -base6
 
 ### Single-User / API-Token Mode (Default)
 
-When all three sign-in providers (`MEET_OIDC_ISSUER`, `MEET_ENTRA_AUTH_CLIENT_ID`, and `MEET_GOOGLE_AUTH_CLIENT_ID`) are left empty (`""`), `meet` starts in single-operator mode. Open `/ui` and sign in using the `MEET_API_TOKEN` configured in your `.env` or `meet-runtime` Secret.
+When all three sign-in providers (`MEET_OIDC_ISSUER`, `MEET_ENTRA_AUTH_CLIENT_ID`, and `MEET_GOOGLE_AUTH_CLIENT_ID`) are left empty (`""`), mAIstack meet starts in single-operator mode. Open `/ui` and sign in using the `MEET_API_TOKEN` configured in your `.env` or `meet-runtime` Secret.
 
 ### Multi-User Sign-In (OIDC, Microsoft Entra ID, Google)
 
-`meet` supports three optional OAuth2 / OIDC sign-in providers — individually or side-by-side on the login screen and MCP OAuth flow. All enabled providers use Authorization Code + PKCE (`S256`), verify signed ID tokens via provider JWKS, and share the same `MEET_OIDC_ALLOWED_DOMAINS` / `MEET_OIDC_ADMIN_EMAILS` access policies.
+mAIstack meet supports three optional OAuth2 / OIDC sign-in providers — individually or side-by-side on the login screen and MCP OAuth flow. All enabled providers use Authorization Code + PKCE (`S256`), verify signed ID tokens via provider JWKS, and share the same `MEET_OIDC_ALLOWED_DOMAINS` / `MEET_OIDC_ADMIN_EMAILS` access policies.
 
 All providers share the unified Redirect URI:
 - `https://<your-meet-domain>/auth/callback`
@@ -75,7 +75,7 @@ All providers share the unified Redirect URI:
    MEET_OIDC_ALLOWED_DOMAINS=["example.org"]
    MEET_OIDC_ADMIN_EMAILS=["admin@example.org"]
    ```
-   *(Security note: `meet` requires `MEET_ENTRA_AUTH_TENANT_ID` to be set explicitly. In single-tenant mode, token `iss`/`tid` are pinned to that tenant. In unrestricted multi-tenant mode without `MEET_ENTRA_AUTH_ALLOWED_TENANTS`, tokens are only accepted if Microsoft explicitly attests email verification via `xms_edov=1` or `email_verified=true` to prevent cross-tenant nOAuth email spoofing.)*
+   *(Security note: mAIstack meet requires `MEET_ENTRA_AUTH_TENANT_ID` to be set explicitly. In single-tenant mode, token `iss`/`tid` are pinned to that tenant. In unrestricted multi-tenant mode without `MEET_ENTRA_AUTH_ALLOWED_TENANTS`, tokens are only accepted if Microsoft explicitly attests email verification via `xms_edov=1` or `email_verified=true` to prevent cross-tenant nOAuth email spoofing.)*
 
 #### Option C: Google Sign-In
 
@@ -92,7 +92,7 @@ All providers share the unified Redirect URI:
 
 ## 2. Calendar Sync & Automatic Protocol Linking (OAuth2)
 
-Connecting Google Calendar or Microsoft 365 allows users to automatically schedule `meet` for upcoming meetings and writes the scoped read-only protocol link (`meet-read-…`) plus optional executive summary directly back into the calendar event after processing finishes.
+Connecting Google Calendar or Microsoft 365 allows users to automatically schedule mAIstack meet for upcoming meetings and writes the scoped read-only protocol link (`meet-read-…`) plus optional executive summary directly back into the calendar event after processing finishes.
 
 Both providers share the unified callback URI:
 ```text
@@ -162,7 +162,7 @@ Key operational interactions:
 
 ## 5. In-Call Chat Controls, Live Video Tile & Transparency (`/privacy`)
 
-During browser-captured calls (**Google Meet**, **Microsoft Teams**, **Cisco Webex Browser**, and **Zoom**), `meet` transmits a `1280 × 720` WebRTC video tile displaying recent speaker-attributed turns, recording status, and available chat commands (`MEET_ASSISTANT_NAME`, default `meet`).
+During browser-captured calls (**Google Meet**, **Microsoft Teams**, **Cisco Webex Browser**, and **Zoom**), mAIstack meet transmits a `1280 × 720` WebRTC video tile displaying recent speaker-attributed turns, recording status, and available chat commands (`MEET_ASSISTANT_NAME`, default `meet`).
 
 ```dotenv
 MEET_ASSISTANT_NAME=meet
@@ -171,7 +171,7 @@ MEET_ENABLE_CHAT_INTRO=true     # Post concise transparency + command notice in 
 MEET_PRIVACY_URL=               # Defaults to <MEET_API_URL>/privacy
 ```
 
-Participants can control `meet` directly from the conference chat without opening `/ui`:
+Participants can control mAIstack meet directly from the conference chat without opening `/ui`:
 
 | Chat Command | Effect |
 | --- | --- |
@@ -183,7 +183,7 @@ Participants can control `meet` directly from the conference chat without openin
 
 ## 6. Model Context Protocol (MCP) Server & OAuth 2.1 (`/mcp`)
 
-`meet` exposes a built-in **MCP Streamable HTTP** server at `POST /mcp` (`GET /mcp`, `DELETE /mcp`) with zero extra containers required:
+mAIstack meet exposes a built-in **MCP Streamable HTTP** server at `POST /mcp` (`GET /mcp`, `DELETE /mcp`) with zero extra containers required:
 
 - **OAuth 2.1 Auto-Discovery (`mcp auth`)**: Serves RFC 9728 Protected Resource Metadata (`/.well-known/oauth-protected-resource/mcp`), RFC 8414 Authorization Server Metadata (`/.well-known/oauth-authorization-server`), and RFC 7591 Dynamic Client Registration (`/oauth/register`) with mandatory PKCE (`S256`) and an explicit browser consent screen (`/oauth/authorize`).
 - **Scopes & Tenant Isolation**: `mcp:read` grants read access to the authenticated user’s own/invited recordings and synced OAuth 2.0 calendar events (`list_recordings` for chronological/status/provider browsing, `search_protocols` for hybrid semantic + full-text passage retrieval, `get_recording`, `get_transcript`, `get_keyframe`, `list_calendar_events`, `get_previous_meeting_context`, and binary slide keyframes `meet://recordings/{recording_id}/keyframes/{keyframe_id}.png`). `mcp:write` additionally enables scheduling/cancelling recordings (`schedule_recording`, `cancel_recording`), toggling synced calendar event/series recording (`toggle_calendar_event_recording`), and updating protocol metadata/summaries (`update_protocol`).

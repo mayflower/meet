@@ -1,6 +1,6 @@
-# meet Helm Chart
+# mAIstack meet Helm Chart
 
-Deploys `meet` (`meeting` control plane + Web-UI + OAuth 2.1 MCP server at `/mcp`, ephemeral `worker` Jobs, and local GPU/CPU `asr` service) on Kubernetes.
+Deploys **mAIstack meet** (`meeting` control plane + Web-UI + OAuth 2.1 MCP server at `/mcp`, ephemeral `worker` Jobs, and local GPU/CPU `asr` service) on Kubernetes.
 
 ## Mode A: Zero-Dependency Single-Command Install (`bundled.enabled=true`)
 

@@ -1,6 +1,6 @@
-# Contributing to meet
+# Contributing to mAIstack meet
 
-Thank you for your interest in contributing to `meet`!
+Thank you for your interest in contributing to **mAIstack meet**!
 
 ## Core Architectural Principles
 
@@ -39,7 +39,7 @@ npm test               # URL parsing, chat controls, live video tile, keyframes 
 npm run test:audio     # Headless WebRTC multi-track audio capture fixture
 ```
 
-To start `meet` locally in subprocess mode (`MEET_CONTROLLER_BACKEND=local`):
+To start mAIstack meet locally in subprocess mode (`MEET_CONTROLLER_BACKEND=local`):
 
 ```bash
 ./scripts/run-local.sh

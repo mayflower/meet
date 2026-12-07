@@ -1,8 +1,10 @@
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/assets/brand/meet-logo-horizontal-on-dark.svg" />
   <source media="(prefers-color-scheme: light)" srcset="docs/assets/brand/meet-logo-horizontal-on-light.svg" />
-  <img alt="Meet" src="docs/assets/brand/meet-logo-horizontal-on-light.svg" height="56" />
+  <img alt="mAIstack meet" src="docs/assets/brand/meet-logo-horizontal-on-light.svg" height="56" />
 </picture>
+
+# mAIstack meet
 
 [![Checks](https://github.com/mayflower/meet/actions/workflows/checks.yml/badge.svg)](https://github.com/mayflower/meet/actions/workflows/checks.yml)
 [![Security](https://github.com/mayflower/meet/actions/workflows/security.yml/badge.svg)](https://github.com/mayflower/meet/actions/workflows/security.yml)
@@ -16,24 +18,24 @@
 
 **Speaker-accurate meeting transcripts and protocols for Google Meet, Microsoft Teams, Cisco Webex, and Zoom — 100% self-hosted on your own infrastructure.**
 
-`meet` joins online calls as a transparent browser participant, captures each speaker’s isolated WebRTC audio stream **before conference mixing**, and transcribes everything locally on your own GPU or CPU — with automatic calendar invite writeback, live in-call chat opt-out, local LLM summaries, and `.md` / `.txt` / `.vtt` / `.json` exports.
+**mAIstack meet** joins online calls as a transparent browser participant, captures each speaker’s isolated WebRTC audio stream **before conference mixing**, and transcribes everything locally on your own GPU or CPU — with automatic calendar invite writeback, live in-call chat opt-out, local LLM summaries, and `.md` / `.txt` / `.vtt` / `.json` exports.
 
-![meet transcript view showing executive summary, speaking share bars, speaker filter chips, and isolated audio snippet verification](docs/assets/transcript-view.png)
+![mAIstack meet transcript view showing executive summary, speaking share bars, speaker filter chips, and isolated audio snippet verification](docs/assets/transcript-view.png)
 
 ---
 
-## Why `meet`?
+## Why mAIstack meet?
 
 Commercial meeting bots (*Fireflies, Otter, Fathom, Read.ai*) route confidential conversations through third-party clouds, build biometric voiceprints, and force attendees into an all-or-nothing choice: accept full cloud recording or leave the call.
 
-`meet` is built for privacy-conscious engineering teams, consultancies, enterprises, and public-sector organizations:
+**mAIstack meet** is built for privacy-conscious engineering teams, consultancies, enterprises, and public-sector organizations:
 
-| What teams actually need | How `meet` solves it |
+| What teams actually need | How mAIstack meet solves it |
 | :--- | :--- |
 | **Zero third-party cloud leakage** | Speech-to-text (**Qwen3-ASR 1.7B** — 30 languages on GPU, or **Parakeet TDT 0.6B v3 ONNX** — 25 European languages fast on CPU & GPU) and optional summaries (**Ollama**) run 100% inside your own cluster or server. |
-| **True speaker attribution — no guessing** | Instead of recording mixed audio and guessing speakers with brittle voice diarization, `meet` taps isolated per-participant WebRTC receiver tracks (`RTCRtpReceiver`) before mixing. |
+| **True speaker attribution — no guessing** | Instead of recording mixed audio and guessing speakers with brittle voice diarization, mAIstack meet taps isolated per-participant WebRTC receiver tracks (`RTCRtpReceiver`) before mixing. |
 | **Individual opt-out right in the call** | Any participant who prefers not to be quoted simply types **`no`** or **`opt out`** in the meeting chat. The call continues seamlessly for everyone else while their track and prior statements are purged immediately. |
-| **Protocols right where people look** | As soon as transcription finishes, `meet` writes a read-only transcript link directly back into the **Google Calendar** or **Microsoft 365 / Outlook** event, emails the protocol, and offers `.md`, `.txt`, `.vtt`, and `.json` downloads. |
+| **Protocols right where people look** | As soon as transcription finishes, mAIstack meet writes a read-only transcript link directly back into the **Google Calendar** or **Microsoft 365 / Outlook** event, emails the protocol, and offers `.md`, `.txt`, `.vtt`, and `.json` downloads. |
 | **Click-to-listen verification** | Every statement has a clickable timestamp. During the 24-hour raw-audio retention window, operators can play back the exact isolated audio snippet in the browser before raw audio is automatically purged. |
 | **Screen-share slide keyframes (never camera video)** | Captures settled static PNG snapshots (`<= 1280 × 720`) strictly from verified screen-share streams (`MEET_ENABLE_KEYFRAMES=true`) — participant camera feeds are rejected fail-closed. Slides appear inline on the transcript timeline and via MCP without recording creepy video. |
 
@@ -46,22 +48,22 @@ Commercial meeting bots (*Fireflies, Otter, Fathom, Read.ai*) route confidential
 * **Automatic Calendar Sync, Series Controls & Previous-Meeting Context (Google Calendar & Microsoft 365):**
   Connect your calendar once via OAuth2 in the Web-UI (`/ui#view=calendar`). Self-organized meetings with confirmed guests auto-join automatically while private and 1:1 appointments default to skipped; recurring series rules can be toggled as a whole or per occurrence, and a display-only previous-meeting context card surfaces decisions and open action items from the last recorded session in the same series.
 * **Instant Ad-Hoc Link:**
-  Paste any **Google Meet**, **Microsoft Teams**, **Cisco Webex**, or **Zoom** URL on the home screen — `meet` joins within ~15 seconds.
+  Paste any **Google Meet**, **Microsoft Teams**, **Cisco Webex**, or **Zoom** URL on the home screen — mAIstack meet joins within ~15 seconds.
 * **Email / `.ics` Invitation:**
   Invite the bot email address to any calendar invite like a regular attendee, or upload an `.ics` / `.eml` file directly.
 
-![meet calendar workspace with connected Google Calendar and Microsoft 365 accounts and 1-click auto-record toggles](docs/assets/calendar-view.png)
+![mAIstack meet calendar workspace with connected Google Calendar and Microsoft 365 accounts and 1-click auto-record toggles](docs/assets/calendar-view.png)
 
 ### 2. Transparent Presence, On-Screen Instructions & Live Chat Controls
 
-* Upon joining, `meet` displays the inviting person’s name — e.g. **`meet (Elena Rostova)`** — renders live **on-screen chat instructions** directly on its `1280×720` WebRTC video tile ([video-tile.ts](worker/runtime/video-tile.ts)), and posts a concise notice in the meeting chat with a link to your instance’s [Privacy & Transparency Notice (`/privacy`)](services/meeting/src/meet/ui.py) (explicitly noting when `MEET_ENABLE_KEYFRAMES=true` that participant camera video is never recorded and only settled screen-share snapshots are captured; see [`./docs/configuration.md`](./docs/configuration.md)).
+* Upon joining, mAIstack meet displays the inviting person’s name — e.g. **`meet (Elena Rostova)`** — renders live **on-screen chat instructions** directly on its `1280×720` WebRTC video tile ([video-tile.ts](worker/runtime/video-tile.ts)), and posts a concise notice in the meeting chat with a link to your instance’s [Privacy & Transparency Notice (`/privacy`)](services/meeting/src/meet/ui.py) (explicitly noting when `MEET_ENABLE_KEYFRAMES=true` that participant camera video is never recorded and only settled screen-share snapshots are captured; see [`./docs/configuration.md`](./docs/configuration.md)).
 * **Live Chat Opt-Out:** If any participant writes `no`, `opt out`, `optout`, or `stop` in the meeting chat during the call, their audio stream and screen-share sampler are halted on the spot and any already-transcribed segments and uploaded screen-share keyframes from that participant are purged immediately from PostgreSQL and S3 ([meet-page.ts](worker/src/meet-page.ts), [processing.py](services/meeting/src/meet/processing.py)).
-* **Off-the-Record Pause (`#pause` / `#resume`):** Typing `#pause` (or `/pause`, `!pause`, `#off-the-record`, `#pausieren`) in the meeting chat immediately zeroes audio capture in worker RAM and suspends screen-share keyframe sampling while switching `meet`’s video tile to a high-visibility amber **OFF THE RECORD** indicator. Typing `#resume` (or `#weiter`, `/resume`) resumes recording without leaving the room ([capture.ts](worker/src/capture.ts), [meet-page.ts](worker/src/meet-page.ts)).
-* **Live Audio Activity Indicator:** A real-time VU waveform meter on `meet`’s `16:9` video tile and in the Web-UI shows immediately when audio is actively entering the recording pipeline.
+* **Off-the-Record Pause (`#pause` / `#resume`):** Typing `#pause` (or `/pause`, `!pause`, `#off-the-record`, `#pausieren`) in the meeting chat immediately zeroes audio capture in worker RAM and suspends screen-share keyframe sampling while switching mAIstack meet’s video tile to a high-visibility amber **OFF THE RECORD** indicator. Typing `#resume` (or `#weiter`, `/resume`) resumes recording without leaving the room ([capture.ts](worker/src/capture.ts), [meet-page.ts](worker/src/meet-page.ts)).
+* **Live Audio Activity Indicator:** A real-time VU waveform meter on mAIstack meet’s `16:9` video tile and in the Web-UI shows immediately when audio is actively entering the recording pipeline.
 
 ### 3. Review, Ask, Customize & Share
 
-* **Automatic Calendar Writeback:** Once completed, `meet` appends the scoped read-only protocol link (`meet-read-…`) directly into the Google Calendar or Microsoft 365 invite description ([calendar_oauth.py](services/meeting/src/meet/calendar_oauth.py)).
+* **Automatic Calendar Writeback:** Once completed, mAIstack meet appends the scoped read-only protocol link (`meet-read-…`) directly into the Google Calendar or Microsoft 365 invite description ([calendar_oauth.py](services/meeting/src/meet/calendar_oauth.py)).
 * **Stateless Ask AI Q&A (`/v1/search/ask`):** When `MEET_ENABLE_LLM_SUMMARY=true`, users can ask single-turn natural-language questions across one protocol or their authorized archive. Answers run strictly over SQL RBAC-filtered Hybrid RAG chunks, enforce deterministic URL/control-character sanitization, attach server-mapped clickable citations to the exact transcript segment or slide keyframe, and abstain fail-closed (`no_evidence`) when evidence is insufficient ([qa.py](services/meeting/src/meet/qa.py)).
 * **Shared Team Summary Templates (`/ui#view=templates`):** Use built-in starter formats (*Standard Protocol*, *Scrum Daily*, *Technical Architecture Review*, *1:1 Check-in*, *Customer Discovery*) or create shared team templates with custom sections, optional LLM auto-selection, and non-destructive dry-run previews ([templates.py](services/meeting/src/meet/templates.py)).
 * **Hybrid Notes Scratchpad:** Capture private bullet notes during or after a call to anchor summary focus (`blend_notes_in_summary`) without ever re-introducing opted-out speakers.
@@ -72,7 +74,7 @@ Commercial meeting bots (*Fireflies, Otter, Fathom, Read.ai*) route confidential
 
 ## Supported Conference Platforms
 
-All four platforms work side-by-side in the same `meet` deployment:
+All four platforms work side-by-side in the same mAIstack meet deployment:
 
 | Platform | Join Mode & Capabilities |
 | :--- | :--- |
@@ -81,13 +83,13 @@ All four platforms work side-by-side in the same `meet` deployment:
 | **Cisco Webex** | Joins as browser guest ([webex-browser.ts](worker/runtime/webex-browser.ts)) or via Service App SDK; multistream `AUDIO-MAIN` capture, `activeSpeakerNotification` binding, `1280×720` (`16:9`) live video tile + `VIDEO`/`SLIDES` screen-share keyframes in browser mode (`"unsupported"` in Guest-Issuer SDK mode), and live chat controls (`no`/`opt out`, `#pause`/`#resume`). |
 | **Zoom** | Joins via Zoom Web Client as guest or authenticated session ([zoom-browser.ts](worker/runtime/zoom-browser.ts), [zoom-url.ts](worker/src/zoom-url.ts)); waiting-room handling, Opus capture, `1280×720` (`16:9`) live video tile, `.sharing-layout-container` / `#sharee-container-canvas` screen-share keyframes bound to a unique roster presenter, and live chat controls (`no`/`opt out`, `#pause`/`#resume`). |
 
-*(Whenever a conference provider does not expose a verified participant binding for a stream, `meet` surfaces `attribution_unknown: true` transparently instead of guessing speaker names.)*
+*(Whenever a conference provider does not expose a verified participant binding for a stream, mAIstack meet surfaces `attribution_unknown: true` transparently instead of guessing speaker names.)*
 
 ---
 
 ## Quickstart & Self-Hosting
 
-`meet` supports three runtime backends (`kubernetes`, `docker`, `local` — [runtime_backends.py](services/meeting/src/meet/runtime_backends.py)) and runs with either an **NVIDIA GPU** (recommended for real-time throughput) or **CPU fallback**:
+mAIstack meet supports three runtime backends (`kubernetes`, `docker`, `local` — [runtime_backends.py](services/meeting/src/meet/runtime_backends.py)) and runs with either an **NVIDIA GPU** (recommended for real-time throughput) or **CPU fallback**:
 
 ### Option 1: Docker Compose (Single Server / VM — Fastest Start)
 
@@ -159,7 +161,7 @@ Set `MEET_DEFAULT_LOCALE` (e.g. `en` — already enabled in [`.env.example`](.en
 
 ### Authenticated Model Context Protocol (MCP) Server (`/mcp` + OAuth 2.1)
 
-`meet` includes a built-in **MCP Streamable HTTP** server (`POST /mcp`, [mcp_server.py](services/meeting/src/meet/mcp_server.py)) protected by **OAuth 2.1 (`mcp auth`)** with RFC 9728 Protected Resource Metadata, RFC 8414 Authorization Server Metadata, RFC 7591 Dynamic Client Registration, PKCE `S256`, and explicit user consent ([mcp_oauth.py](services/meeting/src/meet/mcp_oauth.py)):
+mAIstack meet includes a built-in **MCP Streamable HTTP** server (`POST /mcp`, [mcp_server.py](services/meeting/src/meet/mcp_server.py)) protected by **OAuth 2.1 (`mcp auth`)** with RFC 9728 Protected Resource Metadata, RFC 8414 Authorization Server Metadata, RFC 7591 Dynamic Client Registration, PKCE `S256`, and explicit user consent ([mcp_oauth.py](services/meeting/src/meet/mcp_oauth.py)):
 
 ```sh
 claude mcp add --transport http meet https://meet.example.org/mcp
@@ -170,7 +172,7 @@ claude mcp add --transport http meet https://meet.example.org/mcp
 
 ### AI Executive Summaries, Stateless Ask AI & Single OpenAI-Compatible Endpoint (Ollama or OpenAI)
 
-Point `meet` at a self-hosted **Ollama** instance—or configure a single external **OpenAI-compatible** `/v1/chat/completions` endpoint—for post-call summaries, decisions, topics, action items, template auto-selection, slide text extraction, and stateless **Ask AI** Q&A (`POST /v1/search/ask`). Setting `MEET_OPENAI_BASE_URL` alone enables bounded query-only synonym expansion in `search_protocols` (no transcript passages are transmitted externally during search, and this can be disabled with `MEET_ENABLE_RAG_QUERY_EXPANSION=false`); transcript summarization, slide OCR, template auto-select, and Ask AI always require explicit `MEET_ENABLE_LLM_SUMMARY=true` opt-in and update `/privacy` transparently:
+Point mAIstack meet at a self-hosted **Ollama** instance—or configure a single external **OpenAI-compatible** `/v1/chat/completions` endpoint—for post-call summaries, decisions, topics, action items, template auto-selection, slide text extraction, and stateless **Ask AI** Q&A (`POST /v1/search/ask`). Setting `MEET_OPENAI_BASE_URL` alone enables bounded query-only synonym expansion in `search_protocols` (no transcript passages are transmitted externally during search, and this can be disabled with `MEET_ENABLE_RAG_QUERY_EXPANSION=false`); transcript summarization, slide OCR, template auto-select, and Ask AI always require explicit `MEET_ENABLE_LLM_SUMMARY=true` opt-in and update `/privacy` transparently:
 
 ```dotenv
 MEET_ENABLE_LLM_SUMMARY=true
@@ -216,7 +218,7 @@ flowchart LR
     CLIENTS["Web-UI & MCP AI Agents<br/>(OAuth 2.1 PKCE)"] <-->|"HTTPS /mcp & /v1"| MEETING
 ```
 
-`meet` consists of three focused components:
+mAIstack meet consists of three focused components:
 
 * **Meeting Service** ([services/meeting](services/meeting), [app.py](services/meeting/src/meet/app.py), [settings.py](services/meeting/src/meet/settings.py)) — Multi-arch (`linux/amd64`, `linux/arm64`) Python/FastAPI service hosting the REST API, embedded Web-UI ([ui.py](services/meeting/src/meet/ui.py)), OIDC PKCE auth ([oidc.py](services/meeting/src/meet/oidc.py)), Google/M365 Calendar OAuth2 sync ([calendar_oauth.py](services/meeting/src/meet/calendar_oauth.py)), scheduler, Kubernetes/Docker worker controller ([controller.py](services/meeting/src/meet/controller.py)), audio ingest, exports ([exports.py](services/meeting/src/meet/exports.py)), and IMAP/SMTP mail ([mail.py](services/meeting/src/meet/mail.py)).
 * **Browser Worker** ([worker](worker)) — Ephemeral TypeScript + Playwright + sandboxed Chromium job/container spawned per meeting to capture isolated pre-mix WebRTC receiver tracks.

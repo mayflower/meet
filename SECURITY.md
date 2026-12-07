@@ -1,6 +1,6 @@
-# Security Policy
+# Security Policy — mAIstack meet
 
-`meet` joins confidential meetings, processes real-time audio streams, and handles OAuth2 / OIDC credentials. We treat security reports with the highest priority.
+**mAIstack meet** joins confidential meetings, processes real-time audio streams, and handles OAuth2 / OIDC credentials. We treat security reports with the highest priority.
 
 ## Supported Versions
 
@@ -59,4 +59,4 @@ cosign verify-blob \
 sha256sum -c SHA256SUMS
 ```
 
-A machine-readable RFC 9116 `security.txt` is published at `https://mayflower.github.io/meet/.well-known/security.txt` and served by every `meet` instance at `/.well-known/security.txt`.
+A machine-readable RFC 9116 `security.txt` is published at `https://mayflower.github.io/meet/.well-known/security.txt` and served by every mAIstack meet instance at `/.well-known/security.txt`.

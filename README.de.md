@@ -1,8 +1,10 @@
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/assets/brand/meet-logo-horizontal-on-dark.svg" />
   <source media="(prefers-color-scheme: light)" srcset="docs/assets/brand/meet-logo-horizontal-on-light.svg" />
-  <img alt="Meet" src="docs/assets/brand/meet-logo-horizontal-on-light.svg" height="56" />
+  <img alt="mAIstack meet" src="docs/assets/brand/meet-logo-horizontal-on-light.svg" height="56" />
 </picture>
+
+# mAIstack meet
 
 [![Checks](https://github.com/mayflower/meet/actions/workflows/checks.yml/badge.svg)](https://github.com/mayflower/meet/actions/workflows/checks.yml)
 [![Security](https://github.com/mayflower/meet/actions/workflows/security.yml/badge.svg)](https://github.com/mayflower/meet/actions/workflows/security.yml)
@@ -16,52 +18,52 @@
 
 **Sprechergenaue Wortprotokolle für Google Meet, Microsoft Teams, Cisco Webex und Zoom — zu 100 % selbstgehostet auf Ihrer eigenen Infrastruktur.**
 
-`meet` nimmt als transparenter Browser-Teilnehmer an Online-Besprechungen teil, zeichnet jeden Sprecher auf seiner eigenen WebRTC-Tonspur **vor dem Abmischen** auf und erstellt lokal (ohne externe Cloud-Sprachdienste) ein durchsuchbares Wortprotokoll inklusive automatischer Verlinkung im Kalendereintrag, Markdown-Export und E-Mail-Versand.
+**mAIstack meet** nimmt als transparenter Browser-Teilnehmer an Online-Besprechungen teil, zeichnet jeden Sprecher auf seiner eigenen WebRTC-Tonspur **vor dem Abmischen** auf und erstellt lokal (ohne externe Cloud-Sprachdienste) ein durchsuchbares Wortprotokoll inklusive automatischer Verlinkung im Kalendereintrag, Markdown-Export und E-Mail-Versand.
 
-![meet Wortprotokoll-Ansicht mit Sprecheranteilen, lokaler KI-Zusammenfassung und Audio-Snippet-Prüfung](docs/assets/transcript-view.png)
+![mAIstack meet Wortprotokoll-Ansicht mit Sprecheranteilen, lokaler KI-Zusammenfassung und Audio-Snippet-Prüfung](docs/assets/transcript-view.png)
 
 ---
 
-## Warum `meet`?
+## Warum mAIstack meet?
 
 Kommerzielle Meeting-Bots (*Fireflies, Otter, Fathom, Read.ai*) leiten Gesprächsinhalte in Dritt-Clouds weiter, legen biometrische Stimmprofile an und lassen Teilnehmenden nur die Wahl, entweder komplett aufgenommen zu werden oder das Meeting zu verlassen.
 
-`meet` löst dieses Dilemma für datenschutzbewusste Teams, Beratungen, Behörden und Engineering-Organisationen:
+**mAIstack meet** löst dieses Dilemma für datenschutzbewusste Teams, Beratungen, Behörden und Engineering-Organisationen:
 
-| Was Teams im Alltag brauchen | Wie `meet` es löst |
+| Was Teams im Alltag brauchen | Wie mAIstack meet es löst |
 | :--- | :--- |
 | **Kein Datenabfluss in Dritt-Clouds** | Spracherkennung (**Qwen3-ASR 1.7B** mit 30 Sprachen auf GPU oder **Parakeet TDT 0.6B v3 ONNX** mit 25 europäischen Sprachen schnell auf CPU & GPU) und optionale Zusammenfassungen (**Ollama**) laufen komplett auf eigener Hardware. |
-| **Wer hat was gesagt – ohne Raten** | Statt eines gemischten Audiostroms mit fehleranfälliger Stimm-Diarisierung greift `meet` die getrennten WebRTC-Empfangsspuren (`RTCRtpReceiver`) jedes Teilnehmers vor dem Konferenz-Mix ab. |
+| **Wer hat was gesagt – ohne Raten** | Statt eines gemischten Audiostroms mit fehleranfälliger Stimm-Diarisierung greift mAIstack meet die getrennten WebRTC-Empfangsspuren (`RTCRtpReceiver`) jedes Teilnehmers vor dem Konferenz-Mix ab. |
 | **Individueller Opt-out mitten im Call** | Wer nicht protokolliert werden möchte, schreibt im Meeting-Chat einfach **`no`** oder **`opt out`**. Das Gespräch läuft für alle anderen weiter – die Aussagen dieser Person werden sofort verworfen und rückstandslos gelöscht. |
-| **Protokoll direkt dort, wo man sucht** | Nach dem Gespräch trägt `meet` den schreibgeschützten Protokoll-Link automatisch in den **Google-Calendar-** oder **Outlook/M365-Termin** ein, verschickt das Ergebnis per E-Mail und stellt `.md`, `.txt`, `.vtt` und `.json` bereit. |
+| **Protokoll direkt dort, wo man sucht** | Nach dem Gespräch trägt mAIstack meet den schreibgeschützten Protokoll-Link automatisch in den **Google-Calendar-** oder **Outlook/M365-Termin** ein, verschickt das Ergebnis per E-Mail und stellt `.md`, `.txt`, `.vtt` und `.json` bereit. |
 | **Sekundengenaue Prüfbarkeit** | Jedes Zitat besitzt einen klickbaren Zeitstempel. Innerhalb der 24-stündigen Audio-Aufbewahrungsfrist lässt sich jeder Satz direkt im Browser mit dem Original-Ton gegenhören, bevor das Roh-Audio automatisch gelöscht wird. |
 | **Folien-Keyframes nur bei Bildschirmfreigabe (niemals Kameravideo)** | Erfasst statische PNG-Standbilder (`<= 1280 × 720`) ausschließlich von nachgewiesenen Bildschirmfreigabe-Spuren (`MEET_ENABLE_KEYFRAMES=true`) – Kamerabilder von Teilnehmenden werden strikt fail-closed verworfen. Folien erscheinen chronologisch im Protokoll und über MCP ganz ohne Videoüberwachung. |
 
 ---
 
-## So funktioniert `meet` im Alltag
+## So funktioniert mAIstack meet im Alltag
 
 ### 1. Besprechung aufzeichnen (3 Wege)
 
 * **Automatisch über den Kalender (Google Calendar & Microsoft 365):**
   Verbinden Sie Ihren Kalender einmalig per OAuth2 in der Web-UI (`/ui#view=calendar`). Eigene Termine mit bestätigten Gästen werden automatisch protokolliert; externe Termine lassen sich per **1-Klick-Schalter** zu- oder abschalten.
 * **Sofort im Browser (Ad-hoc):**
-  Fügen Sie einen beliebigen **Google Meet-**, **Microsoft Teams-**, **Cisco Webex-** oder **Zoom-Link** auf der Startseite ein – `meet` tritt innerhalb weniger Sekunden bei.
+  Fügen Sie einen beliebigen **Google Meet-**, **Microsoft Teams-**, **Cisco Webex-** oder **Zoom-Link** auf der Startseite ein – mAIstack meet tritt innerhalb weniger Sekunden bei.
 * **Per E-Mail-Einladung (`.ics`):**
   Laden Sie die Bot-Adresse einfach wie einen normalen Teilnehmer zum Kalendereintrag ein oder laden Sie eine `.ics`-Datei hoch.
 
-![meet Kalender-Synchronisation für Google Calendar und Microsoft 365](docs/assets/calendar-view.png)
+![mAIstack meet Kalender-Synchronisation für Google Calendar und Microsoft 365](docs/assets/calendar-view.png)
 
 ### 2. Transparente Teilnahme, On-Screen-Anleitung & Live-Steuerung im Chat
 
-* Beim Beitritt erscheint `meet` klar erkennbar mit dem Namen der einladenden Person – z. B. **`meet (Elena Rostova)`** –, zeigt alle verfügbaren **Chat-Befehle direkt auf seiner Live-Videokachel (`1280×720`)** ([video-tile.ts](worker/runtime/video-tile.ts)) und postet im Meeting-Chat einen kurzen Hinweis (`DE` oder `EN`) samt Link zur [Datenschutz-Information (`/privacy`)](services/meeting/src/meet/ui.py) (inklusive explizitem Hinweis bei `MEET_ENABLE_KEYFRAMES=true`, dass niemals Kameravideos aufgezeichnet werden, sondern lediglich statische Standbilder aktiver Bildschirmfreigaben; siehe [`./docs/configuration.md`](./docs/configuration.md)).
+* Beim Beitritt erscheint mAIstack meet klar erkennbar mit dem Namen der einladenden Person – z. B. **`meet (Elena Rostova)`** –, zeigt alle verfügbaren **Chat-Befehle direkt auf seiner Live-Videokachel (`1280×720`)** ([video-tile.ts](worker/runtime/video-tile.ts)) und postet im Meeting-Chat einen kurzen Hinweis (`DE` oder `EN`) samt Link zur [Datenschutz-Information (`/privacy`)](services/meeting/src/meet/ui.py) (inklusive explizitem Hinweis bei `MEET_ENABLE_KEYFRAMES=true`, dass niemals Kameravideos aufgezeichnet werden, sondern lediglich statische Standbilder aktiver Bildschirmfreigaben; siehe [`./docs/configuration.md`](./docs/configuration.md)).
 * **Live-Chat-Opt-out:** Schreibt eine teilnehmende Person im Meeting-Chat `no`, `opt out`, `optout`, `stop` oder `widerspruch`, werden Tonspur und Folien-Erfassung dieser Person sofort gestoppt und bereits transkribierte Sätze sowie gespeicherte Bildschirmfreigabe-Folien rückstandslos aus PostgreSQL und S3 gelöscht ([meet-page.ts](worker/src/meet-page.ts), [processing.py](services/meeting/src/meet/processing.py)).
 * **Off-the-Record-Pause (`#pause` / `#resume` / `#weiter`):** Mit `#pause` (oder `/pause`, `!pause`, `#pausieren`, `#off-the-record`) im Konferenz-Chat wird die Audio-Erfassung sofort im Worker-RAM genullt, die Folien-Erfassung ausgesetzt und die Videokachel deutlich sichtbar auf **OFF THE RECORD — Aufnahme pausiert** umgeschaltet. `#resume` oder `#weiter` setzt die Aufnahme lückenlos fort ([capture.ts](worker/src/capture.ts), [meet-page.ts](worker/src/meet-page.ts)).
 * **Live-Pegelanzeige („Ton wird aufgezeichnet“):** Eine Echtzeit-Wellenform auf der `16:9`-Videokachel und in der Web-UI signalisiert sofort sichtbar, sobald aktiv Ton aufgezeichnet wird.
 
 ### 3. Nachbereiten, Prüfen & Teilen
 
-* **Direkt im Kalendereintrag verlinkt:** Sobald das Protokoll fertig ist, trägt `meet` den Lese-Link (`meet-read-…`) automatisch in die Terminbeschreibung in Google Calendar bzw. Microsoft 365 ein ([calendar_oauth.py](services/meeting/src/meet/calendar_oauth.py)).
+* **Direkt im Kalendereintrag verlinkt:** Sobald das Protokoll fertig ist, trägt mAIstack meet den Lese-Link (`meet-read-…`) automatisch in die Terminbeschreibung in Google Calendar bzw. Microsoft 365 ein ([calendar_oauth.py](services/meeting/src/meet/calendar_oauth.py)).
 * **Zweisprachige Web-UI (`DE` / `EN`) & Editor:** Oberfläche jederzeit zwischen Deutsch und Englisch umschaltbar; Volltextsuche über alle Meetings, Umbenennen von Gast-Teilnehmern (`speaker_overrides`) und globale Korrektur von Fachbegriffen per Klick.
 * **Exporte für jedes Werkzeug:** Kopieren Sie das Protokoll als **GitHub-Flavored Markdown (`.md`)** nach Confluence, Notion, GitLab oder Jira, laden Sie `.txt`, `.vtt` oder `.json` herunter oder teilen Sie einen schreibgeschützten **Lese-Link (`meet-read-…`)** ([exports.py](services/meeting/src/meet/exports.py)).
 
@@ -69,7 +71,7 @@ Kommerzielle Meeting-Bots (*Fireflies, Otter, Fathom, Read.ai*) leiten Gespräch
 
 ## Unterstützte Konferenzplattformen
 
-Alle vier Plattformen laufen parallel in derselben `meet`-Instanz:
+Alle vier Plattformen laufen parallel in derselben mAIstack meet-Instanz:
 
 | Plattform | Beitritt & Funktionsumfang |
 | :--- | :--- |
@@ -78,13 +80,13 @@ Alle vier Plattformen laufen parallel in derselben `meet`-Instanz:
 | **Cisco Webex** | Beitritt als Browser-Gast ([webex-browser.ts](worker/runtime/webex-browser.ts)) oder per Service-App-SDK; Multistream-`AUDIO-MAIN`-Erfassung, `activeSpeakerNotification`-Zuordnung, `1280×720` (`16:9`)-Live-Videokachel + `VIDEO`/`SLIDES`-Folien-Keyframes im Browser-Modus (`"unsupported"` im Guest-Issuer-SDK-Modus) und Live-Steuerung im Chat (`no`/`opt out`, `#pause`/`#resume`). |
 | **Zoom** | Beitritt über den Zoom Web-Client als Gast oder mit hinterlegter Sitzung ([zoom-browser.ts](worker/runtime/zoom-browser.ts), [zoom-url.ts](worker/src/zoom-url.ts)); Warteraum-Unterstützung, Opus-Audio-Erfassung, `1280×720` (`16:9`)-Live-Videokachel, `.sharing-layout-container`-/`#sharee-container-canvas`-Folien-Keyframes bei eindeutiger Teilnehmer-Zuordnung und Live-Steuerung im Chat (`no`/`opt out`, `#pause`/`#resume`). |
 
-*(Kann eine Tonspur vom Konferenzanbieter nicht eindeutig einer Teilnehmersitzung zugeordnet werden, weist `meet` dies im Protokoll transparent als `attribution_unknown: true` aus, statt Namen zu erraten.)*
+*(Kann eine Tonspur vom Konferenzanbieter nicht eindeutig einer Teilnehmersitzung zugeordnet werden, weist mAIstack meet dies im Protokoll transparent als `attribution_unknown: true` aus, statt Namen zu erraten.)*
 
 ---
 
 ## Quickstart & Self-Hosting
 
-`meet` unterstützt vier Betriebsarten ([runtime_backends.py](services/meeting/src/meet/runtime_backends.py)) und läuft sowohl mit **NVIDIA-GPU** als auch per **CPU-Fallback**:
+mAIstack meet unterstützt vier Betriebsarten ([runtime_backends.py](services/meeting/src/meet/runtime_backends.py)) und läuft sowohl mit **NVIDIA-GPU** als auch per **CPU-Fallback**:
 
 ### Option 1: Docker Compose (Einzelserver / VM – schnellster Start)
 
@@ -138,7 +140,7 @@ Der `meet-asr`-Dienst ([services/asr/app.py](services/asr/app.py)) unterstützt 
 | **`qwen3`** (Helm-Standard, GPU-Image) | [`Qwen/Qwen3-ASR-1.7B-hf`](https://huggingface.co/Qwen/Qwen3-ASR-1.7B-hf) | **30 Sprachen** (`*`, pro Aufnahme umschaltbar) | NVIDIA-GPU-Cluster, Glossar-/Kontext-Prompts (`MEET_ASR_GLOSSARY`), außereuropäische Sprachen |
 | **`parakeet`** (Compose-CPU-Standard, GPU- & schlankes Multi-Arch-Image `meet-asr-cpu`) | [`istupakov/parakeet-tdt-0.6b-v3-onnx`](https://huggingface.co/istupakov/parakeet-tdt-0.6b-v3-onnx) | **25 europäische Sprachen** (automatisch erkannt) | Schnelle CPU- (`int8`, ~650 MB, amd64 & arm64) oder sehr schnelle GPU-Inferenz (`fp32`) mit nativen Wort-Zeitstempeln & Log-Prob-Konfidenz |
 
-`Qwen3-ASR` unterstützt alle **30 Sprachen** (`MEET_ASR_LANGUAGES=*`: Chinesisch, Englisch, Kantonesisch, Arabisch, Deutsch, Französisch, Spanisch, Portugiesisch, Indonesisch, Italienisch, Koreanisch, Russisch, Thai, Vietnamesisch, Japanisch, Türkisch, Hindi, Malaiisch, Niederländisch, Schwedisch, Dänisch, Finnisch, Polnisch, Tschechisch, Filipino, Persisch, Griechisch, Ungarisch, Mazedonisch, Rumänisch) sowie Kontext-Prompts über `MEET_ASR_GLOSSARY="BegriffA, BegriffB"`, Meeting-Titel und bestätigte Teilnehmernamen. `Parakeet TDT 0.6B v3` läuft über ONNX Runtime (`onnx-asr`), liefert native Wort-Zeitstempel und Token-Konfidenzen ohne PyTorch im schlanken `meet-asr-cpu`-Image und verzichtet im Helm-Chart bei `asr.backend=parakeet` und `asr.device=cpu` (oder `asr.allowCpu=true`) automatisch auf `nvidia.com/gpu`-Ressourcen. Überzieht eine aktive Besprechung ihre geplante Endzeit (`ends_at`), verlängert `meet` das Aufnahmefenster automatisch in 15-Minuten-Schritten bis maximal `MEET_MAX_OVERTIME_SECONDS` (Standard `3600` = 60 Minuten).
+`Qwen3-ASR` unterstützt alle **30 Sprachen** (`MEET_ASR_LANGUAGES=*`: Chinesisch, Englisch, Kantonesisch, Arabisch, Deutsch, Französisch, Spanisch, Portugiesisch, Indonesisch, Italienisch, Koreanisch, Russisch, Thai, Vietnamesisch, Japanisch, Türkisch, Hindi, Malaiisch, Niederländisch, Schwedisch, Dänisch, Finnisch, Polnisch, Tschechisch, Filipino, Persisch, Griechisch, Ungarisch, Mazedonisch, Rumänisch) sowie Kontext-Prompts über `MEET_ASR_GLOSSARY="BegriffA, BegriffB"`, Meeting-Titel und bestätigte Teilnehmernamen. `Parakeet TDT 0.6B v3` läuft über ONNX Runtime (`onnx-asr`), liefert native Wort-Zeitstempel und Token-Konfidenzen ohne PyTorch im schlanken `meet-asr-cpu`-Image und verzichtet im Helm-Chart bei `asr.backend=parakeet` und `asr.device=cpu` (oder `asr.allowCpu=true`) automatisch auf `nvidia.com/gpu`-Ressourcen. Überzieht eine aktive Besprechung ihre geplante Endzeit (`ends_at`), verlängert mAIstack meet das Aufnahmefenster automatisch in 15-Minuten-Schritten bis maximal `MEET_MAX_OVERTIME_SECONDS` (Standard `3600` = 60 Minuten).
 
 Für eine komplett englischsprachige Standard-Oberfläche samt englischem Bot-Chathinweis genügt zusätzlich `MEET_DEFAULT_LOCALE=en`.
 
@@ -156,7 +158,7 @@ Für eine komplett englischsprachige Standard-Oberfläche samt englischem Bot-Ch
 
 ### Authentifizierter Model-Context-Protocol-(MCP)-Server (`/mcp` + OAuth 2.1)
 
-`meet` stellt einen integrierten **MCP-Streamable-HTTP**-Server (`POST /mcp`, [mcp_server.py](services/meeting/src/meet/mcp_server.py)) mit vollständiger **OAuth-2.1-Browser-Authentifizierung (`mcp auth`)** bereit (RFC 9728 Protected Resource Metadata, RFC 8414 Authorization Server Metadata, RFC 7591 Dynamic Client Registration, PKCE `S256` und expliziter Nutzerfreigabe in [mcp_oauth.py](services/meeting/src/meet/mcp_oauth.py)):
+mAIstack meet stellt einen integrierten **MCP-Streamable-HTTP**-Server (`POST /mcp`, [mcp_server.py](services/meeting/src/meet/mcp_server.py)) mit vollständiger **OAuth-2.1-Browser-Authentifizierung (`mcp auth`)** bereit (RFC 9728 Protected Resource Metadata, RFC 8414 Authorization Server Metadata, RFC 7591 Dynamic Client Registration, PKCE `S256` und expliziter Nutzerfreigabe in [mcp_oauth.py](services/meeting/src/meet/mcp_oauth.py)):
 
 ```sh
 claude mcp add --transport http meet https://meet.example.org/mcp
@@ -166,7 +168,7 @@ claude mcp add --transport http meet https://meet.example.org/mcp
 
 ### KI-Zusammenfassung, Stateless Ask AI & ein OpenAI-kompatibler Endpunkt (Ollama oder OpenAI)
 
-Verbinden Sie `meet` mit einer selbstbetriebenen **Ollama**-Instanz – oder konfigurieren Sie einen einzelnen externen **OpenAI-kompatiblen** `/v1/chat/completions`-Endpunkt – für Zusammenfassungen, Beschlüsse, Themen, Aufgaben, automatische Vorlagenwahl, Folien-Textauszüge und zustandsloses **Ask AI** Q&A (`POST /v1/search/ask`). `MEET_OPENAI_BASE_URL` allein aktiviert lediglich eine begrenzte Suchbegriffserweiterung in `search_protocols` (ohne Übertragung von Protokolltexten; abschaltbar über `MEET_ENABLE_RAG_QUERY_EXPANSION=false`); Zusammenfassungen, Folien-OCR, Vorlagenwahl und Ask AI erfordern stets explizites `MEET_ENABLE_LLM_SUMMARY=true` und werden auf `/privacy` transparent ausgewiesen:
+Verbinden Sie mAIstack meet mit einer selbstbetriebenen **Ollama**-Instanz – oder konfigurieren Sie einen einzelnen externen **OpenAI-kompatiblen** `/v1/chat/completions`-Endpunkt – für Zusammenfassungen, Beschlüsse, Themen, Aufgaben, automatische Vorlagenwahl, Folien-Textauszüge und zustandsloses **Ask AI** Q&A (`POST /v1/search/ask`). `MEET_OPENAI_BASE_URL` allein aktiviert lediglich eine begrenzte Suchbegriffserweiterung in `search_protocols` (ohne Übertragung von Protokolltexten; abschaltbar über `MEET_ENABLE_RAG_QUERY_EXPANSION=false`); Zusammenfassungen, Folien-OCR, Vorlagenwahl und Ask AI erfordern stets explizites `MEET_ENABLE_LLM_SUMMARY=true` und werden auf `/privacy` transparent ausgewiesen:
 
 ```dotenv
 MEET_ENABLE_LLM_SUMMARY=true

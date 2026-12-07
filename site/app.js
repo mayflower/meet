@@ -3,9 +3,9 @@
 
   const I18N = {
     en: {
-      page_title: "Meet — Speaker-Accurate Meeting Protocols & MCP Memory. 100% Self-Hosted.",
+      page_title: "mAIstack meet — Speaker-Accurate Meeting Protocols & MCP Memory. 100% Self-Hosted.",
       meta_desc:
-        "Meet joins Google Meet, Microsoft Teams, Cisco Webex, and Zoom, captures isolated per-speaker audio and screen-share slides, produces structured protocols with timestamp citations, and connects meetings via Hybrid RAG MCP — 100% self-hosted under GNU AGPL-3.0.",
+        "mAIstack meet joins Google Meet, Microsoft Teams, Cisco Webex, and Zoom, captures isolated per-speaker audio and screen-share slides, produces structured protocols with timestamp citations, and connects meetings via Hybrid RAG MCP — 100% self-hosted under GNU AGPL-3.0.",
       nav_how: "How it works",
       nav_features: "Features",
       nav_privacy: "Privacy",
@@ -16,7 +16,7 @@
       hero_title_html:
         'Speaker-accurate meeting protocols.<br><span class="hero-subline">100% on your own infrastructure.</span>',
       hero_subtitle:
-        "Meet joins Google Meet, Microsoft Teams, Cisco Webex, and Zoom with a transparent live video tile, captures isolated per-speaker audio and screen-share slides, produces structured protocols with clickable timestamp citations, and connects every meeting to your AI tools via Hybrid RAG MCP.",
+        "mAIstack meet joins Google Meet, Microsoft Teams, Cisco Webex, and Zoom with a transparent live video tile, captures isolated per-speaker audio and screen-share slides, produces structured protocols with clickable timestamp citations, and connects every meeting to your AI tools via Hybrid RAG MCP.",
       hero_cta_primary: "Self-Host for Free",
       hero_cta_secondary: "Explore Features",
       hero_meta_html:
@@ -69,14 +69,14 @@
         "Link Google Calendar or Microsoft 365 via OAuth2 PKCE (or IMAP/.ics), toggle auto-recording per event with one click, or paste any Meet, Teams, Webex, or Zoom link directly into the workspace.",
       step2_title: "Transparent live join & isolated capture",
       step2_desc:
-        "Meet joins with a 1280×720 Horizon video tile showing active speaker and chat controls. It records each participant’s pre-mix WebRTC audio track and verified screen-share slides, while #pause and opt out act instantly.",
+        "mAIstack meet joins with a 1280×720 Horizon video tile showing active speaker and chat controls. It records each participant’s pre-mix WebRTC audio track and verified screen-share slides, while #pause and opt out act instantly.",
       step3_title: "Structured protocol, writeback & MCP search",
       step3_desc:
         "Local 30-language speech recognition and Ollama or OpenAI-compatible protocol synthesis write decisions with [HH:MM:SS] citations back into your calendar invite, send summary mail via Meet Robot, and index everything for Hybrid RAG MCP.",
 
       feat_title: "Built for sovereign teams, verifiable records, and AI workflows",
       feat_desc:
-        "Inspect every layer of Meet 0.2.0 — from local Hybrid RAG MCP search and Stateless Ask AI Q&A to the in-call Horizon video tile.",
+        "Inspect every layer of mAIstack meet 0.2.0 — from local Hybrid RAG MCP search and Stateless Ask AI Q&A to the in-call Horizon video tile.",
       ftab_mcp: "Hybrid RAG & MCP",
       ftab_horizon: "Horizon Tile & #pause",
       ftab_protocol: "Protocols & Slides",
@@ -98,7 +98,7 @@
 
       fhor_title: "Visible presence, live #pause, and instant speaker opt-out",
       fhor_lead:
-        "Participants never wonder whether a meeting is being recorded. Meet renders a clean 1280×720 Acoustic Horizon video tile engineered for 3×3 gallery grids, showing active speaker telemetry and literal chat commands at a glance.",
+        "Participants never wonder whether a meeting is being recorded. mAIstack meet renders a clean 1280×720 Acoustic Horizon video tile engineered for 3×3 gallery grids, showing active speaker telemetry and literal chat commands at a glance.",
       fhor_b1:
         "Type #pause (#pause / #resume) in the meeting chat for immediate Off-the-Record mode: audio PCM buffers are zeroed in RAM and slide capture stops instantly.",
       fhor_b2:
@@ -141,7 +141,7 @@
 
       fcal_title: "Zero-friction calendar sync & automatic link writeback",
       fcal_lead:
-        "Connect Google Workspace or Microsoft 365 via OAuth2 PKCE — or invite the bot email via IMAP/.ics. Decide per event with a single click whether Meet should attend.",
+        "Connect Google Workspace or Microsoft 365 via OAuth2 PKCE — or invite the bot email via IMAP/.ics. Decide per event with a single click whether mAIstack meet should attend.",
       fcal_b1:
         "Detects Google Meet, Microsoft Teams, Cisco Webex, and Zoom join URLs automatically across recurring and one-off invites.",
       fcal_b2:
@@ -161,7 +161,7 @@
 
       faud_title: "Isolated pre-mix audio, 30 languages, and your domain glossary",
       faud_lead:
-        "Instead of guessing speakers from a mixed room recording via biometric voiceprints, Meet captures each remote WebRTC audio stream separately before mixing and transcribes it locally with Qwen3-ASR 1.7B (GPU) or Parakeet TDT 0.6B ONNX (fast CPU/GPU).",
+        "Instead of guessing speakers from a mixed room recording via biometric voiceprints, mAIstack meet captures each remote WebRTC audio stream separately before mixing and transcribes it locally with Qwen3-ASR 1.7B (GPU) or Parakeet TDT 0.6B ONNX (fast CPU/GPU).",
       faud_b1:
         "Verified participant-session speaker binding across Meet, Teams, Webex, and Zoom — resilient even during crosstalk.",
       faud_b2:
@@ -272,9 +272,9 @@
     },
 
     de: {
-      page_title: "Meet — Sprechergenaue Meeting-Protokolle & MCP-Wissensspeicher. 100 % Self-Hosted.",
+      page_title: "mAIstack meet — Sprechergenaue Meeting-Protokolle & MCP-Wissensspeicher. 100 % Self-Hosted.",
       meta_desc:
-        "Meet nimmt an Google Meet, Microsoft Teams, Cisco Webex und Zoom teil, erfasst getrennte Sprecherspuren und Screen-Share-Folien, erstellt strukturierte Protokolle mit Zeitstempel-Belegen und bindet Meetings per Hybrid-RAG-MCP an — 100 % Self-Hosted unter GNU AGPL-3.0.",
+        "mAIstack meet nimmt an Google Meet, Microsoft Teams, Cisco Webex und Zoom teil, erfasst getrennte Sprecherspuren und Screen-Share-Folien, erstellt strukturierte Protokolle mit Zeitstempel-Belegen und bindet Meetings per Hybrid-RAG-MCP an — 100 % Self-Hosted unter GNU AGPL-3.0.",
       nav_how: "Ablauf",
       nav_features: "Funktionen",
       nav_privacy: "Datenschutz",
@@ -285,7 +285,7 @@
       hero_title_html:
         'Sprechergenaue Meeting-Protokolle.<br><span class="hero-subline">100 % auf eigener Infrastruktur.</span>',
       hero_subtitle:
-        "Meet nimmt mit einer transparenten Live-Videokachel an Google Meet, Microsoft Teams, Cisco Webex und Zoom teil, erfasst getrennte WebRTC-Sprecherspuren sowie Screen-Share-Folien, erzeugt strukturierte Protokolle mit klickbaren Zeitstempel-Belegen und macht jedes Meeting per Hybrid-RAG-MCP für KI-Clients durchsuchbar.",
+        "mAIstack meet nimmt mit einer transparenten Live-Videokachel an Google Meet, Microsoft Teams, Cisco Webex und Zoom teil, erfasst getrennte WebRTC-Sprecherspuren sowie Screen-Share-Folien, erzeugt strukturierte Protokolle mit klickbaren Zeitstempel-Belegen und macht jedes Meeting per Hybrid-RAG-MCP für KI-Clients durchsuchbar.",
       hero_cta_primary: "Kostenlos selbst hosten",
       hero_cta_secondary: "Funktionen entdecken",
       hero_meta_html:
@@ -338,14 +338,14 @@
         "Google Calendar oder Microsoft 365 per OAuth2 PKCE (oder IMAP/.ics) anbinden, Aufnahmen je Termin per Klick steuern oder beliebige Meet-, Teams-, Webex- oder Zoom-Links direkt einfügen.",
       step2_title: "Transparente Live-Kachel & getrennte Erfassung",
       step2_desc:
-        "Meet erscheint mit einer 1280×720-Horizon-Videokachel samt Sprecheranzeige und Chat-Befehlen, zeichnet jede WebRTC-Audiospur getrennt sowie verifizierte Folien auf und reagiert sofort auf #pause und opt out.",
+        "mAIstack meet erscheint mit einer 1280×720-Horizon-Videokachel samt Sprecheranzeige und Chat-Befehlen, zeichnet jede WebRTC-Audiospur getrennt sowie verifizierte Folien auf und reagiert sofort auf #pause und opt out.",
       step3_title: "Protokoll, Kalender-Rückschreibung & MCP-Suche",
       step3_desc:
         "Lokale Spracherkennung in 30 Sprachen und Ollama oder eine OpenAI-kompatible API schreiben Entscheidungen mit [HH:MM:SS]-Belegen in den Termin, versenden Mails als Meet Robot und indexieren alles für Hybrid-RAG-MCP.",
 
       feat_title: "Gebaut für souveräne Teams, überprüfbare Protokolle und KI-Workflows",
       feat_desc:
-        "Alle Bausteine von Meet 0.2.0 — von der lokalen Hybrid-RAG-MCP-Suche und zustandslosem Ask-AI-Q&A bis zur Live-Horizon-Videokachel.",
+        "Alle Bausteine von mAIstack meet 0.2.0 — von der lokalen Hybrid-RAG-MCP-Suche und zustandslosem Ask-AI-Q&A bis zur Live-Horizon-Videokachel.",
       ftab_mcp: "Hybrid-RAG & MCP",
       ftab_horizon: "Horizon-Kachel & #pause",
       ftab_protocol: "Protokolle & Folien",
@@ -367,7 +367,7 @@
 
       fhor_title: "Sichtbare Präsenz, Live-#pause und sofortiges Opt-out",
       fhor_lead:
-        "Niemand muss raten, ob gerade aufgezeichnet wird. Meet rendert eine ruhige 1280×720-Horizon-Videokachel, die selbst im 3×3-Galerieraster lesbar bleibt und aktive Sprecher sowie alle Chat-Kommandos direkt zeigt.",
+        "Niemand muss raten, ob gerade aufgezeichnet wird. mAIstack meet rendert eine ruhige 1280×720-Horizon-Videokachel, die selbst im 3×3-Galerieraster lesbar bleibt und aktive Sprecher sowie alle Chat-Kommandos direkt zeigt.",
       fhor_b1:
         "#pause (#pause / #weiter / #resume) im Meeting-Chat aktiviert sofort Off-the-Record: PCM-Audiopuffer werden im RAM genullt und die Folienerfassung stoppt augenblicklich.",
       fhor_b2:
@@ -410,7 +410,7 @@
 
       fcal_title: "Nahtloser Kalender-Sync & automatisches Link-Writeback",
       fcal_lead:
-        "Google Workspace oder Microsoft 365 per OAuth2 PKCE verbinden — oder einfach die Bot-Adresse per IMAP/.ics einladen. Per Klick entscheidest du je Termin, ob Meet teilnimmt.",
+        "Google Workspace oder Microsoft 365 per OAuth2 PKCE verbinden — oder einfach die Bot-Adresse per IMAP/.ics einladen. Per Klick entscheidest du je Termin, ob mAIstack meet teilnimmt.",
       fcal_b1:
         "Erkennt Google-Meet-, Microsoft-Teams-, Cisco-Webex- und Zoom-Links automatisch in Einzel- und Serienterminen.",
       fcal_b2:
@@ -430,7 +430,7 @@
 
       faud_title: "Getrenntes Pre-Mix-Audio, 30 Sprachen und dein Fachglossar",
       faud_lead:
-        "Statt Sprecher aus einer gemischten Raumaufnahme per biometrischem Voiceprint zu erraten, greift Meet jeden eingehenden WebRTC-Audiostream getrennt vor dem Mix ab und transkribiert lokal mit Qwen3-ASR 1.7B (GPU) oder Parakeet TDT 0.6B ONNX (schnell auf CPU/GPU).",
+        "Statt Sprecher aus einer gemischten Raumaufnahme per biometrischem Voiceprint zu erraten, greift mAIstack meet jeden eingehenden WebRTC-Audiostream getrennt vor dem Mix ab und transkribiert lokal mit Qwen3-ASR 1.7B (GPU) oder Parakeet TDT 0.6B ONNX (schnell auf CPU/GPU).",
       faud_b1:
         "Nachgewiesene Teilnehmerbindung über Meet, Teams, Webex und Zoom — verlässlich auch bei gleichzeitigem Sprechen.",
       faud_b2:

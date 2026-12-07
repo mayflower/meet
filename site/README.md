@@ -1,6 +1,6 @@
-# mayflower.github.io/meet — Static Product & Open-Source Website
+# mAIstack meet — Static Product & Open-Source Website
 
-Static, bilingual (**English / German**) product website for **`mayflower.github.io/meet`**, deployed directly to GitHub Pages via [`.github/workflows/pages.yml`](../.github/workflows/pages.yml) with no build step.
+Static, bilingual (**English / German**) product website for **mAIstack meet** (`mayflower.github.io/meet`), deployed directly to GitHub Pages via [`.github/workflows/pages.yml`](../.github/workflows/pages.yml) with no build step.
 
 ## Files
 
@@ -12,7 +12,7 @@ Static, bilingual (**English / German**) product website for **`mayflower.github
   - **Self-Hosting & Quickstart (`#self-hosting`)** – Docker Compose, OCI Helm Chart, and MCP client quickstarts.
 - [`styles.css`](styles.css) – Light & Dark Stone tokens, flat hairline layout, and responsive rules.
 - [`app.js`](app.js) – Bilingual dictionary (`en` / `de`), theme persistence, and interactive preview controls.
-- [`favicon.svg`](favicon.svg) – `meet` waveform mark.
+- [`favicon.svg`](favicon.svg) – mAIstack meet waveform mark.
 
 ## Local Preview & Verification
 

@@ -1,12 +1,12 @@
-# Third-Party Software & AI Model Notices
+# Third-Party Software & AI Model Notices (mAIstack meet)
 
-`meet` is licensed under the **GNU Affero General Public License v3.0 or later (`AGPL-3.0-or-later`)** — see [`LICENSE`](LICENSE).
+**mAIstack meet** is licensed under the **GNU Affero General Public License v3.0 or later (`AGPL-3.0-or-later`)** — see [`LICENSE`](LICENSE).
 
 Complete, machine-readable **CycloneDX SBOMs** (`sbom-meet-{meeting,worker,asr,asr-cpu}.cdx.json`) enumerating every OS package, Python wheel, and npm dependency are generated automatically for every published container image, attached as GitHub Artifact Attestations, and included as downloadable assets on every tagged [GitHub Release](https://github.com/mayflower/meet/releases).
 
 ## Core Runtime & Infrastructure Components
 
-| Component | Usage in `meet` | Upstream License |
+| Component | Usage in mAIstack meet | Upstream License |
 | :--- | :--- | :--- |
 | **Python 3.14 / FastAPI / Starlette / Pydantic / SQLAlchemy / Alembic** | Meeting API, scheduler, controller, exports, MCP server (`services/meeting`) | PSF / MIT |
 | **Model Context Protocol Python SDK (`mcp`)** | Authenticated OAuth 2.1 Streamable HTTP `/mcp` server | MIT |
