@@ -1,7 +1,6 @@
 import type {Page} from 'playwright';
 import {readSystemScreenText} from './browser.js';
-import {BrowserCaptureSession} from './capture-session.js';
-import {MeetError} from './meet.js';
+import {BrowserCaptureSession, CaptureError as MeetError} from './capture-session.js';
 import {isZoomOrigin} from '../src/zoom-url.js';
 import type {VideoTilePatch} from './video-tile.js';
 

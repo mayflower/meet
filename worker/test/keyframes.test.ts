@@ -15,7 +15,7 @@ import {
   shouldStopForEmptyRoom,
 } from '../src/keyframes';
 import {KeyframeTransport} from '../runtime/keyframe-transport';
-import {installMeetCapture} from '../runtime/meet';
+import {installMeetCapture} from '../runtime/capture-session';
 
 test('pure luma grid filters cursor noise, detects slide changes, and computes bounded dimensions', () => {
   const blank = new Uint8Array(LUMA_PIXELS).fill(20);

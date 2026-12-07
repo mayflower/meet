@@ -1,7 +1,6 @@
 import type {Frame, Locator, Page} from 'playwright';
 import {readSystemScreenText} from './browser.js';
-import {BrowserCaptureSession} from './capture-session.js';
-import {MeetError} from './meet.js';
+import {BrowserCaptureSession, CaptureError as MeetError} from './capture-session.js';
 import type {VideoTilePatch} from './video-tile.js';
 
 export type WebexBrowserBootstrap = {provider: 'webex'; meeting_id: string; attempt_id: string;

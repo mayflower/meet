@@ -6,7 +6,8 @@ import {fileURLToPath} from 'node:url';
 import {chromium} from 'playwright';
 import {build} from 'vite';
 import {readSystemScreenText, visibleSystemText, visibleSystemTextMatch} from '../runtime/browser';
-import {installMeetCapture, MeetBrowser} from '../runtime/meet';
+import {installMeetCapture} from '../runtime/capture-session';
+import {MeetBrowser} from '../runtime/meet';
 import {installVideoTile} from '../runtime/video-tile';
 import {
   isChatOptOutMessage,

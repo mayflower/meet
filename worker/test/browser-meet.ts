@@ -7,7 +7,8 @@ import {launchBrowser, nativeMeetInput} from '../runtime/browser';
 import {TeamsBrowser} from '../runtime/teams-browser';
 import {WebexBrowser} from '../runtime/webex-browser';
 import {ZoomBrowser} from '../runtime/zoom-browser';
-import {MeetBrowser, MeetError, type MeetBootstrap} from '../runtime/meet';
+import {CaptureError as MeetError} from '../runtime/capture-session';
+import {MeetBrowser, type MeetBootstrap} from '../runtime/meet';
 
 // Existing installed ws dependency; this fixture is never shipped in a worker.
 const {WebSocketServer} = createRequire(import.meta.url)('ws');

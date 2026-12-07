@@ -5,7 +5,7 @@ import {test} from 'node:test';
 import {fileURLToPath} from 'node:url';
 import {chromium} from 'playwright';
 import {build} from 'vite';
-import {installMeetCapture} from '../runtime/meet';
+import {installMeetCapture} from '../runtime/capture-session';
 
 test('shared SFU receiver ignores silent comfort-noise CSRCs during speech and pauses while switching fast on voiced speech', async () => {
   const workerRoot = fileURLToPath(new URL('..', import.meta.url));
