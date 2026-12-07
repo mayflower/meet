@@ -56,5 +56,5 @@ if [ "${PYTHON_ONLY}" -eq 1 ]; then
 else
   make lint
   uv run --directory services/meeting pytest --cov=meet --cov-report=xml:coverage.xml
-  npm --prefix worker test
+  PIPEWIRE_REMOTE=nonexistent PULSE_SERVER=none npm --prefix worker test
 fi
