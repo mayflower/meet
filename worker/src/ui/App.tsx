@@ -841,10 +841,6 @@ export function App() {
               syncedEvents={calendarSyncedEvents}
               summaryTemplates={summaryTemplates}
               loadError={nonAuthErrorText(calendarQuery.error)}
-              onRefreshCalendar={() => {
-                queryClient.invalidateQueries({ queryKey: ['calendar'] });
-                queryClient.invalidateQueries({ queryKey: ['recordings'] });
-              }}
               onSelectRecording={handleOpenRecording}
               onOpenImportModal={() => handleOpenNewModal('ics')}
             />
@@ -967,10 +963,6 @@ export function App() {
               onNavigateCalendar={() => {
                 setSelectedId(null);
                 setActiveNav('calendar');
-              }}
-              onRefreshCalendar={() => {
-                queryClient.invalidateQueries({ queryKey: ['calendar'] });
-                queryClient.invalidateQueries({ queryKey: ['recordings'] });
               }}
               onCreatedRecording={(id) => {
                 handleManualRefresh();

@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useRef, useState } from 'react';
 import {
   ArrowRight,
   Calendar,
@@ -43,9 +43,9 @@ import {
   formatRecordingTitle,
   getFailureReasons,
   getInstanceInfo,
-  toggleCalendarSyncedEvent,
   validateMeetingUrlClient,
 } from '../api';
+import { useCalendarLedgerActions } from '../hooks/useCalendarLedgerActions';
 import {
   FirstRunOnboarding,
   isOnboardingDismissed,
@@ -110,7 +110,6 @@ export interface RecordingSidebarProps {
   onOpenNewRecording: () => void;
   onOpenIcsImport?: () => void;
   onNavigateCalendar?: () => void;
-  onRefreshCalendar?: () => void;
   onCreatedRecording?: (id: string) => void;
   isLoading: boolean;
 }
@@ -141,7 +140,6 @@ export function RecordingSidebar({
   onOpenNewRecording,
   onOpenIcsImport,
   onNavigateCalendar,
-  onRefreshCalendar,
   onCreatedRecording,
   isLoading,
 }: RecordingSidebarProps) {
@@ -162,26 +160,20 @@ export function RecordingSidebar({
   const [submitting, setSubmitting] = useState(false);
   const submittingRef = useRef(false);
   const [quickJoinError, setQuickJoinError] = useState<string | null>(null);
-  const [calendarBusyId, setCalendarBusyId] = useState<string | null>(null);
   const [onboardingDismissed, setOnboardingDismissed] = useState<boolean>(() =>
     isOnboardingDismissed()
   );
-  const [pendingSeriesToggle, setPendingSeriesToggle] = useState<{
-    ev: CalendarSyncedEventInfo;
-    enabled: boolean;
-  } | null>(null);
   const prevSeries = usePreviousSeriesContext(token);
-
-  useEffect(() => {
-    if (!pendingSeriesToggle) return;
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') {
-        setPendingSeriesToggle(null);
-      }
-    };
-    window.addEventListener('keydown', onKeyDown);
-    return () => window.removeEventListener('keydown', onKeyDown);
-  }, [pendingSeriesToggle]);
+  const calendarActions = useCalendarLedgerActions(token, {
+    onBeforePrompt: () => {
+      setQuickJoinError(null);
+      prevSeries.close();
+    },
+  });
+  const calendarBusyId = calendarActions.busyId;
+  const pendingSeriesToggle = calendarActions.pendingSeriesToggle;
+  const setPendingSeriesToggle = calendarActions.setPendingSeriesToggle;
+  const combinedQuickJoinError = quickJoinError || calendarActions.actionError;
 
   const detectedProvider = detectProviderFromUrl(meetingUrl);
 
@@ -226,38 +218,7 @@ export function RecordingSidebar({
     );
   const upcomingSyncedEvents = allUpcomingSyncedEvents.slice(0, 3);
 
-  const handleToggleUpcomingEvent = async (
-    ev: CalendarSyncedEventInfo,
-    enabled: boolean,
-    explicitScope?: 'event' | 'series'
-  ) => {
-    if (!token) return;
-    if (ev.series_id && !explicitScope) {
-      setQuickJoinError(null);
-      prevSeries.close();
-      if (pendingSeriesToggle?.ev.id === ev.id && enabled === ev.auto_record) {
-        setPendingSeriesToggle(null);
-        return;
-      }
-      setPendingSeriesToggle({ ev, enabled });
-      return;
-    }
-    setPendingSeriesToggle(null);
-    setCalendarBusyId(`toggle-${ev.id}`);
-    try {
-      await toggleCalendarSyncedEvent(
-        token,
-        ev.id,
-        enabled,
-        explicitScope ?? 'event'
-      );
-      onRefreshCalendar?.();
-    } catch (err) {
-      setQuickJoinError(err instanceof Error ? err.message : String(err));
-    } finally {
-      setCalendarBusyId(null);
-    }
-  };
+  const handleToggleUpcomingEvent = calendarActions.toggleSyncedEvent;
 
   const focusQuickJoinInput = () => {
     const input = urlWrapRef.current?.querySelector('input');
@@ -715,11 +676,11 @@ export function RecordingSidebar({
                       </HStack>
                     )}
 
-                    {quickJoinError && (
+                    {combinedQuickJoinError && (
                       <Banner
                         status="error"
                         container="card"
-                        title={quickJoinError}
+                        title={combinedQuickJoinError}
                         isDismissable
                         onDismiss={() => setQuickJoinError(null)}
                       />

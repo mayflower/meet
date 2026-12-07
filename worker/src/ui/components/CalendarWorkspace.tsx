@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useRef, useState } from 'react';
 import {
   ArrowRight,
   Calendar,
@@ -32,15 +32,13 @@ import {
 } from '@astryxdesign/core/Table';
 import {
   PROVIDER_LABELS,
-  disconnectCalendarConnection,
   getFailureReasons,
   getInstanceInfo,
-  startCalendarOAuthConnect,
-  syncCalendarConnection,
-  toggleCalendarSyncedEvent,
-  updateCalendarConnection,
-  updateCalendarEventTemplate,
 } from '../api';
+import {
+  useCalendarLedgerActions,
+  useCalendarOAuthConnect,
+} from '../hooks/useCalendarLedgerActions';
 import { formatMeetingSlot, useI18n } from '../i18n';
 import type {
   CalendarConnectionInfo,
@@ -65,7 +63,6 @@ export interface CalendarWorkspaceProps {
   syncedEvents: CalendarSyncedEventInfo[];
   summaryTemplates?: SummaryTemplateItem[];
   loadError?: string | null;
-  onRefreshCalendar: () => void;
   onSelectRecording: (recordingId: string) => void;
   onOpenImportModal: () => void;
 }
@@ -105,7 +102,6 @@ export function CalendarWorkspace({
   syncedEvents,
   summaryTemplates = [],
   loadError = null,
-  onRefreshCalendar,
   onSelectRecording,
   onOpenImportModal,
 }: CalendarWorkspaceProps) {
@@ -114,32 +110,33 @@ export function CalendarWorkspace({
   const failureReasons = getFailureReasons(lang);
   const [copiedMail, setCopiedMail] = useState(false);
   const [copiedProtocolId, setCopiedProtocolId] = useState<string | null>(null);
-  const [oauthBusy, setOauthBusy] = useState<string | null>(null);
-  const [oauthError, setOauthError] = useState<string | null>(null);
-  const [pendingSeriesToggle, setPendingSeriesToggle] = useState<{
-    ev: CalendarSyncedEventInfo;
-    enabled: boolean;
-  } | null>(null);
   const seriesPromptRef = useRef<HTMLElement | null>(null);
   const prevSeries = usePreviousSeriesContext(token);
+  const oauthConnect = useCalendarOAuthConnect();
+  const calendarActions = useCalendarLedgerActions(token, {
+    onBeforePrompt: () => {
+      oauthConnect.clearError();
+      prevSeries.close();
+    },
+    onConnectionReset: () => {
+      oauthConnect.clearError();
+      prevSeries.resetCache();
+    },
+    scrollPromptRef: seriesPromptRef,
+  });
+  const oauthBusy = oauthConnect.connectingProvider
+    ? `connect-${oauthConnect.connectingProvider}`
+    : calendarActions.busyId;
+  const oauthError = oauthConnect.connectError || calendarActions.actionError;
+  const setOauthError = (val: string | null) => {
+    if (val === null) oauthConnect.clearError();
+    calendarActions.setActionError(val);
+  };
+  const pendingSeriesToggle = calendarActions.pendingSeriesToggle;
+  const setPendingSeriesToggle = calendarActions.setPendingSeriesToggle;
   const [showPastSynced, setShowPastSynced] = useState(false);
   const [showPastIcs, setShowPastIcs] = useState(false);
   const nowMs = Date.now();
-
-  useEffect(() => {
-    if (!pendingSeriesToggle) return;
-    seriesPromptRef.current?.scrollIntoView({
-      behavior: 'smooth',
-      block: 'nearest',
-    });
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') {
-        setPendingSeriesToggle(null);
-      }
-    };
-    window.addEventListener('keydown', onKeyDown);
-    return () => window.removeEventListener('keydown', onKeyDown);
-  }, [pendingSeriesToggle]);
 
   const upcomingSyncedEvents = syncedEvents
     .filter((ev) => !isPastCalendarSlot(ev.ends_at, nowMs))
@@ -178,121 +175,15 @@ export function CalendarWorkspace({
     setTimeout(() => setCopiedMail(false), 1800);
   };
 
-  const handleConnectOAuth = async (provider: 'google' | 'microsoft') => {
-    setOauthError(null);
-    setOauthBusy(`connect-${provider}`);
-    try {
-      await startCalendarOAuthConnect(provider);
-    } catch (err) {
-      setOauthError(err instanceof Error ? err.message : String(err));
-      setOauthBusy(null);
-    }
+  const handleConnectOAuth = (provider: 'google' | 'microsoft') => {
+    calendarActions.setActionError(null);
+    void oauthConnect.connect(provider);
   };
-
-  const handleSyncConnection = async (connectionId: string) => {
-    setOauthError(null);
-    setPendingSeriesToggle(null);
-    prevSeries.resetCache();
-    setOauthBusy(`sync-${connectionId}`);
-    try {
-      await syncCalendarConnection(token, connectionId);
-      onRefreshCalendar();
-    } catch (err) {
-      setOauthError(err instanceof Error ? err.message : String(err));
-    } finally {
-      setOauthBusy(null);
-    }
-  };
-
-  const handleDisconnectConnection = async (connectionId: string) => {
-    setOauthError(null);
-    setPendingSeriesToggle(null);
-    prevSeries.resetCache();
-    setOauthBusy(`disconnect-${connectionId}`);
-    try {
-      await disconnectCalendarConnection(token, connectionId);
-      onRefreshCalendar();
-    } catch (err) {
-      setOauthError(err instanceof Error ? err.message : String(err));
-    } finally {
-      setOauthBusy(null);
-    }
-  };
-
-  const handleUpdateConnectionSetting = async (
-    conn: CalendarConnectionInfo,
-    patch: { skip_private_events?: boolean; skip_one_on_one?: boolean }
-  ) => {
-    setOauthError(null);
-    setPendingSeriesToggle(null);
-    const busyKey =
-      patch.skip_private_events !== undefined
-        ? `settings-${conn.id}-private`
-        : `settings-${conn.id}-1on1`;
-    setOauthBusy(busyKey);
-    try {
-      await updateCalendarConnection(token, conn.id, patch);
-      onRefreshCalendar();
-    } catch (err) {
-      setOauthError(err instanceof Error ? err.message : String(err));
-    } finally {
-      setOauthBusy(null);
-    }
-  };
-
-  const handleToggleSyncedEvent = async (
-    ev: CalendarSyncedEventInfo,
-    enabled: boolean,
-    explicitScope?: 'event' | 'series'
-  ) => {
-    if (ev.series_id && !explicitScope) {
-      setOauthError(null);
-      prevSeries.close();
-      if (pendingSeriesToggle?.ev.id === ev.id && enabled === ev.auto_record) {
-        setPendingSeriesToggle(null);
-        return;
-      }
-      setPendingSeriesToggle({ ev, enabled });
-      return;
-    }
-    setOauthError(null);
-    setPendingSeriesToggle(null);
-    setOauthBusy(`toggle-${ev.id}`);
-    try {
-      await toggleCalendarSyncedEvent(
-        token,
-        ev.id,
-        enabled,
-        explicitScope ?? 'event'
-      );
-      onRefreshCalendar();
-    } catch (err) {
-      setOauthError(err instanceof Error ? err.message : String(err));
-    } finally {
-      setOauthBusy(null);
-    }
-  };
-
-  const handleUpdateSeriesTemplate = async (
-    ev: CalendarSyncedEventInfo,
-    nextVal: string
-  ) => {
-    setOauthError(null);
-    setOauthBusy(`tpl-${ev.id}`);
-    try {
-      await updateCalendarEventTemplate(
-        token,
-        ev.id,
-        nextVal === '__auto__' ? null : nextVal,
-        ev.series_id ? 'series' : 'event'
-      );
-      onRefreshCalendar();
-    } catch (err) {
-      setOauthError(err instanceof Error ? err.message : String(err));
-    } finally {
-      setOauthBusy(null);
-    }
-  };
+  const handleSyncConnection = calendarActions.syncConnection;
+  const handleDisconnectConnection = calendarActions.disconnectConnection;
+  const handleUpdateConnectionSetting = calendarActions.updateConnectionSetting;
+  const handleToggleSyncedEvent = calendarActions.toggleSyncedEvent;
+  const handleUpdateSeriesTemplate = calendarActions.updateSeriesTemplate;
 
   const formatSkipReasonLabel = (
     ev: CalendarSyncedEventInfo
@@ -767,7 +658,7 @@ export function CalendarWorkspace({
                         size="sm"
                         icon={<RefreshCw className="h-3.5 w-3.5" />}
                         label={tr('Erneut laden', 'Retry')}
-                        onClick={onRefreshCalendar}
+                        onClick={calendarActions.refreshCalendarLedger}
                       />
                     ) : undefined
                   }

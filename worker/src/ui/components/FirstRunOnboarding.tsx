@@ -1,4 +1,3 @@
-import { useRef, useState } from 'react';
 import {
   Calendar,
   Check,
@@ -15,7 +14,8 @@ import { Switch } from '@astryxdesign/core/Switch';
 import { Text } from '@astryxdesign/core/Text';
 import { Token } from '@astryxdesign/core/Token';
 import { VStack } from '@astryxdesign/core/VStack';
-import { getInstanceInfo, startCalendarOAuthConnect } from '../api';
+import { getInstanceInfo } from '../api';
+import { useCalendarOAuthConnect } from '../hooks/useCalendarLedgerActions';
 import { formatMeetingSlot, useI18n } from '../i18n';
 import type {
   CalendarConnectionInfo,
@@ -70,38 +70,22 @@ export function FirstRunOnboarding({
   const microsoftEnabled = Boolean(instance.calendarOAuth?.microsoftEnabled);
   const hasAnyOAuth = googleEnabled || microsoftEnabled;
 
-  const [connecting, setConnecting] = useState<'google' | 'microsoft' | null>(
-    null
+  const {
+    connectingProvider: connecting,
+    connectError,
+    connect: handleConnect,
+  } = useCalendarOAuthConnect(
+    tr(
+      'Kalender-Verbindung konnte nicht gestartet werden.',
+      'Could not start calendar connection.'
+    )
   );
-  const [connectError, setConnectError] = useState<string | null>(null);
-  const connectLockRef = useRef(false);
 
   const hasConnectedCalendar = calendarConnections.length > 0;
   const hasAutoRecordedEvent = upcomingSyncedEvents.some((ev) => ev.auto_record);
   const nextUpcomingEvent = upcomingSyncedEvents[0] || null;
   const completedSteps =
     (hasConnectedCalendar ? 1 : 0) + (hasAutoRecordedEvent ? 1 : 0);
-
-  const handleConnect = async (provider: 'google' | 'microsoft') => {
-    if (connectLockRef.current) return;
-    connectLockRef.current = true;
-    setConnecting(provider);
-    setConnectError(null);
-    try {
-      await startCalendarOAuthConnect(provider);
-    } catch (err) {
-      setConnectError(
-        err instanceof Error
-          ? err.message
-          : tr(
-              'Kalender-Verbindung konnte nicht gestartet werden.',
-              'Could not start calendar connection.'
-            )
-      );
-      setConnecting(null);
-      connectLockRef.current = false;
-    }
-  };
 
   const handleDismiss = () => {
     persistOnboardingDismissed();
