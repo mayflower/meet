@@ -6,10 +6,9 @@
 
 # mAIstack meet
 
-[![Checks](https://github.com/mayflower/meet/actions/workflows/checks.yml/badge.svg)](https://github.com/mayflower/meet/actions/workflows/checks.yml)
+[![CI & Release](https://github.com/mayflower/meet/actions/workflows/release.yml/badge.svg)](https://github.com/mayflower/meet/actions/workflows/release.yml)
 [![Security](https://github.com/mayflower/meet/actions/workflows/security.yml/badge.svg)](https://github.com/mayflower/meet/actions/workflows/security.yml)
 [![OpenSSF Scorecard](https://api.scorecard.dev/projects/github.com/mayflower/meet/badge)](https://scorecard.dev/viewer/?uri=github.com/mayflower/meet)
-[![Container Images](https://github.com/mayflower/meet/actions/workflows/release.yml/badge.svg)](https://github.com/mayflower/meet/pkgs/container/meet-meeting)
 [![Latest Release](https://img.shields.io/github/v/release/mayflower/meet)](https://github.com/mayflower/meet/releases)
 [![Website](https://img.shields.io/badge/Website-mayflower.github.io/meet-205EA5)](https://mayflower.github.io/meet/)
 [![License: AGPL v3](https://img.shields.io/badge/License-AGPL_v3-blue.svg)](LICENSE)

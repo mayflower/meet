@@ -1,11 +1,11 @@
-FROM --platform=$BUILDPLATFORM node:26-trixie-slim AS sdk
+FROM --platform=$BUILDPLATFORM node:26-trixie-slim@sha256:0266f6c9d930c7e62881a56f737231ea23fc02b0e96703da0784a09032f71389 AS sdk
 WORKDIR /worker
 COPY worker/package.json worker/package-lock.json ./
 RUN npm ci
 COPY worker/ ./
 RUN npm run build
 
-FROM python:3.14-slim-trixie
+FROM python:3.14-slim-trixie@sha256:f57c4c23b985d95deea5bc5249e2f9c8a512b4cc9d5d3fd31900cbd2f5f0a604
 RUN apt-get update && apt-get upgrade -y --no-install-recommends && rm -rf /var/lib/apt/lists/*
 WORKDIR /app
 ARG MEET_FETCH_EMBEDDING_MODEL=1

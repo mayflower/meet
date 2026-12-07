@@ -191,7 +191,7 @@ repos:
       - id: pre-push-fast-qa
         name: Pre-push lint & fast worker unit tests
         language: system
-        entry: sh -c 'make lint && (cd worker && node --import tsx --test --test-concurrency=1 test/chunks.test.ts test/runtime.test.ts test/transport.test.ts test/webex.test.ts test/i18n.test.ts)'
+        entry: sh -c 'make lint && (cd worker && node --import tsx --test --test-concurrency=1 test/chunks.test.ts test/runtime.test.ts test/transport.test.ts test/webex.test.ts test/i18n.test.ts test/fuzz.test.ts)'
         pass_filenames: false
         always_run: true
         stages: [pre-push]
