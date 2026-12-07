@@ -1953,9 +1953,9 @@ def test_google_and_entra_id_auth_providers_exchange_and_security(monkeypatch):
 
 def test_llm_summary_and_keyframe_prompts_enforce_anti_injection_delimiters(database, monkeypatch):
     from meet import llm as llm_module
-    from meet.exports import extract_keyframe_visual_context, generate_protocol_summary
     from meet.models import AsrJob, Attempt, AudioStream, Recording, TranscriptSegment
     from meet.settings import get_settings
+    from meet.summary import extract_keyframe_visual_context, generate_protocol_summary
 
     monkeypatch.setenv("MEET_ENABLE_LLM_SUMMARY", "true")
     monkeypatch.setenv("MEET_OPENAI_BASE_URL", "https://llm.example.test/v1")
@@ -2083,9 +2083,9 @@ def test_hybrid_notes_blending_toggle_sanitization_and_lossless_persistence(
     client, database, monkeypatch
 ):
     from meet import llm as llm_module
-    from meet.exports import generate_protocol_summary
     from meet.models import AsrJob, Attempt, AudioStream, Recording, TranscriptSegment
     from meet.settings import get_settings
+    from meet.summary import generate_protocol_summary
 
     monkeypatch.setenv("MEET_ENABLE_LLM_SUMMARY", "true")
     monkeypatch.setenv("MEET_OPENAI_BASE_URL", "https://llm.example.test/v1")

@@ -48,14 +48,10 @@ from meet.domain import (
     cancel_recording_and_unlink_calendar,
 )
 from meet.exports import (
-    chat_reader_token,
+    ProtocolProjection,
     export_data,
-    export_reader_token,
     extract_audio_snippet_wav,
-    generate_protocol_summary,
-    render_export,
     sanitize_summary_payload,
-    verify_recording_reader_token,
 )
 from meet.ingest import (
     capacity_reached,
@@ -114,6 +110,11 @@ from meet.rag import (
     search_protocol_chunks,
 )
 from meet.rate_limit import SlidingWindowRateLimiter, principal_rate_key
+from meet.reader_tokens import (
+    chat_reader_token,
+    export_reader_token,
+    verify_recording_reader_token,
+)
 from meet.recurrence import recurrence_pass
 from meet.retention import retention_pass
 from meet.routes.attempts import (
@@ -139,6 +140,7 @@ from meet.routes.deps import (
 )
 from meet.settings import get_settings
 from meet.storage import ObjectConflict, get_storage
+from meet.summary import generate_protocol_summary
 from meet.templates import (
     resolve_summary_template,
 )
@@ -1814,7 +1816,7 @@ def get_export(
         raise HTTPException(409, "Processing is still pending")
     if recording.transcript_deleted_at:
         raise HTTPException(410, "Transcript retention expired")
-    content, media_type = render_export(export_data(db, recording), format)
+    content, media_type = ProtocolProjection.build(db, recording).render(format)
     return Response(
         content,
         media_type=media_type,

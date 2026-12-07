@@ -1015,9 +1015,10 @@ def test_per_recording_and_in_call_language_switching_across_30_languages(
 
 def test_persistent_glossary_editor_tenancy_asr_and_export_aliases(client, database, monkeypatch):
     from meet.asr import build_asr_context_prompt
-    from meet.exports import chat_reader_token, export_data
+    from meet.exports import export_data
     from meet.models import Attempt, Recording
     from meet.oidc import issue_user_session_token
+    from meet.reader_tokens import chat_reader_token
 
     monkeypatch.setenv("MEET_ASR_GLOSSARY", "Meet, LegacyEnvTerm")
     monkeypatch.setenv("MEET_OIDC_ALLOWED_DOMAINS", '["example.org"]')
@@ -1772,9 +1773,12 @@ def test_prompt_echo_filter_question_title_shaping_and_cjk_filler_hardening(data
 def test_env_glossary_alias_mappings_and_concise_keyframe_visual_terms(
     client, database, monkeypatch
 ):
-    from meet.exports import _normalize_keyframe_context_entry, export_data
+    from meet.exports import export_data
     from meet.models import Attempt, Recording
     from meet.oidc import issue_user_session_token
+    from meet.protocol_text import (
+        normalize_keyframe_context_entry as _normalize_keyframe_context_entry,
+    )
     from meet.settings import Settings, get_settings
 
     # Env glossary parser preserves arrow alias mappings alongside plain terms.

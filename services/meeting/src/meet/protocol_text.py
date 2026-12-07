@@ -356,3 +356,55 @@ def normalize_action_items_list(
             item["offset_seconds"] = off
         out.append(item)
     return out
+
+
+def normalize_keyframe_context_entry(raw: object) -> dict | None:
+    if not isinstance(raw, dict):
+        return None
+    view = single_line(raw.get("view") or raw.get("summary") or "")[:220]
+    items: list[str] = []
+    seen_items: set[str] = set()
+    for it in raw.get("items") or []:
+        if isinstance(it, dict):
+            item_id = single_line(it.get("id") or it.get("key") or "")
+            item_title = single_line(it.get("title") or it.get("name") or it.get("summary") or "")
+            label = (
+                f"{item_id}: {item_title}" if item_id and item_title else (item_id or item_title)
+            )
+        else:
+            label = single_line(it)
+        label = label[:160]
+        if label and label.lower() not in seen_items and len(items) < 16:
+            seen_items.add(label.lower())
+            items.append(label)
+    terms: list[str] = []
+    seen_terms: set[str] = set()
+
+    def _add_visual_term(candidate: str) -> None:
+        clean_t = single_line(candidate)[:60]
+        if (
+            len(clean_t) >= 2
+            and any(ch.isalnum() for ch in clean_t)
+            and clean_t.lower() not in seen_terms
+            and len(terms) < 24
+        ):
+            seen_terms.add(clean_t.lower())
+            terms.append(clean_t)
+
+    for raw_t in raw.get("terms") or []:
+        clean_full = single_line(raw_t)[:60]
+        if not clean_full:
+            continue
+        # If a VLM returned "BRAND X1 – long subtitle description", also extract the
+        # concise leading brand/product token so it survives ASR context prompt budgets.
+        prefix_match = re.split(r"\s+(?:[–—-])\s+|:\s+", clean_full, maxsplit=1)
+        if len(prefix_match) == 2:
+            lead = prefix_match[0].strip()
+            if 2 <= len(lead) <= 28 and len(lead.split()) <= 3:
+                _add_visual_term(lead)
+        _add_visual_term(clean_full)
+    # Keep concise proper nouns/acronyms ahead of verbose descriptions.
+    terms.sort(key=lambda t: (len(t) > 32, len(t.split()) > 3))
+    if not view and not items and not terms:
+        return None
+    return {"view": view, "items": items, "terms": terms}

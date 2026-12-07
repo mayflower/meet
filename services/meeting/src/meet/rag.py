@@ -23,11 +23,8 @@ from tokenizers import Tokenizer
 
 from meet.domain import apply_recordings_search_filters, parse_date_bound
 from meet.exports import (
-    _single_line,
     export_data,
     group_transcript_turns,
-    short_timestamp,
-    wall_clock_time_de,
 )
 from meet.glossary import (
     expand_query_with_local_glossary_split,
@@ -36,6 +33,13 @@ from meet.glossary import (
 from meet.llm import expand_search_query
 from meet.models import ProtocolChunk, Recording
 from meet.oidc import Principal
+from meet.protocol_text import (
+    short_timestamp,
+    wall_clock_time_de,
+)
+from meet.protocol_text import (
+    single_line as _single_line,
+)
 from meet.settings import Settings, get_settings
 
 logger = logging.getLogger("meet")

@@ -793,7 +793,7 @@ def test_openai_summary_privacy_gate_and_dynamic_privacy_page(client, database, 
     # Summary endpoint and internal helpers stay blocked when MEET_ENABLE_LLM_SUMMARY=false
     blocked = client.post(f"/v1/recordings/{rec_id}/summary", headers=API)
     assert blocked.status_code == 503
-    from meet.exports import extract_keyframe_visual_context, generate_protocol_summary
+    from meet.summary import extract_keyframe_visual_context, generate_protocol_summary
 
     assert extract_keyframe_visual_context(b"\x89PNG\r\n\x1a\nfake") is None
     with Session(database) as db:

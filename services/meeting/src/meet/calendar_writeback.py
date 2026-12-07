@@ -12,7 +12,6 @@ import httpx
 from sqlalchemy import or_, select
 from sqlalchemy.orm import Session
 
-from meet.exports import chat_reader_token
 from meet.models import (
     AsrJob,
     Attempt,
@@ -22,6 +21,7 @@ from meet.models import (
     Recording,
     TranscriptSegment,
 )
+from meet.reader_tokens import chat_reader_token
 from meet.settings import get_settings
 
 PROTOCOL_MARKER_START = "--- meet Wortprotokoll ---"

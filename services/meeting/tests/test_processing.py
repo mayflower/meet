@@ -1745,7 +1745,7 @@ def test_finalize_processing_transient_llm_summary_retry_and_permanent_bypass(
 ):
     from test_recordings import create
 
-    from meet import exports as exports_mod
+    from meet import summary as summary_mod
     from meet.models import Recording
 
     monkeypatch.setenv("MEET_ENABLE_LLM_SUMMARY", "true")
@@ -1773,7 +1773,7 @@ def test_finalize_processing_transient_llm_summary_retry_and_permanent_bypass(
         db.commit()
         return meta["summary"]
 
-    monkeypatch.setattr(exports_mod, "generate_protocol_summary", fake_gen_recover)
+    monkeypatch.setattr(summary_mod, "generate_protocol_summary", fake_gen_recover)
     finalize_processing(database)
     with Session(database) as db:
         r = db.get(Recording, rec1)
@@ -1809,7 +1809,7 @@ def test_finalize_processing_transient_llm_summary_retry_and_permanent_bypass(
     def fake_gen_401(db, rec_id):
         raise RuntimeError("llm_http_401")
 
-    monkeypatch.setattr(exports_mod, "generate_protocol_summary", fake_gen_401)
+    monkeypatch.setattr(summary_mod, "generate_protocol_summary", fake_gen_401)
     finalize_processing(database)
     with Session(database) as db:
         r = db.get(Recording, rec2)
@@ -1830,7 +1830,7 @@ def test_finalize_processing_transient_llm_summary_retry_and_permanent_bypass(
         calls3["n"] += 1
         raise RuntimeError("llm_timeout")
 
-    monkeypatch.setattr(exports_mod, "generate_protocol_summary", fake_gen_timeout)
+    monkeypatch.setattr(summary_mod, "generate_protocol_summary", fake_gen_timeout)
     for expected_retry in (1, 2):
         finalize_processing(database)
         with Session(database) as db:

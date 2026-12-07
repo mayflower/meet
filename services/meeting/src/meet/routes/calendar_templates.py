@@ -28,7 +28,7 @@ from meet.calendar_oauth import (
 )
 from meet.controller import request_cancellation
 from meet.domain import query_calendar_overview
-from meet.exports import generate_protocol_summary, sanitize_summary_payload
+from meet.exports import sanitize_summary_payload
 from meet.models import (
     CalendarConnection,
     CalendarSeriesRule,
@@ -38,6 +38,7 @@ from meet.models import (
 from meet.oidc import can_access_recording
 from meet.routes.deps import AuthPrincipal, Db
 from meet.settings import get_settings
+from meet.summary import generate_protocol_summary
 from meet.templates import (
     create_summary_template,
     delete_summary_template,

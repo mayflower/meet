@@ -1,10 +1,9 @@
-import hmac
 import io
 import json
 import logging
 import math
-import secrets
 import wave
+from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from html import escape
 from typing import Any
@@ -35,57 +34,25 @@ from meet.processing import (
     stream_quality,
 )
 from meet.protocol_text import (
-    BERLIN_TZ as BERLIN_TZ,
-)
-from meet.protocol_text import (
-    PROVIDER_LABELS as PROVIDER_LABELS,
-)
-from meet.protocol_text import (
-    WEEKDAYS_DE as WEEKDAYS_DE,
-)
-from meet.protocol_text import (
     apply_text_replacements as _apply_text_replacements,
 )
 from meet.protocol_text import (
-    format_date_short_de as format_date_short_de,
+    format_duration_de,
+    format_period_de,
+    provider_label,
+    short_timestamp,
+    wall_clock_time_de,
 )
 from meet.protocol_text import (
-    format_duration_de as format_duration_de,
-)
-from meet.protocol_text import (
-    format_period_de as format_period_de,
+    normalize_keyframe_context_entry as _normalize_keyframe_context_entry,
 )
 from meet.protocol_text import (
     parse_iso_utc as _parse_iso_utc,
 )
 from meet.protocol_text import (
-    provider_label as provider_label,
-)
-from meet.protocol_text import (
-    resolve_citation_timestamp as resolve_citation_timestamp,
-)
-from meet.protocol_text import (
-    short_timestamp as short_timestamp,
-)
-from meet.protocol_text import (
     single_line as _single_line,
 )
-from meet.protocol_text import (
-    wall_clock_time_de as wall_clock_time_de,
-)
-from meet.settings import derive_subkey, get_settings
-from meet.summary import (
-    _normalize_keyframe_context_entry,
-)
-from meet.summary import (
-    extract_keyframe_visual_context as extract_keyframe_visual_context,
-)
-from meet.summary import (
-    extract_org_glossary_hints as extract_org_glossary_hints,
-)
-from meet.summary import (
-    generate_protocol_summary as generate_protocol_summary,
-)
+from meet.settings import get_settings
 
 # Qwen3-ASR BPE token-probability floor (see meet.asr) and a stricter bar
 # for sub-300 ms fragments on shared SFU streams.
@@ -328,68 +295,18 @@ def group_transcript_turns(segments: list[dict], max_turn_chars: int = 900) -> l
     return turns
 
 
-def export_reader_token(recording: Recording) -> str | None:
-    if (
-        recording.export_reader_nonce is None
-        or recording.transcript_deleted_at is not None
-        or recording.processing_finished_at is None
-        or datetime.now(UTC)
-        >= recording.processing_finished_at
-        + timedelta(days=get_settings().transcript_retention_days)
-    ):
-        return None
-    # Domain separation and a per-recording nonce keep this credential limited
-    # to export reads. Neither the API key nor a reader secret is stored in mail state.
-    domain = f"meet.export.reader.v1:{recording.id}:{recording.export_reader_nonce}"
-    signature = hmac.digest(derive_subkey(b"reader-token-v1"), domain.encode(), "sha256").hex()
-    return "meet-read-" + signature
+@dataclass(frozen=True)
+class ProtocolProjection:
+    """Assembled Protocol Projection for a Recording, supporting multi-format rendering."""
 
+    data: dict[str, Any]
 
-def chat_reader_token(recording: Recording) -> str | None:
-    if (
-        not recording.request_digest
-        or recording.transcript_deleted_at is not None
-        or recording.metadata_deleted_at is not None
-    ):
-        return None
-    anchor = recording.processing_finished_at or recording.ends_at
-    if anchor is not None and datetime.now(UTC) >= anchor + timedelta(
-        days=get_settings().transcript_retention_days
-    ):
-        return None
-    domain = f"meet.chat.reader.v1:{recording.id}:{recording.request_digest}"
-    signature = hmac.digest(derive_subkey(b"reader-token-v1"), domain.encode(), "sha256").hex()
-    return "meet-read-" + signature
+    @classmethod
+    def build(cls, db: Session, recording: Recording) -> ProtocolProjection:
+        return cls(data=export_data(db, recording))
 
-
-def _legacy_reader_candidates(recording: Recording) -> list[str]:
-    out: list[str] = []
-    raw_api = get_settings().api_token.get_secret_value().encode()
-    if recording.export_reader_nonce and recording.processing_finished_at is not None:
-        dom = f"meet.export.reader.v1:{recording.id}:{recording.export_reader_nonce}"
-        out.append("meet-read-" + hmac.digest(raw_api, dom.encode(), "sha256").hex())
-    if recording.request_digest:
-        dom = f"meet.chat.reader.v1:{recording.id}:{recording.request_digest}"
-        out.append("meet-read-" + hmac.digest(raw_api, dom.encode(), "sha256").hex())
-    return out
-
-
-def verify_recording_reader_token(recording: Recording | None, token: str) -> bool:
-    if recording is None or not token:
-        return False
-    clean = token.strip()
-    prefix = f"meet-read-{recording.id}."
-    if clean.lower().startswith(prefix.lower()):
-        clean = "meet-read-" + clean.split(".", 1)[1]
-    if recording.transcript_deleted_at is not None or recording.metadata_deleted_at is not None:
-        return False
-    candidates = [export_reader_token(recording), chat_reader_token(recording)]
-    if any(c is not None for c in candidates):
-        candidates.extend(_legacy_reader_candidates(recording))
-    for candidate in candidates:
-        if candidate is not None and secrets.compare_digest(clean.encode(), candidate.encode()):
-            return True
-    return False
+    def render(self, format: str, *, include_links: bool = True) -> tuple[str, str]:
+        return render_export(self.data, format, include_links=include_links)
 
 
 def timestamp(seconds: float):

@@ -306,7 +306,6 @@ def test_keyframe_ingest_validation_idempotency_cap_and_quota(
 def test_rejoin_timeline_exports_access_controls_optout_retention_and_mcp(
     client, database, storage, monkeypatch
 ):
-    from meet.exports import export_reader_token
     from meet.models import (
         AsrJob,
         Attempt,
@@ -319,6 +318,7 @@ def test_rejoin_timeline_exports_access_controls_optout_retention_and_mcp(
         TranscriptSegment,
     )
     from meet.oidc import issue_user_session_token
+    from meet.reader_tokens import export_reader_token
     from meet.retention import retention_pass
     from meet.settings import get_settings
 

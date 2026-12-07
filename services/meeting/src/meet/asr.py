@@ -591,8 +591,8 @@ def _collect_asr_context_glossary(
     opted_out_norm: set[str],
     settings,
 ) -> list[str]:
-    from meet.exports import extract_org_glossary_hints
     from meet.glossary import resolve_recording_glossary
+    from meet.summary import extract_org_glossary_hints
 
     assistant_hint = " ".join(str(settings.assistant_name or "").split())
     builtin_hints = [assistant_hint] if assistant_hint and assistant_hint.lower() != "meet" else []
@@ -1072,7 +1072,7 @@ def finalize_processing(engine):
     for rec_id in ready_ids:
         transient_summary_error = False
         if settings.llm_summary_configured():
-            from meet.exports import generate_protocol_summary
+            from meet.summary import generate_protocol_summary
 
             try:
                 with Session(engine) as db:
@@ -1308,7 +1308,7 @@ def keyframe_context_pass(engine) -> bool:
     if not claim_kf_id or claim_rec_id is None:
         return False
 
-    from meet.exports import extract_keyframe_visual_context
+    from meet.summary import extract_keyframe_visual_context
 
     extracted: dict | None = None
     read_failed = False

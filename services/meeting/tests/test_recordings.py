@@ -1430,7 +1430,7 @@ def test_bind_control_backfills_unattributed_prefix_on_single_speaker_stream(cli
 
 
 def test_persona_workflows_rejoin_desc_filters_reader_token_and_metrics(client, database):
-    from meet.exports import export_reader_token
+    from meet.reader_tokens import export_reader_token
 
     now = datetime.now(UTC)
     first = create(

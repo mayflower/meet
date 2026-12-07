@@ -14,7 +14,7 @@ from test_recordings import API
 import meet.calendar_oauth as cal_oauth
 import meet.llm as llm_mod
 import meet.templates as tpl_mod
-from meet.exports import export_data, generate_protocol_summary, render_export
+from meet.exports import export_data, render_export
 from meet.models import (
     AsrJob,
     Attempt,
@@ -27,6 +27,7 @@ from meet.models import (
 )
 from meet.oidc import Principal
 from meet.settings import get_settings
+from meet.summary import generate_protocol_summary
 
 
 def _seed_completed_recording_with_transcript(
