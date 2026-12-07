@@ -32,11 +32,9 @@ if [[ -z "${CHANGED}" ]]; then
   exit 0
 fi
 
-echo "Worker files changed; building bundles and running full worker unit + browser fixtures before push..."
+echo "Worker files changed; building bundles and running full worker unit, UI & Playwright test suite before push..."
 # Isolate headless Chromium WebAudio from desktop PipeWire/PulseAudio suspended sinks.
 export PIPEWIRE_REMOTE=nonexistent
 export PULSE_SERVER=none
 npm --prefix worker run build
 npm --prefix worker test
-npm --prefix worker run test:audio
-npm --prefix worker run test:meet
