@@ -5,11 +5,14 @@
 </picture>
 
 [![Checks](https://github.com/mayflower/meet/actions/workflows/checks.yml/badge.svg)](https://github.com/mayflower/meet/actions/workflows/checks.yml)
+[![Security](https://github.com/mayflower/meet/actions/workflows/security.yml/badge.svg)](https://github.com/mayflower/meet/actions/workflows/security.yml)
+[![OpenSSF Scorecard](https://api.scorecard.dev/projects/github.com/mayflower/meet/badge)](https://scorecard.dev/viewer/?uri=github.com/mayflower/meet)
 [![Container Images](https://github.com/mayflower/meet/actions/workflows/release.yml/badge.svg)](https://github.com/mayflower/meet/pkgs/container/meet-meeting)
+[![Latest Release](https://img.shields.io/github/v/release/mayflower/meet)](https://github.com/mayflower/meet/releases)
 [![Website](https://img.shields.io/badge/Website-mayflower.github.io/meet-205EA5)](https://mayflower.github.io/meet/)
 [![License: AGPL v3](https://img.shields.io/badge/License-AGPL_v3-blue.svg)](LICENSE)
 
-**[English](README.md) · Deutsch** | **Website:** [mayflower.github.io/meet](https://mayflower.github.io/meet/) · **Docker-Quickstart:** [`docker-compose.yml`](docker-compose.yml) · **Helm Chart:** [`charts/meet`](charts/meet/README.md) · **Konfiguration:** [`docs/configuration.md`](docs/configuration.md) · **Threat Model:** [`docs/security-threat-model.md`](docs/security-threat-model.md) · **Changelog:** [`CHANGELOG.md`](CHANGELOG.md) · **Security:** [`SECURITY.md`](SECURITY.md)
+**[English](README.md) · Deutsch** | **Website:** [mayflower.github.io/meet](https://mayflower.github.io/meet/) · **Docker-Quickstart:** [`docker-compose.yml`](docker-compose.yml) · **Helm Chart:** [`charts/meet`](charts/meet/README.md) · **Konfiguration:** [`docs/configuration.md`](docs/configuration.md) · **Compliance (DSGVO / AI Act):** [`docs/compliance/`](docs/compliance/README.md) · **Betrieb:** [`docs/operations.md`](docs/operations.md) · **Threat Model:** [`docs/security-threat-model.md`](docs/security-threat-model.md) · **Changelog:** [`CHANGELOG.md`](CHANGELOG.md) · **Security:** [`SECURITY.md`](SECURITY.md)
 
 **Sprechergenaue Wortprotokolle für Google Meet, Microsoft Teams, Cisco Webex und Zoom — zu 100 % selbstgehostet auf Ihrer eigenen Infrastruktur.**
 
@@ -29,7 +32,7 @@ Kommerzielle Meeting-Bots (*Fireflies, Otter, Fathom, Read.ai*) leiten Gespräch
 | :--- | :--- |
 | **Kein Datenabfluss in Dritt-Clouds** | Spracherkennung (**Qwen3-ASR 1.7B** mit 30 Sprachen auf GPU oder **Parakeet TDT 0.6B v3 ONNX** mit 25 europäischen Sprachen schnell auf CPU & GPU) und optionale Zusammenfassungen (**Ollama**) laufen komplett auf eigener Hardware. |
 | **Wer hat was gesagt – ohne Raten** | Statt eines gemischten Audiostroms mit fehleranfälliger Stimm-Diarisierung greift `meet` die getrennten WebRTC-Empfangsspuren (`RTCRtpReceiver`) jedes Teilnehmers vor dem Konferenz-Mix ab. |
-| **Individueller Opt-out mitten im Call** | Wer nicht protokolliert werden möchte, schreibt im Meeting-Chat einfach **`nein`** oder **`opt out`**. Das Gespräch läuft für alle anderen weiter – die Aussagen dieser Person werden sofort verworfen und rückstandslos gelöscht. |
+| **Individueller Opt-out mitten im Call** | Wer nicht protokolliert werden möchte, schreibt im Meeting-Chat einfach **`no`** oder **`opt out`**. Das Gespräch läuft für alle anderen weiter – die Aussagen dieser Person werden sofort verworfen und rückstandslos gelöscht. |
 | **Protokoll direkt dort, wo man sucht** | Nach dem Gespräch trägt `meet` den schreibgeschützten Protokoll-Link automatisch in den **Google-Calendar-** oder **Outlook/M365-Termin** ein, verschickt das Ergebnis per E-Mail und stellt `.md`, `.txt`, `.vtt` und `.json` bereit. |
 | **Sekundengenaue Prüfbarkeit** | Jedes Zitat besitzt einen klickbaren Zeitstempel. Innerhalb der 24-stündigen Audio-Aufbewahrungsfrist lässt sich jeder Satz direkt im Browser mit dem Original-Ton gegenhören, bevor das Roh-Audio automatisch gelöscht wird. |
 | **Folien-Keyframes nur bei Bildschirmfreigabe (niemals Kameravideo)** | Erfasst statische PNG-Standbilder (`<= 1280 × 720`) ausschließlich von nachgewiesenen Bildschirmfreigabe-Spuren (`MEET_ENABLE_KEYFRAMES=true`) – Kamerabilder von Teilnehmenden werden strikt fail-closed verworfen. Folien erscheinen chronologisch im Protokoll und über MCP ganz ohne Videoüberwachung. |
@@ -238,6 +241,14 @@ flowchart LR
 | `POST /v1/calendar/oauth/events/{id}/toggle` (`PATCH …/series/{id}`, `GET …/events/{id}/previous`) | Termin- oder Serien-Aufnahme umschalten und Vorkontext aus der Serie abrufen |
 | `POST /mcp` (`GET/DELETE /v1/mcp/grants`) | Authentifizierter MCP-Streamable-HTTP-Server (OAuth 2.1 `mcp:read` / `mcp:write`) & Client-Widerruf |
 | `GET /privacy` / `GET /metrics` | Öffentlicher Datenschutz- & Transparenzhinweis (`?lang=de` / `?lang=en`) und Prometheus-Metriken |
+
+---
+
+## Supply-Chain-Verifikation, Compliance & Betrieb
+
+- **Signierte Images, OCI-Helm-Chart & CycloneDX-SBOMs:** Alle Container-Images (`ghcr.io/mayflower/meet-{meeting,worker,asr,asr-cpu}`) sowie das OCI-Helm-Chart (`oci://ghcr.io/mayflower/charts/meet`) sind keyless mit **Sigstore Cosign** signiert und liefern **SLSA-Build-Provenance** sowie **CycloneDX-SBOM**-Attestierungen mit (Prüfbefehle in [`SECURITY.md`](SECURITY.md)).
+- **Enterprise-Compliance-Paket:** Kopierfertige Bausteine für DSFA (Art. 35 DSGVO), TOMs (Art. 32), VVT (Art. 30), EU AI Act (Art. 4 & Art. 50) und Betriebsrats-Kurzblatt unter [`docs/compliance/`](docs/compliance/README.md).
+- **Produktionsbetrieb & Zero-Egress:** Backup/Restore, Secret-Rotation und abgeschotteter `NetworkPolicy`-Betrieb in [`docs/operations.md`](docs/operations.md); Lizenzübersicht inkl. KI-Modelle in [`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md).
 
 ---
 
