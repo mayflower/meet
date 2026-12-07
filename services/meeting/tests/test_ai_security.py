@@ -8,7 +8,7 @@ from datetime import UTC, datetime, timedelta
 
 from sqlalchemy.orm import Session
 
-from meet import calendar_oauth, llm, qa, templates
+from meet import calendar_writeback, llm, qa, templates
 from meet.models import AsrJob, Attempt, AudioStream, Recording, TranscriptSegment
 from meet.rag import SearchHit, rag_index_pass
 from meet.settings import Settings, get_settings
@@ -303,7 +303,7 @@ def test_calendar_summary_sanitization_strips_all_executable_and_external_urls()
         "Siehe https://phish.example/a, www.phish.example/b, "
         "mailto:x@phish.example, javascript:evil(), data:text/html,abc"
     )
-    sanitized = calendar_oauth._sanitize_calendar_summary_text(raw)
+    sanitized = calendar_writeback._sanitize_calendar_summary_text(raw)
     assert sanitized is not None
     assert "phish.example" not in sanitized
     assert "javascript:" not in sanitized

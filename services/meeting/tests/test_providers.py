@@ -506,7 +506,7 @@ def test_all_four_providers_enabled_by_default(client, monkeypatch):
 def test_teams_display_name_sanitization_and_calendar_url_formats():
     from meet.app import sanitize_teams_display_name
     from meet.calendar import meeting_link
-    from meet.calendar_oauth import extract_conference_target
+    from meet.calendar_parsers import extract_conference_target
     from meet.validation import normalize_meeting_url
 
     # Parentheses & forbidden punctuation break Teams pre-join validation; sanitize cleanly.

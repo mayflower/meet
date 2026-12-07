@@ -600,10 +600,12 @@ def test_oauth_calendar_to_asr_summary_mail_and_writeback_end_to_end(
     smtp_server = Controller(smtp_receiver, hostname="127.0.0.1", port=smtp_port)
     smtp_server.start()
 
+    import meet.calendar_providers as cal_providers
+
     base = f"http://127.0.0.1:{http_port}"
-    monkeypatch.setattr(cal_oauth, "GOOGLE_CALENDAR_EVENTS_URL", f"{base}/google/events")
-    monkeypatch.setattr(cal_oauth, "MICROSOFT_CALENDAR_VIEW_URL", f"{base}/ms/calendarView")
-    monkeypatch.setattr(cal_oauth, "MICROSOFT_EVENTS_URL", f"{base}/ms/events")
+    monkeypatch.setattr(cal_providers, "GOOGLE_CALENDAR_EVENTS_URL", f"{base}/google/events")
+    monkeypatch.setattr(cal_providers, "MICROSOFT_CALENDAR_VIEW_URL", f"{base}/ms/calendarView")
+    monkeypatch.setattr(cal_providers, "MICROSOFT_EVENTS_URL", f"{base}/ms/events")
     monkeypatch.setenv("MEET_ENABLE_GOOGLE_MEET", "true")
     monkeypatch.setenv("MEET_ENABLE_TEAMS", "true")
     monkeypatch.setenv("MEET_API_URL", "https://meet.example.org")
@@ -1062,7 +1064,15 @@ def test_calendar_toggle_concurrent_with_sync_no_postgres_deadlock(database, mon
             },
         ]
 
-    monkeypatch.setattr(cal_oauth, "_fetch_provider_events", slow_fetch)
+    import meet.calendar_providers as cal_providers
+
+    monkeypatch.setattr(
+        cal_providers.GoogleCalendarAdapter,
+        "list_events",
+        lambda self, conn, access_token, window_start, window_end: slow_fetch(
+            conn, access_token, window_start, window_end
+        ),
+    )
     principal = Principal(
         kind="user",
         sub="sub-deadlock",
@@ -1115,7 +1125,7 @@ def test_calendar_toggle_concurrent_with_sync_no_postgres_deadlock(database, mon
 
 
 def test_calendar_writeback_sanitizes_injected_urls_and_controls():
-    from meet.calendar_oauth import (
+    from meet.calendar_writeback import (
         _inject_protocol_block_html,
         _inject_protocol_block_plain,
     )
@@ -1151,6 +1161,7 @@ def test_calendar_oauth_series_toggle_skip_defaults_and_multi_attendee_safety(cl
     from test_recordings import API
 
     import meet.calendar_oauth as cal_oauth
+    import meet.calendar_parsers as cal_parsers
     from meet.models import (
         CalendarConnection,
         CalendarSeriesRule,
@@ -1187,7 +1198,7 @@ def test_calendar_oauth_series_toggle_skip_defaults_and_multi_attendee_safety(cl
         bob_conn_id = bob_conn.id
 
         # Parse real Google v3 payloads (recurring 3-person sync, private 3-person sync, 1:1 + bot)
-        google_raw = cal_oauth._parse_google_items(
+        google_raw = cal_parsers._parse_google_items(
             alice_conn,
             [
                 {
@@ -1266,7 +1277,7 @@ def test_calendar_oauth_series_toggle_skip_defaults_and_multi_attendee_safety(cl
         )
 
         # Parse real Microsoft Graph payload sharing g-daily-1's meeting URL so Bob also records it
-        ms_raw = cal_oauth._parse_microsoft_items(
+        ms_raw = cal_parsers._parse_microsoft_items(
             bob_conn,
             [
                 {
@@ -1355,7 +1366,7 @@ def test_calendar_oauth_series_toggle_skip_defaults_and_multi_attendee_safety(cl
         # 3. Newly synced future occurrence (g-daily-3) automatically inherits muted series rule
         alice_conn_row = db.get(CalendarConnection, alice_conn_id)
         assert alice_conn_row is not None
-        future_raw = cal_oauth._parse_google_items(
+        future_raw = cal_parsers._parse_google_items(
             alice_conn_row,
             [
                 {
@@ -1477,6 +1488,7 @@ def test_calendar_series_effective_from_ms_guest_count_unconfirmed_and_authz(cli
     from test_recordings import API
 
     import meet.calendar_oauth as cal_oauth
+    import meet.calendar_parsers as cal_parsers
     from meet.models import CalendarConnection, CalendarSeriesRule, CalendarSyncedEvent
     from meet.oidc import Principal
 
@@ -1507,7 +1519,7 @@ def test_calendar_series_effective_from_ms_guest_count_unconfirmed_and_authz(cli
         # 3) Self-organized private event with UNCONFIRMED attendee (needsAction)
         # 4) Self-organized private event with CONFIRMED attendee (accepted)
         # 5) 3-occurrence recurring series (#1, #2, #3)
-        ms_items = cal_oauth._parse_microsoft_items(
+        ms_items = cal_parsers._parse_microsoft_items(
             alice_ms,
             [
                 {
@@ -2290,3 +2302,114 @@ def test_calendar_previous_series_context_lookup_filtering_and_access_control(
         assert shared_after is not None
         assert shared_after.cancelled_at is None
         assert shared_after.participation == "scheduled"
+
+
+def test_calendar_provider_seam_supports_injected_fake_adapter_for_sync_and_writeback(database):
+    from datetime import timedelta
+
+    from meet import calendar_oauth as cal_oauth
+    from meet.calendar_parsers import _EventPageList
+    from meet.calendar_providers import CalendarProviderError, OAuthTokenResult
+    from meet.models import Recording
+    from meet.oidc import Principal
+
+    now = datetime.now(UTC)
+
+    class _FakeCalendarAdapter:
+        provider_id = "google"
+
+        def __init__(self) -> None:
+            self.write_calls: list[tuple[str, str]] = []
+            self.fail_write_scope = True
+
+        def exchange_code(self, code: str, code_verifier: str, redirect_uri: str):
+            assert code == "fake-code"
+            return OAuthTokenResult(
+                access_token="fake-access",
+                refresh_token="fake-refresh",
+                expires_in=3600,
+                id_token=None,
+            )
+
+        def refresh_access_token(self, refresh_token: str):
+            return OAuthTokenResult(
+                access_token="fake-access-2",
+                refresh_token=None,
+                expires_in=3600,
+            )
+
+        def fetch_account_email(self, access_token: str) -> str | None:
+            return "seam.tester@example.org"
+
+        def list_events(self, conn, access_token, window_start, window_end):
+            return _EventPageList(
+                [
+                    {
+                        "external_event_id": "seam-ev-1",
+                        "ical_uid": "seam-uid-1",
+                        "series_id": None,
+                        "is_private": False,
+                        "attendee_count": 3,
+                        "title": "Seam Sync Meeting",
+                        "agenda": "Verify CalendarProvider adapter seam",
+                        "starts_at": now + timedelta(hours=1),
+                        "ends_at": now + timedelta(hours=2),
+                        "organizer_email": "seam.tester@example.org",
+                        "attendee_emails": ["seam.tester@example.org", "peer@example.org"],
+                        "attendee_names": ["Seam Tester", "Peer"],
+                        "is_self_organized": True,
+                        "default_auto_record": True,
+                        "meeting_provider": "google_meet",
+                        "meeting_url": "https://meet.google.com/sea-mtes-t01",
+                        "status": "confirmed",
+                    }
+                ]
+            )
+
+        def write_protocol_link(self, ev, access_token, protocol_url, summary_text) -> bool:
+            self.write_calls.append((ev.external_event_id, protocol_url))
+            if self.fail_write_scope:
+                raise CalendarProviderError("insufficient_calendar_write_scope", http_status=403)
+            return True
+
+    fake = _FakeCalendarAdapter()
+    principal = Principal(
+        kind="user",
+        sub="seam-sub",
+        email="seam.tester@example.org",
+        name="Seam Tester",
+        is_admin=False,
+    )
+    with Session(database) as db:
+        exchanged = cal_oauth.exchange_calendar_oauth_code(
+            db,
+            principal=principal,
+            provider="google",
+            code="fake-code",
+            code_verifier="v" * 44,
+            redirect_uri="https://meet.example.org/auth/callback",
+            provider_client=fake,
+        )
+        assert exchanged["connection"]["account_email"] == "seam.tester@example.org"
+        assert len(exchanged["synced_events"]) == 1
+        rec_id = uuid.UUID(exchanged["synced_events"][0]["recording_id"])
+        rec = db.get(Recording, rec_id)
+        assert rec is not None
+        rec.processing = "completed"
+        rec.protocol_meta = {"summary": {"summary": "Agreed on CalendarProvider seam."}}
+        db.commit()
+
+        res_err = cal_oauth.publish_protocol_link_to_calendar_events(
+            db, rec, provider_factory=lambda _p: fake
+        )
+        db.commit()
+        assert res_err["status"] == "error"
+        assert res_err["error"] == "insufficient_calendar_write_scope"
+
+        fake.fail_write_scope = False
+        res_ok = cal_oauth.publish_protocol_link_to_calendar_events(
+            db, rec, provider_factory=lambda _p: fake
+        )
+        db.commit()
+        assert res_ok["status"] == "linked"
+        assert len(fake.write_calls) == 2

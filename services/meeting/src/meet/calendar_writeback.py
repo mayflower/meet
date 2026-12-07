@@ -7,12 +7,12 @@ from collections.abc import Callable
 from datetime import UTC, datetime, timedelta
 from html import escape
 from typing import Any
-from urllib.parse import quote
 
 import httpx
 from sqlalchemy import or_, select
 from sqlalchemy.orm import Session
 
+from meet.exports import chat_reader_token
 from meet.models import (
     AsrJob,
     Attempt,
@@ -22,6 +22,7 @@ from meet.models import (
     Recording,
     TranscriptSegment,
 )
+from meet.settings import get_settings
 
 PROTOCOL_MARKER_START = "--- meet Wortprotokoll ---"
 PROTOCOL_MARKER_END = "--- Ende meet Wortprotokoll ---"
@@ -149,114 +150,21 @@ def _format_google_event_description(
     )
 
 
-def _patch_provider_event_protocol_link(
-    conn: Any,
-    ev: CalendarSyncedEvent,
-    protocol_url: str,
-    summary_text: str | None,
-    now: datetime,
-    *,
-    ensure_access_token: Callable[[Any, datetime], str],
-    google_calendars_base_url: str,
-    google_events_url: str,
-    microsoft_events_url: str,
-) -> bool:
-    access_token = ensure_access_token(conn, now)
-    headers = {"Authorization": f"Bearer {access_token}", "Accept": "application/json"}
-    encoded_id = quote(ev.external_event_id, safe="")
-
-    try:
-        if conn.provider == "google":
-            org_email = (ev.organizer_email or "").strip().lower()
-            if org_email.endswith("@group.calendar.google.com") and not ev.is_self_organized:
-                group_event_url = (
-                    f"{google_calendars_base_url}/{quote(org_email, safe='')}/events/{encoded_id}"
-                )
-                group_get = httpx.get(group_event_url, headers=headers, timeout=10.0)
-                if group_get.status_code == 200:
-                    group_desc = str(group_get.json().get("description") or "")
-                    updated_group_desc = _format_google_event_description(
-                        group_desc, protocol_url, summary_text
-                    )
-                    group_patch = httpx.patch(
-                        group_event_url,
-                        params={"sendUpdates": "none"},
-                        json={"description": updated_group_desc},
-                        headers=headers,
-                        timeout=10.0,
-                    )
-                    if group_patch.status_code in (200, 201):
-                        return True
-
-            event_url = f"{google_events_url}/{encoded_id}"
-            get_resp = httpx.get(event_url, headers=headers, timeout=10.0)
-            if get_resp.status_code == 403:
-                raise ValueError(
-                    "insufficient_calendar_write_scope"
-                    if _is_insufficient_scope_response(get_resp)
-                    else "calendar_event_not_editable_by_guest"
-                )
-            if get_resp.status_code != 200:
-                raise ValueError(f"google_event_get_http_{get_resp.status_code}")
-            current_desc = str(get_resp.json().get("description") or "")
-            updated_desc = _format_google_event_description(
-                current_desc, protocol_url, summary_text
-            )
-            send_updates = "all" if ev.is_self_organized else "none"
-            patch_resp = httpx.patch(
-                event_url,
-                params={"sendUpdates": send_updates},
-                json={"description": updated_desc},
-                headers=headers,
-                timeout=10.0,
-            )
-            if patch_resp.status_code == 403:
-                raise ValueError(
-                    "insufficient_calendar_write_scope"
-                    if _is_insufficient_scope_response(patch_resp)
-                    else "calendar_event_not_editable_by_guest"
-                )
-            if patch_resp.status_code not in (200, 201):
-                raise ValueError(f"google_event_patch_http_{patch_resp.status_code}")
-            return bool(ev.is_self_organized)
-
-        event_url = f"{microsoft_events_url}/{encoded_id}"
-        get_resp = httpx.get(
-            event_url,
-            params={"$select": "id,body,isOrganizer"},
-            headers=headers,
-            timeout=10.0,
-        )
-        if get_resp.status_code == 403:
-            raise ValueError("insufficient_calendar_write_scope")
-        if get_resp.status_code != 200:
-            raise ValueError(f"microsoft_event_get_http_{get_resp.status_code}")
-        body_obj = get_resp.json().get("body") or {}
-        ctype = str(body_obj.get("contentType") or "HTML")
-        current_content = str(body_obj.get("content") or "")
-        if ctype.lower() == "html":
-            updated_content = _inject_protocol_block_html(
-                current_content, protocol_url, summary_text
-            )
-            patch_ctype = "HTML"
-        else:
-            updated_content = _inject_protocol_block_plain(
-                current_content, protocol_url, summary_text
-            )
-            patch_ctype = "Text"
-        patch_resp = httpx.patch(
-            event_url,
-            json={"body": {"contentType": patch_ctype, "content": updated_content}},
-            headers=headers,
-            timeout=10.0,
-        )
-        if patch_resp.status_code == 403:
-            raise ValueError("insufficient_calendar_write_scope")
-        if patch_resp.status_code not in (200, 201, 204):
-            raise ValueError(f"microsoft_event_patch_http_{patch_resp.status_code}")
-        return bool(ev.is_self_organized)
-    except httpx.HTTPError as exc:
-        raise ValueError(f"calendar_network_{type(exc).__name__}") from None
+def build_protocol_reader_url(recording: Recording | None) -> str | None:
+    if (
+        recording is None
+        or recording.cancelled_at is not None
+        or recording.metadata_deleted_at is not None
+        or recording.transcript_deleted_at is not None
+        or recording.processing != "completed"
+    ):
+        return None
+    cred = chat_reader_token(recording)
+    if not cred:
+        return None
+    sig = cred.removeprefix("meet-read-")
+    base_url = get_settings().public_base_url()
+    return f"{base_url}/ui#view=meetings&id={recording.id}&token=meet-read-{recording.id}.{sig}"
 
 
 def _retry_pending_protocol_writebacks(
@@ -314,15 +222,12 @@ def publish_protocol_link_to_calendar_events(
     recording: Recording,
     *,
     force_empty_audio: bool = False,
-    build_reader_url: Callable[[Recording | None], str | None],
     snapshot_fn: Callable[[CalendarConnection], Any],
     ensure_access_token: Callable[[Any, datetime], str],
     classify_error: Callable[[Exception, str], str],
-    google_calendars_base_url: str,
-    google_events_url: str,
-    microsoft_events_url: str,
+    provider_factory: Callable[[str], Any],
 ) -> dict:
-    protocol_url = build_reader_url(recording)
+    protocol_url = build_protocol_reader_url(recording)
     if not protocol_url:
         return {"updated_events": 0, "status": "not_ready", "protocol_url": None}
 
@@ -395,16 +300,10 @@ def publish_protocol_link_to_calendar_events(
         if snap is None:
             continue
         try:
-            shared_updated = _patch_provider_event_protocol_link(
-                snap,
-                ev,
-                protocol_url,
-                summary_text,
-                now,
-                ensure_access_token=ensure_access_token,
-                google_calendars_base_url=google_calendars_base_url,
-                google_events_url=google_events_url,
-                microsoft_events_url=microsoft_events_url,
+            access_token = ensure_access_token(snap, now)
+            provider = provider_factory(snap.provider)
+            shared_updated = provider.write_protocol_link(
+                ev, access_token, protocol_url, summary_text
             )
             updated_count += 1
             if shared_updated or ev.is_self_organized:

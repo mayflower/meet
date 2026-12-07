@@ -4,12 +4,11 @@ import base64
 import hashlib
 import logging
 import uuid
+from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from typing import Literal
-from urllib.parse import urlsplit
 
-import httpx
 import jwt
 from cryptography.fernet import Fernet, InvalidToken, MultiFernet
 from fastapi import HTTPException
@@ -17,49 +16,23 @@ from sqlalchemy import delete, or_, select
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.orm import Session
 
-from meet.calendar_parsers import (
-    _EventPageList,
-    _parse_google_items,
-    _parse_microsoft_items,
-)
-from meet.calendar_parsers import (
-    extract_conference_target as extract_conference_target,
-)
-from meet.calendar_parsers import (
-    is_notetaker_bot as is_notetaker_bot,
-)
-from meet.calendar_writeback import (
-    HTML_MARKER_END as HTML_MARKER_END,
-)
-from meet.calendar_writeback import (
-    HTML_MARKER_START as HTML_MARKER_START,
-)
-from meet.calendar_writeback import (
-    PROTOCOL_MARKER_END as PROTOCOL_MARKER_END,
-)
-from meet.calendar_writeback import (
-    PROTOCOL_MARKER_START as PROTOCOL_MARKER_START,
-)
-from meet.calendar_writeback import (
-    _format_google_event_description as _format_google_event_description,
-)
-from meet.calendar_writeback import (
-    _inject_protocol_block_html as _inject_protocol_block_html,
-)
-from meet.calendar_writeback import (
-    _inject_protocol_block_plain as _inject_protocol_block_plain,
+from meet.calendar_providers import (
+    CalendarOAuthProvider,
+    CalendarProvider,
+    CalendarProviderError,
+    get_calendar_provider,
 )
 from meet.calendar_writeback import (
     _retry_pending_protocol_writebacks as _retry_pending_protocol_writebacks_impl,
 )
 from meet.calendar_writeback import (
-    _sanitize_calendar_summary_text as _sanitize_calendar_summary_text,
+    build_protocol_reader_url,
 )
 from meet.calendar_writeback import (
     publish_protocol_link_to_calendar_events as _publish_protocol_link_impl,
 )
 from meet.controller import request_cancellation
-from meet.exports import chat_reader_token, sanitize_summary_payload
+from meet.exports import sanitize_summary_payload
 from meet.ingest import capacity_reached
 from meet.models import (
     CalendarConnection,
@@ -76,23 +49,7 @@ from meet.validation import (
     remove_inviter_email,
 )
 
-CalendarOAuthProvider = Literal["google", "microsoft"]
 CalendarToggleScope = Literal["event", "series"]
-
-GOOGLE_TOKEN_URL = "https://oauth2.googleapis.com/token"  # noqa: S105
-GOOGLE_CALENDARS_BASE_URL = "https://www.googleapis.com/calendar/v3/calendars"
-GOOGLE_CALENDAR_EVENTS_URL = f"{GOOGLE_CALENDARS_BASE_URL}/primary/events"
-GOOGLE_USERINFO_URL = "https://www.googleapis.com/oauth2/v3/userinfo"
-
-
-def _microsoft_token_url(tenant_id: str) -> str:
-    tenant = (tenant_id or "common").strip()
-    return f"https://login.microsoftonline.com/{tenant}/oauth2/v2.0/token"
-
-
-MICROSOFT_CALENDAR_VIEW_URL = "https://graph.microsoft.com/v1.0/me/calendarView"
-MICROSOFT_EVENTS_URL = "https://graph.microsoft.com/v1.0/me/events"
-MICROSOFT_ME_URL = "https://graph.microsoft.com/v1.0/me"
 
 
 def _fernet() -> MultiFernet:
@@ -229,23 +186,6 @@ def _resolve_event_skip_reason(
     return None
 
 
-def build_protocol_reader_url(recording: Recording | None) -> str | None:
-    if (
-        recording is None
-        or recording.cancelled_at is not None
-        or recording.metadata_deleted_at is not None
-        or recording.transcript_deleted_at is not None
-        or recording.processing != "completed"
-    ):
-        return None
-    cred = chat_reader_token(recording)
-    if not cred:
-        return None
-    sig = cred.removeprefix("meet-read-")
-    base_url = get_settings().public_base_url()
-    return f"{base_url}/ui#view=meetings&id={recording.id}&token=meet-read-{recording.id}.{sig}"
-
-
 def synced_event_json(
     ev: CalendarSyncedEvent,
     recording: Recording | None = None,
@@ -313,80 +253,18 @@ def exchange_calendar_oauth_code(
     code: str,
     code_verifier: str,
     redirect_uri: str,
+    *,
+    provider_client: CalendarProvider | None = None,
 ) -> dict:
-    settings = get_settings()
-    if provider == "google":
-        if not settings.google_calendar_client_id or not settings.google_calendar_client_secret:
-            raise HTTPException(503, "google_calendar_oauth_not_configured")
-        token_url = GOOGLE_TOKEN_URL
-        form = {
-            "grant_type": "authorization_code",
-            "client_id": settings.google_calendar_client_id,
-            "client_secret": settings.google_calendar_client_secret.get_secret_value(),
-            "code": code,
-            "code_verifier": code_verifier,
-            "redirect_uri": redirect_uri,
-        }
-    elif provider == "microsoft":
-        if not settings.microsoft_calendar_client_id:
-            raise HTTPException(503, "microsoft_calendar_oauth_not_configured")
-        token_url = _microsoft_token_url(settings.microsoft_calendar_tenant_id)
-        form = {
-            "grant_type": "authorization_code",
-            "client_id": settings.microsoft_calendar_client_id,
-            "code": code,
-            "code_verifier": code_verifier,
-            "redirect_uri": redirect_uri,
-        }
-        if settings.microsoft_calendar_client_secret:
-            form["client_secret"] = settings.microsoft_calendar_client_secret.get_secret_value()
-    else:
-        raise HTTPException(400, "Unsupported calendar OAuth provider")
-
-    req_headers = {"Accept": "application/json"}
-    if provider == "microsoft" and not settings.microsoft_calendar_client_secret:
-        origin = f"{urlsplit(redirect_uri).scheme}://{urlsplit(redirect_uri).netloc}"
-        req_headers["Origin"] = origin
-
-    try:
-        resp = httpx.post(
-            token_url,
-            data=form,
-            headers=req_headers,
-            timeout=10.0,
-        )
-    except httpx.HTTPError as exc:
-        raise HTTPException(
-            502, f"Calendar OAuth token endpoint unreachable: {type(exc).__name__}"
-        ) from None
-
-    if resp.status_code != 200:
-        err_msg = "Calendar OAuth code exchange rejected"
-        try:
-            err_body = resp.json()
-            desc = err_body.get("error_description") or err_body.get("error")
-            if isinstance(desc, str) and desc.strip():
-                err_msg = f"{err_msg}: {desc.strip()[:240]}"
-        except Exception:
-            logging.getLogger("meet.calendar_oauth").debug(
-                "calendar_oauth_error_body_unparseable status=%s", resp.status_code
-            )
-        raise HTTPException(401, err_msg)
-
-    token_data = resp.json()
-    access_token = token_data.get("access_token")
-    raw_refresh = token_data.get("refresh_token")
-    new_refresh = (
-        raw_refresh.strip() if isinstance(raw_refresh, str) and raw_refresh.strip() else None
-    )
-    if not access_token or not isinstance(access_token, str):
-        raise HTTPException(401, "Calendar OAuth response missing access_token")
-
-    expires_in = int(token_data.get("expires_in", 3600))
-    account_email = _decode_jwt_email(token_data.get("id_token"))
+    adapter = provider_client or get_calendar_provider(provider)
+    token_result = adapter.exchange_code(code, code_verifier, redirect_uri)
+    access_token = token_result.access_token
+    new_refresh = token_result.refresh_token
+    expires_in = token_result.expires_in
+    account_email = _decode_jwt_email(token_result.id_token)
 
     if not account_email:
-        account_email = _fetch_account_email(provider, access_token)
+        account_email = adapter.fetch_account_email(access_token)
     if not account_email:
         account_email = _effective_owner_email(principal)
 
@@ -428,10 +306,10 @@ def exchange_calendar_oauth_code(
         db.flush()
 
     conn_id = conn.id
-    synced_events = sync_connection(db, conn, now=now)
+    synced_events = sync_connection(db, conn, now=now, provider_client=adapter)
     db.commit()
 
-    _retry_pending_protocol_writebacks(db, conn_id)
+    _retry_pending_protocol_writebacks(db, conn_id, provider_client=adapter)
 
     refreshed_conn = db.get(CalendarConnection, conn_id) or conn
     synced_event_ids = [ev.id for ev in synced_events]
@@ -473,32 +351,6 @@ def exchange_calendar_oauth_code(
     }
 
 
-def _fetch_account_email(provider: CalendarOAuthProvider, access_token: str) -> str | None:
-    headers = {"Authorization": f"Bearer {access_token}", "Accept": "application/json"}
-    try:
-        if provider == "google":
-            r = httpx.get(GOOGLE_USERINFO_URL, headers=headers, timeout=8.0)
-            if r.status_code == 200:
-                email = r.json().get("email")
-                if isinstance(email, str) and "@" in email:
-                    return email.strip().lower()
-        else:
-            r = httpx.get(
-                f"{MICROSOFT_ME_URL}?$select=mail,userPrincipalName",
-                headers=headers,
-                timeout=8.0,
-            )
-            if r.status_code == 200:
-                body = r.json()
-                for key in ("mail", "userPrincipalName"):
-                    val = body.get(key)
-                    if isinstance(val, str) and "@" in val:
-                        return val.strip().lower()
-    except httpx.HTTPError:
-        pass
-    return None
-
-
 @dataclass
 class ConnectionSnapshot:
     id: uuid.UUID
@@ -522,7 +374,12 @@ def snapshot_connection(conn: CalendarConnection) -> ConnectionSnapshot:
     )
 
 
-def _ensure_access_token(conn: CalendarConnection | ConnectionSnapshot, now: datetime) -> str:
+def _ensure_access_token(
+    conn: CalendarConnection | ConnectionSnapshot,
+    now: datetime,
+    *,
+    provider_client: CalendarProvider | None = None,
+) -> str:
     if (
         conn.encrypted_access_token
         and conn.token_expires_at
@@ -530,126 +387,14 @@ def _ensure_access_token(conn: CalendarConnection | ConnectionSnapshot, now: dat
     ):
         return decrypt_secret(conn.encrypted_access_token)
 
-    settings = get_settings()
     refresh_token = decrypt_secret(conn.encrypted_refresh_token)
-    if conn.provider == "google":
-        if not settings.google_calendar_client_id or not settings.google_calendar_client_secret:
-            raise ValueError("google_calendar_oauth_not_configured")
-        token_url = GOOGLE_TOKEN_URL
-        form = {
-            "grant_type": "refresh_token",
-            "client_id": settings.google_calendar_client_id,
-            "client_secret": settings.google_calendar_client_secret.get_secret_value(),
-            "refresh_token": refresh_token,
-        }
-    else:
-        if not settings.microsoft_calendar_client_id:
-            raise ValueError("microsoft_calendar_oauth_not_configured")
-        token_url = _microsoft_token_url(settings.microsoft_calendar_tenant_id)
-        form = {
-            "grant_type": "refresh_token",
-            "client_id": settings.microsoft_calendar_client_id,
-            "refresh_token": refresh_token,
-        }
-        if settings.microsoft_calendar_client_secret:
-            form["client_secret"] = settings.microsoft_calendar_client_secret.get_secret_value()
-
-    resp = httpx.post(
-        token_url,
-        data=form,
-        headers={"Accept": "application/json"},
-        timeout=10.0,
-    )
-    if resp.status_code != 200:
-        raise ValueError("oauth_token_refresh_failed")
-    body = resp.json()
-    access_token = body.get("access_token")
-    if not access_token:
-        raise ValueError("oauth_token_refresh_missing_access_token")
-    expires_in = int(body.get("expires_in", 3600))
-    conn.encrypted_access_token = encrypt_secret(access_token)
-    if body.get("refresh_token"):
-        conn.encrypted_refresh_token = encrypt_secret(body["refresh_token"])
-    conn.token_expires_at = now + timedelta(seconds=max(60, expires_in - 60))
-    return access_token
-
-
-_MAX_CALENDAR_SYNC_PAGES = 20
-
-
-def _fetch_provider_events(
-    conn: CalendarConnection | ConnectionSnapshot,
-    access_token: str,
-    window_start: datetime,
-    window_end: datetime,
-) -> list[dict]:
-    headers = {"Authorization": f"Bearer {access_token}", "Accept": "application/json"}
-    if conn.provider == "google":
-        all_items: list[dict] = []
-        page_token: str | None = None
-        truncated = False
-        for page_idx in range(_MAX_CALENDAR_SYNC_PAGES):
-            params: dict[str, str] = {
-                "singleEvents": "true",
-                "orderBy": "startTime",
-                "timeMin": window_start.isoformat(),
-                "timeMax": window_end.isoformat(),
-                "maxResults": "250",
-            }
-            if page_token:
-                params["pageToken"] = page_token
-            resp = httpx.get(
-                GOOGLE_CALENDAR_EVENTS_URL,
-                params=params,
-                headers=headers,
-                timeout=12.0,
-            )
-            if resp.status_code != 200:
-                raise ValueError(f"google_calendar_http_{resp.status_code}")
-            body = resp.json()
-            all_items.extend(body.get("items") or [])
-            next_tok = body.get("nextPageToken")
-            if not isinstance(next_tok, str) or not next_tok.strip():
-                break
-            page_token = next_tok.strip()
-            if page_idx == _MAX_CALENDAR_SYNC_PAGES - 1:
-                truncated = True
-        out = _EventPageList(_parse_google_items(conn, all_items))
-        out.truncated = truncated
-        return out
-
-    all_ms_items: list[dict] = []
-    next_url: str | None = MICROSOFT_CALENDAR_VIEW_URL
-    ms_params: dict[str, str] | None = {
-        "startDateTime": window_start.isoformat(),
-        "endDateTime": window_end.isoformat(),
-        "$top": "250",
-    }
-    truncated = False
-    for page_idx in range(_MAX_CALENDAR_SYNC_PAGES):
-        resp = httpx.get(
-            next_url,
-            params=ms_params,
-            headers={**headers, "Prefer": 'outlook.timezone="UTC"'},
-            timeout=12.0,
-        )
-        if resp.status_code != 200:
-            raise ValueError(f"microsoft_calendar_http_{resp.status_code}")
-        body = resp.json()
-        all_ms_items.extend(body.get("value") or [])
-        raw_next = body.get("@odata.nextLink")
-        if not isinstance(raw_next, str) or not raw_next.strip():
-            break
-        parsed_next = urlsplit(raw_next.strip())
-        if parsed_next.scheme != "https" or parsed_next.hostname != "graph.microsoft.com":
-            break
-        next_url = raw_next.strip()
-        ms_params = None
-        if page_idx == _MAX_CALENDAR_SYNC_PAGES - 1:
-            truncated = True
-    out = _EventPageList(_parse_microsoft_items(conn, all_ms_items))
-    out.truncated = truncated
-    return out
+    adapter = provider_client or get_calendar_provider(conn.provider)
+    refreshed = adapter.refresh_access_token(refresh_token)
+    conn.encrypted_access_token = encrypt_secret(refreshed.access_token)
+    if refreshed.refresh_token:
+        conn.encrypted_refresh_token = encrypt_secret(refreshed.refresh_token)
+    conn.token_expires_at = now + timedelta(seconds=max(60, refreshed.expires_in - 60))
+    return refreshed.access_token
 
 
 def _merge_recording_attendees(
@@ -1022,39 +767,37 @@ _SAFE_CALENDAR_ERROR_CODES: dict[str, str] = {
     "oauth_token_refresh_missing_access_token": "oauth_token_refresh_missing_access_token",
     "insufficient_calendar_write_scope": "insufficient_calendar_write_scope",
     "calendar_event_not_editable_by_guest": "calendar_event_not_editable_by_guest",
+    "google_calendar_http_error": "google_calendar_http_error",
+    "microsoft_calendar_http_error": "microsoft_calendar_http_error",
+    "google_event_update_http_error": "google_event_update_http_error",
+    "microsoft_event_update_http_error": "microsoft_event_update_http_error",
+    "calendar_network_error": "calendar_network_error",
 }
 
 
 def _classify_calendar_error(exc: Exception, default: str) -> str:
+    if isinstance(exc, CalendarProviderError):
+        return _SAFE_CALENDAR_ERROR_CODES.get(exc.code, default)
     if isinstance(exc, ValueError):
-        raw = str(exc)
-        exact = _SAFE_CALENDAR_ERROR_CODES.get(raw)
+        exact = _SAFE_CALENDAR_ERROR_CODES.get(str(exc))
         if exact is not None:
             return exact
-        if raw.startswith("google_calendar_http_"):
-            return "google_calendar_http_error"
-        if raw.startswith("microsoft_calendar_http_"):
-            return "microsoft_calendar_http_error"
-        if raw.startswith(("google_event_get_http_", "google_event_patch_http_")):
-            return "google_event_update_http_error"
-        if raw.startswith(("microsoft_event_get_http_", "microsoft_event_patch_http_")):
-            return "microsoft_event_update_http_error"
-        if raw.startswith("calendar_network_"):
-            return "calendar_network_error"
-    if isinstance(exc, httpx.HTTPError):
-        return "calendar_network_error"
     return default
 
 
 def fetch_connection_events_unlocked(
-    snap: ConnectionSnapshot, now: datetime
+    snap: ConnectionSnapshot,
+    now: datetime,
+    *,
+    provider_client: CalendarProvider | None = None,
 ) -> tuple[list[dict] | None, ConnectionSnapshot, str | None]:
     settings = get_settings()
     window_start = now - timedelta(minutes=15)
     window_end = now + timedelta(days=settings.calendar_horizon_days)
     try:
-        access_token = _ensure_access_token(snap, now)
-        raw_events = _fetch_provider_events(snap, access_token, window_start, window_end)
+        adapter = provider_client or get_calendar_provider(snap.provider)
+        access_token = _ensure_access_token(snap, now, provider_client=adapter)
+        raw_events = adapter.list_events(snap, access_token, window_start, window_end)
         return raw_events, snap, None
     except Exception as exc:
         err = _classify_calendar_error(exc, "calendar_sync_failed")
@@ -1262,11 +1005,17 @@ def apply_synced_events(
 
 
 def sync_connection(
-    db: Session, conn: CalendarConnection, now: datetime | None = None
+    db: Session,
+    conn: CalendarConnection,
+    now: datetime | None = None,
+    *,
+    provider_client: CalendarProvider | None = None,
 ) -> list[CalendarSyncedEvent]:
     now = now or datetime.now(UTC)
     snap = snapshot_connection(conn)
-    raw_events, updated_snap, sync_error = fetch_connection_events_unlocked(snap, now)
+    raw_events, updated_snap, sync_error = fetch_connection_events_unlocked(
+        snap, now, provider_client=provider_client
+    )
     return apply_synced_events(db, conn, raw_events, updated_snap, sync_error, now)
 
 
@@ -1914,11 +1663,27 @@ def calendar_oauth_pass(engine) -> bool:
     return False
 
 
-def _retry_pending_protocol_writebacks(db: Session, connection_id: uuid.UUID) -> int:
+def _retry_pending_protocol_writebacks(
+    db: Session,
+    connection_id: uuid.UUID,
+    *,
+    provider_client: CalendarProvider | None = None,
+) -> int:
+    factory: Callable[[str], CalendarProvider]
+    if provider_client is not None:
+        fixed = provider_client
+        factory = lambda _provider: fixed  # noqa: E731
+    else:
+        factory = get_calendar_provider
+
     return _retry_pending_protocol_writebacks_impl(
         db,
         connection_id,
-        publish_fn=publish_protocol_link_to_calendar_events,
+        publish_fn=lambda session, rec: publish_protocol_link_to_calendar_events(
+            session,
+            rec,
+            provider_factory=factory,
+        ),
     )
 
 
@@ -1927,16 +1692,16 @@ def publish_protocol_link_to_calendar_events(
     recording: Recording,
     *,
     force_empty_audio: bool = False,
+    provider_factory: Callable[[str], CalendarProvider] = get_calendar_provider,
 ) -> dict:
     return _publish_protocol_link_impl(
         db,
         recording,
         force_empty_audio=force_empty_audio,
-        build_reader_url=build_protocol_reader_url,
         snapshot_fn=snapshot_connection,
-        ensure_access_token=_ensure_access_token,
+        ensure_access_token=lambda snap, now: _ensure_access_token(
+            snap, now, provider_client=provider_factory(snap.provider)
+        ),
         classify_error=_classify_calendar_error,
-        google_calendars_base_url=GOOGLE_CALENDARS_BASE_URL,
-        google_events_url=GOOGLE_CALENDAR_EVENTS_URL,
-        microsoft_events_url=MICROSOFT_EVENTS_URL,
+        provider_factory=provider_factory,
     )

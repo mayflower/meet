@@ -215,7 +215,10 @@ def test_calendar_oauth_pagination_truncation_guard_and_refresh_token_preservati
             }
         )
 
-    monkeypatch.setattr(cal_oauth.httpx, "get", fake_get)
+    from meet import calendar_parsers as cal_parsers
+    from meet import calendar_providers as cal_providers
+
+    monkeypatch.setattr(cal_providers.httpx, "get", fake_get)
 
     with Session(database) as db:
         conn = CalendarConnection(
@@ -249,7 +252,7 @@ def test_calendar_oauth_pagination_truncation_guard_and_refresh_token_preservati
         rec_p2_id = ev_p2.recording_id
 
     # 2. If pagination hits safety ceiling (truncated=True), unseen events MUST NOT cancel!
-    partial = cal_oauth._EventPageList([fetched[0]], truncated=True)
+    partial = cal_parsers._EventPageList([fetched[0]], truncated=True)
     with Session(database) as db:
         conn_row = db.get(CalendarConnection, snap.id)
         assert conn_row is not None
@@ -267,9 +270,9 @@ def test_calendar_oauth_pagination_truncation_guard_and_refresh_token_preservati
     def fake_userinfo(url: str, **kwargs):
         return _FakeResp({"email": "alice@acme.example.org"})
 
-    monkeypatch.setattr(cal_oauth.httpx, "post", fake_post)
-    monkeypatch.setattr(cal_oauth.httpx, "get", fake_userinfo)
-    monkeypatch.setattr(cal_oauth, "sync_connection", lambda db, c, now=None: [])
+    monkeypatch.setattr(cal_providers.httpx, "post", fake_post)
+    monkeypatch.setattr(cal_providers.httpx, "get", fake_userinfo)
+    monkeypatch.setattr(cal_oauth, "sync_connection", lambda db, c, now=None, **kw: [])
 
     principal = Principal(
         kind="user", sub="sub-alice", email="alice@acme.example.org", name="Alice", is_admin=False
@@ -1208,9 +1211,11 @@ def test_group_calendar_writeback_and_oauth_reconnect_backfill(client, database,
             },
         )
 
-    monkeypatch.setattr(cal_oauth.httpx, "get", fake_get)
-    monkeypatch.setattr(cal_oauth.httpx, "patch", fake_patch)
-    monkeypatch.setattr(cal_oauth.httpx, "post", fake_post)
+    from meet import calendar_providers as cal_providers
+
+    monkeypatch.setattr(cal_providers.httpx, "get", fake_get)
+    monkeypatch.setattr(cal_providers.httpx, "patch", fake_patch)
+    monkeypatch.setattr(cal_providers.httpx, "post", fake_post)
 
     # 1. With readonly scope, writeback fails and records error + provider
     with Session(database) as db:
@@ -1230,7 +1235,7 @@ def test_group_calendar_writeback_and_oauth_reconnect_backfill(client, database,
     #    directly onto the shared @group.calendar.google.com calendar event!
     mode["scope"] = "events"
 
-    def fake_sync(db_sess, c, now=None):
+    def fake_sync(db_sess, c, now=None, **_kwargs):
         ev_row = db_sess.get(CalendarSyncedEvent, ev_id)
         return [ev_row] if ev_row is not None else []
 

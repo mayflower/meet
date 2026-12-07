@@ -17,6 +17,7 @@ from icalendar import Calendar, Event
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
+from meet.calendar_writeback import build_protocol_reader_url
 from meet.controller import request_cancellation
 from meet.models import CalendarEntry, MailCursor, MailImport, Recording
 from meet.settings import get_settings
@@ -139,8 +140,6 @@ def meeting_link(event, mail_text):
 
 
 def entry_json(entry, recording=None):
-    from meet.calendar_oauth import build_protocol_reader_url
-
     provider = recording.provider if recording else None
     title = recording.title if recording else None
     starts_at = recording.starts_at.isoformat() if recording and recording.starts_at else None

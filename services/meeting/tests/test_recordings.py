@@ -1772,7 +1772,7 @@ def test_oidc_dex_pkce_exchange_and_per_user_isolation(client, database, monkeyp
     monkeypatch.setenv("MEET_MICROSOFT_CALENDAR_CLIENT_SECRET", "m365-secret")
     get_settings.cache_clear()
 
-    import meet.calendar_oauth as cal_oauth_mod
+    import meet.calendar_providers as cal_providers_mod
 
     gcal_start = (now + timedelta(hours=1)).isoformat()
     gcal_end = (now + timedelta(hours=2)).isoformat()
@@ -1793,7 +1793,7 @@ def test_oidc_dex_pkce_exchange_and_per_user_isolation(client, database, monkeyp
             }
 
     monkeypatch.setattr(
-        cal_oauth_mod.httpx,
+        cal_providers_mod.httpx,
         "post",
         lambda url, **kw: _FakeCalTokenResp(
             "mara.lindner@acme.example.org"
@@ -1897,7 +1897,7 @@ def test_oidc_dex_pkce_exchange_and_per_user_isolation(client, database, monkeyp
             }
         )
 
-    monkeypatch.setattr(cal_oauth_mod.httpx, "get", _fake_cal_get)
+    monkeypatch.setattr(cal_providers_mod.httpx, "get", _fake_cal_get)
 
     gcal_ex = client.post(
         "/v1/calendar/oauth/exchange",
@@ -1939,7 +1939,7 @@ def test_oidc_dex_pkce_exchange_and_per_user_isolation(client, database, monkeyp
 
     # A second colleague syncing the same Google Calendar meeting must reuse the canonical recording
     monkeypatch.setattr(
-        cal_oauth_mod.httpx,
+        cal_providers_mod.httpx,
         "post",
         lambda url, **kw: _FakeCalTokenResp("kollege@acme.example.org"),
     )
@@ -1968,7 +1968,7 @@ def test_oidc_dex_pkce_exchange_and_per_user_isolation(client, database, monkeyp
         json={"enabled": False},
     )
     monkeypatch.setattr(
-        cal_oauth_mod.httpx,
+        cal_providers_mod.httpx,
         "post",
         lambda url, **kw: _FakeCalTokenResp(
             "mara.lindner@acme.example.org"
@@ -2058,7 +2058,7 @@ def test_oidc_dex_pkce_exchange_and_per_user_isolation(client, database, monkeyp
 
 
 def test_calendar_protocol_block_injection_and_writeback(monkeypatch):
-    from meet.calendar_oauth import (
+    from meet.calendar_writeback import (
         HTML_MARKER_END,
         HTML_MARKER_START,
         PROTOCOL_MARKER_END,
