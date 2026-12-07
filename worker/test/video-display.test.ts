@@ -253,7 +253,7 @@ test('video tile trust gating & localization across Google Meet, Microsoft Teams
       {
         provider: 'webex',
         meetingUrl: 'https://acme.webex.com/meet/demo',
-        visitUrl: 'https://web.webex.com/guest-join-meeting?preload=true',
+        visitUrl: 'https://idbroker.webex.com/idb/UI/Login',
       },
       {
         provider: 'zoom',
@@ -299,6 +299,12 @@ test('video tile trust gating & localization across Google Meet, Microsoft Teams
         url: 'https://us02web.zoom.us/wc/3722611153/join',
         locale: 'de-DE',
         expectedText: 'Alice: Deutsche Live-Protokollzeile.',
+      },
+      {
+        provider: 'webex' as const,
+        url: 'https://web.webex.com/meeting?preload=true',
+        locale: 'en-US',
+        expectedText: 'Alice: English live transcript line.',
       },
     ]) {
       const ctx = await browser.newContext();
@@ -801,13 +807,15 @@ test('all 4 provider drivers display live transcript video to remote receivers w
       await page.goto(webexUrl);
       await webex.join();
 
-      // Verify top-level host AND ?preload=true iframe did NOT get meetVideoTile, while active iframe DID!
+      // Verify top-level host did NOT get meetVideoTile, while the Webex meeting iframe DID
+      // (Webex promotes its ?preload=true iframe in-place without reloading, so preload has the
+      // virtual camera ready while updateVideoTile targets only the active non-preload frame).
       const preloadFrame = page.frames().find((f) => f.url().includes('preload=true'))!;
       const activeFrame = page.frames().find(
         (f) => f.url() === 'https://web.webex.com/guest-join-meeting',
       )!;
       assert.equal(await page.evaluate(() => Boolean(window.meetVideoTile)), false);
-      assert.equal(await preloadFrame.evaluate(() => Boolean(window.meetVideoTile)), false);
+      assert.equal(await preloadFrame.evaluate(() => Boolean(window.meetVideoTile)), true);
       assert.equal(await activeFrame.evaluate(() => Boolean(window.meetVideoTile)), true);
 
       const state1 = await webex.inspect();

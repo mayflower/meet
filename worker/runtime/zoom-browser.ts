@@ -121,13 +121,19 @@ export class ZoomBrowser {
     if (this.videoStarted || this.videoStartAttempts >= 6) return;
     this.videoStartAttempts += 1;
     try {
+      // Zoom Web Client auto-hides its bottom toolbar until mouse activity.
+      await this.page.mouse.move(640, 690).catch(() => {});
       const stopVideoBtn = this.page.locator(
         'button.send-video-container__btn[aria-label*="Stop Video" i], ' +
+        'button.send-video-container__btn[aria-label*="stop sending my video" i], ' +
+        'button.send-video-container__btn[aria-label*="Video beenden" i], ' +
+        'button.send-video-container__btn[aria-label*="Video stoppen" i], ' +
         'button:not(#preview-video-control-button)[aria-label^="Stop Video" i], ' +
+        'button:not(#preview-video-control-button)[aria-label^="stop sending my video" i], ' +
         'button:not(#preview-video-control-button)[aria-label^="Video beenden" i], ' +
         'button:not(#preview-video-control-button)[aria-label^="Video stoppen" i]'
       ).or(this.page.getByRole('button', {
-        name: /^(Stop Video|Video beenden|Video stoppen)(?: \(.*\))?$/i,
+        name: /^(Stop Video|stop sending my video|Video beenden|Video stoppen)(?: \(.*\))?$/i,
       }).and(this.page.locator(':not(#preview-video-control-button)'))).first();
       if (await stopVideoBtn.isVisible().catch(() => false)) {
         this.videoStarted = true;
@@ -135,10 +141,13 @@ export class ZoomBrowser {
       }
       const startVideoBtn = this.page.locator(
         'button.send-video-container__btn[aria-label*="Start Video" i], ' +
+        'button.send-video-container__btn[aria-label*="start sending my video" i], ' +
+        'button.send-video-container__btn[aria-label*="Video starten" i], ' +
         'button:not(#preview-video-control-button)[aria-label^="Start Video" i], ' +
+        'button:not(#preview-video-control-button)[aria-label^="start sending my video" i], ' +
         'button:not(#preview-video-control-button)[aria-label^="Video starten" i]'
       ).or(this.page.getByRole('button', {
-        name: /^(Start Video|Video starten)(?: \(.*\))?$/i,
+        name: /^(Start Video|start sending my video|Video starten)(?: \(.*\))?$/i,
       }).and(this.page.locator(':not(#preview-video-control-button)'))).first();
       if (await startVideoBtn.isVisible().catch(() => false)) {
         await startVideoBtn.click({timeout: 2500});

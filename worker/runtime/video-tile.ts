@@ -69,10 +69,11 @@ function browserInitVideoTile(cfg: InitTileConfig) {
       !location.port &&
       (location.hostname === 'zoom.us' || location.hostname.endsWith('.zoom.us'));
     if (cfg.provider === 'webex') {
+      // Webex creates its meeting iframe with ?preload=true and promotes that
+      // exact document in-place without reloading, so install must match both.
       return (
         location.origin === 'https://web.webex.com' &&
-        /^\/(?:meeting|guest-join-meeting)$/.test(location.pathname) &&
-        !location.search.includes('preload=true')
+        /^\/(?:meeting|guest-join-meeting)$/.test(location.pathname)
       );
     }
     if (cfg.provider === 'teams') {

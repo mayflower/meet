@@ -2194,12 +2194,21 @@ function countLumaSignatureChanges(a: number[], b: number[], threshold = 10): nu
 async function ensureParticipantGalleryView(page: Page, provider: Provider): Promise<void> {
   if (provider !== 'zoom') return;
   try {
+    // Dismiss Zoom coachmark popovers ("Introducing My Notes" -> "Got it") covering the top-right View button
+    const gotIt = page.getByRole('button', {name: /^(Got it|Verstanden|OK)$/i}).first();
+    if (await gotIt.isVisible().catch(() => false)) {
+      await gotIt.click({timeout: 1500}).catch(() => {});
+      await delay(250);
+    }
     const galleryAlready = await page
       .locator('.gallery-video-container, .multi-speaker-Mode')
       .first()
       .isVisible()
       .catch(() => false);
     if (galleryAlready) return;
+    // Zoom Web Client auto-hides the top-right View button until mouse movement
+    await page.mouse.move(1180, 40).catch(() => {});
+    await delay(300);
     const viewBtn = page
       .locator(
         'button.full-screen-widget__button, button[aria-label*="View" i], button[aria-label*="Ansicht" i]',
