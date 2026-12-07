@@ -472,10 +472,10 @@ def test_ask_endpoint_emits_audit_event_without_leaking_question_or_answer(
 
 def test_audit_log_sanitizer_neutralizes_crlf_and_control_characters():
     """CodeQL py/log-injection defense: structured audit fields cannot forge log lines."""
-    from meet import app as app_mod
     from meet import mcp_server as mcp_mod
+    from meet.routes import recordings as recordings_mod
 
-    for fn in (app_mod._audit_safe, templates._audit_safe, mcp_mod._audit_safe):
+    for fn in (recordings_mod._audit_safe, templates._audit_safe, mcp_mod._audit_safe):
         cleaned = fn("alice@example.org\r\naudit_event=forged\x00\x07\nnext")
         assert "\r" not in cleaned
         assert "\n" not in cleaned

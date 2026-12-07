@@ -6,6 +6,8 @@ from typing import Annotated
 from fastapi import Depends, Header, HTTPException
 from sqlalchemy.orm import Session
 
+from meet import database as database_mod
+from meet import oidc as oidc_mod
 from meet.database import session
 from meet.languages import effective_recording_language
 from meet.models import Recording
@@ -20,9 +22,7 @@ Db = Annotated[Session, Depends(session)]
 
 
 def current_engine():
-    import meet.app as _app
-
-    return _app.get_engine()
+    return database_mod.get_engine()
 
 
 def bearer_value(authorization: str | None) -> str:
@@ -47,9 +47,7 @@ def user_auth(authorization: Annotated[str | None, Header()] = None) -> Principa
     if session_principal is not None:
         return session_principal
     if token.count(".") == 2 and not token.startswith("meet-read-"):
-        import meet.app as _app
-
-        claims = _app.verify_bearer_oidc_id_token(token)
+        claims = oidc_mod.verify_bearer_oidc_id_token(token)
         email = claims["email"].strip().lower()
         return Principal(
             kind="user",

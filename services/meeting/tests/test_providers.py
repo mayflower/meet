@@ -137,12 +137,12 @@ def test_meet_url_cannot_select_another_destination(url):
 
 
 def test_meet_bootstrap_uses_browser_configuration_without_webex(client, monkeypatch):
-    from meet import app as app_module
+    from meet import webex as webex_module
 
     def forbidden(*args):
         pytest.fail("Meet invoked Webex guest issuance")
 
-    monkeypatch.setattr(app_module, "guest_token", forbidden)
+    monkeypatch.setattr(webex_module, "guest_token", forbidden)
     identifier = create(client, body={**request_body(), "meeting_url": MEET})
     attempt, credential = prepare(client, identifier)
     client.post(f"/v1/attempts/{attempt}/claim", headers=credential, json={"worker_id": "meet"})
@@ -239,12 +239,12 @@ def test_meet_series_update_and_cancel_preserve_provider_and_identity(
 
 
 def test_webex_browser_bootstrap_does_not_issue_sdk_credentials(client, monkeypatch):
-    from meet import app as app_module
+    from meet import webex as webex_module
 
     def forbidden(*args):
         pytest.fail("Browser guest invoked Webex guest issuance")
 
-    monkeypatch.setattr(app_module, "guest_token", forbidden)
+    monkeypatch.setattr(webex_module, "guest_token", forbidden)
     monkeypatch.setenv("MEET_ENABLE_WEBEX_BROWSER", "true")
     get_settings.cache_clear()
     identifier = create(client)
@@ -292,9 +292,9 @@ def test_teams_rejects_non_meeting_destinations(url):
 
 
 def test_teams_bootstrap_is_independent_and_preserves_passcode(client, database, monkeypatch):
-    from meet import app as app_module
+    from meet import webex as webex_module
 
-    monkeypatch.setattr(app_module, "guest_token", lambda *args: pytest.fail("Webex invoked"))
+    monkeypatch.setattr(webex_module, "guest_token", lambda *args: pytest.fail("Webex invoked"))
     url = "https://teams.microsoft.com/meet/123456789?p=fixture-passcode"
     identifier = create(client, body={**request_body(), "meeting_url": url, "provider": "teams"})
     with Session(database) as db:
@@ -390,9 +390,9 @@ def test_zoom_rejects_non_meeting_destinations(url):
 
 
 def test_zoom_bootstrap_and_calendar_invite(client, database, monkeypatch):
-    from meet import app as app_module
+    from meet import webex as webex_module
 
-    monkeypatch.setattr(app_module, "guest_token", lambda *args: pytest.fail("Webex invoked"))
+    monkeypatch.setattr(webex_module, "guest_token", lambda *args: pytest.fail("Webex invoked"))
     raw_url = "https://us05web.zoom.us/j/12345678901?pwd=fixture-passcode"
     expected_url = "https://app.zoom.us/wc/12345678901/join?pwd=fixture-passcode"
     identifier = create(client, body={**request_body(), "meeting_url": raw_url, "provider": "zoom"})
@@ -504,9 +504,9 @@ def test_all_four_providers_enabled_by_default(client, monkeypatch):
 
 
 def test_teams_display_name_sanitization_and_calendar_url_formats():
-    from meet.app import sanitize_teams_display_name
     from meet.calendar import meeting_link
     from meet.calendar_parsers import extract_conference_target
+    from meet.routes.attempts import sanitize_teams_display_name
     from meet.validation import normalize_meeting_url
 
     # Parentheses & forbidden punctuation break Teams pre-join validation; sanitize cleanly.

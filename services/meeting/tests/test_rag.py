@@ -1338,8 +1338,8 @@ def test_llm_ollama_num_predict_reasoning_headroom_and_rate_limiter(monkeypatch)
 def test_protocol_ask_archive_single_recording_and_fail_closed_citations(
     client, database, monkeypatch
 ):
-    from meet import app as app_module
     from meet import llm, rag
+    from meet.routes import recordings as recordings_routes
 
     monkeypatch.setenv("MEET_ENABLE_LLM_SUMMARY", "true")
     monkeypatch.setenv("MEET_OPENAI_BASE_URL", "https://openai.example.test/v1")
@@ -1435,7 +1435,7 @@ def test_protocol_ask_archive_single_recording_and_fail_closed_citations(
             == 0
         )
     # Rate limiter bucket remains untouched after indexing_pending
-    assert app_module._QA_RATE_LIMITER._buckets == {}
+    assert recordings_routes._QA_RATE_LIMITER._buckets == {}
 
     # 2. Archive Q&A -> server-mapped citations, deduplication, bool/out-of-range filtering
     ask_res = client.post(
@@ -1532,9 +1532,10 @@ def test_protocol_ask_archive_single_recording_and_fail_closed_citations(
 def test_protocol_ask_security_rbac_opt_out_injection_and_error_gates(
     client, database, monkeypatch
 ):
-    from meet import app as app_module
     from meet import llm, rag
+    from meet import oidc as oidc_module
     from meet.oidc import issue_user_session_token
+    from meet.routes import recordings as recordings_routes
 
     monkeypatch.setenv("MEET_ENABLE_LLM_SUMMARY", "true")
     monkeypatch.setenv("MEET_OPENAI_BASE_URL", "https://openai.example.test/v1")
@@ -1618,7 +1619,7 @@ def test_protocol_ask_security_rbac_opt_out_injection_and_error_gates(
     from fastapi import HTTPException
 
     monkeypatch.setattr(
-        app_module,
+        oidc_module,
         "verify_bearer_oidc_id_token",
         lambda _tok: (_ for _ in ()).throw(HTTPException(403, "Domain not allowed")),
     )
@@ -1715,16 +1716,16 @@ def test_protocol_ask_security_rbac_opt_out_injection_and_error_gates(
     assert "llm_timeout" in r_502.json()["detail"]
 
     # 6. 503 when _QA_SEMAPHORE is saturated (fails BEFORE search_protocol_chunks & rate debit)
-    app_module._QA_RATE_LIMITER.reset()
+    recordings_routes._QA_RATE_LIMITER.reset()
     search_called = False
-    real_search = app_module.search_protocol_chunks
+    real_search = recordings_routes.search_protocol_chunks
 
     def spy_search(*args, **kwargs):
         nonlocal search_called
         search_called = True
         return real_search(*args, **kwargs)
 
-    monkeypatch.setattr(app_module, "search_protocol_chunks", spy_search)
+    monkeypatch.setattr(recordings_routes, "search_protocol_chunks", spy_search)
     for _ in range(4):
         assert llm._QA_SEMAPHORE.acquire(blocking=False)
     try:
@@ -1736,13 +1737,13 @@ def test_protocol_ask_security_rbac_opt_out_injection_and_error_gates(
         assert r_busy.status_code == 503
         assert r_busy.headers.get("retry-after") == "5"
         assert search_called is False
-        assert app_module._QA_RATE_LIMITER._buckets == {}
+        assert recordings_routes._QA_RATE_LIMITER._buckets == {}
     finally:
         for _ in range(4):
             llm._QA_SEMAPHORE.release()
 
     # 7. 429 rate limit with computed positive integer Retry-After
-    monkeypatch.setattr(app_module, "_QA_RATE_LIMIT_PER_MINUTE", 2)
+    monkeypatch.setattr(recordings_routes, "_QA_RATE_LIMIT_PER_MINUTE", 2)
     monkeypatch.setattr(llm, "chat_completion_json", capture_alice)
     for _ in range(2):
         ok_resp = client.post(

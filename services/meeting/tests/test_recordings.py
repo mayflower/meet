@@ -267,7 +267,8 @@ def test_attempt_credential_cannot_access_api_or_another_attempt(client):
 
 
 def test_bootstrap_reports_guest_expiry_and_reuses_occurrence_subject(client, monkeypatch):
-    from meet import app as app_module
+    from meet import webex as webex_module
+    from meet.settings import get_settings
 
     issued = []
 
@@ -275,9 +276,9 @@ def test_bootstrap_reports_guest_expiry_and_reuses_occurrence_subject(client, mo
         issued.append((subject, display_name))
         return {"access_token": "fixture-guest", "expires_in": 90}
 
-    monkeypatch.setattr(app_module, "guest_token", issue)
+    monkeypatch.setattr(webex_module, "guest_token", issue)
     monkeypatch.setenv("MEET_ENABLE_WEBEX_BROWSER", "false")
-    app_module.get_settings.cache_clear()
+    get_settings.cache_clear()
     body = request_body()
     body["ends_at"] = (datetime.fromisoformat(body["starts_at"]) + timedelta(hours=6)).isoformat()
     recording = create(client, body=body)
@@ -304,7 +305,9 @@ def test_bootstrap_reports_guest_expiry_and_reuses_occurrence_subject(client, mo
         assert deadline == datetime.fromisoformat(body["ends_at"])
     assert issued == [(f"meet:{recording}", "mAIstack meet")] * 2
     monkeypatch.setattr(
-        app_module, "guest_token", lambda *args: {"access_token": "fixture-guest", "expires_in": 20}
+        webex_module,
+        "guest_token",
+        lambda *args: {"access_token": "fixture-guest", "expires_in": 20},
     )
     assert (
         client.get(
@@ -2101,8 +2104,8 @@ def test_calendar_protocol_block_injection_and_writeback(monkeypatch):
 def test_in_call_pause_windows_end_to_end(client, database):
     from types import SimpleNamespace
 
-    from meet.app import build_chat_intro
     from meet.asr import finalize_processing
+    from meet.routes.attempts import build_chat_intro
 
     # 1. /privacy page documents "no" / "opt out" and #pause/#resume (without #lang) in DE and EN
     priv_de = client.get("/privacy?lang=de").text

@@ -33,6 +33,7 @@ from meet.settings import get_settings
 
 def test_backlog_consumer_immediately_claims_next_work_and_yields_to_stop(monkeypatch):
     from meet import app as app_module
+    from meet import database as database_module
 
     calls = []
 
@@ -46,7 +47,7 @@ def test_backlog_consumer_immediately_claims_next_work_and_yields_to_stop(monkey
                 loop.call_soon_threadsafe(stop.set)
             return True
 
-        monkeypatch.setattr(app_module, "get_engine", lambda: "fixture-engine")
+        monkeypatch.setattr(database_module, "get_engine", lambda: "fixture-engine")
         await asyncio.wait_for(app_module.processing_loop(stop, work, interval=30), timeout=1)
 
     asyncio.run(run())
@@ -1425,10 +1426,12 @@ def test_resolve_primary_language_falls_back_to_recording_majority(database):
 def test_calendar_agenda_extraction_and_asr_prompt_injection(database):
     from meet.asr import build_asr_context_prompt
     from meet.calendar_oauth import (
-        _parse_google_items,
-        _parse_microsoft_items,
         apply_synced_events,
         snapshot_connection,
+    )
+    from meet.calendar_parsers import (
+        _parse_google_items,
+        _parse_microsoft_items,
     )
     from meet.models import Attempt, CalendarConnection, Recording
     from meet.validation import extract_calendar_agenda

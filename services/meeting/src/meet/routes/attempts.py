@@ -2,11 +2,9 @@
 
 import asyncio
 import base64
-import hashlib
 import json
 import logging
 import re
-import secrets
 import struct
 import uuid
 from datetime import UTC, datetime, timedelta
@@ -35,12 +33,14 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 from starlette.concurrency import run_in_threadpool
 
+from meet import webex as webex_mod
 from meet.exports import export_data
 from meet.ingest import (
     MAX_KEYFRAME_BYTES,
     KeyframeIngestMetadata,
     accept_chunk,
     accept_control,
+    authenticated_attempt,
     ingest_keyframe,
     verify_owner,
 )
@@ -61,7 +61,7 @@ from meet.processing import (
     purge_opted_out_transcript_segments,
 )
 from meet.rag import invalidate_recording_rag_index, purge_recording_rag_chunks
-from meet.routes.deps import Db, bearer_value, current_engine
+from meet.routes.deps import Db, current_engine
 from meet.settings import get_settings
 from meet.telemetry import record_worker_status_telemetry
 from meet.webex import WebexUnavailable
@@ -327,22 +327,6 @@ class WorkerStatus(BaseModel):
         return data
 
 
-def authenticated_attempt(
-    attempt_id: uuid.UUID, db: Session, authorization: str | None, *, allow_ended: bool = False
-) -> Attempt:
-    token = bearer_value(authorization)
-    attempt = db.get(Attempt, attempt_id)
-    digest = hashlib.sha256(token.encode()).hexdigest()
-    if (
-        attempt is None
-        or not secrets.compare_digest(attempt.credential_hash, digest)
-        or attempt.credential_expires_at <= datetime.now(UTC)
-        or (attempt.ended_at is not None and not allow_ended)
-    ):
-        raise HTTPException(401, "Invalid or expired attempt credential")
-    return attempt
-
-
 @router.post("/v1/attempts/{attempt_id}/claim")
 def claim(
     attempt_id: uuid.UUID,
@@ -576,9 +560,7 @@ def bootstrap(
         return {**common, "webex_browser": {"display_name": display_name}}
     issued_request_started = datetime.now(UTC)
     try:
-        import meet.app as _app
-
-        guest = _app.guest_token(
+        guest = webex_mod.guest_token(
             settings.webex_service_token.get_secret_value()
             if settings.webex_service_token
             else None,

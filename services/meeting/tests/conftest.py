@@ -49,11 +49,11 @@ def _deterministic_test_embedder(texts: list[str], prefix: str):
 
 @pytest.fixture(autouse=True)
 def reset_settings_cache():
-    from meet import app as app_module
     from meet import mcp_oauth as mcp_oauth_module
     from meet import mcp_server as mcp_server_module
     from meet import oidc as oidc_module
     from meet import rag as rag_module
+    from meet.routes import recordings as recordings_routes
     from meet.settings import get_settings
 
     get_settings.cache_clear()
@@ -61,7 +61,7 @@ def reset_settings_cache():
     oidc_module._DISCOVERY_CACHE.clear()
     mcp_oauth_module._REGISTER_RATE_LIMITER.reset()
     mcp_server_module._MCP_WRITE_RATE_LIMITER.reset()
-    app_module._QA_RATE_LIMITER.reset()
+    recordings_routes._QA_RATE_LIMITER.reset()
     rag_module._reset_embedder_for_tests()
     rag_module.set_embedder_override_for_tests(_deterministic_test_embedder)
     yield
@@ -70,7 +70,7 @@ def reset_settings_cache():
     oidc_module._DISCOVERY_CACHE.clear()
     mcp_oauth_module._REGISTER_RATE_LIMITER.reset()
     mcp_server_module._MCP_WRITE_RATE_LIMITER.reset()
-    app_module._QA_RATE_LIMITER.reset()
+    recordings_routes._QA_RATE_LIMITER.reset()
     rag_module._reset_embedder_for_tests()
 
 
@@ -105,10 +105,9 @@ def database(monkeypatch):
 
 
 @pytest.fixture
-def client(database, monkeypatch):
+def client(database):
     from meet import app as app_module
 
-    monkeypatch.setattr(app_module, "get_engine", lambda: database)
     with TestClient(app_module.app) as client:
         yield client
 

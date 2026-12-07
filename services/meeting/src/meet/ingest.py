@@ -1,5 +1,6 @@
 import hashlib
 import logging
+import secrets
 import struct
 import uuid
 from datetime import UTC, datetime
@@ -165,6 +166,24 @@ def stream_for(db: Session, attempt: Attempt, stream_id: uuid.UUID, epoch: uuid.
     )
 
 
+def authenticated_attempt(
+    attempt_id: uuid.UUID, db: Session, authorization: str | None, *, allow_ended: bool = False
+) -> Attempt:
+    if not authorization or not authorization.startswith("Bearer "):
+        raise HTTPException(401, "Bearer credential required")
+    token = authorization[7:]
+    attempt = db.get(Attempt, attempt_id)
+    digest = hashlib.sha256(token.encode()).hexdigest()
+    if (
+        attempt is None
+        or not secrets.compare_digest(attempt.credential_hash, digest)
+        or attempt.credential_expires_at <= datetime.now(UTC)
+        or (attempt.ended_at is not None and not allow_ended)
+    ):
+        raise HTTPException(401, "Invalid or expired attempt credential")
+    return attempt
+
+
 def verify_owner(
     db: Session,
     attempt_id: uuid.UUID,
@@ -172,8 +191,6 @@ def verify_owner(
     worker_id: str,
     connection_id: uuid.UUID | None = None,
 ):
-    from meet.app import authenticated_attempt
-
     attempt = authenticated_attempt(attempt_id, db, f"Bearer {credential}")
     recording = db.scalar(
         select(Recording).where(Recording.id == attempt.recording_id).with_for_update()
