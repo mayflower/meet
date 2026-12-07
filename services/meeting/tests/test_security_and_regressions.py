@@ -2290,3 +2290,26 @@ def test_well_known_security_txt_follows_rfc9116(client, monkeypatch):
     assert "Policy: https://github.com/mayflower/meet/blob/main/SECURITY.md" in body
     assert "Expires: " in body
     assert "Preferred-Languages: de, en" in body
+
+
+def test_nul_byte_input_returns_422_instead_of_500(client, database):
+    from meet.settings import get_settings
+
+    api_token = get_settings().api_token
+    assert api_token is not None
+    headers = {"Authorization": f"Bearer {api_token.get_secret_value()}"}
+    resp = client.delete(
+        "/v1/glossary/entries",
+        params={"term_key": "bad\x00key"},
+        headers=headers,
+    )
+    assert resp.status_code == 422
+
+    # Also verify PostgreSQL DataError fallback for arbitrary query parameters with NUL bytes
+    search_resp = client.get(
+        "/v1/recordings",
+        params={"q": "hello\x00world"},
+        headers=headers,
+    )
+    assert search_resp.status_code in (200, 400, 422)
+    assert search_resp.status_code < 500

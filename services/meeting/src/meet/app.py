@@ -4,9 +4,11 @@ import asyncio
 import logging
 from contextlib import asynccontextmanager, suppress
 
-from fastapi import FastAPI, Response
+from fastapi import FastAPI, Request, Response
+from fastapi.responses import JSONResponse
 from fastapi.staticfiles import StaticFiles
 from sqlalchemy import text
+from sqlalchemy.exc import DataError as SQLAlchemyDataError
 from starlette.concurrency import run_in_threadpool
 
 from meet import database as database_mod
@@ -134,6 +136,17 @@ app.include_router(auth_mcp_router)
 app.include_router(calendar_templates_router)
 app.include_router(attempts_router)
 app.include_router(recordings_router)
+
+
+@app.exception_handler(SQLAlchemyDataError)
+def handle_sqlalchemy_data_error(_request: Request, exc: SQLAlchemyDataError):
+    orig = str(getattr(exc, "orig", "") or "")
+    if "NUL" in orig or "0x00" in orig:
+        return JSONResponse(
+            status_code=422,
+            content={"detail": "Input cannot contain NUL (0x00) bytes."},
+        )
+    raise exc
 
 
 @app.get("/health/live")

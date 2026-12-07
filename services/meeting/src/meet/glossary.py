@@ -27,7 +27,7 @@ _ALIAS_PIPE_SPLIT_RE = re.compile(r"[,;|\n]+")
 
 
 def normalize_glossary_term(raw: str | None) -> str:
-    return " ".join(str(raw or "").split())[:MAX_GLOSSARY_TERM_LEN]
+    return " ".join(str(raw or "").replace("\x00", "").split())[:MAX_GLOSSARY_TERM_LEN]
 
 
 def glossary_term_key(term: str) -> str:
@@ -421,6 +421,8 @@ def delete_glossary_entry(
     scope: GlossaryScopeInput = "auto",
     settings=None,
 ) -> dict[str, Any]:
+    if "\x00" in term_key:
+        raise HTTPException(422, "Ungültiger Glossarschlüssel.")
     settings = settings or get_settings()
     resolved_scope, owner_email = resolve_glossary_scope_owner(principal, scope)
     now = datetime.now(UTC)
