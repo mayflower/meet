@@ -3,7 +3,7 @@
 
   const I18N = {
     en: {
-      page_title: "mayflower.github.io/meet — Speaker-Accurate Meeting Protocols & MCP Memory. 100% Self-Hosted.",
+      page_title: "Meet — Speaker-Accurate Meeting Protocols & MCP Memory. 100% Self-Hosted.",
       meta_desc:
         "Meet joins Google Meet, Microsoft Teams, Cisco Webex, and Zoom, captures isolated per-speaker audio and screen-share slides, produces structured protocols with timestamp citations, and connects meetings via Hybrid RAG MCP — 100% self-hosted under GNU AGPL-3.0.",
       nav_how: "How it works",
@@ -23,7 +23,7 @@
         '<span>GNU AGPL-3.0</span><span class="hero-meta-sep" aria-hidden="true">·</span><span>Zero Voiceprints</span><span class="hero-meta-sep" aria-hidden="true">·</span><span>30 Languages</span><span class="hero-meta-sep" aria-hidden="true">·</span><span>Local Hybrid RAG &amp; MCP</span><span class="hero-meta-sep" aria-hidden="true">·</span><span>v0.2.0</span>',
       platforms_label: "Runs side-by-side in one instance across all four platforms:",
 
-      ui_window_url: "mayflower.github.io/meet / meetings / q2-architecture-review",
+      ui_window_url: "meet.example.com / meetings / q2-architecture-review",
       ui_badge_done: "Linked in calendar invite",
       ui_nav_meetings: "Meetings",
       ui_nav_calendar: "Calendar",
@@ -76,7 +76,7 @@
 
       feat_title: "Built for sovereign teams, verifiable records, and AI workflows",
       feat_desc:
-        "Inspect every layer of mayflower.github.io/meet 0.2.0 — from local Hybrid RAG MCP search to the in-call Horizon video tile.",
+        "Inspect every layer of Meet 0.2.0 — from local Hybrid RAG MCP search and Stateless Ask AI Q&A to the in-call Horizon video tile.",
       ftab_mcp: "Hybrid RAG & MCP",
       ftab_horizon: "Horizon Tile & #pause",
       ftab_protocol: "Protocols & Slides",
@@ -87,7 +87,7 @@
       fmcp_lead:
         "Expose your self-hosted meeting archive over Streamable HTTP MCP at /mcp with OAuth 2.1 PKCE. Hybrid retrieval fuses local CPU INT8 ONNX semantic embeddings with PostgreSQL full-text search via Reciprocal Rank Fusion — zero external vector database required.",
       fmcp_b1:
-        "Local snowflake-arctic-embed-m-v2.0 (256d MRL INT8) embeddings on CPU + PostgreSQL tsvector across decisions, action items, summaries, slides, and transcripts.",
+        "Local snowflake-arctic-embed-m-v2.0 (256d MRL INT8) embeddings on CPU + PostgreSQL tsvector + Stateless Ask AI Q&A (/v1/search/ask) grounded strictly in cited hits.",
       fmcp_b2:
         "11 focused MCP tools: list_recordings, search_protocols, get_recording, get_transcript, get_keyframe (native PNG ImageContent), schedule_recording, cancel_recording, update_protocol, list_calendar_events, toggle_calendar_event_recording, and get_previous_meeting_context.",
       fmcp_b3:
@@ -98,7 +98,7 @@
 
       fhor_title: "Visible presence, live #pause, and instant speaker opt-out",
       fhor_lead:
-        "Participants never wonder whether a meeting is being recorded. meet renders a clean 1280×720 Acoustic Horizon video tile engineered for 3×3 gallery grids, showing active speaker telemetry and literal chat commands at a glance.",
+        "Participants never wonder whether a meeting is being recorded. Meet renders a clean 1280×720 Acoustic Horizon video tile engineered for 3×3 gallery grids, showing active speaker telemetry and literal chat commands at a glance.",
       fhor_b1:
         "Type #pause (#pause / #resume) in the meeting chat for immediate Off-the-Record mode: audio PCM buffers are zeroed in RAM and slide capture stops instantly.",
       fhor_b2:
@@ -124,7 +124,7 @@
       fpro_lead:
         "Every recording produces an executive summary, explicit decisions, topics, and action items with clickable [HH:MM:SS] transcript citations — enriched by settled screen-share keyframes captured strictly from presentation tracks.",
       fpro_b1:
-        "Flexible protocol LLM: run 100% locally via Ollama or connect any OpenAI-compatible endpoint (vLLM, LiteLLM, OpenAI) with automatic disclosure on /privacy.",
+        "Flexible protocol LLM with Custom Summary Templates & Hybrid Notes: run 100% locally via Ollama or any OpenAI-compatible API with automatic disclosure on /privacy.",
       fpro_b2:
         "Fail-closed screen-share slide keyframes (<= 1280×720 PNG) exclude participant webcams, expire after 30 days, and support 1-click single-slide deletion.",
       fpro_b3:
@@ -141,7 +141,7 @@
 
       fcal_title: "Zero-friction calendar sync & automatic link writeback",
       fcal_lead:
-        "Connect Google Workspace or Microsoft 365 via OAuth2 PKCE — or invite the bot email via IMAP/.ics. Decide per event with a single click whether meet should attend.",
+        "Connect Google Workspace or Microsoft 365 via OAuth2 PKCE — or invite the bot email via IMAP/.ics. Decide per event with a single click whether Meet should attend.",
       fcal_b1:
         "Detects Google Meet, Microsoft Teams, Cisco Webex, and Zoom join URLs automatically across recurring and one-off invites.",
       fcal_b2:
@@ -161,11 +161,11 @@
 
       faud_title: "Isolated pre-mix audio, 30 languages, and your domain glossary",
       faud_lead:
-        "Instead of guessing speakers from a mixed room recording via biometric voiceprints, meet captures each remote WebRTC audio stream separately before mixing and transcribes it locally with Qwen3-ASR 1.7B.",
+        "Instead of guessing speakers from a mixed room recording via biometric voiceprints, Meet captures each remote WebRTC audio stream separately before mixing and transcribes it locally with Qwen3-ASR 1.7B (GPU) or Parakeet TDT 0.6B ONNX (fast CPU/GPU).",
       faud_b1:
         "Verified participant-session speaker binding across Meet, Teams, Webex, and Zoom — resilient even during crosstalk.",
       faud_b2:
-        "30 languages with automatic detection plus live per-recording language switching on GPU or CPU.",
+        "30 ASR & Web-UI languages (incl. RTL & CJK) with automatic language detection plus live per-recording switching on GPU or CPU.",
       faud_b3:
         "Built-in Glossary workspace teaches product names, acronyms, and customer terms directly to speech recognition.",
       faud_card_head: "Pre-Mix Acoustic Pipeline",
@@ -190,6 +190,27 @@
       trust4_t: "Full infrastructure sovereignty & live /privacy",
       trust4_d:
         "Run 100% air-gapped with local ASR, local CPU ONNX RAG, and Ollama — or connect an OpenAI-compatible LLM endpoint that is automatically disclosed on your instance’s /privacy page.",
+
+      comp_title: "Audit, Compliance & Supply-Chain Pack",
+      comp_sub: "Ready-to-review artifacts for DPOs, works councils, and security teams",
+      comp_c1_t: "DPIA, TOMs & RoPA Templates",
+      comp_c1_d:
+        "Data protection impact assessment, technical-organizational measures, and retention matrix.",
+      comp_c2_t: "EU AI Act & Works Council Brief",
+      comp_c2_d:
+        "No emotion recognition or biometric profiling, Art. 50 transparency, and Betriebsvereinbarung guide.",
+      comp_c3_t: "Security Threat Model",
+      comp_c3_d:
+        "End-to-end threat analysis for OAuth 2.1 PKCE MCP, WebRTC workers, and local RAG pipelines.",
+      comp_c4_t: "Operations & Air-Gap Runbook",
+      comp_c4_d:
+        "Backup/restore, TLS/secret rotation, Helm upgrades, and zero-egress NetworkPolicy profiles.",
+      comp_c5_t: "OpenSSF Scorecard & Attestations",
+      comp_c5_d:
+        "Automated OpenSSF checks, CycloneDX SBOMs, SLSA provenance, and keyless Sigstore signatures.",
+      comp_c6_t: "Security Policy & Notices",
+      comp_c6_d:
+        "Coordinated vulnerability disclosure, /.well-known/security.txt, and open-weight model notices.",
 
       cmp_col_feat: "Capability",
       cmp_col_saas: "Typical Cloud Meeting Bots",
@@ -221,6 +242,7 @@
       sh_title: "Deploy on your own server or Kubernetes cluster in minutes",
       sh_desc:
         "Start with Docker Compose or install Helm chart 0.2.0 directly from GHCR — with bundled PostgreSQL 17.12, RustFS S3, local ONNX RAG, and optional NVIDIA GPU acceleration.",
+      ctab_verify: "Verify",
       copy_btn: "Copy",
       copied_btn: "Copied",
       sh_stack_title: "v0.2.0 Architecture at a Glance",
@@ -235,14 +257,22 @@
       st_k_lic: "License",
       st_v_lic: "GNU AGPL-3.0 · Fully auditable, zero telemetry, zero vendor lock-in",
       sh_btn_repo: "View on GitHub",
-      sh_btn_docs: "Deployment Docs",
+      sh_btn_docs: "Operations Docs",
+      sh_btn_compliance: "Compliance Pack",
 
-      foot_docs: "Documentation",
+      foot_ops: "Operations",
+      foot_config: "Configuration",
+      foot_compliance: "Compliance",
+      foot_security: "Security",
+      foot_notices: "Notices",
+      foot_imprint: "Imprint",
+      foot_privacy: "Privacy",
       foot_copy: "Open Source under GNU AGPL-3.0 · Built by Mayflower",
+      foot_pledge: "Zero Cookies · Zero Tracking · Zero External Fonts",
     },
 
     de: {
-      page_title: "mayflower.github.io/meet — Sprechergenaue Meeting-Protokolle & MCP-Wissensspeicher. 100 % Self-Hosted.",
+      page_title: "Meet — Sprechergenaue Meeting-Protokolle & MCP-Wissensspeicher. 100 % Self-Hosted.",
       meta_desc:
         "Meet nimmt an Google Meet, Microsoft Teams, Cisco Webex und Zoom teil, erfasst getrennte Sprecherspuren und Screen-Share-Folien, erstellt strukturierte Protokolle mit Zeitstempel-Belegen und bindet Meetings per Hybrid-RAG-MCP an — 100 % Self-Hosted unter GNU AGPL-3.0.",
       nav_how: "Ablauf",
@@ -262,7 +292,7 @@
         '<span>GNU AGPL-3.0</span><span class="hero-meta-sep" aria-hidden="true">·</span><span>Ohne Voiceprints</span><span class="hero-meta-sep" aria-hidden="true">·</span><span>30 Sprachen</span><span class="hero-meta-sep" aria-hidden="true">·</span><span>Lokales Hybrid-RAG &amp; MCP</span><span class="hero-meta-sep" aria-hidden="true">·</span><span>v0.2.0</span>',
       platforms_label: "Läuft parallel in einer Instanz für alle vier Plattformen:",
 
-      ui_window_url: "mayflower.github.io/meet / aufnahmen / q2-architektur-review",
+      ui_window_url: "meet.example.com / aufnahmen / q2-architektur-review",
       ui_badge_done: "Im Kalendereintrag verlinkt",
       ui_nav_meetings: "Aufnahmen",
       ui_nav_calendar: "Kalender",
@@ -308,14 +338,14 @@
         "Google Calendar oder Microsoft 365 per OAuth2 PKCE (oder IMAP/.ics) anbinden, Aufnahmen je Termin per Klick steuern oder beliebige Meet-, Teams-, Webex- oder Zoom-Links direkt einfügen.",
       step2_title: "Transparente Live-Kachel & getrennte Erfassung",
       step2_desc:
-        "meet erscheint mit einer 1280×720-Horizon-Videokachel samt Sprecheranzeige und Chat-Befehlen, zeichnet jede WebRTC-Audiospur getrennt sowie verifizierte Folien auf und reagiert sofort auf #pause und opt out.",
+        "Meet erscheint mit einer 1280×720-Horizon-Videokachel samt Sprecheranzeige und Chat-Befehlen, zeichnet jede WebRTC-Audiospur getrennt sowie verifizierte Folien auf und reagiert sofort auf #pause und opt out.",
       step3_title: "Protokoll, Kalender-Rückschreibung & MCP-Suche",
       step3_desc:
         "Lokale Spracherkennung in 30 Sprachen und Ollama oder eine OpenAI-kompatible API schreiben Entscheidungen mit [HH:MM:SS]-Belegen in den Termin, versenden Mails als Meet Robot und indexieren alles für Hybrid-RAG-MCP.",
 
       feat_title: "Gebaut für souveräne Teams, überprüfbare Protokolle und KI-Workflows",
       feat_desc:
-        "Alle Bausteine von mayflower.github.io/meet 0.2.0 — von der lokalen Hybrid-RAG-MCP-Suche bis zur Live-Horizon-Videokachel.",
+        "Alle Bausteine von Meet 0.2.0 — von der lokalen Hybrid-RAG-MCP-Suche und zustandslosem Ask-AI-Q&A bis zur Live-Horizon-Videokachel.",
       ftab_mcp: "Hybrid-RAG & MCP",
       ftab_horizon: "Horizon-Kachel & #pause",
       ftab_protocol: "Protokolle & Folien",
@@ -326,7 +356,7 @@
       fmcp_lead:
         "Stelle dein selbst gehostetes Protokollarchiv über Streamable-HTTP-MCP unter /mcp mit OAuth 2.1 PKCE bereit. Die Hybrid-Suche kombiniert lokale CPU-INT8-ONNX-Embeddings mit PostgreSQL-Volltextsuche per Reciprocal Rank Fusion — ganz ohne externe Vektordatenbank.",
       fmcp_b1:
-        "Lokale snowflake-arctic-embed-m-v2.0-Embeddings (256d MRL INT8) auf der CPU + PostgreSQL tsvector über Entscheidungen, Aufgaben, Zusammenfassungen, Folien und Transkripte.",
+        "Lokale snowflake-arctic-embed-m-v2.0-Embeddings (256d MRL INT8) auf der CPU + PostgreSQL tsvector + zustandsloses Ask-AI-Q&A (/v1/search/ask) mit klickbaren Quellenbelegen.",
       fmcp_b2:
         "11 fokussierte MCP-Tools: list_recordings, search_protocols, get_recording, get_transcript, get_keyframe (natives PNG-ImageContent), schedule_recording, cancel_recording, update_protocol, list_calendar_events, toggle_calendar_event_recording und get_previous_meeting_context.",
       fmcp_b3:
@@ -337,7 +367,7 @@
 
       fhor_title: "Sichtbare Präsenz, Live-#pause und sofortiges Opt-out",
       fhor_lead:
-        "Niemand muss raten, ob gerade aufgezeichnet wird. meet rendert eine ruhige 1280×720-Horizon-Videokachel, die selbst im 3×3-Galerieraster lesbar bleibt und aktive Sprecher sowie alle Chat-Kommandos direkt zeigt.",
+        "Niemand muss raten, ob gerade aufgezeichnet wird. Meet rendert eine ruhige 1280×720-Horizon-Videokachel, die selbst im 3×3-Galerieraster lesbar bleibt und aktive Sprecher sowie alle Chat-Kommandos direkt zeigt.",
       fhor_b1:
         "#pause (#pause / #weiter / #resume) im Meeting-Chat aktiviert sofort Off-the-Record: PCM-Audiopuffer werden im RAM genullt und die Folienerfassung stoppt augenblicklich.",
       fhor_b2:
@@ -363,7 +393,7 @@
       fpro_lead:
         "Jede Aufnahme liefert Zusammenfassung, explizite Entscheidungen, Themen und Aufgaben mit klickbaren [HH:MM:SS]-Transkript-Belegen — ergänzt um stabile Screen-Share-Keyframes direkt aus der Präsentationsspur.",
       fpro_b1:
-        "Flexibles Protokoll-LLM: 100 % lokal über Ollama oder über beliebige OpenAI-kompatible Endpunkte (vLLM, LiteLLM, OpenAI) mit automatischer Angabe auf /privacy.",
+        "Flexibles Protokoll-LLM mit eigenen Summary-Templates & Hybrid Notes: 100 % lokal via Ollama oder OpenAI-kompatible API mit automatischer Angabe auf /privacy.",
       fpro_b2:
         "Fail-closed Screen-Share-Keyframes (<= 1280×720 PNG) schließen Teilnehmerkameras aus, verfallen nach 30 Tagen und lassen sich einzeln per Klick löschen.",
       fpro_b3:
@@ -380,7 +410,7 @@
 
       fcal_title: "Nahtloser Kalender-Sync & automatisches Link-Writeback",
       fcal_lead:
-        "Google Workspace oder Microsoft 365 per OAuth2 PKCE verbinden — oder einfach die Bot-Adresse per IMAP/.ics einladen. Per Klick entscheidest du je Termin, ob meet teilnimmt.",
+        "Google Workspace oder Microsoft 365 per OAuth2 PKCE verbinden — oder einfach die Bot-Adresse per IMAP/.ics einladen. Per Klick entscheidest du je Termin, ob Meet teilnimmt.",
       fcal_b1:
         "Erkennt Google-Meet-, Microsoft-Teams-, Cisco-Webex- und Zoom-Links automatisch in Einzel- und Serienterminen.",
       fcal_b2:
@@ -400,11 +430,11 @@
 
       faud_title: "Getrenntes Pre-Mix-Audio, 30 Sprachen und dein Fachglossar",
       faud_lead:
-        "Statt Sprecher aus einer gemischten Raumaufnahme per biometrischem Voiceprint zu erraten, greift meet jeden eingehenden WebRTC-Audiostream getrennt vor dem Mix ab und transkribiert lokal mit Qwen3-ASR 1.7B.",
+        "Statt Sprecher aus einer gemischten Raumaufnahme per biometrischem Voiceprint zu erraten, greift Meet jeden eingehenden WebRTC-Audiostream getrennt vor dem Mix ab und transkribiert lokal mit Qwen3-ASR 1.7B (GPU) oder Parakeet TDT 0.6B ONNX (schnell auf CPU/GPU).",
       faud_b1:
         "Nachgewiesene Teilnehmerbindung über Meet, Teams, Webex und Zoom — verlässlich auch bei gleichzeitigem Sprechen.",
       faud_b2:
-        "30 Sprachen mit automatischer Erkennung sowie Live-Sprachumschaltung pro Aufnahme auf GPU oder CPU.",
+        "30 ASR- & Web-UI-Sprachen (inkl. RTL & CJK) mit automatischer Erkennung sowie Live-Sprachumschaltung pro Aufnahme auf GPU oder CPU.",
       faud_b3:
         "Integrierte Glossar-Verwaltung trainiert Produktbegriffe, Kürzel und Kundennamen direkt in der Spracherkennung mit.",
       faud_card_head: "Pre-Mix-Audio-Pipeline",
@@ -429,6 +459,27 @@
       trust4_t: "Volle Souveränität & dynamisches /privacy",
       trust4_d:
         "Läuft 100 % offline mit lokalem ASR, lokalem CPU-ONNX-RAG und Ollama — oder optional mit einem OpenAI-kompatiblen LLM-Endpunkt, der automatisch unter /privacy ausgewiesen wird.",
+
+      comp_title: "Audit-, Compliance- & Supply-Chain-Paket",
+      comp_sub: "Prüffertige Nachweise für Datenschutz, Betriebsrat und Security-Teams",
+      comp_c1_t: "DSFA-, TOM- & VVT-Vorlagen",
+      comp_c1_d:
+        "Datenschutz-Folgenabschätzung, technische & organisatorische Maßnahmen sowie Löschfristen.",
+      comp_c2_t: "EU-AI-Act & Betriebsrat-Brief",
+      comp_c2_d:
+        "Keine Emotionserkennung oder Biometrie, Art.-50-Transparenz und Leitfaden für die Betriebsvereinbarung.",
+      comp_c3_t: "Sicherheits-Bedrohungsmodell",
+      comp_c3_d:
+        "End-to-End-Bedrohungsanalyse für OAuth-2.1-PKCE-MCP, WebRTC-Worker und lokales RAG.",
+      comp_c4_t: "Betriebs- & Air-Gap-Runbook",
+      comp_c4_d:
+        "Backup/Restore, TLS- & Secret-Rotation, Helm-Upgrades und Zero-Egress-NetworkPolicies.",
+      comp_c5_t: "OpenSSF Scorecard & Attestierungen",
+      comp_c5_d:
+        "Automatisierte OpenSSF-Prüfungen, CycloneDX-SBOMs, SLSA-Provenance und schlüssellose Sigstore-Signaturen.",
+      comp_c6_t: "Security Policy & Lizenznachweise",
+      comp_c6_d:
+        "Koordinierte Schwachstellenmeldung, /.well-known/security.txt und Open-Weight-Modellhinweise.",
 
       cmp_col_feat: "Merkmal",
       cmp_col_saas: "Typische Cloud-Meeting-Bots",
@@ -460,6 +511,7 @@
       sh_title: "In wenigen Minuten auf eigenem Server oder im Kubernetes-Cluster",
       sh_desc:
         "Starte mit Docker Compose oder installiere Helm-Chart 0.2.0 direkt aus GHCR — mit gebündeltem PostgreSQL 17.12, RustFS S3, lokalem ONNX-RAG und optionaler NVIDIA-GPU-Beschleunigung.",
+      ctab_verify: "Verifizieren",
       copy_btn: "Kopieren",
       copied_btn: "Kopiert",
       sh_stack_title: "v0.2.0 Architektur auf einen Blick",
@@ -474,10 +526,18 @@
       st_k_lic: "Lizenz",
       st_v_lic: "GNU AGPL-3.0 · Vollständig auditierbar, keine Telemetrie, kein Vendor-Lock-in",
       sh_btn_repo: "Auf GitHub ansehen",
-      sh_btn_docs: "Deployment-Doku",
+      sh_btn_docs: "Betriebs-Doku",
+      sh_btn_compliance: "Compliance-Paket",
 
-      foot_docs: "Dokumentation",
+      foot_ops: "Betrieb",
+      foot_config: "Konfiguration",
+      foot_compliance: "Compliance",
+      foot_security: "Sicherheit",
+      foot_notices: "Lizenzen",
+      foot_imprint: "Impressum",
+      foot_privacy: "Datenschutz",
       foot_copy: "Open Source unter GNU AGPL-3.0 · Entwickelt von Mayflower",
+      foot_pledge: "Keine Cookies · Kein Tracking · Keine externen Fonts",
     },
   };
 

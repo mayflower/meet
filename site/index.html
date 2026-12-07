@@ -15,9 +15,6 @@
   <meta name="twitter:description" content="Self-hosted meeting transcription, screen-share slides, Hybrid RAG MCP, and live #pause / opt-out controls for Meet, Teams, Webex &amp; Zoom." />
   <meta name="twitter:image" content="https://raw.githubusercontent.com/mayflower/meet/main/docs/assets/social-preview.png" />
   <link rel="icon" type="image/svg+xml" href="./favicon.svg" />
-  <link rel="preconnect" href="https://fonts.googleapis.com" />
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600;700&family=Montserrat:wght@400;500;600;700&display=swap" />
   <link rel="stylesheet" href="./styles.css" />
 </head>
 <body>
@@ -194,7 +191,7 @@
         <div class="app-showcase">
           <div class="app-window-bar">
             <div class="window-dots" aria-hidden="true"><span></span><span></span><span></span></div>
-            <span class="window-url" data-i18n="ui_window_url">mayflower.github.io/meet / meetings / q2-architecture-review</span>
+            <span class="window-url" data-i18n="ui_window_url">meet.example.com / meetings / q2-architecture-review</span>
             <span class="status-pill">
               <svg width="13" height="13" aria-hidden="true"><use href="#ic-check"/></svg>
               <span data-i18n="ui_badge_done">Linked in calendar invite</span>
@@ -467,7 +464,7 @@
         <div class="section-header">
           <h2 class="section-title" data-i18n="feat_title">Built for sovereign teams, verifiable records, and AI workflows</h2>
           <p class="section-desc" data-i18n="feat_desc">
-            Inspect every layer of mayflower.github.io/meet 0.2.0 — from local Hybrid RAG MCP search to the in-call Horizon video tile.
+            Inspect every layer of Meet 0.2.0 — from local Hybrid RAG MCP search and Stateless Ask AI Q&amp;A to the in-call Horizon video tile.
           </p>
         </div>
 
@@ -489,7 +486,7 @@
             <ul class="check-list">
               <li>
                 <svg width="15" height="15" class="check-svg" aria-hidden="true"><use href="#ic-check"/></svg>
-                <span data-i18n="fmcp_b1">Local snowflake-arctic-embed-m-v2.0 (256d MRL INT8) embeddings on CPU + PostgreSQL tsvector across decisions, action items, summaries, slides, and transcripts.</span>
+                <span data-i18n="fmcp_b1">Local snowflake-arctic-embed-m-v2.0 (256d MRL INT8) embeddings on CPU + PostgreSQL tsvector + Stateless Ask AI Q&amp;A (/v1/search/ask) grounded strictly in cited hits.</span>
               </li>
               <li>
                 <svg width="15" height="15" class="check-svg" aria-hidden="true"><use href="#ic-check"/></svg>
@@ -527,7 +524,7 @@
           <div class="feature-copy">
             <h3 data-i18n="fhor_title">Visible presence, live #pause, and instant speaker opt-out</h3>
             <p class="lead" data-i18n="fhor_lead">
-              Participants never wonder whether a meeting is being recorded. meet renders a clean 1280×720 Acoustic Horizon video tile engineered for 3×3 gallery grids, showing active speaker telemetry and literal chat commands at a glance.
+              Participants never wonder whether a meeting is being recorded. Meet renders a clean 1280×720 Acoustic Horizon video tile engineered for 3×3 gallery grids, showing active speaker telemetry and literal chat commands at a glance.
             </p>
             <ul class="check-list">
               <li>
@@ -624,7 +621,7 @@
             <ul class="check-list">
               <li>
                 <svg width="15" height="15" class="check-svg" aria-hidden="true"><use href="#ic-check"/></svg>
-                <span data-i18n="fpro_b1">Flexible protocol LLM: run 100% locally via Ollama or connect any OpenAI-compatible endpoint (vLLM, LiteLLM, OpenAI) with automatic disclosure on /privacy.</span>
+                <span data-i18n="fpro_b1">Flexible protocol LLM with Custom Summary Templates &amp; Hybrid Notes: run 100% locally via Ollama or any OpenAI-compatible API with automatic disclosure on /privacy.</span>
               </li>
               <li>
                 <svg width="15" height="15" class="check-svg" aria-hidden="true"><use href="#ic-check"/></svg>
@@ -677,7 +674,7 @@
           <div class="feature-copy">
             <h3 data-i18n="fcal_title">Zero-friction calendar sync &amp; automatic link writeback</h3>
             <p class="lead" data-i18n="fcal_lead">
-              Connect Google Workspace or Microsoft 365 via OAuth2 PKCE — or invite the bot email via IMAP/.ics. Decide per event with a single click whether meet should attend.
+              Connect Google Workspace or Microsoft 365 via OAuth2 PKCE — or invite the bot email via IMAP/.ics. Decide per event with a single click whether Meet should attend.
             </p>
             <ul class="check-list">
               <li>
@@ -741,7 +738,7 @@
           <div class="feature-copy">
             <h3 data-i18n="faud_title">Isolated pre-mix audio, 30 languages, and your domain glossary</h3>
             <p class="lead" data-i18n="faud_lead">
-              Instead of guessing speakers from a mixed room recording via biometric voiceprints, meet captures each remote WebRTC audio stream separately before mixing and transcribes it locally with Qwen3-ASR 1.7B.
+              Instead of guessing speakers from a mixed room recording via biometric voiceprints, Meet captures each remote WebRTC audio stream separately before mixing and transcribes it locally with Qwen3-ASR 1.7B (GPU) or Parakeet TDT 0.6B ONNX (fast CPU/GPU).
             </p>
             <ul class="check-list">
               <li>
@@ -750,7 +747,7 @@
               </li>
               <li>
                 <svg width="15" height="15" class="check-svg" aria-hidden="true"><use href="#ic-check"/></svg>
-                <span data-i18n="faud_b2">30 languages with automatic detection plus live per-recording language switching on GPU or CPU.</span>
+                <span data-i18n="faud_b2">30 ASR &amp; Web-UI languages (incl. RTL &amp; CJK) with automatic language detection plus live per-recording switching on GPU or CPU.</span>
               </li>
               <li>
                 <svg width="15" height="15" class="check-svg" aria-hidden="true"><use href="#ic-check"/></svg>
@@ -762,7 +759,7 @@
           <div class="ledger-preview">
             <div class="ledger-preview-header">
               <span data-i18n="faud_card_head">Pre-Mix Acoustic Pipeline</span>
-              <span class="ledger-preview-sub">Qwen3-ASR 1.7B · 30 Langs</span>
+              <span class="ledger-preview-sub">Qwen3-ASR / Parakeet ONNX · 30 Langs</span>
             </div>
             <div class="ledger-row">
               <div>
@@ -822,12 +819,51 @@
           </div>
         </div>
 
+        <div class="compliance-pack" aria-labelledby="compliance-pack-heading">
+          <div class="compliance-pack-head">
+            <h3 id="compliance-pack-heading" data-i18n="comp_title">Audit, Compliance &amp; Supply-Chain Pack</h3>
+            <span class="compliance-pack-sub" data-i18n="comp_sub">Ready-to-review artifacts for DPOs, works councils, and security teams</span>
+          </div>
+          <div class="compliance-grid">
+            <a class="compliance-card" href="https://github.com/mayflower/meet/blob/main/docs/compliance/gdpr-dpia-toms.md" target="_blank" rel="noopener noreferrer">
+              <span class="compliance-card-tag">GDPR · Art. 30 / 32 / 35</span>
+              <span class="compliance-card-title" data-i18n="comp_c1_t">DPIA, TOMs &amp; RoPA Templates</span>
+              <span class="compliance-card-desc" data-i18n="comp_c1_d">Data protection impact assessment, technical-organizational measures, and retention matrix.</span>
+            </a>
+            <a class="compliance-card" href="https://github.com/mayflower/meet/blob/main/docs/compliance/eu-ai-act-and-works-council.md" target="_blank" rel="noopener noreferrer">
+              <span class="compliance-card-tag">EU AI Act · BetrVG § 87</span>
+              <span class="compliance-card-title" data-i18n="comp_c2_t">EU AI Act &amp; Works Council Brief</span>
+              <span class="compliance-card-desc" data-i18n="comp_c2_d">No emotion recognition or biometric profiling, Art. 50 transparency, and Betriebsvereinbarung guide.</span>
+            </a>
+            <a class="compliance-card" href="https://github.com/mayflower/meet/blob/main/docs/security-threat-model.md" target="_blank" rel="noopener noreferrer">
+              <span class="compliance-card-tag">OWASP MAESTRO</span>
+              <span class="compliance-card-title" data-i18n="comp_c3_t">Security Threat Model</span>
+              <span class="compliance-card-desc" data-i18n="comp_c3_d">End-to-end threat analysis for OAuth 2.1 PKCE MCP, WebRTC workers, and local RAG pipelines.</span>
+            </a>
+            <a class="compliance-card" href="https://github.com/mayflower/meet/blob/main/docs/operations.md" target="_blank" rel="noopener noreferrer">
+              <span class="compliance-card-tag">Zero-Egress · Ops</span>
+              <span class="compliance-card-title" data-i18n="comp_c4_t">Operations &amp; Air-Gap Runbook</span>
+              <span class="compliance-card-desc" data-i18n="comp_c4_d">Backup/restore, TLS/secret rotation, Helm upgrades, and zero-egress NetworkPolicy profiles.</span>
+            </a>
+            <a class="compliance-card" href="https://scorecard.dev/viewer/?uri=github.com/mayflower/meet" target="_blank" rel="noopener noreferrer">
+              <span class="compliance-card-tag">OpenSSF · SLSA · Cosign</span>
+              <span class="compliance-card-title" data-i18n="comp_c5_t">OpenSSF Scorecard &amp; Attestations</span>
+              <span class="compliance-card-desc" data-i18n="comp_c5_d">Automated OpenSSF checks, CycloneDX SBOMs, SLSA provenance, and keyless Sigstore signatures.</span>
+            </a>
+            <a class="compliance-card" href="https://github.com/mayflower/meet/blob/main/SECURITY.md" target="_blank" rel="noopener noreferrer">
+              <span class="compliance-card-tag">RFC 9116 · CVD</span>
+              <span class="compliance-card-title" data-i18n="comp_c6_t">Security Policy &amp; Notices</span>
+              <span class="compliance-card-desc" data-i18n="comp_c6_d">Coordinated vulnerability disclosure, /.well-known/security.txt, and open-weight model notices.</span>
+            </a>
+          </div>
+        </div>
+
         <div class="comparison-wrap">
           <table class="comparison-table">
             <thead>
               <tr>
                 <th data-i18n="cmp_col_feat">Capability</th>
-                <th class="highlight-col">mayflower.github.io/meet (v0.2.0)</th>
+                <th class="highlight-col">Meet (v0.2.0)</th>
                 <th data-i18n="cmp_col_saas">Typical Cloud Meeting Bots</th>
               </tr>
             </thead>
@@ -895,6 +931,7 @@
                 <button type="button" class="code-tab active" data-ctab="compose">Docker Compose</button>
                 <button type="button" class="code-tab" data-ctab="helm">Helm 0.2.0</button>
                 <button type="button" class="code-tab" data-ctab="mcp">MCP Client</button>
+                <button type="button" class="code-tab" data-ctab="verify" data-i18n="ctab_verify">Verify</button>
               </div>
               <button type="button" class="copy-btn" data-copy data-i18n="copy_btn">Copy</button>
             </div>
@@ -903,7 +940,7 @@
 cd meet
 cp .env.example .env
 
-# CPU quickstart (PostgreSQL 17.12, RustFS S3, Local ONNX RAG, Worker, ASR)
+# CPU quickstart (Parakeet ONNX ASR, PostgreSQL 17.12, RustFS S3, Local ONNX RAG, Worker)
 docker compose up -d
 
 # Or with NVIDIA GPU acceleration for Qwen3-ASR 1.7B:
@@ -917,7 +954,7 @@ helm upgrade --install meet \
   --version 0.2.0 \
   --namespace meet --create-namespace \
   --set bundled.enabled=true \
-  --set ingress.host=meet.example.com
+  --set host=meet.example.com
 
 # Meeting defaults: 1Gi request / 4Gi limit (local CPU ONNX RAG)
 # Optional: --set llm.openaiBaseUrl=https://llm.example.com/v1</code></pre>
@@ -934,6 +971,19 @@ claude mcp add --transport http meet \
     }
   }
 }</code></pre>
+
+<pre class="code-pane" data-cpane="verify"><code># Verify SLSA provenance &amp; CycloneDX SBOM attestations (GitHub CLI)
+gh attestation verify oci://ghcr.io/mayflower/meet-meeting:latest \
+  --owner mayflower
+
+# Verify keyless Sigstore Cosign signatures (container image &amp; OCI Helm chart)
+cosign verify ghcr.io/mayflower/meet-meeting:latest \
+  --certificate-identity-regexp '^https://github\.com/mayflower/meet/' \
+  --certificate-oidc-issuer 'https://token.actions.githubusercontent.com'
+
+cosign verify ghcr.io/mayflower/charts/meet:0.2.0 \
+  --certificate-identity-regexp '^https://github\.com/mayflower/meet/' \
+  --certificate-oidc-issuer 'https://token.actions.githubusercontent.com'</code></pre>
           </div>
 
           <div class="stack-ledger">
@@ -961,8 +1011,8 @@ claude mcp add --transport http meet \
 
             <div class="stack-actions">
               <a href="https://github.com/mayflower/meet" target="_blank" rel="noopener noreferrer" class="btn btn-primary" data-i18n="sh_btn_repo">View on GitHub</a>
-              <a href="https://github.com/mayflower/meet/blob/main/docs/deployment.md" target="_blank" rel="noopener noreferrer" class="btn btn-secondary" data-i18n="sh_btn_docs">Deployment Docs</a>
-              <a href="https://github.com/mayflower/meet/blob/main/CHANGELOG.md" target="_blank" rel="noopener noreferrer" class="btn btn-secondary">Changelog 0.2.0</a>
+              <a href="https://github.com/mayflower/meet/blob/main/docs/operations.md" target="_blank" rel="noopener noreferrer" class="btn btn-secondary" data-i18n="sh_btn_docs">Operations Docs</a>
+              <a href="https://github.com/mayflower/meet/blob/main/docs/compliance/README.md" target="_blank" rel="noopener noreferrer" class="btn btn-secondary" data-i18n="sh_btn_compliance">Compliance Pack</a>
             </div>
           </div>
         </div>
@@ -983,17 +1033,23 @@ claude mcp add --transport http meet \
 
         <div class="footer-links">
           <a href="https://github.com/mayflower/meet" target="_blank" rel="noopener noreferrer">GitHub</a>
-          <a href="https://github.com/mayflower/meet/blob/main/docs/deployment.md" target="_blank" rel="noopener noreferrer" data-i18n="foot_docs">Documentation</a>
+          <a href="https://github.com/mayflower/meet/blob/main/docs/operations.md" target="_blank" rel="noopener noreferrer" data-i18n="foot_ops">Operations</a>
+          <a href="https://github.com/mayflower/meet/blob/main/docs/configuration.md" target="_blank" rel="noopener noreferrer" data-i18n="foot_config">Configuration</a>
+          <a href="https://github.com/mayflower/meet/blob/main/docs/compliance/README.md" target="_blank" rel="noopener noreferrer" data-i18n="foot_compliance">Compliance</a>
+          <a href="https://github.com/mayflower/meet/tree/main/charts/meet" target="_blank" rel="noopener noreferrer">Helm Chart</a>
+          <a href="https://github.com/mayflower/meet/blob/main/SECURITY.md" target="_blank" rel="noopener noreferrer" data-i18n="foot_security">Security</a>
+          <a href="./.well-known/security.txt">security.txt</a>
+          <a href="https://github.com/mayflower/meet/blob/main/THIRD_PARTY_NOTICES.md" target="_blank" rel="noopener noreferrer" data-i18n="foot_notices">Notices</a>
           <a href="https://github.com/mayflower/meet/blob/main/CHANGELOG.md" target="_blank" rel="noopener noreferrer">Changelog</a>
-          <a href="https://github.com/mayflower/meet/tree/main/deploy/helm/meet" target="_blank" rel="noopener noreferrer">Helm Chart</a>
-          <a href="https://github.com/mayflower/meet/issues" target="_blank" rel="noopener noreferrer">Issues</a>
           <a href="https://github.com/mayflower/meet/blob/main/LICENSE" target="_blank" rel="noopener noreferrer">AGPL-3.0</a>
+          <a href="https://www.mayflower.de/impressum/" target="_blank" rel="noopener noreferrer" data-i18n="foot_imprint">Imprint</a>
+          <a href="https://www.mayflower.de/datenschutz/" target="_blank" rel="noopener noreferrer" data-i18n="foot_privacy">Privacy</a>
         </div>
       </div>
 
       <div class="footer-bottom">
         <span data-i18n="foot_copy">Open Source under GNU AGPL-3.0 · Built by Mayflower</span>
-        <span>Meet · Teams · Webex · Zoom · MCP</span>
+        <span data-i18n="foot_pledge">Zero Cookies · Zero Tracking · Zero External Fonts</span>
       </div>
     </div>
   </footer>

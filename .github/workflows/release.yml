@@ -192,6 +192,7 @@ jobs:
           GHCR_ACTOR: ${{ github.actor }}
           GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
+          printf '%s\n' "${GHCR_TOKEN}" | docker login ghcr.io -u "${GHCR_ACTOR}" --password-stdin
           printf '%s\n' "${GHCR_TOKEN}" | helm registry login ghcr.io --username "${GHCR_ACTOR}" --password-stdin
 
       - name: Package and push Helm chart to GHCR OCI
