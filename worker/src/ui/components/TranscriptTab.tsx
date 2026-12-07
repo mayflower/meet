@@ -33,10 +33,10 @@ import { IconButton } from '@astryxdesign/core/IconButton';
 import { EmptyState } from '@astryxdesign/core/EmptyState';
 import { Button } from '@astryxdesign/core/Button';
 import { Banner } from '@astryxdesign/core/Banner';
+import { useQueryClient } from '@tanstack/react-query';
 import {
   ATTRIBUTION_STATUS_LABELS,
   formatWallClockTime,
-  generateRecordingSummary,
   getInstanceInfo,
   getSourceFilterKey,
   matchesKeyframeSourceFilter,
@@ -52,6 +52,7 @@ import {
 } from '../i18n';
 import { useAudioSnippetPlayer } from '../hooks/useAudioSnippetPlayer';
 import { useKeyframeBlobs } from '../hooks/useKeyframeBlobs';
+import { useProtocolEditor } from '../hooks/useProtocolEditor';
 import { useProtocolNotes } from '../hooks/useProtocolNotes';
 import { extractGlossarySuggestions } from '../glossaryLearning';
 import type {
@@ -69,12 +70,7 @@ import type {
 import { AskProtocolBox } from './AskProtocolBox';
 import { KeyframeTimelineCard } from './KeyframeTimelineCard';
 import { ProtocolNotesSection } from './ProtocolNotesSection';
-import {
-  type ActionItemDraftRow,
-  type DecisionDraftRow,
-  ProtocolSummarySection,
-  type TopicDraftRow,
-} from './ProtocolSummarySection';
+import { ProtocolSummarySection } from './ProtocolSummarySection';
 import { LiveWaveform } from './ui/primitives';
 
 const KeyframePreviewModal = lazy(() =>
@@ -162,9 +158,7 @@ export interface TranscriptTabProps {
   sources: SourceSummary[];
   selectedSourceFilter: string;
   onSelectedSourceFilterChange: (sourceId: string) => void;
-  onProtocolUpdated?: () => void;
   onOpenGlossary?: () => void;
-  onGlossaryUpdated?: () => void;
 }
 
 interface TurnParagraph {
@@ -219,10 +213,9 @@ export function TranscriptTab({
   sources,
   selectedSourceFilter,
   onSelectedSourceFilterChange,
-  onProtocolUpdated,
   onOpenGlossary,
-  onGlossaryUpdated,
 }: TranscriptTabProps) {
+  const queryClient = useQueryClient();
   const { lang, tr } = useI18n();
   const kStr = getKeyframeStrings(lang);
   const [searchQuery, setSearchQuery] = useState('');
@@ -235,29 +228,20 @@ export function TranscriptTab({
   const [citedElementId, setCitedElementId] = useState<string | null>(null);
   const [citationNotice, setCitationNotice] = useState('');
   const citeTimerRef = useRef<number | null>(null);
-
-  // AI Summary, Decisions & manual To-Do editor state
-  const [generatingSummary, setGeneratingSummary] = useState(false);
-  const [selectedTemplateId, setSelectedTemplateId] = useState<string>(
-    () => summary?.template_id || pinnedTemplateId || '__auto__'
-  );
-  const templateUserPickedRef = useRef(false);
-  const effectiveSelectedTemplateId =
-    selectedTemplateId === '__auto__'
-      ? '__auto__'
-      : summaryTemplates.length > 0 &&
-          !summaryTemplates.some((tpl) => tpl.id === selectedTemplateId)
-        ? '__auto__'
-        : selectedTemplateId;
   const [summaryError, setSummaryError] = useState<string | null>(null);
-  const [editingSummary, setEditingSummary] = useState(false);
-  const [summaryDraft, setSummaryDraft] = useState('');
-  const [decisionsDraft, setDecisionsDraft] = useState<DecisionDraftRow[]>([]);
-  const [topicsDraft, setTopicsDraft] = useState<TopicDraftRow[]>([]);
-  const [actionItemsDraft, setActionItemsDraft] = useState<
-    ActionItemDraftRow[]
-  >([]);
-  const [savingSummary, setSavingSummary] = useState(false);
+
+  const invalidateProtocol = useCallback(() => {
+    void queryClient.invalidateQueries({
+      queryKey: ['recordingDetail', token, recordingId],
+    });
+    void queryClient.invalidateQueries({
+      queryKey: ['transcript', token, recordingId],
+    });
+  }, [queryClient, token, recordingId]);
+
+  const invalidateGlossary = useCallback(() => {
+    void queryClient.invalidateQueries({ queryKey: ['glossary'] });
+  }, [queryClient]);
 
   const {
     notesSectionRef,
@@ -283,7 +267,18 @@ export function TranscriptTab({
     isOperator,
     notes,
     blendNotesInSummary,
-    onProtocolUpdated,
+    onProtocolUpdated: invalidateProtocol,
+    onError: setSummaryError,
+  });
+
+  const protocolEditor = useProtocolEditor({
+    recordingId,
+    token,
+    summary,
+    pinnedTemplateId,
+    summaryTemplates,
+    flushPendingNotes,
+    markCleanAfterSummary,
     onError: setSummaryError,
   });
 
@@ -338,42 +333,19 @@ export function TranscriptTab({
   } = useKeyframeBlobs({
     recordingId,
     token,
-    onProtocolUpdated,
+    onProtocolUpdated: invalidateProtocol,
     onError: setSummaryError,
   });
 
-  const latestResetPropsRef = useRef({
-    summaryTemplateId: summary?.template_id,
-    pinnedTemplateId,
-  });
-  latestResetPropsRef.current = {
-    summaryTemplateId: summary?.template_id,
-    pinnedTemplateId,
-  };
-
   useEffect(() => {
     if (!recordingId) return;
-    const initial = latestResetPropsRef.current;
-    setEditingSummary(false);
     setSummaryError(null);
     setTermSavedNotice(null);
     setLearnedSuggestions([]);
     setLearnedAnchorTurnId(null);
     setEditingTurnId(null);
     setCitedElementId(null);
-    templateUserPickedRef.current = false;
-    setSelectedTemplateId(
-      initial.summaryTemplateId || initial.pinnedTemplateId || '__auto__'
-    );
   }, [recordingId]);
-
-  useEffect(() => {
-    if (!templateUserPickedRef.current) {
-      setSelectedTemplateId(
-        summary?.template_id || pinnedTemplateId || '__auto__'
-      );
-    }
-  }, [summary?.template_id, pinnedTemplateId]);
 
   useEffect(() => {
     return () => {
@@ -815,126 +787,6 @@ export function TranscriptTab({
     }
   };
 
-  const handleGenerateSummary = async () => {
-    if (!token || generatingSummary) return;
-    setSummaryError(null);
-    setGeneratingSummary(true);
-    try {
-      const saved = await flushPendingNotes();
-      if (!saved) return;
-      await generateRecordingSummary(
-        token,
-        recordingId,
-        effectiveSelectedTemplateId === '__auto__'
-          ? undefined
-          : effectiveSelectedTemplateId
-      );
-      setEditingSummary(false);
-      markCleanAfterSummary();
-      onProtocolUpdated?.();
-    } catch (err) {
-      setSummaryError(err instanceof Error ? err.message : String(err));
-    } finally {
-      setGeneratingSummary(false);
-    }
-  };
-
-  const handleStartEditSummary = () => {
-    setSummaryError(null);
-    setSummaryDraft(summary?.summary || '');
-    setDecisionsDraft(
-      (summary?.decisions || []).map((d) => ({
-        text: d.text || '',
-        timestamp: d.timestamp || '',
-        offset_seconds: d.offset_seconds,
-      }))
-    );
-    setTopicsDraft(
-      (summary?.topics || []).map((t) => ({
-        title: t.title || '',
-        details: t.details || '',
-        timestamp: t.timestamp || '',
-        offset_seconds: t.offset_seconds,
-      }))
-    );
-    const existingItems = (summary?.action_items || []).map((item) => ({
-      owner: item.owner || 'Team',
-      task: item.task || '',
-      due: item.due || '',
-      timestamp: item.timestamp || '',
-      offset_seconds: item.offset_seconds,
-    }));
-    setActionItemsDraft(
-      existingItems.length > 0
-        ? existingItems
-        : [{ owner: 'Team', task: '', due: '', timestamp: '' }]
-    );
-    setEditingSummary(true);
-  };
-
-  const handleSaveSummaryDraft = async () => {
-    if (!token || savingSummary) return;
-    setSummaryError(null);
-    setSavingSummary(true);
-    try {
-      const cleanedDecisions = decisionsDraft
-        .map((d) => {
-          const ts = d.timestamp.replace(/\s+/g, ' ').trim();
-          return {
-            text: d.text.replace(/\s+/g, ' ').trim(),
-            ...(ts ? { timestamp: ts } : {}),
-            ...(ts && d.offset_seconds != null
-              ? { offset_seconds: d.offset_seconds }
-              : {}),
-          };
-        })
-        .filter((d) => d.text.length > 0);
-      const cleanedTopics = topicsDraft
-        .map((t) => {
-          const ts = t.timestamp.replace(/\s+/g, ' ').trim();
-          return {
-            title: t.title.replace(/\s+/g, ' ').trim(),
-            details: t.details.replace(/\s+/g, ' ').trim(),
-            ...(ts ? { timestamp: ts } : {}),
-            ...(ts && t.offset_seconds != null
-              ? { offset_seconds: t.offset_seconds }
-              : {}),
-          };
-        })
-        .filter((t) => t.title.length > 0 || t.details.length > 0);
-      const cleanedActions = actionItemsDraft
-        .filter((a) => a.task.trim().length > 0)
-        .map((a) => {
-          const ts = a.timestamp.replace(/\s+/g, ' ').trim();
-          return {
-            owner: a.owner.replace(/\s+/g, ' ').trim() || 'Team',
-            task: a.task.replace(/\s+/g, ' ').trim(),
-            ...(a.due.replace(/\s+/g, ' ').trim()
-              ? { due: a.due.replace(/\s+/g, ' ').trim() }
-              : {}),
-            ...(ts ? { timestamp: ts } : {}),
-            ...(ts && a.offset_seconds != null
-              ? { offset_seconds: a.offset_seconds }
-              : {}),
-          };
-        });
-      await updateRecordingProtocol(token, recordingId, {
-        summary: {
-          summary: summaryDraft.trim(),
-          decisions: cleanedDecisions,
-          topics: cleanedTopics,
-          action_items: cleanedActions,
-        },
-      });
-      setEditingSummary(false);
-      onProtocolUpdated?.();
-    } catch (err) {
-      setSummaryError(err instanceof Error ? err.message : String(err));
-    } finally {
-      setSavingSummary(false);
-    }
-  };
-
   const handleStartEditTurn = (turn: GroupedTurn) => {
     setEditingTurnId(turn.id);
     setEditSpeakerName(turn.speakerLabel);
@@ -980,7 +832,7 @@ export function TranscriptTab({
             setLearnedAnchorTurnId(turn.id);
           }
         }
-        onProtocolUpdated?.();
+        invalidateProtocol();
       }
       setEditingTurnId(null);
     } catch (err) {
@@ -1013,7 +865,7 @@ export function TranscriptTab({
             { from: cleanFrom, to: cleanTo }
           )
         );
-        onGlossaryUpdated?.();
+        invalidateGlossary();
       } else {
         await updateRecordingProtocol(token, recordingId, {
           term_replacements: {
@@ -1023,7 +875,7 @@ export function TranscriptTab({
       }
       setTermFrom('');
       setTermTo('');
-      onProtocolUpdated?.();
+      invalidateProtocol();
     } catch (err) {
       setSummaryError(err instanceof Error ? err.message : String(err));
     } finally {
@@ -1058,8 +910,8 @@ export function TranscriptTab({
             : item
         )
       );
-      onGlossaryUpdated?.();
-      onProtocolUpdated?.();
+      invalidateGlossary();
+      invalidateProtocol();
     } catch (err) {
       setLearnedSuggestions((prev) =>
         prev.map((item) =>
@@ -1101,8 +953,8 @@ export function TranscriptTab({
           { from: fromTerm, to: toTerm }
         )
       );
-      onGlossaryUpdated?.();
-      onProtocolUpdated?.();
+      invalidateGlossary();
+      invalidateProtocol();
     } catch (err) {
       setSummaryError(err instanceof Error ? err.message : String(err));
     } finally {
@@ -1131,7 +983,7 @@ export function TranscriptTab({
           setRemovedTermUndo(null);
         }, 6500);
       }
-      onProtocolUpdated?.();
+      invalidateProtocol();
     } catch (err) {
       setSummaryError(err instanceof Error ? err.message : String(err));
     } finally {
@@ -1155,7 +1007,7 @@ export function TranscriptTab({
           [target.from]: target.to,
         },
       });
-      onProtocolUpdated?.();
+      invalidateProtocol();
     } catch (err) {
       setSummaryError(err instanceof Error ? err.message : String(err));
     } finally {
@@ -1198,7 +1050,7 @@ export function TranscriptTab({
       if (
         (e.key === 'j' || e.key === 'k') &&
         !editingTurnId &&
-        !editingSummary &&
+        !protocolEditor.editingSummary &&
         groupedTurns.length > 0
       ) {
         e.preventDefault();
@@ -1223,7 +1075,7 @@ export function TranscriptTab({
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [editingSummary, editingTurnId, groupedTurns, kbActiveTurnId]);
+  }, [protocolEditor.editingSummary, editingTurnId, groupedTurns, kbActiveTurnId]);
 
   const requestCancelTurnEdit = (turn: GroupedTurn) => {
     const origText = turn.paragraphs.map((p) => p.text).join(' ');
@@ -1322,11 +1174,11 @@ export function TranscriptTab({
   );
   const showSummarySection = Boolean(
     (summary || (isOperator && segments.length > 0)) &&
-      !(participation === 'capturing' && !summary && !editingSummary)
+      !(participation === 'capturing' && !summary && !protocolEditor.editingSummary)
   );
   const showNotesSection = Boolean(isOperator || notes.trim().length > 0);
   const hasContextRail = showAskAi || showSummarySection || showNotesSection;
-  const useTwoColumnSplit = hasContextRail && !editingSummary;
+  const useTwoColumnSplit = hasContextRail && !protocolEditor.editingSummary;
 
   const MAX_VISIBLE_SPEAKERS = 5;
   const hiddenSpeakerCount = Math.max(0, sources.length - MAX_VISIBLE_SPEAKERS);
@@ -1414,29 +1266,8 @@ export function TranscriptTab({
                 hasSegments={segments.length > 0}
                 llmSummaryEnabled={llmSummaryEnabled}
                 summaryTemplates={summaryTemplates}
-                effectiveSelectedTemplateId={effectiveSelectedTemplateId}
-                generatingSummary={generatingSummary}
-                editingSummary={editingSummary}
-                savingSummary={savingSummary}
-                summaryDraft={summaryDraft}
-                decisionsDraft={decisionsDraft}
-                topicsDraft={topicsDraft}
-                actionItemsDraft={actionItemsDraft}
                 timeOriginUtc={timeOriginUtc}
-                onSelectTemplate={(val) => {
-                  templateUserPickedRef.current = true;
-                  setSelectedTemplateId(val);
-                }}
-                onGenerateSummary={handleGenerateSummary}
-                onStartEditSummary={handleStartEditSummary}
-                onCancelEditSummary={() => setEditingSummary(false)}
-                onSaveSummaryDraft={() => {
-                  void handleSaveSummaryDraft();
-                }}
-                onSummaryDraftChange={setSummaryDraft}
-                onDecisionsDraftChange={setDecisionsDraft}
-                onTopicsDraftChange={setTopicsDraft}
-                onActionItemsDraftChange={setActionItemsDraft}
+                editor={protocolEditor}
                 onJumpToOffset={jumpToProtocolOffset}
               />
 
@@ -1458,13 +1289,13 @@ export function TranscriptTab({
                 hasSegments={segments.length > 0}
                 notesDirtySinceSummary={notesDirtySinceSummary}
                 hasSummary={Boolean(summary)}
-                generatingSummary={generatingSummary}
+                generatingSummary={protocolEditor.generatingSummary}
                 onExpand={() => setNotesExpanded(true)}
                 onCollapse={() => setNotesExpanded(false)}
                 onNotesChange={handleNotesChange}
                 onSaveNotesNow={saveNotesNow}
                 onToggleBlendNotes={handleToggleBlendNotes}
-                onGenerateSummary={handleGenerateSummary}
+                onGenerateSummary={protocolEditor.generateSummary}
               />
             </VStack>
           </aside>

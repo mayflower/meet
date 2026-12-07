@@ -34,6 +34,14 @@ _Avoid_: Export payload, transcript dict, formatted response
 A scoped, read-only credential granting access to a single **Recording** and its **Protocol** without exposing operator or user privileges.
 _Avoid_: Share key, bearer link
 
+**Principal**:
+An authenticated caller (operator, signed-in user, or scoped client) carrying verified identity, roles, and access scopes used to authorize access to **Recordings**, **Protocols**, and **Calendar Connections**.
+_Avoid_: Auth dict, token user, caller object
+
+**Finalization**:
+The post-transcription phase of a **Recording** that produces optional summaries, enriches **Keyframes**, refreshes search indexing, and triggers **Protocol Writeback** and notifications.
+_Avoid_: Post-processing pass, ASR tail, cleanup step
+
 ### Calendar Sync
 
 **Calendar Connection**:

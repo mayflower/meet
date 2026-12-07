@@ -9,8 +9,9 @@ from test_ingest import authenticate, begin, source
 from test_processing import audio, send_pcm
 from test_recordings import API
 
-from meet.asr import commit_result, finalize_processing, segment_result
+from meet.asr import commit_result, segment_result
 from meet.calendar import consume_imap_message
+from meet.finalization import finalize_processing
 from meet.ingest import capacity_reached, pending_samples
 from meet.models import (
     AsrJob,

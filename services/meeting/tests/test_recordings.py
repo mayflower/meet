@@ -393,7 +393,7 @@ def test_audio_clock_interruption_is_persisted_and_visible_without_inventing_sam
     from test_ingest import authenticate, begin, source
     from test_processing import send_pcm
 
-    from meet.asr import finalize_processing
+    from meet.finalization import finalize_processing
     from meet.processing import segmentation_pass
 
     attempt, credential, identity = source(client)
@@ -487,7 +487,8 @@ def test_web_ui_live_status_and_browser_participant_names_in_exports(
     from test_ingest import authenticate, begin, source
     from test_processing import send_pcm
 
-    from meet.asr import commit_result, finalize_processing
+    from meet.asr import commit_result
+    from meet.finalization import finalize_processing
     from meet.models import AsrJob, AudioStream
     from meet.processing import segmentation_pass
 
@@ -2104,7 +2105,7 @@ def test_calendar_protocol_block_injection_and_writeback(monkeypatch):
 def test_in_call_pause_windows_end_to_end(client, database):
     from types import SimpleNamespace
 
-    from meet.asr import finalize_processing
+    from meet.finalization import finalize_processing
     from meet.routes.attempts import build_chat_intro
 
     # 1. /privacy page documents "no" / "opt out" and #pause/#resume (without #lang) in DE and EN

@@ -16,8 +16,9 @@ from test_ingest import authenticate, begin, source
 from test_processing import send_pcm
 from test_recordings import API, create
 
-from meet.asr import commit_result, finalize_processing
+from meet.asr import commit_result
 from meet.calendar_oauth import apply_synced_events, toggle_synced_event
+from meet.finalization import finalize_processing
 from meet.mail import (
     build_recipient_message,
     format_sender_header,

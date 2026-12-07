@@ -13,7 +13,7 @@ import {
   isChatOptOutMessage,
   isIgnoredParticipantNameForBot,
   parseChatPauseCommand,
-} from '../src/meet/chat-commands';
+} from '../src/capture-core/chat-control-state';
 
 function maxAbsPcmSample(buf: Buffer): number {
   let max = 0;

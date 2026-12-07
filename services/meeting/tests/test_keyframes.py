@@ -906,7 +906,25 @@ def test_patch_optout_and_delete_recording_purge_keyframes(client, database, sto
     assert not _s3_exists(storage, f"keyframes/{rec_id}/{att_id}/0000.png")
     assert _s3_exists(storage, f"keyframes/{rec_id}/{att_id}/0001.png")
 
-    # DELETE /v1/recordings/{id} purges remaining S3 keyframes and DB rows
+    # DELETE /v1/recordings/{id} purges remaining S3 keyframes, RAG chunks, and DB rows
+    from sqlalchemy import func
+
+    from meet.models import ProtocolChunk
+
+    with Session(database) as db:
+        db.add(
+            ProtocolChunk(
+                recording_id=rec_id,
+                chunk_index=0,
+                chunk_kind="summary",
+                content="Test RAG chunk",
+                search_tsv=func.to_tsvector("simple", "Test RAG chunk"),
+                embedding_model="test",
+                embedding_dim=0,
+                embedding=b"",
+            )
+        )
+        db.commit()
     del_res = client.delete(f"/v1/recordings/{rec_id}", headers=op_hdrs)
     assert del_res.status_code == 200
     assert not _s3_exists(storage, f"keyframes/{rec_id}/{att_id}/0001.png")
@@ -915,6 +933,10 @@ def test_patch_optout_and_delete_recording_purge_keyframes(client, database, sto
             select(RecordingKeyframe).where(RecordingKeyframe.recording_id == rec_id)
         ).all()
         assert remaining == []
+        remaining_chunks = db.scalars(
+            select(ProtocolChunk).where(ProtocolChunk.recording_id == rec_id)
+        ).all()
+        assert remaining_chunks == []
 
 
 def test_deferred_delete_resilience_and_silent_share_quality(
@@ -1149,7 +1171,8 @@ def test_keyframe_visual_context_enriches_asr_prompt_summary_and_purges_on_optou
     client, database, storage, monkeypatch
 ):
     from meet import llm as llm_module
-    from meet.asr import build_asr_context_prompt, keyframe_context_pass
+    from meet.asr import build_asr_context_prompt
+    from meet.finalization import keyframe_context_pass
     from meet.models import AsrJob, Attempt, AudioStream, Recording, TranscriptSegment
     from meet.settings import get_settings
 

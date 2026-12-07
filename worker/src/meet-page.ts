@@ -4,30 +4,25 @@ import {AudioCapture, type AudioClock, type CaptureSink} from './capture.js';
 import type {Binding, Chunk} from './chunks.js';
 import {ScreenShareKeyframeSampler, type KeyframeDiagnostics} from './keyframes.js';
 import {
-  decodeZoomDisplayName,
-  extractZoomAudioSsrcFromStreamId,
-  HOST_SUFFIX_RE,
+  ChatControlState,
   isChatOptOutMessage,
-  isIgnoredParticipantNameForBot,
   parseChatPauseCommand,
   validCsi,
-} from './meet/chat-commands.js';
+} from './capture-core/chat-control-state.js';
 import {
+  type DataChannelSnapshot,
+  type DataIngestCallbacks,
   extractDomParticipantName,
   extractZoomShareBannerPresenter,
+  type ParticipantSourcesSnapshot,
   parseAttrCsi,
-} from './meet/dom-extract.js';
-import {
-  classifyRecentRtpSources,
   recentRtpSources,
-} from './meet/rtp-sources.js';
-import {parseRemoteSdp} from './meet/sdp.js';
-import {
-  decompressPayload,
-  isProtobufNameCandidate,
-  scanProtobufFields,
-  unwrapJsonPayloadText,
-} from './meet/wire.js';
+  type ResolvedAudioBinding,
+  type SdpSnapshot,
+  type ShareResolution,
+  type ShareVideoCandidate,
+  SourceBindingRegistry,
+} from './capture-core/source-binding-registry.js';
 import resamplerSource from '@alexanderolsen/libsamplerate-js/dist/libsamplerate.worklet.js?raw';
 import pcmSource from '../public/pcm-worklet.js?raw';
 import encodedObserverSource from '../public/encoded-audio-observer.js?raw';
@@ -63,49 +58,6 @@ declare global {
   }
 }
 
-type PauseWindowState = {
-  started_at: string;
-  ended_at: string | null;
-  by?: string | null;
-};
-
-type OptedOutWindowState = {
-  started_at: string;
-  ended_at: string | null;
-};
-
-type ParticipantSourcesState = {
-  available: boolean;
-  total: number;
-  truncated: boolean;
-  dom_participants?: number;
-  opted_out?: string[];
-  paused?: boolean;
-  pause_windows?: PauseWindowState[];
-  opted_out_windows?: OptedOutWindowState[];
-  sources: {participant_id: string; participant_name?: string | null; audio_csis: number[]; share_audio_csis: number[]}[];
-};
-
-type DataChannelState = {
-  label: string;
-  ready_state: string;
-  text_frames: number;
-  binary_frames: number;
-  json_frames: number;
-  json_keys: string[];
-  wire_formats: string[];
-  protobuf_fields: string[];
-};
-
-type SdpState = {
-  descriptions: number;
-  audio_sections: number;
-  video_sections: number;
-  ssrc_count: number;
-  cname_count: number;
-  msid_count: number;
-};
-
 // Cumulative WebRTC receive counters, read from getStats(). They separate
 // "the SFU sent no audio" from "audio arrived but was not decoded" and from
 // "decoded audio never reached the capture worklet".
@@ -129,9 +81,9 @@ export type MediaState = {
 type MeetCaptureState = {streams: number; audio_samples: number; active_audio_samples: number;
   reason: string; capture_ready: boolean; stopped: boolean; drained: boolean;
   receiver_sources: Record<string, unknown>[];
-  participant_sources: ParticipantSourcesState;
-  data_channels: DataChannelState[];
-  sdp: SdpState;
+  participant_sources: ParticipantSourcesSnapshot;
+  data_channels: DataChannelSnapshot[];
+  sdp: SdpSnapshot;
   keyframes: KeyframeDiagnostics;
   media?: MediaState};
 
@@ -242,686 +194,110 @@ function install(config: MeetCaptureConfig) {
       return new Worker(toWorkerScriptUrl(blobUrl));
     },
   });
-  const {connections, received, encodedReserved, receiverStreams, receiverMediaStreams, encodedFrameMeta} = window.meetCaptureReceivers;
-  const participants = new Map<string, {
-    participant_id: string; participant_name: string | null;
-    audio_csis: Set<number>; share_audio_csis: Set<number>;
-    share_video_csis: Set<number>;
-    share_video_track_ids: Set<string>;
-    share_video_stream_ids: Set<string>;
-    track_ids: Set<string>; stream_ids: Set<string>;
-  }>();
-  const cameraVideoCsis = new Set<number>();
-  const cameraVideoStreamIds = new Set<string>();
-  const cameraVideoTrackIds = new Set<string>();
-  const meetSlideVideoMids = new Set<string>();
-  const meetSlideVideoSsrcs = new Set<number>();
-  const meetSlideVideoStreamIds = new Set<string>();
-  const meetSlideVideoTrackIds = new Set<string>();
-  const meetScreencastParent = new Map<string, string>();
-  const domNames = new Map<string, string>();
-  const protoNames = new Map<string, string>();
+
+  const {connections, received, encodedReserved, receiverStreams, receiverMediaStreams, encodedFrameMeta} =
+    window.meetCaptureReceivers;
+  const chatState = new ChatControlState(config.bot_display_name);
+  const registry = new SourceBindingRegistry(config.provider ?? 'google_meet', config.bot_display_name);
+  const rosterLookup = registry.asRosterLookup();
   const unmuteHookedTracks = new WeakSet<MediaStreamTrack>();
-  const ignoredParticipantIds = new Set<string>();
-  const optedOutParticipants = new Set<string>();
-  let capturePaused = false;
-  const pauseWindows: PauseWindowState[] = [];
-  const optedOutWindows: OptedOutWindowState[] = [];
-  let lastOptOutSpeechPerf = -Infinity;
-  let lastOptOutSpeechIso: string | null = null;
   const seenDomChatElements = new WeakMap<Element, string>();
+  const sources = new Map<RTCRtpReceiver, {id: string; track?: MediaStreamTrack; recovered?: boolean; silentSamples?: number}>();
+  const sourceLastVoicedAt = new Map<string, number>();
+  const lastResolvedBindings = new WeakMap<RTCRtpReceiver, ResolvedAudioBinding>();
   let liveDomCount = 0;
   let everSawDomParticipants = false;
 
-  function resolveChatSender(
-    senderId?: string | null,
-    senderName?: string | null,
-  ): {rejected: boolean; cleanId: string; cleanName: string; authorName: string | null} {
-    const cleanId = typeof senderId === 'string' ? senderId.trim() : '';
-    const cleanName = typeof senderName === 'string' ? senderName.replace(HOST_SUFFIX_RE, '').trim() : '';
-    if (
-      (cleanName && isIgnoredParticipantName(cleanName)) ||
-      (cleanId && (cleanId === webexSelfParticipantId || ignoredParticipantIds.has(cleanId)))
-    ) {
-      return {rejected: true, cleanId, cleanName, authorName: null};
-    }
-    const resolvedName =
-      cleanName ||
-      (cleanId
-        ? (domNames.get(cleanId) ??
-          protoNames.get(cleanId) ??
-          participants.get(cleanId)?.participant_name ??
-          '')
-        : '');
-    if (resolvedName && isIgnoredParticipantName(resolvedName)) {
-      return {rejected: true, cleanId, cleanName, authorName: null};
-    }
-    return {
-      rejected: false,
-      cleanId,
-      cleanName,
-      authorName: resolvedName ? resolvedName.slice(0, 120) : null,
-    };
-  }
-
   function syncVideoTileFromChat() {
     window.meetVideoTile?.update({
-      paused: capturePaused,
-      ...(optedOutParticipants.size > 0 ? {optedOut: [...optedOutParticipants].slice(0, 64)} : {}),
+      paused: chatState.paused,
+      ...(chatState.optedOutCount > 0 ? {optedOut: chatState.getOptedOutList(64)} : {}),
     });
   }
 
   function applyPauseState(nextPaused: boolean, senderId?: string | null, senderName?: string | null): boolean {
-    const sender = resolveChatSender(senderId, senderName);
-    if (sender.rejected) return false;
-    if (nextPaused === capturePaused) return false;
-    capturePaused = nextPaused;
+    if (!chatState.applyPauseState(nextPaused, senderId, senderName, capture.nowUtc(), rosterLookup)) {
+      return false;
+    }
     capture.setMuted(nextPaused);
-    const nowIso = capture.nowUtc();
     if (nextPaused) {
-      if (pauseWindows.length < 64) {
-        pauseWindows.push({
-          started_at: nowIso,
-          ended_at: null,
-          ...(sender.authorName ? {by: sender.authorName} : {}),
-        });
-      }
       teardownProbeVideo();
       state.keyframes.active_share = false;
-    } else {
-      for (let i = pauseWindows.length - 1; i >= 0; i--) {
-        if (pauseWindows[i].ended_at === null) {
-          pauseWindows[i].ended_at = nowIso;
-          break;
-        }
-      }
     }
     syncVideoTileFromChat();
     return true;
   }
 
-  function purgeOptedOutChatArtifacts(): boolean {
-    if (!optedOutParticipants.size) return false;
-    let scrubbed = false;
-    for (const w of pauseWindows) {
-      if (w.by && isParticipantOptedOut(null, w.by)) {
-        delete w.by;
-        scrubbed = true;
-      }
-    }
-    return scrubbed;
-  }
-
-  function syncOptOutCrossLinks(): boolean {
-    if (!optedOutParticipants.size) return false;
-    let added = false;
-    const lowerSet = new Set<string>();
-    for (const item of optedOutParticipants) lowerSet.add(item.trim().toLowerCase());
-    for (const p of participants.values()) {
-      const pidLow = p.participant_id.trim().toLowerCase();
-      const nameLow = p.participant_name?.trim().toLowerCase() ?? '';
-      if (lowerSet.has(pidLow) || (nameLow && lowerSet.has(nameLow))) {
-        if (!optedOutParticipants.has(p.participant_id) && optedOutParticipants.size < 256) {
-          optedOutParticipants.add(p.participant_id);
-          lowerSet.add(pidLow);
-          added = true;
-        }
-        if (p.participant_name && !optedOutParticipants.has(p.participant_name) && optedOutParticipants.size < 256) {
-          optedOutParticipants.add(p.participant_name);
-          lowerSet.add(nameLow);
-          added = true;
-        }
-      }
-    }
-    for (const [pid, dName] of [...domNames, ...protoNames]) {
-      const pidLow = pid.trim().toLowerCase();
-      const nameLow = dName.trim().toLowerCase();
-      if (lowerSet.has(pidLow) || (nameLow && lowerSet.has(nameLow))) {
-        if (!optedOutParticipants.has(pid) && optedOutParticipants.size < 256) {
-          optedOutParticipants.add(pid);
-          lowerSet.add(pidLow);
-          added = true;
-        }
-        if (!optedOutParticipants.has(dName) && optedOutParticipants.size < 256) {
-          optedOutParticipants.add(dName);
-          lowerSet.add(nameLow);
-          added = true;
-        }
-      }
-    }
-    if (purgeOptedOutChatArtifacts()) added = true;
-    return added;
-  }
-
   function recordOptOutAuthor(senderId?: string | null, senderName?: string | null): boolean {
-    const sender = resolveChatSender(senderId, senderName);
-    if (sender.rejected) return false;
-    let added = false;
-    if (
-      sender.cleanId &&
-      sender.cleanId.length <= 200 &&
-      !optedOutParticipants.has(sender.cleanId) &&
-      optedOutParticipants.size < 256
-    ) {
-      optedOutParticipants.add(sender.cleanId);
-      added = true;
-    }
-    if (
-      sender.cleanName &&
-      sender.cleanName.length <= 200 &&
-      !optedOutParticipants.has(sender.cleanName) &&
-      optedOutParticipants.size < 256
-    ) {
-      optedOutParticipants.add(sender.cleanName);
-      added = true;
-    }
-    if (syncOptOutCrossLinks()) added = true;
-    if (purgeOptedOutChatArtifacts()) added = true;
+    const added = chatState.recordOptOutAuthor(senderId, senderName, rosterLookup);
     if (added) syncVideoTileFromChat();
     return added;
   }
 
   function isParticipantOptedOut(participantId?: string | null, participantName?: string | null): boolean {
-    if (!optedOutParticipants.size) return false;
-    const cleanId = participantId?.trim() ?? '';
-    if (cleanId) {
-      if (optedOutParticipants.has(cleanId)) return true;
-      const lowerId = cleanId.toLowerCase();
-      for (const item of optedOutParticipants) {
-        if (item.toLowerCase() === lowerId) return true;
-      }
-    }
-    const effectiveName = participantName?.trim() ||
-      (cleanId ? (domNames.get(cleanId) ?? protoNames.get(cleanId) ?? participants.get(cleanId)?.participant_name ?? '') : '');
-    if (effectiveName) {
-      const clean = effectiveName.trim();
-      if (optedOutParticipants.has(clean)) return true;
-      const lower = clean.toLowerCase();
-      for (const item of optedOutParticipants) {
-        if (item.toLowerCase() === lower) return true;
-      }
-    }
-    return false;
+    return chatState.isParticipantOptedOut(participantId, participantName, rosterLookup);
   }
 
-  function isIgnoredParticipantName(name: string | null | undefined): boolean {
-    return isIgnoredParticipantNameForBot(name, config.bot_display_name);
-  }
-  const sdpCnames = new Map<string, {
-    audio_ssrcs: Set<number>; video_ssrcs: Set<number>;
-    stream_ids: Set<string>; track_ids: Set<string>;
-  }>();
-  const sdpStats = {
-    descriptions: 0, audio_sections: 0, video_sections: 0,
-    ssrcs: new Set<number>(), cnames: new Set<string>(), msids: new Set<string>(),
-  };
-  let totalParticipants = 0;
-
-  let webexSelfParticipantId: string | null = null;
-  const webexSelfCsis = new Set<number>();
-  const webexParticipantOwnedCsis = new Map<string, Set<number>>();
-  const webexParticipantDeviceCsis = new Map<string, Set<number>>();
-  const webexSlotSsrcToCsi = new Map<number, number>();
-  const webexSsrcToParticipant = new Map<number, string>();
-  const webexSlideVideoSsrcToParticipant = new Map<number, string>();
-  let webexCurrentActiveSpeakerCsis: number[] = [];
-  let webexLastActiveSpeakerAt = 0;
-  let zoomSelfUserId: string | null = null;
-  const zoomAudioSsrcToParticipant = new Map<number, string>();
-  let zoomSawShareEvent = false;
-  let zoomActiveSharePresenterId: string | null = null;
-  const sources = new Map<RTCRtpReceiver, {id: string; track?: MediaStreamTrack; recovered?: boolean; silentSamples?: number}>();
-  const sourceLastVoicedAt = new Map<string, number>();
-
-  function syncZoomSdpBindings(): boolean {
-    if (config.provider !== 'zoom' || !zoomAudioSsrcToParticipant.size) return false;
-    let changed = false;
-    for (const [cname, group] of sdpCnames) {
-      let zoomAudioSsrc = extractZoomAudioSsrcFromStreamId(cname);
-      if (zoomAudioSsrc === null) {
-        for (const sid of group.stream_ids) {
-          zoomAudioSsrc = extractZoomAudioSsrcFromStreamId(sid);
-          if (zoomAudioSsrc !== null) break;
+  function collectWebexLiveAudio(): {liveSsrcs: number[]; voicedSsrcs: number[]} {
+    const now = performance.now();
+    const voicedSet = new Set<number>();
+    const allLiveCandidates: {ssrc: number; ts: number}[] = [];
+    let maxTs = -Infinity;
+    for (const pc of connections) {
+      if (pc.connectionState === 'closed') continue;
+      for (const receiver of pc.getReceivers()) {
+        if (!received.has(receiver) || receiver.track?.kind !== 'audio' || receiver.track.readyState !== 'live') {
+          continue;
         }
-      }
-      if (zoomAudioSsrc === null) continue;
-      const pid = zoomAudioSsrcToParticipant.get(zoomAudioSsrc);
-      if (!pid || pid === zoomSelfUserId || ignoredParticipantIds.has(pid)) continue;
-      if (ingestParticipantRecord({
-        participant_id: pid,
-        participant_name: protoNames.get(pid) ?? domNames.get(pid) ?? participants.get(pid)?.participant_name ?? null,
-        audio_csis: [zoomAudioSsrc, ...group.audio_ssrcs],
-        stream_ids: [...group.stream_ids],
-        track_ids: [...group.track_ids],
-      })) {
-        changed = true;
-      }
-    }
-    return changed;
-  }
-
-  function findWebexParticipantByCsi(csi: number): string | null {
-    for (const [pid, set] of webexParticipantOwnedCsis) {
-      if (set.has(csi)) return pid;
-    }
-    const masked = (csi & 0xfffffffe) >>> 0;
-    for (const [pid, set] of webexParticipantOwnedCsis) {
-      for (const pCsi of set) {
-        if (((pCsi & 0xfffffffe) >>> 0) === masked) return pid;
-      }
-    }
-    for (const [pid, set] of webexParticipantDeviceCsis) {
-      if (set.has(csi)) return pid;
-      for (const pCsi of set) {
-        if (((pCsi & 0xfffffffe) >>> 0) === masked) return pid;
-      }
-    }
-    return null;
-  }
-
-  function ingestWebexSelf(selfNode: Record<string, unknown>) {
-    if (typeof selfNode.id === 'string' && selfNode.id.trim()) {
-      webexSelfParticipantId = selfNode.id.trim();
-      participants.delete(webexSelfParticipantId);
-      webexParticipantOwnedCsis.delete(webexSelfParticipantId);
-      webexParticipantDeviceCsis.delete(webexSelfParticipantId);
-    }
-    const status = selfNode.status && typeof selfNode.status === 'object'
-      ? (selfNode.status as Record<string, unknown>) : undefined;
-    if (Array.isArray(status?.csis)) {
-      for (const c of status.csis) if (validCsi(c)) webexSelfCsis.add(c);
-    }
-    if (Array.isArray(selfNode.devices)) {
-      for (const dev of selfNode.devices.slice(0, 16)) {
-        if (!dev || typeof dev !== 'object') continue;
-        const devRec = dev as Record<string, unknown>;
-        if (Array.isArray(devRec.csis)) {
-          for (const c of devRec.csis) if (validCsi(c)) webexSelfCsis.add(c);
-        }
-        if (Array.isArray(devRec.mediaSessions)) {
-          for (const ms of devRec.mediaSessions.slice(0, 16)) {
-            if (ms && typeof ms === 'object' && validCsi((ms as Record<string, unknown>).csi)) {
-              webexSelfCsis.add((ms as Record<string, unknown>).csi as number);
-            }
-          }
+        const srcEntry = sources.get(receiver);
+        const pcmVoiced = Boolean(srcEntry && now - (sourceLastVoicedAt.get(srcEntry.id) ?? -Infinity) <= 900);
+        for (const item of receiver.getSynchronizationSources()) {
+          if (!validCsi(item.source)) continue;
+          const ts = typeof item.timestamp === 'number' && Number.isFinite(item.timestamp) ? item.timestamp : 0;
+          if (ts > maxTs) maxTs = ts;
+          allLiveCandidates.push({ssrc: item.source, ts});
+          const rtpVoiced = typeof item.audioLevel === 'number' && item.audioLevel > 0.01;
+          if (pcmVoiced || rtpVoiced) voicedSet.add(item.source);
         }
       }
     }
+    const liveSsrcs = [
+      ...new Set(
+        allLiveCandidates
+          .filter((c) => !Number.isFinite(maxTs) || maxTs <= 0 || maxTs - c.ts <= 600)
+          .map((c) => c.ssrc),
+      ),
+    ];
+    return {liveSsrcs, voicedSsrcs: [...voicedSet]};
   }
 
   function updateWebexActiveSpeakerBindings(): boolean {
     if (config.provider !== 'webex') return false;
-    let changed = false;
-    for (const [slotSsrc, stCsi] of webexSlotSsrcToCsi) {
-      const pid = findWebexParticipantByCsi(stCsi);
-      if (pid && pid !== webexSelfParticipantId && webexSsrcToParticipant.get(slotSsrc) !== pid) {
-        webexSsrcToParticipant.set(slotSsrc, pid);
-        changed = true;
-      }
-    }
-    for (const [ssrc, pid] of webexSsrcToParticipant) {
-      if (!participants.has(pid) || pid === webexSelfParticipantId) {
-        webexSsrcToParticipant.delete(ssrc);
-        changed = true;
-      }
-    }
-    const now = performance.now();
-    const activePids: string[] = [];
-    if (webexCurrentActiveSpeakerCsis.length > 0 && now - webexLastActiveSpeakerAt <= 3000) {
-      for (const csi of webexCurrentActiveSpeakerCsis) {
-        const pid = findWebexParticipantByCsi(csi);
-        if (pid && pid !== webexSelfParticipantId && !activePids.includes(pid)) {
-          activePids.push(pid);
-        }
-      }
-    }
-    if (activePids.length > 0) {
-      const shareCsis = new Set<number>();
-      for (const p of participants.values()) {
-        for (const sc of p.share_audio_csis) shareCsis.add(sc);
-      }
-      const voicedSet = new Set<number>();
-      const allLiveCandidates: {ssrc: number; ts: number}[] = [];
-      let maxTs = -Infinity;
-      for (const pc of connections) {
-        if (pc.connectionState === 'closed') continue;
-        for (const receiver of pc.getReceivers()) {
-          if (!received.has(receiver) || receiver.track?.kind !== 'audio' || receiver.track.readyState !== 'live') {
-            continue;
-          }
-          const srcEntry = sources.get(receiver);
-          const pcmVoiced = Boolean(srcEntry && now - (sourceLastVoicedAt.get(srcEntry.id) ?? -Infinity) <= 900);
-          for (const item of receiver.getSynchronizationSources()) {
-            if (!validCsi(item.source) || shareCsis.has(item.source) || webexSlotSsrcToCsi.has(item.source)) continue;
-            const ts = typeof item.timestamp === 'number' && Number.isFinite(item.timestamp) ? item.timestamp : 0;
-            if (ts > maxTs) maxTs = ts;
-            allLiveCandidates.push({ssrc: item.source, ts});
-            const rtpVoiced = typeof item.audioLevel === 'number' && item.audioLevel > 0.01;
-            if (pcmVoiced || rtpVoiced) voicedSet.add(item.source);
-          }
-        }
-      }
-      const allLiveSsrcs = [
-        ...new Set(
-          allLiveCandidates
-            .filter((c) => !Number.isFinite(maxTs) || maxTs <= 0 || maxTs - c.ts <= 600)
-            .map((c) => c.ssrc),
-        ),
-      ];
-      const liveSet = new Set(allLiveSsrcs);
-      const voicedSsrcs = [...voicedSet].filter((s) => liveSet.has(s));
-      const candidateSsrcs =
-        voicedSsrcs.length > 0 ? voicedSsrcs : allLiveSsrcs.length === 1 ? allLiveSsrcs : [];
-      if (candidateSsrcs.length > 0) {
-        const unresolvedSsrcs = candidateSsrcs.filter((s) => {
-          const cur = webexSsrcToParticipant.get(s);
-          return !cur || !activePids.includes(cur);
-        });
-        const matchedPids = new Set(
-          candidateSsrcs
-            .map((s) => webexSsrcToParticipant.get(s))
-            .filter((p): p is string => Boolean(p && activePids.includes(p))),
-        );
-        const unassignedPids = activePids.filter((p) => !matchedPids.has(p));
-        if (unresolvedSsrcs.length === 1 && unassignedPids.length === 1) {
-          const targetSsrc = unresolvedSsrcs[0];
-          const targetPid = unassignedPids[0];
-          if (webexSsrcToParticipant.get(targetSsrc) !== targetPid) {
-            webexSsrcToParticipant.set(targetSsrc, targetPid);
-            changed = true;
-          }
-        }
-      }
-    }
-    for (const [ssrc, ownerId] of webexSsrcToParticipant) {
-      for (const [pid, entry] of participants) {
-        if (pid === ownerId) {
-          if (entry.audio_csis.size < 64 && !entry.audio_csis.has(ssrc)) {
-            entry.audio_csis.add(ssrc);
-            changed = true;
-          }
-        } else if (entry.audio_csis.delete(ssrc)) {
-          changed = true;
-        }
-      }
-    }
-    return changed;
+    const {liveSsrcs, voicedSsrcs} = collectWebexLiveAudio();
+    return registry.updateWebexActiveSpeakerBindings(liveSsrcs, voicedSsrcs, performance.now());
   }
 
-  function ingestParticipantRecord(node: Record<string, unknown>) {
-    const details = node.details && typeof node.details === 'object'
-      ? (node.details as Record<string, unknown>) : undefined;
-    const person = node.person && typeof node.person === 'object'
-      ? (node.person as Record<string, unknown>) : undefined;
-    const isWebexParticipant = config.provider === 'webex' && Boolean(
-      person || Array.isArray(node.devices) ||
-      (typeof node.url === 'string' && node.url.includes('/locus/'))
-    );
-    const isZoomParticipant = config.provider === 'zoom' && Boolean(
-      node.userId !== undefined || node.user_id !== undefined ||
-      node.userName !== undefined || node.user_name !== undefined ||
-      node.audioSsrc !== undefined
-    );
-    const rawIdCandidate = node.participant_id ?? node.participantId ?? node.endpointId ?? details?.id ??
-      (isWebexParticipant ? node.id : undefined) ??
-      (isZoomParticipant ? (node.userId ?? node.user_id ?? node.id) : undefined);
-    const rawId = typeof rawIdCandidate === 'number' && Number.isFinite(rawIdCandidate) && isZoomParticipant
-      ? String(rawIdCandidate)
-      : rawIdCandidate;
-    if (typeof rawId !== 'string' || !rawId.trim() || rawId.length > 200) return false;
-    const id = rawId.trim();
-    if (isWebexParticipant && id === webexSelfParticipantId) return false;
-    if (config.provider === 'zoom' && id === zoomSelfUserId) return false;
-    if (ignoredParticipantIds.has(id)) return false;
-    const rawName = domNames.get(id) ??
-      node.participant_name ?? node.participantName ?? node.displayName ??
-      node.userName ?? node.user_name ??
-      details?.displayName ?? person?.name ?? person?.displayName ?? person?.primaryDisplayString ??
-      protoNames.get(id);
-    const cleanedName = typeof rawName === 'string' && rawName.trim() && rawName.trim().length <= 200
-      ? rawName.trim() : null;
-    if (isIgnoredParticipantName(cleanedName)) {
-      ignoredParticipantIds.add(id);
-      domNames.delete(id);
-      protoNames.delete(id);
-      if (participants.delete(id)) {
-        totalParticipants = Math.max(0, totalParticipants - 1);
-      }
-      return false;
+  function isKnownAudioParticipant(devId: string): boolean {
+    for (const [rcv] of sources) {
+      if (lastResolvedBindings.get(rcv)?.signaled_participant_id === devId) return true;
     }
-    if (cleanedName && !domNames.has(id) && (protoNames.size < 256 || protoNames.has(id))) {
-      protoNames.set(id, cleanedName);
-    }
-    const teamsAudioCsis: number[] = [];
-    const teamsShareCsis: number[] = [];
-    const teamsShareVideoCsis: number[] = [];
-    if (node.endpoints && typeof node.endpoints === 'object') {
-      for (const ep of Object.values(node.endpoints as Record<string, unknown>).slice(0, 16)) {
-        if (!ep || typeof ep !== 'object') continue;
-        const epRec = ep as Record<string, unknown>;
-        for (const [modKey, mod] of Object.entries(epRec).slice(0, 12)) {
-          if (!mod || typeof mod !== 'object') continue;
-          const streams = (mod as Record<string, unknown>).mediaStreams;
-          if (!Array.isArray(streams)) continue;
-          const isShareModality = /share|sharing|vbss|screen/i.test(modKey);
-          for (const ms of streams.slice(0, 16)) {
-            if (!ms || typeof ms !== 'object') continue;
-            const msRec = ms as Record<string, unknown>;
-            const sid = typeof msRec.sourceId === 'string' && /^\d+$/.test(msRec.sourceId)
-              ? Number(msRec.sourceId) : msRec.sourceId;
-            if (!validCsi(sid)) continue;
-            const msType = typeof msRec.type === 'string' ? msRec.type.toLowerCase() : '';
-            const msContent = typeof msRec.content === 'string' ? msRec.content.toLowerCase() : '';
-            if (msType === 'applicationsharing-audio' || msType === 'sharing-audio' || (isShareModality && msType === 'audio')) {
-              teamsShareCsis.push(sid);
-            } else if (msType === 'audio') {
-              teamsAudioCsis.push(sid);
-            } else if (
-              msType === 'applicationsharing-video' ||
-              msType === 'sharing-video' ||
-              msType === 'vbss' ||
-              /share|screen|vbss/i.test(msType) ||
-              /screen|slide|share/i.test(msContent) ||
-              (isShareModality && msType === 'video')
-            ) {
-              teamsShareVideoCsis.push(sid);
-              cameraVideoCsis.delete(sid);
-            } else if (msType === 'video') {
-              if (cameraVideoCsis.size < 512) cameraVideoCsis.add(sid);
-            }
-          }
-        }
-      }
-    }
-    const webexAudioCsis: number[] = [];
-    const webexShareCsis: number[] = [];
-    const webexShareVideoCsis: number[] = [];
-    const webexDeviceFallbackCsis: number[] = [];
-    if (isWebexParticipant) {
-      if (node.state === 'LEFT' || node.state === 'REMOVED') {
-        webexParticipantOwnedCsis.delete(id);
-        webexParticipantDeviceCsis.delete(id);
-        for (const [ssrc, ownerId] of webexSlideVideoSsrcToParticipant) {
-          if (ownerId === id) webexSlideVideoSsrcToParticipant.delete(ssrc);
-        }
-        updateWebexActiveSpeakerBindings();
-      }
-      const status = node.status && typeof node.status === 'object'
-        ? (node.status as Record<string, unknown>) : undefined;
-      if (Array.isArray(status?.csis)) {
-        for (const c of status.csis) {
-          if (validCsi(c) && !webexSelfCsis.has(c)) webexDeviceFallbackCsis.push(c);
-        }
-      }
-      if (Array.isArray(node.devices)) {
-        for (const dev of node.devices.slice(0, 16)) {
-          if (!dev || typeof dev !== 'object') continue;
-          const devRec = dev as Record<string, unknown>;
-          if (Array.isArray(devRec.csis)) {
-            for (const c of devRec.csis) {
-              if (validCsi(c) && !webexSelfCsis.has(c)) webexDeviceFallbackCsis.push(c);
-            }
-          }
-          if (!Array.isArray(devRec.mediaSessions)) continue;
-          for (const ms of devRec.mediaSessions.slice(0, 16)) {
-            if (!ms || typeof ms !== 'object') continue;
-            const msRec = ms as Record<string, unknown>;
-            const csi = msRec.csi;
-            if (!validCsi(csi)) continue;
-            const mType = typeof msRec.mediaType === 'string' ? msRec.mediaType.toLowerCase() : '';
-            const mContent = typeof msRec.mediaContent === 'string' ? msRec.mediaContent.toLowerCase() : '';
-            if (mType === 'audio') {
-              if (mContent === 'slides') {
-                webexShareCsis.push(csi);
-              } else {
-                webexAudioCsis.push(csi);
-              }
-            } else if (mType === 'video') {
-              if (mContent === 'slides') {
-                webexShareVideoCsis.push(csi);
-                cameraVideoCsis.delete(csi);
-              } else if (cameraVideoCsis.size < 512) {
-                cameraVideoCsis.add(csi);
-              }
-            }
-          }
-        }
-      }
-      if (node.state !== 'LEFT' && node.state !== 'REMOVED') {
-        if (webexAudioCsis.length || webexShareCsis.length || webexShareVideoCsis.length) {
-          let owned = webexParticipantOwnedCsis.get(id);
-          if (!owned && webexParticipantOwnedCsis.size < 256) {
-            owned = new Set<number>();
-            webexParticipantOwnedCsis.set(id, owned);
-          }
-          if (owned) {
-            for (const c of webexAudioCsis) if (owned.size < 64) owned.add(c);
-            for (const c of webexShareCsis) if (owned.size < 64) owned.add(c);
-            for (const c of webexShareVideoCsis) if (owned.size < 64) owned.add(c);
-          }
-        }
-        if (webexDeviceFallbackCsis.length) {
-          let devSet = webexParticipantDeviceCsis.get(id);
-          if (!devSet && webexParticipantDeviceCsis.size < 256) {
-            devSet = new Set<number>();
-            webexParticipantDeviceCsis.set(id, devSet);
-          }
-          if (devSet) {
-            for (const c of webexDeviceFallbackCsis) if (devSet.size < 64) devSet.add(c);
-          }
-        }
-      }
-    }
-    const audioRaw = [
-      ...(Array.isArray(node.audio_csis) ? node.audio_csis : []),
-      ...(Array.isArray(node.audioCsis) ? node.audioCsis : []),
-      ...(Array.isArray(node.ssrcs) ? node.ssrcs : []),
-      ...(Array.isArray(node.csrcs) ? node.csrcs : []),
-      ...teamsAudioCsis,
-      ...webexAudioCsis,
-      ...(validCsi(node.csi) ? [node.csi] : []),
-      ...(validCsi(node.csrc) ? [node.csrc] : []),
-      ...(validCsi(node.ssrc) ? [node.ssrc] : []),
-      ...(validCsi(node.audioSsrc) ? [node.audioSsrc] : []),
-      ...(validCsi(node.audio_ssrc) ? [node.audio_ssrc] : []),
-    ].filter(validCsi);
-    const shareRaw = [
-      ...(Array.isArray(node.share_audio_csis) ? node.share_audio_csis : []),
-      ...(Array.isArray(node.shareAudioCsis) ? node.shareAudioCsis : []),
-      ...(Array.isArray(node.shareSsrcs) ? node.shareSsrcs : []),
-      ...(validCsi(node.shareSsrc) ? [node.shareSsrc] : []),
-      ...(validCsi(node.share_ssrc) ? [node.share_ssrc] : []),
-      ...teamsShareCsis,
-      ...webexShareCsis,
-    ].filter(validCsi);
-    const shareVideoRaw = [
-      ...(Array.isArray(node.share_video_csis) ? node.share_video_csis : []),
-      ...(Array.isArray(node.shareVideoCsis) ? node.shareVideoCsis : []),
-      ...teamsShareVideoCsis,
-      ...webexShareVideoCsis,
-    ].filter(validCsi);
-    const shareVideoTrackRaw = [
-      ...(Array.isArray(node.share_video_track_ids) ? node.share_video_track_ids : []),
-    ].filter((v): v is string => typeof v === 'string' && v.length > 0 && v.length <= 256);
-    const shareVideoStreamRaw = [
-      ...(Array.isArray(node.share_video_stream_ids) ? node.share_video_stream_ids : []),
-    ].filter((v): v is string => typeof v === 'string' && v.length > 0 && v.length <= 256);
-    const trackRaw = [
-      node.track_id, node.trackId, node.audioTrackId,
-      ...(Array.isArray(node.track_ids) ? node.track_ids : []),
-    ].filter((v): v is string => typeof v === 'string' && v.length > 0 && v.length <= 256);
-    const streamRaw = [
-      node.stream_id, node.streamId, node.msid,
-      ...(Array.isArray(node.stream_ids) ? node.stream_ids : []),
-    ].filter((v): v is string => typeof v === 'string' && v.length > 0 && v.length <= 256);
-    let entry = participants.get(id);
-    if (
-      !audioRaw.length &&
-      !shareRaw.length &&
-      !shareVideoRaw.length &&
-      !shareVideoTrackRaw.length &&
-      !shareVideoStreamRaw.length &&
-      !trackRaw.length &&
-      !streamRaw.length
-    ) {
-      if (entry && cleanedName && entry.participant_name !== cleanedName) {
-        entry.participant_name = cleanedName;
-        return true;
-      }
-      return false;
-    }
-    let changed = false;
-    if (!entry) {
-      totalParticipants++;
-      if (participants.size >= 256) return false;
-      entry = {participant_id: id, participant_name: null,
-        audio_csis: new Set(), share_audio_csis: new Set(),
-        share_video_csis: new Set(), share_video_track_ids: new Set(), share_video_stream_ids: new Set(),
-        track_ids: new Set(), stream_ids: new Set()};
-      participants.set(id, entry);
-      changed = true;
-    }
-    if (cleanedName && entry.participant_name !== cleanedName) {
-      entry.participant_name = cleanedName;
-      changed = true;
-    }
-    for (const csi of audioRaw) {
-      if (entry.audio_csis.size < 64 && !entry.audio_csis.has(csi)) {
-        entry.audio_csis.add(csi); changed = true;
-      }
-    }
-    for (const csi of shareRaw) {
-      if (entry.share_audio_csis.size < 64 && !entry.share_audio_csis.has(csi)) {
-        entry.share_audio_csis.add(csi); changed = true;
-      }
-    }
-    for (const csi of shareVideoRaw) {
-      if (entry.share_video_csis.size < 64 && !entry.share_video_csis.has(csi)) {
-        entry.share_video_csis.add(csi); changed = true;
-      }
-    }
-    for (const tid of shareVideoTrackRaw) {
-      if (entry.share_video_track_ids.size < 64 && !entry.share_video_track_ids.has(tid)) {
-        entry.share_video_track_ids.add(tid); changed = true;
-      }
-    }
-    for (const sid of shareVideoStreamRaw) {
-      if (entry.share_video_stream_ids.size < 64 && !entry.share_video_stream_ids.has(sid)) {
-        entry.share_video_stream_ids.add(sid); changed = true;
-      }
-    }
-    for (const tid of trackRaw) {
-      if (entry.track_ids.size < 64 && !entry.track_ids.has(tid)) {
-        entry.track_ids.add(tid); changed = true;
-      }
-    }
-    for (const sid of streamRaw) {
-      if (entry.stream_ids.size < 64 && !entry.stream_ids.has(sid)) {
-        entry.stream_ids.add(sid); changed = true;
-      }
-    }
-    return changed;
+    return false;
   }
+
+  const dataIngestCallbacks: DataIngestCallbacks = {
+    onBeforeScan: () => {
+      scanDomParticipants();
+    },
+    onOptOut: (senderId, senderName) => recordOptOutAuthor(senderId, senderName),
+    onPauseCommand: (paused, senderId, senderName) => applyPauseState(paused, senderId, senderName),
+    onParticipantsUpdated: () => {
+      chatState.syncOptOutCrossLinks(rosterLookup);
+      void inspectReceivers();
+    },
+    isKnownAudioParticipant,
+    getWebexLiveAudio: collectWebexLiveAudio,
+    nowPerf: () => performance.now(),
+  };
 
   function scanDomChatOptOut(): boolean {
     if (!document.body) return false;
@@ -990,17 +366,13 @@ function install(config: MeetCaptureConfig) {
         senderNode?.textContent ??
         ''
       ).trim() || null;
-      if (resolveChatSender(explicitSenderId, explicitSenderName).rejected) {
+      if (chatState.resolveSender(explicitSenderId, explicitSenderName, rosterLookup).rejected) {
         lastKnownSenderName = null;
         lastKnownSenderId = null;
         continue;
       }
-      if (explicitSenderName) {
-        lastKnownSenderName = explicitSenderName;
-      }
-      if (explicitSenderId) {
-        lastKnownSenderId = explicitSenderId;
-      }
+      if (explicitSenderName) lastKnownSenderName = explicitSenderName;
+      if (explicitSenderId) lastKnownSenderId = explicitSenderId;
       const msgNode = el.querySelector(
         '[data-message-text], [data-tid="chat-pane-message"], .chat-message__text-content, .new-chat-message__text-box, [class*="message-text"], [class*="messageText"]'
       );
@@ -1026,11 +398,7 @@ function install(config: MeetCaptureConfig) {
         msgEl.textContent ??
         ''
       ).trim();
-      if (
-        !msgText ||
-        (!isChatOptOutMessage(msgText) &&
-          !parseChatPauseCommand(msgText))
-      ) {
+      if (!msgText || (!isChatOptOutMessage(msgText) && !parseChatPauseCommand(msgText))) {
         continue;
       }
       let senderName: string | null = null;
@@ -1050,7 +418,7 @@ function install(config: MeetCaptureConfig) {
         }
         cur = cur.parentElement;
       }
-      if (senderName && isIgnoredParticipantName(senderName)) continue;
+      if (senderName && chatState.isIgnoredName(senderName)) continue;
       handleDomChatEntry(msgEl, msgText, msgText, null, senderName);
     }
     for (const toastEl of Array.from(document.querySelectorAll('[data-key^="notification-"]')).slice(0, 32)) {
@@ -1062,7 +430,7 @@ function install(config: MeetCaptureConfig) {
         ) {
           const senderName = (pair.children[0].textContent ?? '').trim();
           const msgText = (pair.children[1].textContent ?? '').trim();
-          if (!senderName || !msgText || isIgnoredParticipantName(senderName)) continue;
+          if (!senderName || !msgText || chatState.isIgnoredName(senderName)) continue;
           handleDomChatEntry(pair, msgText, msgText, null, senderName);
         }
       }
@@ -1106,7 +474,7 @@ function install(config: MeetCaptureConfig) {
             `${el.getAttribute('aria-label') ?? ''} ${(el.textContent ?? '').slice(0, 240)}`,
           ));
       const isScreencastTile =
-        (rawId !== '' && meetScreencastParent.has(rawId)) ||
+        (rawId !== '' && registry.meetScreencastParent.has(rawId)) ||
         hasMeetPresentationMarker ||
         el.getAttribute('data-is-screencast') === 'true' ||
         el.hasAttribute('data-screencast') ||
@@ -1147,43 +515,38 @@ function install(config: MeetCaptureConfig) {
         /\((?:Me|Ich)\)/i.test(zoomRowLabel) ||
         hasVirtualSelfVideo;
       const rawDomName = extractDomParticipantName(el);
-      if (isSelfTile || (!isRequestedViewportOnly && isIgnoredParticipantName(rawDomName))) {
-        if (rawId) {
-          ignoredParticipantIds.add(rawId);
-          domNames.delete(rawId);
-          if (participants.delete(rawId)) {
-            totalParticipants = Math.max(0, totalParticipants - 1);
-            updated = true;
-          }
+      if (isSelfTile || (!isRequestedViewportOnly && registry.isIgnoredName(rawDomName))) {
+        if (rawId && registry.markIgnoredParticipant(rawId)) {
+          updated = true;
         }
         continue;
       }
-      if (rawId && ignoredParticipantIds.has(rawId)) continue;
-      const protoNameForId = rawId ? (protoNames.get(rawId) ?? null) : null;
+      if (rawId && registry.ignoredParticipantIds.has(rawId)) continue;
+      const protoNameForId = rawId ? (registry.protoNames.get(rawId) ?? null) : null;
       const claimedByOtherParticipant = Boolean(
         rawDomName &&
         rawId &&
-        ([...protoNames.entries()].some(
+        ([...registry.protoNames.entries()].some(
           ([otherId, otherName]) =>
             otherId !== rawId && otherName.trim().toLowerCase() === rawDomName.trim().toLowerCase(),
         ) ||
           (isRequestedViewportOnly &&
-            [...domNames.entries()].some(
+            [...registry.domNames.entries()].some(
               ([otherId, otherName]) =>
                 otherId !== rawId && otherName.trim().toLowerCase() === rawDomName.trim().toLowerCase(),
             ))),
       );
       let name: string | null = rawDomName;
       if (isRequestedViewportOnly) {
-        if (isIgnoredParticipantName(rawDomName)) {
+        if (registry.isIgnoredName(rawDomName)) {
           name = null;
         } else if (
           protoNameForId ||
-          domNames.has(rawId) ||
-          participants.get(rawId)?.participant_name ||
+          registry.domNames.has(rawId) ||
+          registry.participants.get(rawId)?.participant_name ||
           claimedByOtherParticipant
         ) {
-          name = protoNameForId ?? domNames.get(rawId) ?? participants.get(rawId)?.participant_name ?? null;
+          name = protoNameForId ?? registry.domNames.get(rawId) ?? registry.participants.get(rawId)?.participant_name ?? null;
         }
       } else if (
         config.provider === 'google_meet' &&
@@ -1196,13 +559,13 @@ function install(config: MeetCaptureConfig) {
       }
       if (rawId && rawId.length <= 200 && name) {
         seenLiveDom.add(rawId);
-        if (domNames.size < 256 || domNames.has(rawId)) domNames.set(rawId, name);
-        const existing = participants.get(rawId);
+        if (registry.domNames.size < 256 || registry.domNames.has(rawId)) registry.domNames.set(rawId, name);
+        const existing = registry.participants.get(rawId);
         if (existing && existing.participant_name !== name) {
           existing.participant_name = name;
           updated = true;
         }
-      } else if (rawId && (isRequestedViewportOnly || domNames.has(rawId) || protoNames.has(rawId))) {
+      } else if (rawId && (isRequestedViewportOnly || registry.domNames.has(rawId) || registry.protoNames.has(rawId))) {
         seenLiveDom.add(rawId);
       } else if (!rawId && name) {
         seenLiveDom.add(`name:${name}`);
@@ -1244,23 +607,23 @@ function install(config: MeetCaptureConfig) {
             if (isScreencastTile) {
               if (src.id) {
                 shareVideoStreamIds.push(src.id);
-                if (meetSlideVideoStreamIds.size < 256) meetSlideVideoStreamIds.add(src.id);
-                cameraVideoStreamIds.delete(src.id);
+                if (registry.meetSlideVideoStreamIds.size < 256) registry.meetSlideVideoStreamIds.add(src.id);
+                registry.cameraVideoStreamIds.delete(src.id);
               }
               for (const vt of src.getVideoTracks()) {
                 if (vt.id) {
                   shareVideoTrackIds.push(vt.id);
-                  if (meetSlideVideoTrackIds.size < 256) meetSlideVideoTrackIds.add(vt.id);
-                  cameraVideoTrackIds.delete(vt.id);
+                  if (registry.meetSlideVideoTrackIds.size < 256) registry.meetSlideVideoTrackIds.add(vt.id);
+                  registry.cameraVideoTrackIds.delete(vt.id);
                 }
               }
             } else {
-              if (src.id && !meetSlideVideoStreamIds.has(src.id) && cameraVideoStreamIds.size < 512) {
-                cameraVideoStreamIds.add(src.id);
+              if (src.id && !registry.meetSlideVideoStreamIds.has(src.id) && registry.cameraVideoStreamIds.size < 512) {
+                registry.cameraVideoStreamIds.add(src.id);
               }
               for (const vt of src.getVideoTracks()) {
-                if (vt.id && !meetSlideVideoTrackIds.has(vt.id) && cameraVideoTrackIds.size < 512) {
-                  cameraVideoTrackIds.add(vt.id);
+                if (vt.id && !registry.meetSlideVideoTrackIds.has(vt.id) && registry.cameraVideoTrackIds.size < 512) {
+                  registry.cameraVideoTrackIds.add(vt.id);
                 }
               }
             }
@@ -1269,7 +632,7 @@ function install(config: MeetCaptureConfig) {
             if (src.id) streamIds.push(src.id);
             for (const t of src.getTracks()) if (t.id) trackIds.push(t.id);
           }
-          for (const group of sdpCnames.values()) {
+          for (const group of registry.sdpCnames.values()) {
             const sharesStream = src.id && group.stream_ids.has(src.id);
             const sharesTrack = src.getTracks().some((t) => group.track_ids.has(t.id));
             if (sharesStream || sharesTrack) {
@@ -1282,33 +645,33 @@ function install(config: MeetCaptureConfig) {
           }
         }
       }
-      if (rawId && sdpCnames.has(rawId)) {
-        const group = sdpCnames.get(rawId)!;
+      if (rawId && registry.sdpCnames.has(rawId)) {
+        const group = registry.sdpCnames.get(rawId)!;
         csis.push(...group.audio_ssrcs);
         streamIds.push(...group.stream_ids);
         trackIds.push(...group.track_ids);
       }
-      const mappedParentId = rawId && isScreencastTile ? (meetScreencastParent.get(rawId) ?? rawId) : rawId;
+      const mappedParentId = rawId && isScreencastTile ? (registry.meetScreencastParent.get(rawId) ?? rawId) : rawId;
       if (isScreencastTile && rawId) {
-        const existingScreenEntry = participants.get(rawId);
+        const existingScreenEntry = registry.participants.get(rawId);
         if (existingScreenEntry) {
           for (const c of existingScreenEntry.audio_csis) {
-            if (meetSlideVideoSsrcs.size < 256) meetSlideVideoSsrcs.add(c);
-            cameraVideoCsis.delete(c);
+            if (registry.meetSlideVideoSsrcs.size < 256) registry.meetSlideVideoSsrcs.add(c);
+            registry.cameraVideoCsis.delete(c);
             csis.push(c);
           }
           if (mappedParentId !== rawId) {
-            participants.delete(rawId);
-            totalParticipants = Math.max(0, totalParticipants - 1);
+            registry.participants.delete(rawId);
+            registry.totalParticipants = Math.max(0, registry.totalParticipants - 1);
           }
         }
       }
       let resolvedTeamsRosterId = '';
       if (!mappedParentId && name && config.provider === 'teams') {
         const targetLower = name.trim().toLowerCase();
-        const rosterMatches = [...participants.values()].filter(
+        const rosterMatches = [...registry.participants.values()].filter(
           (p) =>
-            !ignoredParticipantIds.has(p.participant_id) &&
+            !registry.ignoredParticipantIds.has(p.participant_id) &&
             !p.participant_id.startsWith('dom:') &&
             Boolean(p.participant_name) &&
             p.participant_name!.trim().toLowerCase() === targetLower,
@@ -1328,9 +691,9 @@ function install(config: MeetCaptureConfig) {
       if (effectiveId && (csis.length || streamIds.length || trackIds.length || shareVideoStreamIds.length || shareVideoTrackIds.length)) {
         const effectiveParticipantName =
           isScreencastTile && mappedParentId !== rawId
-            ? (domNames.get(effectiveId) ?? protoNames.get(effectiveId) ?? participants.get(effectiveId)?.participant_name ?? name ?? null)
-            : (name ?? domNames.get(effectiveId) ?? protoNames.get(effectiveId) ?? null);
-        if (ingestParticipantRecord({
+            ? (registry.domNames.get(effectiveId) ?? registry.protoNames.get(effectiveId) ?? registry.participants.get(effectiveId)?.participant_name ?? name ?? null)
+            : (name ?? registry.domNames.get(effectiveId) ?? registry.protoNames.get(effectiveId) ?? null);
+        if (registry.ingestParticipantRecord({
           participant_id: effectiveId,
           participant_name: effectiveParticipantName,
           ...(isScreencastTile ? {share_video_csis: csis} : {audio_csis: csis}),
@@ -1338,672 +701,28 @@ function install(config: MeetCaptureConfig) {
           track_ids: trackIds,
           share_video_stream_ids: shareVideoStreamIds,
           share_video_track_ids: shareVideoTrackIds,
-        })) updated = true;
+        }, dataIngestCallbacks)) updated = true;
       }
     }
     liveDomCount = seenLiveDom.size;
     if (liveDomCount > 0) everSawDomParticipants = true;
     if (scanDomChatOptOut()) updated = true;
-    if (syncOptOutCrossLinks()) updated = true;
+    if (chatState.syncOptOutCrossLinks(rosterLookup)) updated = true;
     return updated;
   }
-
-  let sdpHasApplication = false;
 
   function onRemoteDescription(sdp: string) {
-    const parsed = parseRemoteSdp(sdp);
-    if (!parsed) return;
-    sdpStats.descriptions++;
-    sdpStats.audio_sections += parsed.audioSections;
-    sdpStats.video_sections += parsed.videoSections;
-    if (parsed.hasApplication) sdpHasApplication = true;
-    for (const ssrc of parsed.ssrcs) {
-      if (sdpStats.ssrcs.size < 256) sdpStats.ssrcs.add(ssrc);
-    }
-    for (const cname of parsed.cnames) {
-      if (sdpStats.cnames.size < 256) sdpStats.cnames.add(cname);
-    }
-    for (const msid of parsed.msids) {
-      if (sdpStats.msids.size < 256) sdpStats.msids.add(msid);
-    }
-    for (const mid of parsed.slideVideoMids) {
-      if (meetSlideVideoMids.size < 128) meetSlideVideoMids.add(mid);
-    }
-    for (const streamId of parsed.slideVideoStreamIds) {
-      if (meetSlideVideoStreamIds.size < 256) meetSlideVideoStreamIds.add(streamId);
-      cameraVideoStreamIds.delete(streamId);
-    }
-    for (const trackId of parsed.slideVideoTrackIds) {
-      if (meetSlideVideoTrackIds.size < 256) meetSlideVideoTrackIds.add(trackId);
-      cameraVideoTrackIds.delete(trackId);
-    }
-    for (const ssrc of parsed.slideVideoSsrcs) {
-      if (meetSlideVideoSsrcs.size < 256) meetSlideVideoSsrcs.add(ssrc);
-      cameraVideoCsis.delete(ssrc);
-    }
-    for (const [cname, entry] of parsed.cnameEntries) {
-      let group = sdpCnames.get(cname);
-      if (!group && sdpCnames.size < 256) {
-        group = {audio_ssrcs: new Set(), video_ssrcs: new Set(), stream_ids: new Set(), track_ids: new Set()};
-        sdpCnames.set(cname, group);
-      }
-      if (!group) continue;
-      for (const s of entry.audioSsrcs) if (group.audio_ssrcs.size < 64) group.audio_ssrcs.add(s);
-      for (const s of entry.videoSsrcs) if (group.video_ssrcs.size < 64) group.video_ssrcs.add(s);
-      for (const id of entry.streamIds) if (group.stream_ids.size < 64) group.stream_ids.add(id);
-      for (const id of entry.trackIds) if (group.track_ids.size < 64) group.track_ids.add(id);
-    }
-    for (const [ssrc, msid] of parsed.ssrcMsid) {
-      if (meetSlideVideoSsrcs.has(ssrc)) {
-        if (meetSlideVideoStreamIds.size < 256) meetSlideVideoStreamIds.add(msid.streamId);
-        cameraVideoStreamIds.delete(msid.streamId);
-        if (msid.trackId) {
-          if (meetSlideVideoTrackIds.size < 256) meetSlideVideoTrackIds.add(msid.trackId);
-          cameraVideoTrackIds.delete(msid.trackId);
-        }
-        continue;
-      }
-      const cname = parsed.ssrcCname.get(ssrc);
-      const group = cname ? sdpCnames.get(cname) : undefined;
-      if (group) {
-        if (group.stream_ids.size < 64) group.stream_ids.add(msid.streamId);
-        if (msid.trackId && group.track_ids.size < 64) group.track_ids.add(msid.trackId);
-      }
-    }
-    let updated = scanDomParticipants();
-    for (const [cname, group] of sdpCnames) {
-      if (!group.audio_ssrcs.size && !group.video_ssrcs.size && !group.stream_ids.size && !group.track_ids.size) continue;
-      const matchedId = (domNames.has(cname) || protoNames.has(cname) || participants.has(cname))
-        ? cname
-        : [...group.stream_ids].find((sid) => domNames.has(sid) || protoNames.has(sid) || participants.has(sid)) ??
-          [...participants.values()].find((p) => [...group.audio_ssrcs].some((s) => p.audio_csis.has(s)))?.participant_id;
-      if (matchedId) {
-        const slideSsrcs = [...group.video_ssrcs].filter((s) => meetSlideVideoSsrcs.has(s));
-        const slideStreamIds: string[] = [];
-        const slideTrackIds: string[] = [];
-        for (const s of slideSsrcs) {
-          const m = parsed.ssrcMsid.get(s);
-          if (m) {
-            slideStreamIds.push(m.streamId);
-            if (m.trackId) slideTrackIds.push(m.trackId);
-          }
-        }
-        if (ingestParticipantRecord({
-          participant_id: matchedId,
-          participant_name: domNames.get(matchedId) ?? protoNames.get(matchedId) ?? null,
-          audio_csis: [...group.audio_ssrcs],
-          stream_ids: [...group.stream_ids],
-          track_ids: [...group.track_ids],
-          share_video_csis: slideSsrcs,
-          share_video_stream_ids: slideStreamIds,
-          share_video_track_ids: slideTrackIds,
-        })) updated = true;
-      }
-    }
-    if (config.provider === 'zoom' && syncZoomSdpBindings()) updated = true;
-    if (updated) void inspectReceivers();
-  }
-
-  const channelStats = new Map<string, {
-    ready_state: string; text_frames: number; binary_frames: number;
-    json_frames: number; json_keys: Set<string>;
-    wire_formats: Set<string>; protobuf_fields: Set<string>;
-  }>();
-
-  function getChannelStat(label: string, readyState = 'open') {
-    const clean = (label || 'default').slice(0, 128);
-    let stat = channelStats.get(clean);
-    if (!stat && channelStats.size < 32) {
-      stat = {ready_state: readyState, text_frames: 0, binary_frames: 0,
-        json_frames: 0, json_keys: new Set(), wire_formats: new Set(), protobuf_fields: new Set()};
-      channelStats.set(clean, stat);
-    }
-    if (stat) stat.ready_state = readyState;
-    return stat;
-  }
-
-  function parseJsonText(text: string, stat: ReturnType<typeof getChannelStat>): boolean {
-    const trimmed = unwrapJsonPayloadText(text);
-    if (!trimmed) return false;
-    let parsed: unknown;
-    try { parsed = JSON.parse(trimmed); } catch { return false; }
-    if (stat) {
-      stat.json_frames++;
-      if (stat.wire_formats.size < 16) stat.wire_formats.add('json');
-    }
-    scanDomParticipants();
-    const queue: unknown[] = [parsed];
-    let updated = false, visited = 0;
-    while (queue.length && visited < 2048) {
-      const current = queue.shift();
-      visited++;
-      if (Array.isArray(current)) {
-        for (const item of current.slice(0, 256)) queue.push(item);
-      } else if (current && typeof current === 'object') {
-        const record = current as Record<string, unknown>;
-        if (stat && stat.json_keys.size < 32) {
-          for (const k of Object.keys(record)) {
-            if (/^[a-zA-Z0-9_.-]{1,64}$/.test(k) && stat.json_keys.size < 32) {
-              stat.json_keys.add(k);
-            }
-          }
-        }
-        if (config.provider === 'webex') {
-          if (record.self && typeof record.self === 'object' && !Array.isArray(record.self)) {
-            ingestWebexSelf(record.self as Record<string, unknown>);
-          }
-          if (record.msgType === 'multistream' && record.payload && typeof record.payload === 'object') {
-            const outer = record.payload as Record<string, unknown>;
-            if (outer.mediaFamily === 'AUDIO' && (outer.mediaContent === 'MAIN' || outer.mediaContent === 'SLIDES') &&
-                outer.payload && typeof outer.payload === 'object') {
-              const inner = outer.payload as Record<string, unknown>;
-              const innerPayload = inner.payload && typeof inner.payload === 'object'
-                ? (inner.payload as Record<string, unknown>) : undefined;
-              if (inner.msgType === 'mediaRequest' && Array.isArray(innerPayload?.requests)) {
-                for (const req of innerPayload.requests) {
-                  if (!req || typeof req !== 'object') continue;
-                  const pInfo = (req as Record<string, unknown>).policySpecificInfo;
-                  const selfCsi = pInfo && typeof pInfo === 'object'
-                    ? (pInfo as Record<string, unknown>).csi : undefined;
-                  if (validCsi(selfCsi)) webexSelfCsis.add(selfCsi);
-                }
-              } else if (inner.msgType === 'mediaRequestStatus' && Array.isArray(innerPayload?.streamStates)) {
-                for (const st of innerPayload.streamStates) {
-                  if (!st || typeof st !== 'object') continue;
-                  const stRec = st as Record<string, unknown>;
-                  const idObj = stRec.id && typeof stRec.id === 'object'
-                    ? (stRec.id as Record<string, unknown>) : undefined;
-                  const slotSsrc = idObj?.ssrc;
-                  const stCsi = stRec.csi;
-                  if (validCsi(slotSsrc) && validCsi(stCsi)) {
-                    if (webexSlotSsrcToCsi.size < 128) webexSlotSsrcToCsi.set(slotSsrc, stCsi);
-                    const pid = findWebexParticipantByCsi(stCsi);
-                    if (pid && pid !== webexSelfParticipantId) {
-                      webexSsrcToParticipant.set(slotSsrc, pid);
-                      updated = true;
-                    }
-                  }
-                }
-                if (updateWebexActiveSpeakerBindings()) updated = true;
-              } else if (inner.msgType === 'activeSpeakerNotification' && Array.isArray(innerPayload?.csis)) {
-                const csis = innerPayload.csis.filter((c): c is number => validCsi(c) && !webexSelfCsis.has(c));
-                if (csis.length > 0) {
-                  webexCurrentActiveSpeakerCsis = csis;
-                  webexLastActiveSpeakerAt = performance.now();
-                  if (updateWebexActiveSpeakerBindings()) updated = true;
-                  else updated = true;
-                }
-              }
-            } else if (outer.mediaFamily === 'VIDEO' && outer.payload && typeof outer.payload === 'object') {
-              const inner = outer.payload as Record<string, unknown>;
-              const innerPayload = inner.payload && typeof inner.payload === 'object'
-                ? (inner.payload as Record<string, unknown>) : undefined;
-              const isSlides = String(outer.mediaContent ?? '').toUpperCase() === 'SLIDES';
-              if (inner.msgType === 'mediaRequest' && Array.isArray(innerPayload?.requests)) {
-                for (const req of innerPayload.requests) {
-                  if (!req || typeof req !== 'object') continue;
-                  const pInfo = (req as Record<string, unknown>).policySpecificInfo;
-                  const selfCsi = pInfo && typeof pInfo === 'object'
-                    ? (pInfo as Record<string, unknown>).csi : undefined;
-                  if (validCsi(selfCsi)) webexSelfCsis.add(selfCsi);
-                }
-              } else if (inner.msgType === 'mediaRequestStatus' && Array.isArray(innerPayload?.streamStates)) {
-                for (const st of innerPayload.streamStates) {
-                  if (!st || typeof st !== 'object') continue;
-                  const stRec = st as Record<string, unknown>;
-                  const idObj = stRec.id && typeof stRec.id === 'object'
-                    ? (stRec.id as Record<string, unknown>) : undefined;
-                  const slotSsrc = idObj?.ssrc;
-                  const stCsi = stRec.csi;
-                  if (!validCsi(slotSsrc)) continue;
-                  if (isSlides) {
-                    const pid = validCsi(stCsi) ? findWebexParticipantByCsi(stCsi) : null;
-                    if (pid && pid !== webexSelfParticipantId) {
-                      webexSlideVideoSsrcToParticipant.set(slotSsrc, pid);
-                      cameraVideoCsis.delete(slotSsrc);
-                      for (const [entryId, entry] of participants) {
-                        if (entryId === pid) {
-                          if (entry.share_video_csis.size < 64) entry.share_video_csis.add(slotSsrc);
-                        } else {
-                          entry.share_video_csis.delete(slotSsrc);
-                        }
-                      }
-                      updated = true;
-                    } else {
-                      webexSlideVideoSsrcToParticipant.delete(slotSsrc);
-                    }
-                  } else {
-                    if (cameraVideoCsis.size < 512) cameraVideoCsis.add(slotSsrc);
-                    webexSlideVideoSsrcToParticipant.delete(slotSsrc);
-                    for (const entry of participants.values()) entry.share_video_csis.delete(slotSsrc);
-                  }
-                }
-              }
-            }
-          }
-        }
-        if (config.provider === 'zoom' && typeof record.evt === 'number') {
-          const zoomBody = record.body && typeof record.body === 'object' && !Array.isArray(record.body)
-            ? (record.body as Record<string, unknown>)
-            : undefined;
-          if (record.evt === 4098 && zoomBody) {
-            const rawSelf = zoomBody.userID ?? zoomBody.userId;
-            if ((typeof rawSelf === 'number' && Number.isFinite(rawSelf)) || (typeof rawSelf === 'string' && rawSelf.trim())) {
-              const selfId = String(rawSelf).trim();
-              zoomSelfUserId = selfId;
-              ignoredParticipantIds.add(selfId);
-              domNames.delete(selfId);
-              protoNames.delete(selfId);
-              if (participants.delete(selfId)) {
-                totalParticipants = Math.max(0, totalParticipants - 1);
-                updated = true;
-              }
-              for (const [ssrc, pid] of zoomAudioSsrcToParticipant) {
-                if (pid === selfId) zoomAudioSsrcToParticipant.delete(ssrc);
-              }
-              if (zoomActiveSharePresenterId === selfId) zoomActiveSharePresenterId = null;
-            }
-          } else if (record.evt === 7937 && zoomBody) {
-            const handleZoomUser = (item: unknown) => {
-              if (!item || typeof item !== 'object' || Array.isArray(item)) return;
-              const u = item as Record<string, unknown>;
-              const rawUid = u.id ?? u.userId ?? u.userID;
-              if (
-                !(typeof rawUid === 'number' && Number.isFinite(rawUid)) &&
-                !(typeof rawUid === 'string' && rawUid.trim())
-              ) {
-                return;
-              }
-              const pid = String(rawUid).trim();
-              if (!pid || pid === zoomSelfUserId || ignoredParticipantIds.has(pid)) return;
-              const decodedName =
-                decodeZoomDisplayName(u.dn2) ??
-                (typeof u.dn === 'string' && u.dn.trim() && u.dn.trim().length <= 200 ? u.dn.trim() : null) ??
-                (typeof u.userName === 'string' && u.userName.trim() && u.userName.trim().length <= 200 ? u.userName.trim() : null) ??
-                (typeof u.displayName === 'string' && u.displayName.trim() && u.displayName.trim().length <= 200 ? u.displayName.trim() : null);
-              if (decodedName && isIgnoredParticipantName(decodedName)) {
-                ignoredParticipantIds.add(pid);
-                domNames.delete(pid);
-                protoNames.delete(pid);
-                if (participants.delete(pid)) {
-                  totalParticipants = Math.max(0, totalParticipants - 1);
-                  updated = true;
-                }
-                for (const [ssrc, ownerId] of zoomAudioSsrcToParticipant) {
-                  if (ownerId === pid) zoomAudioSsrcToParticipant.delete(ssrc);
-                }
-                return;
-              }
-              if (decodedName && (protoNames.size < 256 || protoNames.has(pid))) {
-                protoNames.set(pid, decodedName);
-              }
-              const audioSsrc = u.audioSsrc;
-              if (validCsi(audioSsrc) && (zoomAudioSsrcToParticipant.size < 512 || zoomAudioSsrcToParticipant.has(audioSsrc))) {
-                zoomAudioSsrcToParticipant.set(audioSsrc, pid);
-              }
-              if (ingestParticipantRecord({
-                participant_id: pid,
-                participant_name: decodedName ?? protoNames.get(pid) ?? domNames.get(pid) ?? null,
-                ...(validCsi(audioSsrc) ? {audio_csis: [audioSsrc]} : {}),
-              })) {
-                updated = true;
-              }
-            };
-            if (Array.isArray(zoomBody.add)) {
-              for (const item of zoomBody.add.slice(0, 256)) handleZoomUser(item);
-            }
-            if (Array.isArray(zoomBody.update)) {
-              for (const item of zoomBody.update.slice(0, 256)) handleZoomUser(item);
-            }
-            if (Array.isArray(zoomBody.remove)) {
-              for (const item of zoomBody.remove.slice(0, 256)) {
-                const rawUid = item && typeof item === 'object' ? (item as Record<string, unknown>).id : item;
-                if (
-                  (typeof rawUid === 'number' && Number.isFinite(rawUid)) ||
-                  (typeof rawUid === 'string' && rawUid.trim())
-                ) {
-                  const pid = String(rawUid).trim();
-                  for (const [ssrc, ownerId] of zoomAudioSsrcToParticipant) {
-                    if (ownerId === pid) zoomAudioSsrcToParticipant.delete(ssrc);
-                  }
-                  if (zoomActiveSharePresenterId === pid) zoomActiveSharePresenterId = null;
-                }
-              }
-            }
-            if (syncZoomSdpBindings()) updated = true;
-          } else if (record.evt === 20225 && zoomBody) {
-            zoomSawShareEvent = true;
-            const activeStatus = zoomBody.bStatus === 1 || zoomBody.bStatus === true;
-            const rawActive = zoomBody.activeNodeID ?? zoomBody.activeNodeId;
-            const activeId =
-              (typeof rawActive === 'number' && Number.isFinite(rawActive) && rawActive > 0)
-                ? String(rawActive)
-                : (typeof rawActive === 'string' && rawActive.trim() && rawActive.trim() !== '0' ? rawActive.trim() : null);
-            if (activeStatus && activeId && activeId !== zoomSelfUserId && !ignoredParticipantIds.has(activeId)) {
-              zoomActiveSharePresenterId = activeId;
-            } else if (zoomBody.bStatus === 0 || zoomBody.bStatus === false || !activeId) {
-              zoomActiveSharePresenterId = null;
-            }
-          }
-        }
-        if (ingestParticipantRecord(record)) {
-          syncOptOutCrossLinks();
-          updated = true;
-        }
-        const explicitChatText = record.chatMessage ?? record.chat_text ?? record.messageText;
-        const chatBodyCandidate = explicitChatText ?? record.text ??
-          record.content ?? record.msg ??
-          (typeof record.body === 'string' && !record.body.startsWith('{') && !record.body.startsWith('[') && !record.body.startsWith('H4sI') ? record.body : undefined);
-        if (typeof chatBodyCandidate === 'string') {
-          const isOptOut = isChatOptOutMessage(chatBodyCandidate, explicitChatText !== undefined);
-          const pauseCmd = parseChatPauseCommand(chatBodyCandidate);
-          if (isOptOut || pauseCmd) {
-            const fromObj = record.from && typeof record.from === 'object' ? (record.from as Record<string, unknown>) : undefined;
-            const senderObj = record.sender && typeof record.sender === 'object' ? (record.sender as Record<string, unknown>) : undefined;
-            const userObj = (fromObj?.user && typeof fromObj.user === 'object' ? (fromObj.user as Record<string, unknown>) : undefined) ??
-              (senderObj?.user && typeof senderObj.user === 'object' ? (senderObj.user as Record<string, unknown>) : undefined);
-            const sId = [
-              record.senderId, record.sender_id, record.participantId, record.participant_id,
-              record.authorId, record.author_id, record.userId, record.user_id, record.fromId,
-              fromObj?.id, senderObj?.id, userObj?.id,
-            ].find((v) => (typeof v === 'string' && v.trim()) || (typeof v === 'number' && Number.isFinite(v)));
-            const sName = [
-              record.senderName, record.sender_name, record.displayName, record.display_name,
-              record.authorName, record.author_name, record.userName, record.user_name, record.imDisplayName,
-              fromObj?.name, fromObj?.displayName, senderObj?.name, senderObj?.displayName, userObj?.displayName,
-            ].find((v): v is string => typeof v === 'string' && Boolean(v.trim()));
-            const resolvedId = sId !== undefined ? String(sId) : null;
-            const resolvedName = sName ?? null;
-            if (isOptOut && recordOptOutAuthor(resolvedId, resolvedName)) {
-              updated = true;
-            }
-            if (pauseCmd && applyPauseState(pauseCmd === 'pause', resolvedId, resolvedName)) {
-              updated = true;
-            }
-          }
-        }
-        const nestedJsonKeys = config.provider === 'zoom'
-          ? (['message', 'body', 'data'] as const)
-          : (['message', 'body'] as const);
-        for (const b64Key of nestedJsonKeys) {
-          const b64Val = record[b64Key];
-          if (typeof b64Val === 'string' && b64Val.startsWith('H4sI') && b64Val.length <= 262144) {
-            try {
-              const bin = atob(b64Val);
-              const gz = new Uint8Array(bin.length);
-              for (let i = 0; i < bin.length; i++) gz[i] = bin.charCodeAt(i);
-              if (stat && stat.wire_formats.size < 16) stat.wire_formats.add('gzip');
-              void decompressPayload(gz, 'gzip').then((out) => { if (out) processPayloadBytes(out, stat); });
-            } catch { /* ignore invalid base64 */ }
-          } else if (typeof b64Val === 'string' && (b64Val.startsWith('{') || b64Val.startsWith('['))) {
-            if (parseJsonText(b64Val, stat)) updated = true;
-          }
-        }
-        for (const key of ['participants', 'participant', 'locus', 'sources', 'roster', 'members', 'endpoints', 'data', 'payload', 'mediaNegotiation', 'result', 'entitys', 'entities']) {
-          const child = record[key];
-          if (child && typeof child === 'object') {
-            queue.push(child);
-            if (!Array.isArray(child) && (key === 'participants' || key === 'members' || key === 'sources')) {
-              for (const [mapKey, item] of Object.entries(child as Record<string, unknown>).slice(0, 256)) {
-                if (item && typeof item === 'object' && !Array.isArray(item)) {
-                  const itemRec = item as Record<string, unknown>;
-                  queue.push(itemRec.participant_id ? itemRec : {participant_id: mapKey, ...itemRec});
-                }
-              }
-            }
-          }
-        }
-      }
-    }
-    if (updated && config.provider === 'webex') updateWebexActiveSpeakerBindings();
-    return updated;
-  }
-
-  function isKnownAudioParticipant(devId: string): boolean {
-    for (const [rcv] of sources) {
-      if (lastResolvedBindings.get(rcv)?.signaled_participant_id === devId) return true;
-    }
-    return false;
-  }
-
-  function registerMeetScreencastDevice(screencastDev: string, presenterDev: string): boolean {
-    if (
-      !screencastDev ||
-      !presenterDev ||
-      screencastDev === presenterDev ||
-      ignoredParticipantIds.has(screencastDev) ||
-      ignoredParticipantIds.has(presenterDev) ||
-      isKnownAudioParticipant(screencastDev)
-    ) {
-      return false;
-    }
-    let changed = false;
-    if (meetScreencastParent.size < 128 && meetScreencastParent.get(screencastDev) !== presenterDev) {
-      meetScreencastParent.set(screencastDev, presenterDev);
-      changed = true;
-    }
-    const existing = participants.get(screencastDev);
-    if (existing) {
-      const movedCsis = [...existing.audio_csis, ...existing.share_video_csis];
-      for (const c of movedCsis) {
-        if (meetSlideVideoSsrcs.size < 256) meetSlideVideoSsrcs.add(c);
-        cameraVideoCsis.delete(c);
-      }
-      if (movedCsis.length > 0) {
-        if (
-          ingestParticipantRecord({
-            participant_id: presenterDev,
-            participant_name:
-              participants.get(presenterDev)?.participant_name ??
-              domNames.get(presenterDev) ??
-              protoNames.get(presenterDev) ??
-              existing.participant_name ??
-              null,
-            share_video_csis: movedCsis,
-          })
-        ) {
-          changed = true;
-        }
-      }
-      participants.delete(screencastDev);
-      totalParticipants = Math.max(0, totalParticipants - 1);
-      changed = true;
-    }
-    return changed;
-  }
-
-  function parseProtobufPayload(
-    bytes: Uint8Array,
-    stat: ReturnType<typeof getChannelStat>,
-    depth = 0,
-  ): {updated: boolean; deviceIds: string[]; csis: number[]} {
-    if (depth > 8 || bytes.byteLength < 2 || bytes.byteLength > 262144) {
-      return {updated: false, deviceIds: [], csis: []};
-    }
-    const scan = scanProtobufFields(bytes, depth, (decoded) => parseJsonText(decoded, stat));
-    let updated = scan.jsonMatched;
-    const {strings, ints} = scan;
-    if (depth === 0 && stat && scan.fields.length > 0) {
-      if (stat.wire_formats.size < 16) stat.wire_formats.add('protobuf');
-      for (const sig of scan.fields) {
-        if (stat.protobuf_fields.size < 32) stat.protobuf_fields.add(sig);
-      }
-    }
-    const childDeviceIds: string[] = [];
-    const childCsis: number[] = [];
-    for (const slice of scan.submessages) {
-      const sub = parseProtobufPayload(slice, stat, depth + 1);
-      if (sub.updated) updated = true;
-      for (const d of sub.deviceIds) {
-        if (childDeviceIds.length < 16 && !childDeviceIds.includes(d)) childDeviceIds.push(d);
-      }
-      for (const c of sub.csis) {
-        if (childCsis.length < 32 && !childCsis.includes(c)) childCsis.push(c);
-      }
-    }
-    const isDeviceId = (s: string) =>
-      domNames.has(s) || protoNames.has(s) || participants.has(s) || /^(?:spaces\/[^/\s]+\/)?devices\/[^/\s]+$/.test(s);
-    const matchedIds = [...new Set(strings.filter(isDeviceId))];
-    if (strings.length > 0) {
-      scanDomParticipants();
-      if (config.provider === 'google_meet') {
-        if (matchedIds.length === 2) {
-          const [firstDev, secondDev] = matchedIds;
-          const [screencastDev, presenterDev] = isKnownAudioParticipant(firstDev) && !isKnownAudioParticipant(secondDev)
-            ? [secondDev, firstDev]
-            : [firstDev, secondDev];
-          if (registerMeetScreencastDevice(screencastDev, presenterDev)) updated = true;
-        } else if (matchedIds.length === 1) {
-          const selfDev = matchedIds[0];
-          const otherChildDevs = childDeviceIds.filter((d) => d !== selfDev);
-          if (otherChildDevs.length === 1 && !isKnownAudioParticipant(selfDev)) {
-            const presenterDev = otherChildDevs[0];
-            if (registerMeetScreencastDevice(selfDev, presenterDev)) updated = true;
-            const allDevCsis = [...new Set([...ints, ...childCsis])];
-            if (allDevCsis.length > 0) {
-              for (const c of allDevCsis) {
-                if (meetSlideVideoSsrcs.size < 256) meetSlideVideoSsrcs.add(c);
-                cameraVideoCsis.delete(c);
-              }
-              if (
-                ingestParticipantRecord({
-                  participant_id: presenterDev,
-                  participant_name: domNames.get(presenterDev) ?? protoNames.get(presenterDev) ?? null,
-                  share_video_csis: allDevCsis,
-                })
-              ) {
-                updated = true;
-              }
-            }
-          }
-        }
-      }
-      const matchedId = matchedIds.length === 1 ? matchedIds[0] : null;
-      const isNameCandidate = (s: string, excludeA?: string | null, excludeB?: string | null) =>
-        isProtobufNameCandidate(s, isDeviceId, excludeA, excludeB);
-      const optOutStr = strings.find((s) => isChatOptOutMessage(s, false));
-      const pauseStr = strings.find((s) => parseChatPauseCommand(s) !== null);
-      const chatCommandStr = optOutStr ?? pauseStr;
-      if (chatCommandStr && matchedIds.length <= 1) {
-        const senderNameCandidate = (matchedId
-          ? (domNames.get(matchedId) ?? protoNames.get(matchedId) ?? participants.get(matchedId)?.participant_name)
-          : null) ??
-          strings.find((s) => isNameCandidate(s, chatCommandStr, matchedId)) ?? null;
-        if (optOutStr && recordOptOutAuthor(matchedId, senderNameCandidate)) {
-          updated = true;
-        }
-        if (pauseStr) {
-          const cmd = parseChatPauseCommand(pauseStr);
-          if (cmd && applyPauseState(cmd === 'pause', matchedId, senderNameCandidate)) {
-            updated = true;
-          }
-        }
-      }
-      if (matchedId && !ignoredParticipantIds.has(matchedId)) {
-        const screencastPresenter = meetScreencastParent.get(matchedId);
-        if (screencastPresenter) {
-          if (ints.length > 0) {
-            for (const c of ints) {
-              if (meetSlideVideoSsrcs.size < 256) meetSlideVideoSsrcs.add(c);
-              cameraVideoCsis.delete(c);
-            }
-            if (
-              ingestParticipantRecord({
-                participant_id: screencastPresenter,
-                participant_name: domNames.get(screencastPresenter) ?? protoNames.get(screencastPresenter) ?? null,
-                share_video_csis: ints,
-              })
-            ) {
-              updated = true;
-            }
-          }
-        } else {
-          const protoName = strings.find((s) => isNameCandidate(s, matchedId, chatCommandStr)) ?? null;
-          if (protoName && isIgnoredParticipantName(protoName)) {
-            if (!domNames.has(matchedId) && !protoNames.has(matchedId)) {
-              ignoredParticipantIds.add(matchedId);
-              participants.delete(matchedId);
-            }
-          } else {
-            if (protoName && !domNames.has(matchedId) && !protoNames.has(matchedId)) {
-              if (protoNames.size < 256) protoNames.set(matchedId, protoName);
-              const existing = participants.get(matchedId);
-              if (existing && !existing.participant_name) {
-                existing.participant_name = protoName;
-                updated = true;
-              }
-            }
-            if (ints.length > 0) {
-              const candidateName = domNames.get(matchedId) ?? protoNames.get(matchedId) ?? null;
-              if (ingestParticipantRecord({
-                participant_id: matchedId,
-                participant_name: candidateName,
-                audio_csis: ints,
-              })) updated = true;
-            }
-          }
-        }
-      }
-    }
-    const allSeenDevices = [...new Set([...matchedIds, ...childDeviceIds])].slice(0, 16);
-    const allSeenCsis = [...new Set([...ints, ...childCsis])].slice(0, 32);
-    return {updated, deviceIds: allSeenDevices, csis: allSeenCsis};
-  }
-
-  function processPayloadBytes(bytes: Uint8Array, stat: ReturnType<typeof getChannelStat>) {
-    if (bytes.byteLength > 262144) return;
-    const text = new TextDecoder().decode(bytes);
-    if (parseJsonText(text, stat)) {
-      void inspectReceivers();
-      return;
-    }
-    if (parseProtobufPayload(bytes, stat, 0).updated) {
+    if (registry.ingestRemoteDescription(sdp, scanDomParticipants)) {
       void inspectReceivers();
     }
   }
 
   function onDataMessage(input: unknown) {
-    let raw = input;
-    let label = 'default';
-    let readyState = 'open';
-    if (input && typeof input === 'object' && !(input instanceof ArrayBuffer) &&
-        !ArrayBuffer.isView(input) && '__meetChannel' in (input as Record<string, unknown>)) {
-      const env = input as {__meetChannel: string; readyState?: string; data: unknown};
-      label = env.__meetChannel || 'default';
-      readyState = env.readyState || 'open';
-      raw = env.data;
+    if (registry.ingestDataMessage(input, dataIngestCallbacks)) {
+      void inspectReceivers();
     }
-    const stat = getChannelStat(label, readyState);
-    if (typeof raw === 'string') {
-      if (stat) {
-        stat.text_frames++;
-        if (stat.wire_formats.size < 16) stat.wire_formats.add('utf8');
-      }
-      if (parseJsonText(raw, stat)) void inspectReceivers();
-      return;
-    }
-    let bytes: Uint8Array | null = null;
-    if (raw instanceof ArrayBuffer) {
-      if (stat) stat.binary_frames++;
-      if (raw.byteLength <= 262144) bytes = new Uint8Array(raw);
-    } else if (ArrayBuffer.isView(raw)) {
-      if (stat) stat.binary_frames++;
-      if (raw.byteLength <= 262144) bytes = new Uint8Array(raw.buffer, raw.byteOffset, raw.byteLength);
-    }
-    if (!bytes || !bytes.byteLength) return;
-    if (bytes.byteLength >= 2 && bytes[0] === 0x1f && bytes[1] === 0x8b) {
-      if (stat && stat.wire_formats.size < 16) stat.wire_formats.add('gzip');
-      void decompressPayload(bytes, 'gzip').then((out) => { if (out) processPayloadBytes(out, stat); });
-      return;
-    }
-    if (bytes.byteLength >= 2 && bytes[0] === 0x78 &&
-        (bytes[1] === 0x01 || bytes[1] === 0x5e || bytes[1] === 0x9c || bytes[1] === 0xda)) {
-      if (stat && stat.wire_formats.size < 16) stat.wire_formats.add('zlib');
-      void decompressPayload(bytes, 'deflate').then((out) => { if (out) processPayloadBytes(out, stat); });
-      return;
-    }
-    processPayloadBytes(bytes, stat);
   }
+
   const observations = new Map<RTCRtpReceiver, EncodedObservation>();
   let observer: Worker | undefined;
   let observerState: 'unsupported' | 'failed' | 'ready' = 'unsupported';
@@ -2022,8 +741,8 @@ function install(config: MeetCaptureConfig) {
     }
     if (observations.size >= 64) { state.reason = 'audio_source_limit'; return; }
     const isRealSfuConnection =
-      sdpHasApplication ||
-      channelStats.has('collections') ||
+      registry.sdpHasApplication ||
+      registry.channelStats.has('collections') ||
       (pc.getConfiguration?.().iceServers?.length ?? 0) > 0 ||
       [...(window.meetCaptureReceivers.dataChannels ?? [])].some((dc) => dc.label === 'collections') ||
       /\bm=application\b/.test(pc.remoteDescription?.sdp ?? '') ||
@@ -2092,6 +811,7 @@ function install(config: MeetCaptureConfig) {
     .then(() => { window.meetCaptureReceivers.observe = observe; state.capture_ready = true; })
     .catch(() => { state.reason = 'capture_modules_failed'; })
     .finally(() => { for (const url of modules) URL.revokeObjectURL(url); });
+
   const keepaliveAudios = new Map<RTCRtpReceiver, {el: HTMLAudioElement; track: MediaStreamTrack}>();
   const receiverStats = new Map<RTCRtpReceiver, InboundAudioStats>();
   let peerStats: MediaState['peer_connections'] = [];
@@ -2181,6 +901,7 @@ function install(config: MeetCaptureConfig) {
       stats_age_ms: statsAt === undefined ? null : Math.round(performance.now() - statsAt),
     };
   }
+
   let nextSource = 0;
   let pendingBytes = 0, pendingMessages = 0;
   let bridge: Promise<void> = Promise.resolve();
@@ -2188,6 +909,7 @@ function install(config: MeetCaptureConfig) {
   let inspecting: Promise<void> | undefined;
   let inspectAgain = false;
   let stopping: Promise<boolean> | undefined;
+  let lastUnboundInspectAt = -Infinity;
 
   function send(message: MeetBridgeMessage, bytes: number) {
     if (bridgeFailed) return;
@@ -2215,7 +937,7 @@ function install(config: MeetCaptureConfig) {
     chunk: (metadata: Chunk, pcm: Uint8Array) => {
       // Five-second blocks, not one RPC per AudioWorklet render quantum.
       const optedOut = isParticipantOptedOut(metadata.participant_id ?? metadata.speaker_id, metadata.participant_name);
-      const silenceChunk = optedOut || capturePaused;
+      const silenceChunk = optedOut || chatState.paused;
       const effectivePcm = silenceChunk ? new Uint8Array(pcm.length) : pcm;
       let raw = '';
       for (let offset = 0; offset < effectivePcm.length; offset += 8192) {
@@ -2266,7 +988,7 @@ function install(config: MeetCaptureConfig) {
           void inspectReceivers();
         }
       }
-      if (capturePaused) {
+      if (chatState.paused) {
         return;
       }
       if (isParticipantOptedOut(participant_id ?? speaker_id, participant_name)) {
@@ -2279,146 +1001,22 @@ function install(config: MeetCaptureConfig) {
     },
     error: (reason) => { state.reason = reason; }};
 
-  let lastUnboundInspectAt = -Infinity;
-
-  const lastResolvedBindings = new WeakMap<RTCRtpReceiver, {
-    csi: number | null; signaled_participant_id: string | null;
-    participant_name: string | null; source_kind: 'speaker' | 'share_audio'; bound: boolean;
-  }>();
-
-  function resolveReceiver(receiver: RTCRtpReceiver): {
-    csi: number | null; signaled_participant_id: string | null;
-    participant_name: string | null; source_kind: 'speaker' | 'share_audio'; bound: boolean;
-  } {
-    if (!participants.size) {
-      return {csi: null, signaled_participant_id: null, participant_name: null, source_kind: 'speaker', bound: false};
+  function resolveReceiver(receiver: RTCRtpReceiver): ResolvedAudioBinding {
+    const {binding, clearPrevious} = registry.resolveAudioReceiver({
+      trackId: receiver.track.id,
+      streamIds: receiverStreams?.get(receiver) ?? [],
+      rawCsrcs: receiver.getContributingSources(),
+      rawSsrcs: receiver.getSynchronizationSources(),
+      lastFrame: observations.get(receiver)?.evidence.last_frame ?? null,
+      hookedMeta: encodedFrameMeta?.get(receiver) ?? null,
+      previous: lastResolvedBindings.get(receiver) ?? null,
+    });
+    if (clearPrevious) {
+      lastResolvedBindings.delete(receiver);
+    } else if (binding.bound && binding.signaled_participant_id) {
+      lastResolvedBindings.set(receiver, binding);
     }
-    const previous = lastResolvedBindings.get(receiver);
-    const lastFrame = observations.get(receiver)?.evidence.last_frame;
-    const hookedMeta = encodedFrameMeta?.get(receiver);
-    const rawCsrcs = receiver.getContributingSources();
-    const csrcInfo = classifyRecentRtpSources(rawCsrcs);
-    const activeRecentCsrcs = csrcInfo.onlySilent ? [] : csrcInfo.sources.filter(validCsi);
-    const csrcs = [...new Set(
-      activeRecentCsrcs.length > 0
-        ? activeRecentCsrcs
-        : csrcInfo.onlySilent
-          ? []
-          : (Array.isArray(lastFrame?.contributing_sources)
-              ? (lastFrame.contributing_sources as number[])
-              : (hookedMeta?.csrcs ?? [])
-            ).filter(validCsi),
-    )];
-    const ssrcInfo = classifyRecentRtpSources(receiver.getSynchronizationSources());
-    const allowSilentSsrc = rawCsrcs.length === 0 && !previous;
-    const activeRecentSsrcs =
-      ssrcInfo.onlySilent && !allowSilentSsrc ? [] : ssrcInfo.sources.filter(validCsi);
-    const ssrcs = [...new Set(
-      activeRecentSsrcs.length > 0
-        ? activeRecentSsrcs
-        : ssrcInfo.onlySilent && !allowSilentSsrc
-          ? []
-          : (validCsi(lastFrame?.synchronization_source)
-              ? [lastFrame.synchronization_source]
-              : validCsi(hookedMeta?.ssrc) ? [hookedMeta.ssrc] : []
-            ).filter(validCsi),
-    )];
-
-    const matchByCsi = (candidates: number[]) => {
-      const hits: {id: string; name: string | null; kind: 'speaker' | 'share_audio'; csi: number}[] = [];
-      for (const csi of candidates) {
-        for (const p of participants.values()) {
-          if (p.audio_csis.has(csi)) hits.push({id: p.participant_id, name: p.participant_name, kind: 'speaker', csi});
-          if (p.share_audio_csis.has(csi)) hits.push({id: p.participant_id, name: p.participant_name, kind: 'share_audio', csi});
-        }
-      }
-      if (!hits.length) return null;
-      const first = hits[0];
-      if (hits.every((h) => h.id === first.id && h.kind === first.kind)) return first;
-      return 'ambiguous' as const;
-    };
-
-    const remember = (res: {
-      csi: number | null; signaled_participant_id: string | null;
-      participant_name: string | null; source_kind: 'speaker' | 'share_audio'; bound: boolean;
-    }) => {
-      if (res.bound && res.signaled_participant_id) {
-        lastResolvedBindings.set(receiver, res);
-      }
-      return res;
-    };
-
-    if (csrcs.length > 0) {
-      const csrcMatch = matchByCsi(csrcs);
-      if (csrcMatch === 'ambiguous') {
-        lastResolvedBindings.delete(receiver);
-        return {csi: null, signaled_participant_id: null, participant_name: null, source_kind: 'speaker', bound: false};
-      }
-      if (csrcMatch) {
-        return remember({csi: csrcMatch.csi, signaled_participant_id: csrcMatch.id,
-          participant_name: csrcMatch.name, source_kind: csrcMatch.kind, bound: true});
-      }
-      if (csrcs.length > 1) {
-        lastResolvedBindings.delete(receiver);
-        return {csi: null, signaled_participant_id: null, participant_name: null, source_kind: 'speaker', bound: false};
-      }
-    }
-    if (ssrcs.length > 0) {
-      const ssrcMatch = matchByCsi(ssrcs);
-      if (ssrcMatch === 'ambiguous') {
-        lastResolvedBindings.delete(receiver);
-        return {csi: null, signaled_participant_id: null, participant_name: null, source_kind: 'speaker', bound: false};
-      }
-      if (ssrcMatch) {
-        return remember({csi: ssrcMatch.csi, signaled_participant_id: ssrcMatch.id,
-          participant_name: ssrcMatch.name, source_kind: ssrcMatch.kind, bound: true});
-      }
-    }
-    const streamIds = receiverStreams?.get(receiver) ?? [];
-    const trackMatches = [...participants.values()].filter((p) =>
-      p.track_ids.has(receiver.track.id) || streamIds.some((sid) => p.stream_ids.has(sid)));
-    if (trackMatches.length === 1) {
-      const p = trackMatches[0];
-      const firstCsi = [...p.audio_csis][0] ?? null;
-      return remember({csi: firstCsi, signaled_participant_id: p.participant_id,
-        participant_name: p.participant_name, source_kind: 'speaker', bound: true});
-    }
-    if (config.provider === 'zoom' && streamIds.length > 0) {
-      const zoomMatches = new Map<string, {pid: string; name: string | null; csi: number}>();
-      for (const sid of streamIds) {
-        const zSsrc = extractZoomAudioSsrcFromStreamId(sid);
-        if (zSsrc === null) continue;
-        const pid = zoomAudioSsrcToParticipant.get(zSsrc);
-        if (!pid || pid === zoomSelfUserId || ignoredParticipantIds.has(pid)) continue;
-        const name = participants.get(pid)?.participant_name ?? protoNames.get(pid) ?? domNames.get(pid) ?? null;
-        zoomMatches.set(pid, {pid, name, csi: zSsrc});
-      }
-      if (zoomMatches.size === 1) {
-        const hit = [...zoomMatches.values()][0];
-        ingestParticipantRecord({
-          participant_id: hit.pid,
-          participant_name: hit.name,
-          audio_csis: [hit.csi, ...ssrcs],
-          stream_ids: streamIds,
-          track_ids: [receiver.track.id],
-        });
-        return remember({
-          csi: hit.csi,
-          signaled_participant_id: hit.pid,
-          participant_name: participants.get(hit.pid)?.participant_name ?? hit.name,
-          source_kind: 'speaker',
-          bound: true,
-        });
-      }
-    }
-    if (previous && csrcs.length === 0 && previous.signaled_participant_id) {
-      const latestParticipant = participants.get(previous.signaled_participant_id);
-      return {
-        ...previous,
-        participant_name: latestParticipant?.participant_name ?? previous.participant_name,
-      };
-    }
-    return {csi: null, signaled_participant_id: null, participant_name: null, source_kind: 'speaker', bound: false};
+    return binding;
   }
 
   async function inspectReceivers() {
@@ -2498,7 +1096,7 @@ function install(config: MeetCaptureConfig) {
             } catch { /* ignore headless audio element errors */ }
           }
         }
-        const hasSignaledOrDomParticipants = participants.size > 0 || liveDomCount > 0;
+        const hasSignaledOrDomParticipants = registry.participants.size > 0 || liveDomCount > 0;
         const silentCaptureWithParticipants =
           hasSignaledOrDomParticipants &&
           state.active_audio_samples === 0 &&
@@ -2634,7 +1232,7 @@ function install(config: MeetCaptureConfig) {
     if ((track as MediaStreamTrack & {__meetVirtualVideo?: boolean}).__meetVirtualVideo) {
       return true;
     }
-    if (track.label.startsWith('meet Live-Protokoll')) {
+    if (track.label.includes('meet Live-Protokoll')) {
       return true;
     }
     for (const pc of connections) {
@@ -2659,61 +1257,19 @@ function install(config: MeetCaptureConfig) {
       const pname = explicit.getAttribute('data-presenter-name')?.trim() || null;
       if (pid || pname) return {presenterId: pid, presenterName: pname};
     }
-    if (zoomActiveSharePresenterId && !ignoredParticipantIds.has(zoomActiveSharePresenterId)) {
+    if (registry.zoomActiveSharePresenterId && !registry.ignoredParticipantIds.has(registry.zoomActiveSharePresenterId)) {
       const signaledName =
-        participants.get(zoomActiveSharePresenterId)?.participant_name ??
-        protoNames.get(zoomActiveSharePresenterId) ??
-        domNames.get(zoomActiveSharePresenterId) ??
+        registry.participants.get(registry.zoomActiveSharePresenterId)?.participant_name ??
+        registry.protoNames.get(registry.zoomActiveSharePresenterId) ??
+        registry.domNames.get(registry.zoomActiveSharePresenterId) ??
         null;
-      return {presenterId: zoomActiveSharePresenterId, presenterName: signaledName};
+      return {presenterId: registry.zoomActiveSharePresenterId, presenterName: signaledName};
     }
     return extractZoomShareBannerPresenter(document) ?? {presenterId: null, presenterName: null};
   }
 
-  function resolveZoomRosterByPresenter(
-    presenterId: string | null,
-    presenterName: string | null,
-  ): {participant_id: string; participant_name: string | null} | null {
-    const roster = new Map<string, string | null>();
-    for (const p of participants.values()) {
-      if (ignoredParticipantIds.has(p.participant_id)) continue;
-      roster.set(
-        p.participant_id,
-        p.participant_name ?? domNames.get(p.participant_id) ?? protoNames.get(p.participant_id) ?? null,
-      );
-    }
-    for (const [pid, name] of domNames) {
-      if (!ignoredParticipantIds.has(pid) && !isIgnoredParticipantName(name) && !roster.has(pid)) {
-        roster.set(pid, name);
-      }
-    }
-    for (const [pid, name] of protoNames) {
-      if (!ignoredParticipantIds.has(pid) && !isIgnoredParticipantName(name) && !roster.has(pid)) {
-        roster.set(pid, name);
-      }
-    }
-    if (presenterId && roster.has(presenterId)) {
-      return {participant_id: presenterId, participant_name: roster.get(presenterId) ?? presenterName};
-    }
-    if (!presenterName) return null;
-    const target = presenterName.trim().toLowerCase();
-    if (!target || isIgnoredParticipantName(presenterName)) return null;
-    const matches: {participant_id: string; participant_name: string | null}[] = [];
-    for (const [pid, name] of roster) {
-      if (name && name.trim().toLowerCase() === target) {
-        matches.push({participant_id: pid, participant_name: name});
-      }
-    }
-    return matches.length === 1 ? matches[0] : null;
-  }
-
-  function resolveWebRtcShareReceiver():
-    | {kind: 'admitted'; receiver: RTCRtpReceiver; participant_id: string; participant_name: string | null}
-    | {kind: 'opted_out'}
-    | {kind: 'unverified'}
-    | {kind: 'none'} {
-    const provider = config.provider ?? 'google_meet';
-    const candidates: {receiver: RTCRtpReceiver; pc: RTCPeerConnection; mid: string | null}[] = [];
+  function resolveWebRtcShareReceiver(): ShareResolution<RTCRtpReceiver> {
+    const candidates: ShareVideoCandidate<RTCRtpReceiver>[] = [];
     for (const pc of connections) {
       if (pc.connectionState === 'closed') continue;
       const midByReceiver = new Map<RTCRtpReceiver, string | null>();
@@ -2737,149 +1293,34 @@ function install(config: MeetCaptureConfig) {
           receiver.track.readyState === 'live' &&
           !isOutboundOrSelfVideoTrack(receiver.track, pc)
         ) {
-          candidates.push({receiver, pc, mid: midByReceiver.get(receiver) ?? null});
+          const hookedMeta = encodedFrameMeta?.get(receiver);
+          candidates.push({
+            receiver,
+            mid: midByReceiver.get(receiver) ?? null,
+            trackId: receiver.track.id,
+            streamIds: receiverStreams?.get(receiver) ?? [],
+            csrcs: [
+              ...new Set([
+                ...recentRtpSources(receiver.getContributingSources()).filter(validCsi),
+                ...(hookedMeta?.csrcs ?? []).filter(validCsi),
+              ]),
+            ],
+            ssrcs: [
+              ...new Set([
+                ...recentRtpSources(receiver.getSynchronizationSources()).filter(validCsi),
+                ...(validCsi(hookedMeta?.ssrc) ? [hookedMeta.ssrc] : []),
+              ]),
+            ],
+          });
         }
       }
     }
-    if (!candidates.length) return {kind: 'none'};
-
-    let sawOptedOut = false;
-    for (const {receiver, mid} of candidates) {
-      const trackId = receiver.track.id;
-      const streamIds = receiverStreams?.get(receiver) ?? [];
-
-      const hookedMeta = encodedFrameMeta?.get(receiver);
-      const csrcs = [
-        ...new Set([
-          ...recentRtpSources(receiver.getContributingSources()).filter(validCsi),
-          ...(hookedMeta?.csrcs ?? []).filter(validCsi),
-        ]),
-      ];
-      const ssrcs = [
-        ...new Set([
-          ...recentRtpSources(receiver.getSynchronizationSources()).filter(validCsi),
-          ...(validCsi(hookedMeta?.ssrc) ? [hookedMeta.ssrc] : []),
-        ]),
-      ];
-      const allCsis = [...new Set([...csrcs, ...ssrcs])];
-      if (allCsis.some((c) => cameraVideoCsis.has(c) || webexSelfCsis.has(c))) continue;
-
-      const hasPositiveShareCsi = allCsis.some((c) => {
-        if (provider === 'google_meet' && meetSlideVideoSsrcs.has(c)) return true;
-        if (provider === 'webex' && webexSlideVideoSsrcToParticipant.has(c)) return true;
-        for (const p of participants.values()) {
-          if (p.share_video_csis.has(c)) return true;
-        }
-        return false;
-      });
-      if (!hasPositiveShareCsi) {
-        if (cameraVideoTrackIds.has(trackId)) continue;
-        if (streamIds.some((sid) => cameraVideoStreamIds.has(sid))) continue;
-      }
-
-      let matchedOwners: {participant_id: string; participant_name: string | null}[] = [];
-      if (provider === 'teams') {
-        const owners = new Map<string, string | null>();
-        for (const p of participants.values()) {
-          if (ignoredParticipantIds.has(p.participant_id)) continue;
-          if (
-            allCsis.some((c) => p.share_video_csis.has(c)) ||
-            p.share_video_track_ids.has(trackId) ||
-            streamIds.some((sid) => p.share_video_stream_ids.has(sid))
-          ) {
-            owners.set(p.participant_id, p.participant_name);
-          }
-        }
-        matchedOwners = [...owners.entries()].map(([participant_id, participant_name]) => ({
-          participant_id,
-          participant_name,
-        }));
-      } else if (provider === 'webex') {
-        const owners = new Map<string, string | null>();
-        for (const c of allCsis) {
-          const mappedPid = webexSlideVideoSsrcToParticipant.get(c);
-          if (mappedPid && mappedPid !== webexSelfParticipantId && !ignoredParticipantIds.has(mappedPid)) {
-            const entry = participants.get(mappedPid);
-            owners.set(mappedPid, entry?.participant_name ?? domNames.get(mappedPid) ?? protoNames.get(mappedPid) ?? null);
-          }
-          for (const p of participants.values()) {
-            if (p.participant_id === webexSelfParticipantId || ignoredParticipantIds.has(p.participant_id)) continue;
-            if (p.share_video_csis.has(c)) {
-              owners.set(p.participant_id, p.participant_name);
-            }
-          }
-        }
-        matchedOwners = [...owners.entries()].map(([participant_id, participant_name]) => ({
-          participant_id,
-          participant_name,
-        }));
-      } else if (provider === 'google_meet') {
-        const isPositivelySlides =
-          (mid !== null && meetSlideVideoMids.has(mid)) ||
-          meetSlideVideoTrackIds.has(trackId) ||
-          streamIds.some((sid) => meetSlideVideoStreamIds.has(sid)) ||
-          allCsis.some((c) => meetSlideVideoSsrcs.has(c));
-        if (!isPositivelySlides) continue;
-
-        const owners = new Map<string, string | null>();
-        for (const p of participants.values()) {
-          if (ignoredParticipantIds.has(p.participant_id)) continue;
-          if (
-            allCsis.some((c) => p.share_video_csis.has(c)) ||
-            p.share_video_track_ids.has(trackId) ||
-            streamIds.some((sid) => p.share_video_stream_ids.has(sid))
-          ) {
-            owners.set(p.participant_id, p.participant_name);
-          }
-        }
-        if (owners.size === 0 && allCsis.length > 0) {
-          for (const [cname, group] of sdpCnames) {
-            if (!allCsis.some((c) => group.video_ssrcs.has(c))) continue;
-            for (const p of participants.values()) {
-              if (ignoredParticipantIds.has(p.participant_id)) continue;
-              if (
-                p.participant_id === cname ||
-                [...group.audio_ssrcs].some((a) => p.audio_csis.has(a)) ||
-                [...group.stream_ids].some((s) => p.stream_ids.has(s))
-              ) {
-                owners.set(p.participant_id, p.participant_name);
-              }
-            }
-          }
-        }
-        matchedOwners = [...owners.entries()].map(([participant_id, participant_name]) => ({
-          participant_id,
-          participant_name,
-        }));
-      }
-
-      if (matchedOwners.length === 1) {
-        const owner = matchedOwners[0];
-        const resolvedName =
-          owner.participant_name ??
-          domNames.get(owner.participant_id) ??
-          protoNames.get(owner.participant_id) ??
-          null;
-        if (isParticipantOptedOut(owner.participant_id, resolvedName)) {
-          sawOptedOut = true;
-          continue;
-        }
-        return {
-          kind: 'admitted',
-          receiver,
-          participant_id: owner.participant_id,
-          participant_name: resolvedName,
-        };
-      }
-    }
-
-    if (sawOptedOut) return {kind: 'opted_out'};
-    return {kind: 'unverified'};
+    return registry.resolveShareCandidate(candidates, (pid, pname) => isParticipantOptedOut(pid, pname));
   }
 
   const sampler = new ScreenShareKeyframeSampler(
     (metadata, base64Png, byteLength) => {
-      if (capturePaused) return;
+      if (chatState.paused) return;
       send(
         {
           attempt_id: config.attempt_id,
@@ -2903,7 +1344,7 @@ function install(config: MeetCaptureConfig) {
       await initialized;
       if (stopping || state.reason || sampler.isHalted) return;
       scanDomParticipants();
-      if (capturePaused) {
+      if (chatState.paused) {
         teardownProbeVideo();
         state.keyframes.active_share = false;
         await sampler.tick(null);
@@ -2938,7 +1379,7 @@ function install(config: MeetCaptureConfig) {
         };
 
         let shareSurface: {element: HTMLVideoElement | HTMLCanvasElement; width: number; height: number; sourceSuffix: string} | null = null;
-        if (!zoomSawShareEvent || zoomActiveSharePresenterId !== null) {
+        if (!registry.zoomSawShareEvent || registry.zoomActiveSharePresenterId !== null) {
           const shareContainers = Array.from(
             document.querySelectorAll(
               '.sharing-layout, .sharing-layout-container, [class*="sharee-container"], video-player-container[class*="sharee"]',
@@ -3010,7 +1451,7 @@ function install(config: MeetCaptureConfig) {
           return;
         }
         const {presenterId, presenterName} = extractZoomSharePresenterName();
-        const owner = resolveZoomRosterByPresenter(presenterId, presenterName);
+        const owner = registry.resolveZoomRosterByPresenter(presenterId, presenterName);
         if (!owner) {
           state.keyframes.active_share = false;
           state.keyframes.dropped_unverified += 1;
@@ -3123,10 +1564,11 @@ function install(config: MeetCaptureConfig) {
   window.meetCaptureReceivers.onRemoteDescription = onRemoteDescription;
   for (const queued of window.meetCaptureReceivers.dataMessages?.splice(0) ?? []) onDataMessage(queued);
   window.meetCaptureReceivers.onDataMessage = onDataMessage;
+
   function sampleOptedOutSpeechWindow() {
     const nowPerf = performance.now();
     let optedOutVoiced = false;
-    if (!capturePaused && optedOutParticipants.size > 0) {
+    if (!chatState.paused && chatState.optedOutCount > 0) {
       for (const receiver of sources.keys()) {
         if (receiver.track?.kind !== 'audio' || receiver.track.readyState !== 'live' || receiver.track.muted) {
           continue;
@@ -3153,24 +1595,7 @@ function install(config: MeetCaptureConfig) {
         if (optedOutVoiced) break;
       }
     }
-    const lastWin = optedOutWindows[optedOutWindows.length - 1];
-    if (optedOutVoiced) {
-      const nowIso = capture.nowUtc();
-      lastOptOutSpeechPerf = nowPerf;
-      lastOptOutSpeechIso = nowIso;
-      if (!lastWin) {
-        optedOutWindows.push({started_at: nowIso, ended_at: null});
-      } else if (lastWin.ended_at !== null) {
-        const gapMs = Date.parse(nowIso) - Date.parse(lastWin.ended_at);
-        if (Number.isFinite(gapMs) && gapMs >= 0 && gapMs <= 2500) {
-          lastWin.ended_at = null;
-        } else if (optedOutWindows.length < 128) {
-          optedOutWindows.push({started_at: nowIso, ended_at: null});
-        }
-      }
-    } else if (lastWin && lastWin.ended_at === null && nowPerf - lastOptOutSpeechPerf >= 2000) {
-      lastWin.ended_at = lastOptOutSpeechIso ?? capture.nowUtc();
-    }
+    chatState.sampleOptedOutSpeech(optedOutVoiced, nowPerf, capture.nowUtc());
   }
 
   const interval = setInterval(() => {
@@ -3217,61 +1642,22 @@ function install(config: MeetCaptureConfig) {
       state.keyframes.active_share = false;
     },
     syncOptedOut: (items: string[]): boolean => {
-      if (!Array.isArray(items) || items.length === 0) return false;
-      let added = false;
-      for (const raw of items) {
-        if (typeof raw !== 'string') continue;
-        const clean = raw.trim().slice(0, 200);
-        if (clean && !optedOutParticipants.has(clean) && optedOutParticipants.size < 256) {
-          optedOutParticipants.add(clean);
-          added = true;
-        }
-      }
-      if (syncOptOutCrossLinks()) added = true;
-      if (purgeOptedOutChatArtifacts()) added = true;
+      const added = chatState.syncOptedOut(items, rosterLookup);
       if (added) syncVideoTileFromChat();
       return added;
     },
     inspect: () => {
       scanDomParticipants();
       for (const dc of window.meetCaptureReceivers.dataChannels ?? []) {
-        getChannelStat(dc.label || 'default', dc.readyState || 'open');
+        registry.getChannelStat(dc.label || 'default', dc.readyState || 'open');
       }
       state.receiver_sources = [...sources].slice(0, 64).map(([receiver, source]) => evidence(receiver, source.id));
-      state.participant_sources = {
-        available: participants.size > 0,
-        total: totalParticipants,
-        truncated: totalParticipants > 256,
-        ...(everSawDomParticipants || domNames.size > 0 ? {dom_participants: liveDomCount} : {}),
-        ...(optedOutParticipants.size > 0 ? {opted_out: [...optedOutParticipants].slice(0, 64)} : {}),
-        ...(capturePaused ? {paused: true} : {}),
-        ...(pauseWindows.length > 0 ? {pause_windows: pauseWindows.slice(0, 64).map((w) => ({...w}))} : {}),
-        ...(optedOutWindows.length > 0 ? {opted_out_windows: optedOutWindows.slice(0, 128).map((w) => ({...w}))} : {}),
-        sources: [...participants.values()].slice(0, 256).map((p) => ({
-          participant_id: p.participant_id,
-          ...(p.participant_name ? {participant_name: p.participant_name} : {}),
-          audio_csis: [...p.audio_csis].slice(0, 64),
-          share_audio_csis: [...p.share_audio_csis].slice(0, 64),
-        })),
-      };
-      state.data_channels = [...channelStats.entries()].slice(0, 32).map(([label, s]) => ({
-        label,
-        ready_state: s.ready_state,
-        text_frames: s.text_frames,
-        binary_frames: s.binary_frames,
-        json_frames: s.json_frames,
-        json_keys: [...s.json_keys].slice(0, 32),
-        wire_formats: [...s.wire_formats].slice(0, 16),
-        protobuf_fields: [...s.protobuf_fields].slice(0, 32),
-      }));
-      state.sdp = {
-        descriptions: sdpStats.descriptions,
-        audio_sections: sdpStats.audio_sections,
-        video_sections: sdpStats.video_sections,
-        ssrc_count: sdpStats.ssrcs.size,
-        cname_count: sdpStats.cnames.size,
-        msid_count: sdpStats.msids.size,
-      };
+      state.participant_sources = registry.inspectParticipantSources(chatState, {
+        everSawDomParticipants,
+        liveDomCount,
+      });
+      state.data_channels = registry.inspectDataChannels();
+      state.sdp = registry.inspectSdp();
       state.keyframes.evaluated_ticks = sampler.evaluatedTicks;
       state.keyframes.emitted = sampler.emitted;
       // Media evidence stays the pre-stop snapshot: stopping closes receivers.
@@ -3282,20 +1668,7 @@ function install(config: MeetCaptureConfig) {
       clearInterval(interval);
       if (keyframeInterval !== undefined) clearInterval(keyframeInterval);
       clearInterval(statsInterval);
-      if (capturePaused) {
-        const stopIso = capture.nowUtc();
-        for (let i = pauseWindows.length - 1; i >= 0; i--) {
-          if (pauseWindows[i].ended_at === null) {
-            pauseWindows[i].ended_at = stopIso;
-            break;
-          }
-        }
-        capturePaused = false;
-      }
-      const openOptOut = optedOutWindows[optedOutWindows.length - 1];
-      if (openOptOut && openOptOut.ended_at === null) {
-        openOptOut.ended_at = lastOptOutSpeechIso ?? capture.nowUtc();
-      }
+      chatState.closeOpenWindows(capture.nowUtc());
       teardownProbeVideo();
       state.keyframes.active_share = false;
       await initialized;

@@ -55,12 +55,7 @@ from meet.models import (
     Recording,
     TranscriptSegment,
 )
-from meet.processing import (
-    purge_opted_out_audio_chunks,
-    purge_opted_out_keyframes,
-    purge_opted_out_transcript_segments,
-)
-from meet.rag import invalidate_recording_rag_index, purge_recording_rag_chunks
+from meet.recording_commands import enforce_speaker_opt_out
 from meet.routes.deps import Db, current_engine
 from meet.settings import get_settings
 from meet.telemetry import record_worker_status_telemetry
@@ -584,31 +579,13 @@ def bootstrap(
 def _apply_worker_opt_outs(
     db: Session, recording: Recording, attempt: Attempt, opted_out_items: list[str]
 ) -> None:
-    meta = dict(recording.protocol_meta or {})
-    cur_opted = list(meta.get("opted_out_speakers") or [])
-    seen_opted = {str(x).strip().lower() for x in cur_opted if str(x).strip()}
-    changed_opted = False
-    for item in opted_out_items:
-        val = str(item).strip()[:200]
-        if val and val.lower() not in seen_opted and len(cur_opted) < 64:
-            seen_opted.add(val.lower())
-            cur_opted.append(val)
-            changed_opted = True
-    if changed_opted:
-        meta["opted_out_speakers"] = cur_opted
-        meta.pop("summary", None)
-        recording.protocol_meta = meta
-    purge_opted_out_transcript_segments(db, recording, [attempt])
-    purge_opted_out_keyframes(db, recording, [attempt])
-    purge_opted_out_audio_chunks(db, recording, [attempt])
-    cur_meta = recording.protocol_meta if isinstance(recording.protocol_meta, dict) else {}
-    had_rag_marker = "rag_indexed_model" in cur_meta
-    if had_rag_marker:
-        next_meta = dict(cur_meta)
-        invalidate_recording_rag_index(next_meta)
-        recording.protocol_meta = next_meta
-    if changed_opted or had_rag_marker or recording.processing == "completed":
-        purge_recording_rag_chunks(db, recording.id)
+    enforce_speaker_opt_out(
+        db,
+        recording,
+        opted_out_items,
+        replace=False,
+        attempts=[attempt],
+    )
 
 
 def _maybe_extend_recording_overtime(

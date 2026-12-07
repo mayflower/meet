@@ -12,10 +12,11 @@ from sqlalchemy.exc import DataError as SQLAlchemyDataError
 from starlette.concurrency import run_in_threadpool
 
 from meet import database as database_mod
-from meet.asr import finalize_processing, inference_pass, keyframe_context_pass
+from meet.asr import inference_pass
 from meet.calendar import imap_pass
 from meet.calendar_oauth import calendar_oauth_pass
 from meet.controller import controller_pass
+from meet.finalization import finalize_processing, keyframe_context_pass
 from meet.mail import smtp_pass
 from meet.processing import segmentation_pass
 from meet.rag import rag_index_pass

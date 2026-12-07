@@ -12,6 +12,7 @@ from sqlalchemy.orm import Session
 
 from meet.exports import export_data
 from meet.languages import effective_recording_language
+from meet.llm import LlmCallError
 from meet.models import Recording, RecordingKeyframe
 from meet.protocol_text import (
     apply_text_replacements,
@@ -852,8 +853,9 @@ def generate_protocol_summary(
         parsed, origin_utc=origin_utc, segments=segments, active_keyframes=active_keyframes
     )
     if not cleaned_summary and not decisions_list and not topics_list and not action_items:
-        raise RuntimeError(
-            "llm_empty_summary" if settings.openai_chat_configured() else "ollama_empty_summary"
+        raise LlmCallError(
+            "llm_empty_summary" if settings.openai_chat_configured() else "ollama_empty_summary",
+            transient=True,
         )
     summary_obj = {
         "summary": cleaned_summary,

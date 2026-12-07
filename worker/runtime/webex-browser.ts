@@ -1,6 +1,10 @@
 import type {Frame, Locator, Page} from 'playwright';
 import {readSystemScreenText} from './browser.js';
-import {BrowserCaptureSession, CaptureError as MeetError} from './capture-session.js';
+import {
+  BrowserCaptureSession,
+  CaptureError as MeetError,
+  InCallBootstrapTracker,
+} from './capture-session.js';
 import type {VideoTilePatch} from './video-tile.js';
 
 export type WebexBrowserBootstrap = {provider: 'webex'; meeting_id: string; attempt_id: string;
@@ -15,15 +19,11 @@ export type WebexBrowserBootstrap = {provider: 'webex'; meeting_id: string; atte
 // Do not interact with arbitrary login, help or advertisement frames.
 export class WebexBrowser {
   private readonly session: BrowserCaptureSession;
+  private readonly postJoin = new InCallBootstrapTracker();
   private stopping?: Promise<void>;
   private reason = '';
   private joined = false;
   private inCall = false;
-  private chatSent = false;
-  private chatAttempts = 0;
-  private videoCheckedInCall = false;
-  private videoCheckAttempts = 0;
-  private rosterOpened = false;
   private drained: boolean | null = null;
 
   constructor(private readonly page: Page, private readonly bootstrap: WebexBrowserBootstrap,
@@ -107,26 +107,16 @@ export class WebexBrowser {
     if (await enableVideo.first().isVisible().catch(() => false)) {
       await this.click(enableVideo.first()).catch(() => {});
     }
-    if (await frame.evaluate(() => [...(window.meetCaptureReceivers?.connections ?? [])]
-      .some(pc => pc.getSenders().some(sender => {
-        const track = sender.track as (MediaStreamTrack & {__meetVirtualVideo?: boolean}) | null;
-        if (!track || track.readyState !== 'live' || !track.enabled) return false;
-        return track.kind === 'audio' || !track.__meetVirtualVideo;
-      }))).catch(() => false)) {
-      throw new MeetError('webex_sending_device_active');
-    }
+    await this.session.assertNoOutboundMedia('webex_sending_device_active', frame);
     if (this.stopping) return;
     const join = frame.getByRole('button', {name: /^(?:Join meeting(?:\s|$)|Meeting\b.*beitreten)/i});
     await this.click(join);
     this.joined = true;
   }
 
-  private async sendChatIntro(frame: Frame) {
+  private async sendChatIntro(frame: Frame): Promise<boolean> {
     const text = this.bootstrap.chat_intro?.trim();
-    if (!text) {
-      this.chatSent = true;
-      return;
-    }
+    if (!text) return true;
     try {
       const chatBox = frame.getByRole('textbox', {
         name: /write a message|send a message|enter message|nachricht.*eingeben|nachricht.*schreiben|chat/i,
@@ -135,15 +125,17 @@ export class WebexBrowser {
         const chatToggle = frame.getByRole('button', {
           name: /^(?:Chat|Open chat|Show chat|Chat öffnen|Chatbereich öffnen|Chat anzeigen)(?:\b|\s|$)/i,
         }).and(frame.locator(':not([aria-expanded="true"]):not([aria-pressed="true"])')).first();
-        if (!await chatToggle.isVisible().catch(() => false)) return;
+        if (!await chatToggle.isVisible().catch(() => false)) return false;
         await this.click(chatToggle).catch(() => {});
         await chatBox.first().waitFor({state: 'visible', timeout: 2500}).catch(() => {});
       }
-      if (!await chatBox.first().isVisible().catch(() => false)) return;
+      if (!await chatBox.first().isVisible().catch(() => false)) return false;
       await chatBox.first().fill(text, {timeout: 2500});
       await chatBox.first().press('Enter', {timeout: 2000}).catch(() => {});
-      this.chatSent = true;
-    } catch { /* chat intro is non-critical */ }
+      return true;
+    } catch {
+      return false; /* chat intro is non-critical */
+    }
   }
 
   async inspect() {
@@ -160,30 +152,25 @@ export class WebexBrowser {
     } else if (!/Verbindung wird hergestellt|Connecting/i.test(sysText) && this.joined && frame && hasLeave) {
       this.inCall = true;
       participation = 'capturing';
-      if (!this.videoCheckedInCall && this.videoCheckAttempts < 6) {
-        this.videoCheckAttempts += 1;
+      await this.postJoin.run('video', 6, async () => {
         const stopVideo = frame.getByRole('button', {
           name: /^Stop video|^Video beenden|^Sending video is currently enabled|^(?:Senden von )?Video(?!.*\bdeaktiviert\b).*aktiviert/i,
         }).first();
-        if (await stopVideo.isVisible().catch(() => false)) {
-          this.videoCheckedInCall = true;
-        } else {
-          const enableVideo = frame.getByRole('button', {
-            name: /^Sending video is currently disabled|^(?:Senden von )?Video.*deaktiviert|^Start (?:my )?video|^(?:Eigenes )?Video starten/i,
-          }).first();
-          if (await enableVideo.isVisible().catch(() => false)) {
-            await this.click(enableVideo).then(() => {
-              this.videoCheckedInCall = true;
-            }).catch(() => {});
-          }
+        if (await stopVideo.isVisible().catch(() => false)) return true;
+        const enableVideo = frame.getByRole('button', {
+          name: /^Sending video is currently disabled|^(?:Senden von )?Video.*deaktiviert|^Start (?:my )?video|^(?:Eigenes )?Video starten/i,
+        }).first();
+        if (await enableVideo.isVisible().catch(() => false)) {
+          return await this.click(enableVideo).then(() => true).catch(() => false);
         }
-      }
-      if (!this.chatSent && this.chatAttempts < 8) {
-        this.chatAttempts += 1;
-        await this.sendChatIntro(frame);
-      }
-      if (!this.rosterOpened && (this.chatSent || !this.bootstrap.chat_intro?.trim() || this.chatAttempts >= 3)) {
-        this.rosterOpened = true;
+        return false;
+      });
+      await this.postJoin.run('chat', 8, () => this.sendChatIntro(frame));
+      if (
+        !this.postJoin.isDone('roster') &&
+        (this.postJoin.isDone('chat') || !this.bootstrap.chat_intro?.trim() || this.postJoin.attempts('chat') >= 3)
+      ) {
+        this.postJoin.markDone('roster');
         const toggle = frame.getByRole('button', {
           name: /^(?:Participants|Show participants|Open participants|People|Teilnehmer|Teilnehmer anzeigen|Teilnehmerbereich öffnen|Personen)(?:\b|\s|$)/i,
         }).and(frame.locator(':not([aria-expanded="true"]):not([aria-pressed="true"])')).first();

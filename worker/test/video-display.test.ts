@@ -883,6 +883,23 @@ test('all 4 provider drivers display live transcript video to remote receivers w
               document.getElementById('preview-video-control-button').onclick = function() {
                 window.__zoomPreviewVideoClicked = true;
                 this.setAttribute('aria-label', 'Stop Video');
+                // Simulate Zoom's WebWorker preview pipeline: request virtual camera via sealed
+                // getUserMedia, then attach a derived synthetic video track (no __meetVirtualVideo,
+                // no hardware deviceId) to a preview RTCPeerConnection before clicking Join.
+                void navigator.mediaDevices.getUserMedia({video: true}).then((virtualStream) => {
+                  const previewCanvas = document.createElement('canvas');
+                  previewCanvas.width = 640;
+                  previewCanvas.height = 360;
+                  previewCanvas.getContext('2d')?.fillRect(0, 0, 640, 360);
+                  const derivedTrack = previewCanvas.captureStream(5).getVideoTracks()[0];
+                  const previewPc = new RTCPeerConnection();
+                  previewPc.addTrack(derivedTrack);
+                  window.__zoomPreviewCleanup = () => {
+                    for (const t of virtualStream.getTracks()) t.stop();
+                    derivedTrack.stop();
+                    previewPc.close();
+                  };
+                });
               };
               document.getElementById('joinBtn').onclick = function() {
                 this.remove();
@@ -976,6 +993,64 @@ test('all 4 provider drivers display live transcript video to remote receivers w
       await page.waitForTimeout(1050);
       const afterTicks = await zoom.inspect();
       assert.equal(afterTicks.keyframes?.emitted ?? 0, 0, 'Zoom gallery/self canvas must never emit keyframes');
+
+      // Verify outbound media guard still fails closed on hardware-deviceId video, audio,
+      // and getDisplayMedia, while allowing Zoom's derived synthetic preview video track.
+      const displayRejected = await page.evaluate(async () => {
+        if (!('getDisplayMedia' in navigator.mediaDevices)) return true;
+        try {
+          await navigator.mediaDevices.getDisplayMedia({video: true});
+          return false;
+        } catch (err) {
+          return (err as DOMException)?.name === 'NotAllowedError';
+        }
+      });
+      assert.equal(displayRejected, true, 'getDisplayMedia must be sealed with NotAllowedError');
+      const zoomSession = (zoom as unknown as {
+        session: {assertNoOutboundMedia: (reason: string) => Promise<void>};
+      }).session;
+      await zoomSession.assertNoOutboundMedia('zoom_derived_preview_allowed');
+      await page.evaluate(() => {
+        const hwCanvas = document.createElement('canvas');
+        hwCanvas.width = 320;
+        hwCanvas.height = 180;
+        const hwTrack = hwCanvas.captureStream(5).getVideoTracks()[0];
+        const origSettings = hwTrack.getSettings.bind(hwTrack);
+        hwTrack.getSettings = () => ({
+          ...origSettings(),
+          deviceId: 'fake-hardware-cam',
+          groupId: 'fake-hardware-group',
+        });
+        const pc = new RTCPeerConnection();
+        pc.addTrack(hwTrack);
+        (window as any).__zoomHwGuardPc = pc;
+      });
+      await assert.rejects(
+        () => zoomSession.assertNoOutboundMedia('zoom_hardware_video_rejected'),
+        /zoom_hardware_video_rejected/,
+      );
+      await page.evaluate(() => {
+        const pc = (window as any).__zoomHwGuardPc as RTCPeerConnection;
+        for (const s of pc.getSenders()) {
+          s.track?.stop();
+          pc.removeTrack(s);
+        }
+        const ac = new AudioContext();
+        const dest = ac.createMediaStreamDestination();
+        pc.addTrack(dest.stream.getAudioTracks()[0]);
+        (window as any).__zoomHwGuardAc = ac;
+      });
+      await assert.rejects(
+        () => zoomSession.assertNoOutboundMedia('zoom_outbound_audio_rejected'),
+        /zoom_outbound_audio_rejected/,
+      );
+      await page.evaluate(async () => {
+        const pc = (window as any).__zoomHwGuardPc as RTCPeerConnection;
+        for (const s of pc.getSenders()) s.track?.stop();
+        pc.close();
+        await ((window as any).__zoomHwGuardAc as AudioContext)?.close();
+        (window as any).__zoomPreviewCleanup?.();
+      });
 
       await zoom.stop('normal');
       assert.equal(await page.evaluate(() => window.meetVideoTile?.getSnapshot().activeTracks), 0);

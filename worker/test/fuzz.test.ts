@@ -6,7 +6,7 @@ import {
   isChatOptOutMessage,
   isIgnoredParticipantNameForBot,
   parseChatPauseCommand,
-} from '../src/meet/chat-commands';
+} from '../src/capture-core/chat-control-state';
 import {isTeamsMeeting, isTeamsOrigin, sanitizeTeamsDisplayName} from '../src/teams-url';
 import {isZoomMeeting, isZoomOrigin} from '../src/zoom-url';
 

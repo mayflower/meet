@@ -1,30 +1,25 @@
 """Recording CRUD, live status, protocol edits, AI summary/Q&A, keyframes, exports, and metrics."""
 
 import base64
-import hashlib
 import json
 import logging
 import re
-import secrets
 import time
 import uuid
 from datetime import UTC, datetime, timedelta
-from typing import Annotated, Literal
+from typing import Annotated, Literal, NoReturn
 
 from botocore.exceptions import BotoCoreError, ClientError
 from fastapi import APIRouter, Depends, Header, HTTPException, Query, Response
 from pydantic import BaseModel, Field, field_validator, model_validator
-from sqlalchemy import delete, func, select, tuple_
-from sqlalchemy.exc import IntegrityError
-from sqlalchemy.orm import Session
+from sqlalchemy import func, select, tuple_
 
-from meet import oidc as oidc_mod
 from meet.audit import audit_safe as _audit_safe
 from meet.audit import emit_audit_event
+from meet.auth import authenticate_recording_access
 from meet.calendar_oauth import publish_protocol_link_to_calendar_events
 from meet.controller import new_attempt
 from meet.domain import (
-    apply_protocol_metadata_fields,
     apply_recordings_search_filters,
     cancel_recording_and_unlink_calendar,
 )
@@ -36,17 +31,14 @@ from meet.exports import (
 )
 from meet.ingest import capacity_reached
 from meet.languages import normalize_asr_language
-from meet.llm import LlmBusyError, qa_concurrency_slot
+from meet.llm import LlmBusyError, llm_error_reason, qa_concurrency_slot
 from meet.mail import delivery_json, recompute_delivery_rollup
-from meet.mcp_oauth import verify_mcp_access_token_principal
 from meet.models import (
     AsrJob,
     Attempt,
     AudioChunk,
     AudioControl,
     AudioStream,
-    CalendarEntry,
-    CalendarSyncedEvent,
     Delivery,
     DeliveryRecipient,
     ProtocolChunk,
@@ -54,26 +46,12 @@ from meet.models import (
     RecordingKeyframe,
     TranscriptSegment,
 )
-from meet.oidc import (
-    Principal,
-    can_access_recording,
-    is_admin_email,
-    verify_user_session_token,
-)
+from meet.oidc import can_access_recording
 from meet.processing import (
     RATE,
     collect_opted_out_speakers,
-    is_keyframe_opted_out,
     is_speaker_opted_out,
-    purge_opted_out_audio_chunks,
-    purge_opted_out_keyframes,
-    purge_opted_out_transcript_segments,
     stream_quality,
-)
-from meet.protocol_text import (
-    normalize_action_items_list,
-    normalize_decisions_list,
-    normalize_topics_list,
 )
 from meet.qa import synthesize_protocol_answer
 from meet.rag import (
@@ -87,24 +65,52 @@ from meet.reader_tokens import (
     export_reader_token,
     verify_recording_reader_token,
 )
+from meet.recording_commands import (
+    DomainCapacityError,
+    DomainCommandError,
+    DomainConflictError,
+    DomainExpiredError,
+    DomainNotFoundError,
+    DomainStorageError,
+    DomainValidationError,
+    SummaryPatch,
+    delete_recording_command,
+    load_verified_keyframe,
+    schedule_recording_command,
+    update_protocol_command,
+)
 from meet.routes.deps import (
     AuthPrincipal,
     Db,
     api_auth,
-    bearer_value,
     recording_json,
 )
 from meet.settings import get_settings
-from meet.storage import ObjectConflict, get_storage
+from meet.storage import get_storage
 from meet.summary import generate_protocol_summary
-from meet.templates import resolve_summary_template
 from meet.validation import (
     Provider,
-    add_inviter_email,
     normalize_meeting_url,
 )
 
 router = APIRouter()
+
+
+def _raise_http_for_domain_error(exc: DomainCommandError) -> NoReturn:
+    if isinstance(exc, DomainNotFoundError):
+        raise HTTPException(404, exc.detail) from None
+    if isinstance(exc, DomainConflictError):
+        raise HTTPException(409, exc.detail) from None
+    if isinstance(exc, DomainExpiredError):
+        raise HTTPException(410, exc.detail) from None
+    if isinstance(exc, DomainValidationError):
+        raise HTTPException(422, exc.detail) from None
+    if isinstance(exc, DomainStorageError):
+        raise HTTPException(502, exc.detail) from None
+    if isinstance(exc, DomainCapacityError):
+        raise HTTPException(503, exc.detail) from None
+    raise HTTPException(500, exc.detail) from None
+
 
 _AUDIT_LOGGER = logging.getLogger("meet.audit")
 _QA_RATE_LIMITER = SlidingWindowRateLimiter(window_seconds=60.0, max_keys=1024)
@@ -154,59 +160,24 @@ def create_recording(
     principal: AuthPrincipal,
     idempotency_key: Annotated[str, Header(min_length=1, max_length=200)],
 ):
-    payload = body.model_dump(mode="json")
-    # Webex requests retain their pre-provider digest, including old clients'
-    # idempotency keys. Explicit and inferred providers have the same identity.
-    if body.provider == "webex":
-        payload.pop("provider")
-    if body.title is None:
-        payload.pop("title", None)
-    if body.guest_name is None:
-        payload.pop("guest_name", None)
-    if body.language is None:
-        payload.pop("language", None)
-    if body.template_id is None:
-        payload.pop("template_id", None)
-    digest = hashlib.sha256(json.dumps(payload, sort_keys=True).encode()).hexdigest()
-    existing = db.scalar(select(Recording).where(Recording.idempotency_key == idempotency_key))
-    if existing:
-        if existing.request_digest != digest or not can_access_recording(db, principal, existing):
-            raise HTTPException(409, "Idempotency key already has a different request")
-        return recording_json(existing)
-    if capacity_reached(db):
-        raise HTTPException(503, "audio_capacity_limit")
-    meta: dict = {}
-    if principal.name and principal.name.strip():
-        meta["owner_name"] = " ".join(principal.name.split())[:120]
-    if body.language is not None:
-        meta["asr_language"] = body.language
-    if body.template_id is not None and body.template_id.strip():
-        resolved_tpl = resolve_summary_template(db, body.template_id)
-        if resolved_tpl is None:
-            raise HTTPException(404, "Summary template not found")
-        meta["template_id"] = resolved_tpl.id
-    meta = add_inviter_email(meta, principal.email)
-    recording = Recording(
-        idempotency_key=idempotency_key,
-        request_digest=digest,
-        owner_sub=principal.sub,
-        owner_email=principal.email.lower() if principal.email else None,
-        protocol_meta=meta,
-        **body.model_dump(exclude={"language", "template_id"}),
-    )
-    db.add(recording)
+    if body.provider is None:
+        raise HTTPException(422, "Provider is required")
     try:
-        db.commit()
-    except IntegrityError:
-        db.rollback()
-        existing = db.scalar(select(Recording).where(Recording.idempotency_key == idempotency_key))
-        if (
-            existing is None
-            or existing.request_digest != digest
-            or not can_access_recording(db, principal, existing)
-        ):
-            raise HTTPException(409, "Conflicting recording request") from None
-        return recording_json(existing)
+        recording = schedule_recording_command(
+            db,
+            principal,
+            idempotency_key=idempotency_key,
+            meeting_url=body.meeting_url,
+            provider=body.provider,
+            starts_at=body.starts_at,
+            ends_at=body.ends_at,
+            title=body.title,
+            guest_name=body.guest_name,
+            language=body.language,
+            template_id=body.template_id,
+        )
+    except DomainCommandError as exc:
+        _raise_http_for_domain_error(exc)
     return recording_json(recording)
 
 
@@ -571,48 +542,13 @@ def list_recordings(
     return {"items": items, "next_cursor": next_cursor}
 
 
-def _authenticate_recording_access(
-    db: Session,
-    recording_id: uuid.UUID,
-    authorization: str | None,
-) -> tuple[Recording, Principal]:
-    token = bearer_value(authorization)
-    recording = db.get(Recording, recording_id)
-    is_operator = secrets.compare_digest(
-        token.encode(), get_settings().api_token.get_secret_value().encode()
-    )
-    if is_operator:
-        principal = Principal(kind="operator", is_admin=True)
-    elif verify_recording_reader_token(recording, token):
-        principal = Principal(kind="reader", recording_id=recording.id if recording else None)
-    else:
-        principal = verify_mcp_access_token_principal(db, token, required_scope="mcp:read")
-        if principal is None:
-            principal = verify_user_session_token(token)
-        if principal is None and token.count(".") == 2 and not token.startswith("meet-read-"):
-            claims = oidc_mod.verify_bearer_oidc_id_token(token)
-            email = claims["email"].strip().lower()
-            principal = Principal(
-                kind="user",
-                sub=claims["sub"],
-                email=email,
-                name=claims.get("name") or email,
-                is_admin=is_admin_email(email),
-            )
-        if principal is None:
-            raise HTTPException(401, "Invalid API credential")
-    if not recording or not can_access_recording(db, principal, recording):
-        raise HTTPException(404, "Recording not found")
-    return recording, principal
-
-
 @router.get("/v1/recordings/{recording_id}")
 def get_recording(
     recording_id: uuid.UUID,
     db: Db,
     authorization: Annotated[str | None, Header()] = None,
 ):
-    recording, principal = _authenticate_recording_access(db, recording_id, authorization)
+    recording, principal = authenticate_recording_access(db, recording_id, authorization)
     is_full_view = principal.kind in ("operator", "user")
     result = recording_json(recording)
     delivery = db.get(Delivery, recording.id)
@@ -926,80 +862,10 @@ def cancel_recording(recording_id: uuid.UUID, db: Db, principal: AuthPrincipal):
 
 @router.delete("/v1/recordings/{recording_id}")
 def delete_recording(recording_id: uuid.UUID, db: Db, principal: AuthPrincipal):
-    rec_peek = db.get(Recording, recording_id)
-    if rec_peek is None or not can_access_recording(db, principal, rec_peek):
-        raise HTTPException(404, "Recording not found")
-    synced_for_rec = db.scalars(
-        select(CalendarSyncedEvent)
-        .where(CalendarSyncedEvent.recording_id == recording_id)
-        .order_by(CalendarSyncedEvent.id.asc())
-        .with_for_update()
-    ).all()
-    recording = db.scalar(select(Recording).where(Recording.id == recording_id).with_for_update())
-    if recording is None:
-        raise HTTPException(404, "Recording not found")
-    if recording.participation in ("starting", "joining", "waiting_admission", "capturing"):
-        raise HTTPException(409, "Stop active recording before deleting")
-    delivery = db.scalar(
-        select(Delivery).where(Delivery.recording_id == recording.id).with_for_update()
-    )
-    if delivery is not None:
-        sending_child = db.scalar(
-            select(DeliveryRecipient.id)
-            .where(
-                DeliveryRecipient.recording_id == recording.id,
-                DeliveryRecipient.status == "sending",
-            )
-            .limit(1)
-        )
-        if delivery.status == "sending" or sending_child is not None:
-            raise HTTPException(409, "Protocol email delivery is currently in progress")
-    if get_settings().s3_access_key or recording.audio_deleted_at is None:
-        try:
-            get_storage().delete_recording(recording.id)
-        except Exception as exc:
-            logging.getLogger("meet").warning(
-                "delete_recording_audio_failed id=%s type=%s", recording.id, type(exc).__name__
-            )
-        try:
-            get_storage().delete_recording_keyframes(recording.id)
-        except Exception as exc:
-            logging.getLogger("meet").warning(
-                "delete_recording_keyframes_failed id=%s type=%s",
-                recording.id,
-                type(exc).__name__,
-            )
-    db.execute(delete(RecordingKeyframe).where(RecordingKeyframe.recording_id == recording.id))
-    attempt_ids = db.scalars(select(Attempt.id).where(Attempt.recording_id == recording.id)).all()
-    if attempt_ids:
-        stream_ids = db.scalars(
-            select(AudioStream.id).where(AudioStream.attempt_id.in_(attempt_ids))
-        ).all()
-        if stream_ids:
-            job_ids = select(AsrJob.id).where(AsrJob.stream_id.in_(stream_ids))
-            db.execute(delete(TranscriptSegment).where(TranscriptSegment.id.in_(job_ids)))
-            db.execute(delete(AsrJob).where(AsrJob.stream_id.in_(stream_ids)))
-            db.execute(delete(AudioControl).where(AudioControl.stream_id.in_(stream_ids)))
-            db.execute(delete(AudioChunk).where(AudioChunk.stream_id.in_(stream_ids)))
-            db.execute(delete(AudioStream).where(AudioStream.id.in_(stream_ids)))
-        db.execute(delete(Attempt).where(Attempt.id.in_(attempt_ids)))
-    db.execute(delete(Delivery).where(Delivery.recording_id == recording.id))
-    for sev in synced_for_rec:
-        sev.recording_id = None
-        sev.user_override = False
-        sev.auto_record = False
-    cal_id = recording.calendar_entry_id
-    db.delete(recording)
-    db.flush()
-    if cal_id is not None:
-        entry = db.get(CalendarEntry, cal_id)
-        if entry is not None and not entry.recurrence_anchor:
-            other = db.scalar(
-                select(Recording.id).where(Recording.calendar_entry_id == cal_id).limit(1)
-            )
-            if other is None:
-                entry.status = "cancelled"
-    db.commit()
+    try:
+        delete_recording_command(db, principal, recording_id)
+    except DomainCommandError as exc:
+        _raise_http_for_domain_error(exc)
     return {"deleted": True, "id": str(recording_id)}
 
 
@@ -1060,7 +926,7 @@ def get_transcript(
     db: Db,
     authorization: Annotated[str | None, Header()] = None,
 ):
-    recording, _ = _authenticate_recording_access(db, recording_id, authorization)
+    recording, _ = authenticate_recording_access(db, recording_id, authorization)
     if recording.transcript_deleted_at:
         raise HTTPException(410, "Transcript retention expired")
     return export_data(db, recording)
@@ -1107,84 +973,6 @@ class ProtocolUpdateRequest(BaseModel):
     opted_out_speakers: list[str] | None = None
 
 
-def _apply_summary_update(
-    db: Session, recording: Recording, meta: dict, summary_req: ProtocolSummaryInput
-) -> None:
-    current_export = export_data(db, recording)
-    origin_utc = current_export.get("time_origin_utc")
-    cur_segments = current_export.get("segments") or []
-    cur_keyframes = current_export.get("keyframes") or []
-    cleaned_summary_text = summary_req.summary.strip()
-
-    cleaned_decisions = normalize_decisions_list(
-        [d.model_dump() for d in summary_req.decisions],
-        origin_utc=origin_utc,
-        segments=cur_segments,
-        keyframes=cur_keyframes,
-        strict=False,
-        prefer_timestamp=True,
-    )
-    cleaned_topics = normalize_topics_list(
-        [t.model_dump() for t in summary_req.topics],
-        origin_utc=origin_utc,
-        segments=cur_segments,
-        keyframes=cur_keyframes,
-        strict=False,
-        prefer_timestamp=True,
-    )
-    cleaned_actions = normalize_action_items_list(
-        [a.model_dump() for a in summary_req.action_items],
-        origin_utc=origin_utc,
-        segments=cur_segments,
-        keyframes=cur_keyframes,
-        strict=False,
-        prefer_timestamp=True,
-    )
-
-    if cleaned_summary_text or cleaned_decisions or cleaned_topics or cleaned_actions:
-        raw_prev_summary = meta.get("summary")
-        prev_summary: dict = raw_prev_summary if isinstance(raw_prev_summary, dict) else {}
-        updated_summary: dict = {
-            "summary": cleaned_summary_text,
-            "decisions": cleaned_decisions,
-            "topics": cleaned_topics,
-            "action_items": cleaned_actions,
-            "generated_at": datetime.now(UTC).isoformat(),
-        }
-        if prev_summary.get("template_id"):
-            updated_summary["template_id"] = prev_summary["template_id"]
-        if prev_summary.get("template_name"):
-            updated_summary["template_name"] = prev_summary["template_name"]
-        meta["summary"] = updated_summary
-    else:
-        meta.pop("summary", None)
-
-
-def _apply_segment_edits(
-    db: Session, recording: Recording, meta: dict, segment_edits: dict[str, str]
-) -> None:
-    prior_turn_ends = {
-        str(seg.get("segment_id") or seg.get("id") or ""): float(seg["end"])
-        for seg in export_data(db, recording)["segments"]
-    }
-    cur_edits = dict(meta.get("segment_edits") or {})
-    cur_bounds = dict(meta.get("segment_edit_bounds") or {})
-    for k, v in segment_edits.items():
-        key = str(k).strip()[:120]
-        if not key:
-            continue
-        val = str(v).strip()[:10000]
-        if val:
-            cur_edits[key] = val
-            if key in prior_turn_ends:
-                cur_bounds[key] = prior_turn_ends[key]
-        else:
-            cur_edits.pop(key, None)
-            cur_bounds.pop(key, None)
-    meta["segment_edits"] = cur_edits
-    meta["segment_edit_bounds"] = cur_bounds
-
-
 @router.patch("/v1/recordings/{recording_id}")
 def update_recording_protocol(
     recording_id: uuid.UUID,
@@ -1192,25 +980,26 @@ def update_recording_protocol(
     db: Db,
     principal: AuthPrincipal,
 ):
-    recording = db.scalar(select(Recording).where(Recording.id == recording_id).with_for_update())
-    if recording is None or not can_access_recording(db, principal, recording):
-        raise HTTPException(404, "Recording not found")
-    if recording.metadata_deleted_at or recording.transcript_deleted_at:
-        raise HTTPException(410, "Recording retention expired")
-    resolved_template_id: str | None = None
-    if body.template_id is not None:
-        if body.template_id.strip():
-            resolved_tpl = resolve_summary_template(db, body.template_id)
-            if resolved_tpl is None:
-                raise HTTPException(404, "Summary template not found")
-            resolved_template_id = resolved_tpl.id
-        else:
-            resolved_template_id = ""
-    meta = dict(recording.protocol_meta or {})
+    summary_patch = (
+        SummaryPatch(
+            summary_text=body.summary.summary,
+            has_summary_text=True,
+            decisions=[d.model_dump() for d in body.summary.decisions],
+            has_decisions=True,
+            topics=[t.model_dump() for t in body.summary.topics],
+            has_topics=True,
+            action_items=[a.model_dump() for a in body.summary.action_items],
+            has_action_items=True,
+            strict=False,
+        )
+        if body.summary is not None
+        else None
+    )
     try:
-        meta = apply_protocol_metadata_fields(
-            recording,
-            meta,
+        recording = update_protocol_command(
+            db,
+            principal,
+            recording_id,
             title=body.title,
             has_title=body.title is not None,
             language=body.language,
@@ -1218,49 +1007,16 @@ def update_recording_protocol(
             notes=body.notes,
             has_notes=body.notes is not None,
             blend_notes_in_summary=body.blend_notes_in_summary,
-            template_id=resolved_template_id,
+            template_id=body.template_id,
             has_template_id=body.template_id is not None,
+            summary_patch=summary_patch,
             speaker_overrides=body.speaker_overrides,
             term_replacements=body.term_replacements,
+            segment_edits=body.segment_edits,
+            opted_out_speakers=body.opted_out_speakers,
         )
-    except ValueError as exc:
-        raise HTTPException(422, str(exc)) from None
-    if body.summary is not None:
-        _apply_summary_update(db, recording, meta, body.summary)
-    if body.segment_edits is not None:
-        _apply_segment_edits(db, recording, meta, body.segment_edits)
-    if body.opted_out_speakers is not None:
-        cleaned_opt_out: list[str] = []
-        seen_opt_out: set[str] = set()
-        for opt_item in body.opted_out_speakers[:64]:
-            val = str(opt_item).strip()[:200]
-            if val and val.lower() not in seen_opt_out:
-                seen_opt_out.add(val.lower())
-                cleaned_opt_out.append(val)
-        meta["opted_out_speakers"] = cleaned_opt_out
-        if cleaned_opt_out and body.summary is None:
-            meta.pop("summary", None)
-        invalidate_recording_rag_index(meta)
-    elif any(
-        field is not None
-        for field in (
-            body.title,
-            body.notes,
-            body.summary,
-            body.speaker_overrides,
-            body.term_replacements,
-            body.segment_edits,
-        )
-    ):
-        invalidate_recording_rag_index(meta)
-    recording.protocol_meta = meta
-    if body.opted_out_speakers is not None:
-        purge_recording_rag_chunks(db, recording.id)
-    if body.opted_out_speakers:
-        purge_opted_out_transcript_segments(db, recording)
-        purge_opted_out_keyframes(db, recording)
-        purge_opted_out_audio_chunks(db, recording)
-    db.commit()
+    except DomainCommandError as exc:
+        _raise_http_for_domain_error(exc)
     return export_data(db, recording)
 
 
@@ -1294,12 +1050,9 @@ def create_recording_summary(
     except ValueError as exc:
         raise HTTPException(409, str(exc)) from None
     except Exception as exc:
-        reason = (
-            str(exc)
-            if isinstance(exc, RuntimeError) and str(exc).startswith(("ollama_", "llm_"))
-            else type(exc).__name__
-        )
-        raise HTTPException(502, f"KI-Zusammenfassung fehlgeschlagen ({reason})") from None
+        raise HTTPException(
+            502, f"KI-Zusammenfassung fehlgeschlagen ({llm_error_reason(exc)})"
+        ) from None
     try:
         fresh_rec = db.get(Recording, recording_id)
         if fresh_rec is not None:
@@ -1428,12 +1181,9 @@ def ask_protocol_endpoint(
                     settings=settings,
                 )
             except Exception as exc:
-                reason = (
-                    str(exc)
-                    if isinstance(exc, RuntimeError) and str(exc).startswith(("ollama_", "llm_"))
-                    else type(exc).__name__
-                )
-                raise HTTPException(502, f"KI-Antwort fehlgeschlagen ({reason})") from None
+                raise HTTPException(
+                    502, f"KI-Antwort fehlgeschlagen ({llm_error_reason(exc)})"
+                ) from None
     except LlmBusyError:
         raise HTTPException(
             503,
@@ -1513,7 +1263,7 @@ def get_audio_snippet(
     stream_id: Annotated[str | None, Query(max_length=120)] = None,
     authorization: Annotated[str | None, Header()] = None,
 ):
-    recording, _ = _authenticate_recording_access(db, recording_id, authorization)
+    recording, _ = authenticate_recording_access(db, recording_id, authorization)
     try:
         wav_bytes = extract_audio_snippet_wav(db, recording, stream_id, start, end)
     except LookupError as exc:
@@ -1532,29 +1282,11 @@ def get_recording_keyframe_png(
     db: Db,
     authorization: Annotated[str | None, Header()] = None,
 ):
-    recording, _ = _authenticate_recording_access(db, recording_id, authorization)
-    if recording.transcript_deleted_at or recording.metadata_deleted_at:
-        raise HTTPException(410, "Transcript retention expired")
-    kf = db.get(RecordingKeyframe, keyframe_id)
-    if (
-        kf is None
-        or kf.recording_id != recording.id
-        or kf.deleted_at is not None
-        or not kf.object_key
-        or is_keyframe_opted_out(db, recording, kf)
-    ):
-        raise HTTPException(404, "Keyframe not found")
+    recording, _ = authenticate_recording_access(db, recording_id, authorization)
     try:
-        png_bytes = get_storage().read(kf.object_key)
-    except ClientError as exc:
-        code = str(exc.response.get("Error", {}).get("Code") or "")
-        if code in ("NoSuchKey", "404"):
-            raise HTTPException(404, "Keyframe not found") from None
-        raise HTTPException(502, "Storage read failed") from None
-    except ObjectConflict:
-        raise HTTPException(502, "Invalid keyframe object integrity") from None
-    if hashlib.sha256(png_bytes).hexdigest() != kf.sha256:
-        raise HTTPException(502, "Invalid keyframe object integrity")
+        _, png_bytes = load_verified_keyframe(db, recording, keyframe_id)
+    except DomainCommandError as exc:
+        _raise_http_for_domain_error(exc)
     return Response(
         png_bytes,
         media_type="image/png",
@@ -1641,7 +1373,7 @@ def get_export(
     db: Db,
     authorization: Annotated[str | None, Header()] = None,
 ):
-    recording, _ = _authenticate_recording_access(db, recording_id, authorization)
+    recording, _ = authenticate_recording_access(db, recording_id, authorization)
     if recording.processing not in ("completed", "failed"):
         raise HTTPException(409, "Processing is still pending")
     if recording.transcript_deleted_at:

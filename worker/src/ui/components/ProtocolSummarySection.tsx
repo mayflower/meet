@@ -1,4 +1,3 @@
-import type React from 'react';
 import { useEffect, useRef, useState } from 'react';
 import {
   Check,
@@ -24,33 +23,18 @@ import { TextInput } from '@astryxdesign/core/TextInput';
 import { Token } from '@astryxdesign/core/Token';
 import { VStack } from '@astryxdesign/core/VStack';
 import { formatWallClockTime } from '../api';
+import type {
+  ActionItemDraftRow,
+  DecisionDraftRow,
+  ProtocolSummaryEditorController,
+  TopicDraftRow,
+} from '../hooks/useProtocolEditor';
 import { useI18n } from '../i18n';
 import type {
   ParticipationState,
   ProtocolSummary,
   SummaryTemplateItem,
 } from '../types';
-
-export interface DecisionDraftRow {
-  text: string;
-  timestamp: string;
-  offset_seconds?: number;
-}
-
-export interface TopicDraftRow {
-  title: string;
-  details: string;
-  timestamp: string;
-  offset_seconds?: number;
-}
-
-export interface ActionItemDraftRow {
-  owner: string;
-  task: string;
-  due: string;
-  timestamp: string;
-  offset_seconds?: number;
-}
 
 export interface ProtocolSummarySectionProps {
   summary?: ProtocolSummary | null;
@@ -59,28 +43,8 @@ export interface ProtocolSummarySectionProps {
   hasSegments: boolean;
   llmSummaryEnabled: boolean;
   summaryTemplates: SummaryTemplateItem[];
-  effectiveSelectedTemplateId: string;
-  generatingSummary: boolean;
-  editingSummary: boolean;
-  savingSummary: boolean;
-  summaryDraft: string;
-  decisionsDraft: DecisionDraftRow[];
-  topicsDraft: TopicDraftRow[];
-  actionItemsDraft: ActionItemDraftRow[];
   timeOriginUtc?: string | null;
-  onSelectTemplate: (templateId: string) => void;
-  onGenerateSummary: () => void;
-  onStartEditSummary: () => void;
-  onCancelEditSummary: () => void;
-  onSaveSummaryDraft: () => void;
-  onSummaryDraftChange: (value: string) => void;
-  onDecisionsDraftChange: React.Dispatch<
-    React.SetStateAction<DecisionDraftRow[]>
-  >;
-  onTopicsDraftChange: React.Dispatch<React.SetStateAction<TopicDraftRow[]>>;
-  onActionItemsDraftChange: React.Dispatch<
-    React.SetStateAction<ActionItemDraftRow[]>
-  >;
+  editor: ProtocolSummaryEditorController;
   onJumpToOffset: (offsetSeconds?: number, timestamp?: string) => void;
 }
 
@@ -91,26 +55,29 @@ export function ProtocolSummarySection({
   hasSegments,
   llmSummaryEnabled,
   summaryTemplates,
-  effectiveSelectedTemplateId,
-  generatingSummary,
-  editingSummary,
-  savingSummary,
-  summaryDraft,
-  decisionsDraft,
-  topicsDraft,
-  actionItemsDraft,
   timeOriginUtc,
-  onSelectTemplate,
-  onGenerateSummary,
-  onStartEditSummary,
-  onCancelEditSummary,
-  onSaveSummaryDraft,
-  onSummaryDraftChange,
-  onDecisionsDraftChange,
-  onTopicsDraftChange,
-  onActionItemsDraftChange,
+  editor,
   onJumpToOffset,
 }: ProtocolSummarySectionProps) {
+  const {
+    effectiveSelectedTemplateId,
+    generatingSummary,
+    editingSummary,
+    savingSummary,
+    summaryDraft,
+    decisionsDraft,
+    topicsDraft,
+    actionItemsDraft,
+    selectTemplate: onSelectTemplate,
+    generateSummary: onGenerateSummary,
+    startEditSummary: onStartEditSummary,
+    cancelEditSummary: onCancelEditSummary,
+    saveSummaryDraft: onSaveSummaryDraft,
+    setSummaryDraft: onSummaryDraftChange,
+    setDecisionsDraft: onDecisionsDraftChange,
+    setTopicsDraft: onTopicsDraftChange,
+    setActionItemsDraft: onActionItemsDraftChange,
+  } = editor;
   const { tr } = useI18n();
   const [summaryCollapsed, setSummaryCollapsed] = useState(false);
   const [confirmRegenerateOpen, setConfirmRegenerateOpen] = useState(false);

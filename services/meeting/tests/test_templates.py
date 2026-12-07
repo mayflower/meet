@@ -338,12 +338,16 @@ def test_summary_template_preview_regeneration_autoselect_series_pin_and_exports
         assert "Vorlage:   Scrum Daily" in txt_text
         assert '"template_id": "scrum_daily"' in json_text
 
-        # MCP summary edits preserve template attribution & model metadata
-        from meet.mcp_server import _merge_mcp_summary_fields
+        # Protocol summary edits preserve template attribution & model metadata (REST & MCP)
+        from meet.recording_commands import SummaryPatch, merge_protocol_summary
 
-        touched, merged_mcp = _merge_mcp_summary_fields(
+        touched, merged_mcp = merge_protocol_summary(
             exported["summary"],
-            {"summary_text": "Aktualisierte MCP-Zusammenfassung."},
+            SummaryPatch(
+                summary_text="Aktualisierte MCP-Zusammenfassung.",
+                has_summary_text=True,
+                strict=True,
+            ),
             origin_utc=exported.get("time_origin_utc"),
             segments=exported["segments"],
             keyframes=exported.get("keyframes") or [],
@@ -353,6 +357,25 @@ def test_summary_template_preview_regeneration_autoselect_series_pin_and_exports
         assert merged_mcp["template_id"] == "scrum_daily"
         assert merged_mcp["template_name"] == "Scrum Daily"
         assert merged_mcp.get("model") == exported["summary"].get("model")
+        expected_model = exported["summary"].get("model")
+
+    rest_patch = client.patch(
+        f"/v1/recordings/{rec_id}",
+        headers=API,
+        json={
+            "summary": {
+                "summary": "Aktualisierte REST-Zusammenfassung.",
+                "decisions": [],
+                "topics": [],
+                "action_items": [],
+            }
+        },
+    )
+    assert rest_patch.status_code == 200
+    rest_sum = rest_patch.json()["summary"]
+    assert rest_sum["template_id"] == "scrum_daily"
+    assert rest_sum["template_name"] == "Scrum Daily"
+    assert rest_sum.get("model") == expected_model
 
     # 3. Create auto_select=True custom template -> unpinned recording picks it via LLM auto-select
     create_tpl = client.post(
@@ -596,7 +619,7 @@ def test_summary_template_preview_regeneration_autoselect_series_pin_and_exports
 
     def failing_auto_select(*, system_prompt: str, user_prompt: str, **kwargs) -> dict:
         if "Available templates:" in user_prompt:
-            raise RuntimeError("llm_timeout")
+            raise llm_mod.LlmCallError("llm_timeout", transient=True)
         return {
             "summary": "Standard-Fallback-Zusammenfassung.",
             "decisions": [],

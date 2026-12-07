@@ -28,34 +28,16 @@ from meet.models import (
     RecordingKeyframe,
     TranscriptSegment,
 )
+from meet.recording_commands import has_sending_delivery
 from meet.settings import get_settings
 from meet.storage import get_storage
-
-
-def _has_sending_delivery(db: Session, recording_id) -> bool:
-    delivery = db.scalar(
-        select(Delivery).where(Delivery.recording_id == recording_id).with_for_update()
-    )
-    if delivery is None:
-        return False
-    if delivery.status == "sending":
-        return True
-    sending_child = db.scalar(
-        select(DeliveryRecipient.id)
-        .where(
-            DeliveryRecipient.recording_id == recording_id,
-            DeliveryRecipient.status == "sending",
-        )
-        .limit(1)
-    )
-    return sending_child is not None
 
 
 def remove_audio_metadata(db, recording, stream_ids, now):
     attempts = db.scalars(select(Attempt).where(Attempt.recording_id == recording.id)).all()
     if recording.participation != "ended" or any(a.process_ended_at is None for a in attempts):
         return  # Do not erase diagnostics needed to reconcile a possibly live worker.
-    if _has_sending_delivery(db, recording.id):
+    if has_sending_delivery(db, recording.id):
         return  # The SMTP result can still update its recipient metadata.
     delivery = db.get(Delivery, recording.id)
     if get_settings().s3_access_key and get_settings().s3_secret_key:
@@ -279,7 +261,7 @@ def retention_pass(engine):
             if (
                 not recording.transcript_deleted_at
                 and now >= finished + timedelta(days=settings.transcript_retention_days)
-                and not _has_sending_delivery(db, recording.id)
+                and not has_sending_delivery(db, recording.id)
             ):
                 if settings.s3_access_key and settings.s3_secret_key:
                     get_storage().delete_recording_keyframes(recording.id)

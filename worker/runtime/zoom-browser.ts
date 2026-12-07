@@ -1,6 +1,10 @@
 import type {Page} from 'playwright';
-import {readSystemScreenText} from './browser.js';
-import {BrowserCaptureSession, CaptureError as MeetError} from './capture-session.js';
+import {hasVisibleRecaptcha, readSystemScreenText} from './browser.js';
+import {
+  BrowserCaptureSession,
+  CaptureError as MeetError,
+  InCallBootstrapTracker,
+} from './capture-session.js';
 import {isZoomOrigin} from '../src/zoom-url.js';
 import type {VideoTilePatch} from './video-tile.js';
 
@@ -22,20 +26,10 @@ const authRequiredPattern = /Sign in to join(?: this meeting)?|Only authenticate
 const webClientDisabledPattern = /Join from browser is disabled|Browser join is not enabled/i;
 const zoomJoinButtonSelector = 'button.preview-join-button, #joinBtn';
 
-async function zoomHumanVerificationVisible(page: Page) {
-  for (const frame of await page.locator('iframe[src*="/recaptcha/"]').all()) {
-    if (!await frame.evaluate(element => element.checkVisibility({checkOpacity: true, checkVisibilityCSS: true})).catch(() => false)) continue;
-    const path = new URL(await frame.getAttribute('src') ?? '', page.url()).pathname;
-    if (/\/recaptcha\/(?:api2|enterprise)\/bframe$/.test(path)) return true;
-    if (/\/recaptcha\/(?:api2|enterprise)\/anchor$/.test(path) &&
-        await frame.contentFrame().getByRole('checkbox').first().isVisible().catch(() => false)) return true;
-  }
-  return false;
-}
-
 // Join flow reference: Vexa core/meetings/modules/join/src/zoom/join.ts (Apache-2.0).
 export class ZoomBrowser {
   private readonly session: BrowserCaptureSession;
+  private readonly postJoin = new InCallBootstrapTracker();
   private stopping?: Promise<void>;
   private reason = '';
   private joined = false;
@@ -43,13 +37,7 @@ export class ZoomBrowser {
   private capturingSeenInMonitor = false;
   private initializedCapture = false;
   private audioJoined = false;
-  private videoStarted = false;
-  private videoStartAttempts = 0;
   private videoStopped = false;
-  private chatSent = false;
-  private chatAttempts = 0;
-  private rosterOpened = false;
-  private rosterAttempts = 0;
   private drained: boolean | null = null;
 
   constructor(private readonly page: Page, private readonly bootstrap: ZoomBootstrap,
@@ -107,55 +95,46 @@ export class ZoomBrowser {
       await previewStartVideo.first().click({timeout: 2500}).catch(() => {});
     }
     // Forbid any live outbound audio sender or any non-virtual video sender.
-    if (await this.page.evaluate(() => [...(window.meetCaptureReceivers?.connections ?? [])]
-      .some(pc => pc.getSenders().some(sender => {
-        const track = sender.track as (MediaStreamTrack & {__meetVirtualVideo?: boolean}) | null;
-        if (!track || track.readyState !== 'live' || !track.enabled) return false;
-        return track.kind === 'audio' || !track.__meetVirtualVideo;
-      })))) {
-      throw new MeetError('zoom_sending_device_active');
-    }
+    await this.session.assertNoOutboundMedia('zoom_sending_device_active');
   }
 
   private async ensureOutgoingVideoStarted() {
-    if (this.videoStarted || this.videoStartAttempts >= 6) return;
-    this.videoStartAttempts += 1;
-    try {
-      // Zoom Web Client auto-hides its bottom toolbar until mouse activity.
-      await this.page.mouse.move(640, 690).catch(() => {});
-      const stopVideoBtn = this.page.locator(
-        'button.send-video-container__btn[aria-label*="Stop Video" i], ' +
-        'button.send-video-container__btn[aria-label*="stop sending my video" i], ' +
-        'button.send-video-container__btn[aria-label*="Video beenden" i], ' +
-        'button.send-video-container__btn[aria-label*="Video stoppen" i], ' +
-        'button:not(#preview-video-control-button)[aria-label^="Stop Video" i], ' +
-        'button:not(#preview-video-control-button)[aria-label^="stop sending my video" i], ' +
-        'button:not(#preview-video-control-button)[aria-label^="Video beenden" i], ' +
-        'button:not(#preview-video-control-button)[aria-label^="Video stoppen" i]'
-      ).or(this.page.getByRole('button', {
-        name: /^(Stop Video|stop sending my video|Video beenden|Video stoppen)(?: \(.*\))?$/i,
-      }).and(this.page.locator(':not(#preview-video-control-button)'))).first();
-      if (await stopVideoBtn.isVisible().catch(() => false)) {
-        this.videoStarted = true;
-        return;
+    await this.postJoin.run('video', 6, async () => {
+      try {
+        // Zoom Web Client auto-hides its bottom toolbar until mouse activity.
+        await this.page.mouse.move(640, 690).catch(() => {});
+        const stopVideoBtn = this.page.locator(
+          'button.send-video-container__btn[aria-label*="Stop Video" i], ' +
+          'button.send-video-container__btn[aria-label*="stop sending my video" i], ' +
+          'button.send-video-container__btn[aria-label*="Video beenden" i], ' +
+          'button.send-video-container__btn[aria-label*="Video stoppen" i], ' +
+          'button:not(#preview-video-control-button)[aria-label^="Stop Video" i], ' +
+          'button:not(#preview-video-control-button)[aria-label^="stop sending my video" i], ' +
+          'button:not(#preview-video-control-button)[aria-label^="Video beenden" i], ' +
+          'button:not(#preview-video-control-button)[aria-label^="Video stoppen" i]'
+        ).or(this.page.getByRole('button', {
+          name: /^(Stop Video|stop sending my video|Video beenden|Video stoppen)(?: \(.*\))?$/i,
+        }).and(this.page.locator(':not(#preview-video-control-button)'))).first();
+        if (await stopVideoBtn.isVisible().catch(() => false)) return true;
+        const startVideoBtn = this.page.locator(
+          'button.send-video-container__btn[aria-label*="Start Video" i], ' +
+          'button.send-video-container__btn[aria-label*="start sending my video" i], ' +
+          'button.send-video-container__btn[aria-label*="Video starten" i], ' +
+          'button:not(#preview-video-control-button)[aria-label^="Start Video" i], ' +
+          'button:not(#preview-video-control-button)[aria-label^="start sending my video" i], ' +
+          'button:not(#preview-video-control-button)[aria-label^="Video starten" i]'
+        ).or(this.page.getByRole('button', {
+          name: /^(Start Video|start sending my video|Video starten)(?: \(.*\))?$/i,
+        }).and(this.page.locator(':not(#preview-video-control-button)'))).first();
+        if (await startVideoBtn.isVisible().catch(() => false)) {
+          await startVideoBtn.click({timeout: 2500});
+          return true;
+        }
+      } catch {
+        // non-critical
       }
-      const startVideoBtn = this.page.locator(
-        'button.send-video-container__btn[aria-label*="Start Video" i], ' +
-        'button.send-video-container__btn[aria-label*="start sending my video" i], ' +
-        'button.send-video-container__btn[aria-label*="Video starten" i], ' +
-        'button:not(#preview-video-control-button)[aria-label^="Start Video" i], ' +
-        'button:not(#preview-video-control-button)[aria-label^="start sending my video" i], ' +
-        'button:not(#preview-video-control-button)[aria-label^="Video starten" i]'
-      ).or(this.page.getByRole('button', {
-        name: /^(Start Video|start sending my video|Video starten)(?: \(.*\))?$/i,
-      }).and(this.page.locator(':not(#preview-video-control-button)'))).first();
-      if (await startVideoBtn.isVisible().catch(() => false)) {
-        await startVideoBtn.click({timeout: 2500});
-        this.videoStarted = true;
-      }
-    } catch {
-      // non-critical
-    }
+      return false;
+    });
   }
 
   private async ensureComputerAudioJoined() {
@@ -193,55 +172,54 @@ export class ZoomBrowser {
   }
 
   private async ensureRosterOpen() {
-    if (this.rosterOpened || this.rosterAttempts >= 6) return;
-    this.rosterAttempts += 1;
-    try {
-      const rosterPanel = this.page.locator('.participants-section-container, #participants-list, [aria-label*="Participants" i][role="region"]');
-      if (await rosterPanel.first().isVisible().catch(() => false)) {
-        this.rosterOpened = true;
-        return;
+    await this.postJoin.run('roster', 6, async () => {
+      try {
+        const rosterPanel = this.page.locator('.participants-section-container, #participants-list, [aria-label*="Participants" i][role="region"]');
+        if (await rosterPanel.first().isVisible().catch(() => false)) return true;
+        const rosterBtn = this.page.locator(
+          'button[aria-label*="Participants" i], button[aria-label*="Teilnehmer" i], .footer-button__participants-icon'
+        ).first();
+        if (await rosterBtn.isVisible().catch(() => false)) {
+          await rosterBtn.click({timeout: 2500}).catch(() => {});
+          return true;
+        }
+      } catch {
+        // non-critical
       }
-      const rosterBtn = this.page.locator(
-        'button[aria-label*="Participants" i], button[aria-label*="Teilnehmer" i], .footer-button__participants-icon'
-      ).first();
-      if (await rosterBtn.isVisible().catch(() => false)) {
-        await rosterBtn.click({timeout: 2500}).catch(() => {});
-        this.rosterOpened = true;
-      }
-    } catch {
-      // non-critical
-    }
+      return false;
+    });
   }
 
   private async sendChatIntro() {
-    if (this.chatSent || this.chatAttempts >= 8) return;
     const text = this.bootstrap.chat_intro?.trim();
     if (!text) {
-      this.chatSent = true;
+      this.postJoin.markDone('chat');
       return;
     }
-    this.chatAttempts += 1;
-    try {
-      const chatInput = this.page.locator(
-        'textarea.chat-box__chat-textarea, [contenteditable="true"][aria-label*="chat" i], textarea[placeholder*="Type message" i], textarea[placeholder*="Nachricht" i]'
-      );
-      if (!await chatInput.first().isVisible().catch(() => false)) {
-        const chatBtn = this.page.locator(
-          'button[aria-label*="open the chat" i], button[aria-label^="Chat" i], .footer-button__chat-icon'
-        ).first();
-        if (await chatBtn.isVisible().catch(() => false)) {
-          await chatBtn.click({timeout: 2500}).catch(() => {});
-          await chatInput.first().waitFor({state: 'visible', timeout: 2500}).catch(() => {});
+    await this.postJoin.run('chat', 8, async () => {
+      try {
+        const chatInput = this.page.locator(
+          'textarea.chat-box__chat-textarea, [contenteditable="true"][aria-label*="chat" i], textarea[placeholder*="Type message" i], textarea[placeholder*="Nachricht" i]'
+        );
+        if (!await chatInput.first().isVisible().catch(() => false)) {
+          const chatBtn = this.page.locator(
+            'button[aria-label*="open the chat" i], button[aria-label^="Chat" i], .footer-button__chat-icon'
+          ).first();
+          if (await chatBtn.isVisible().catch(() => false)) {
+            await chatBtn.click({timeout: 2500}).catch(() => {});
+            await chatInput.first().waitFor({state: 'visible', timeout: 2500}).catch(() => {});
+          }
         }
+        if (await chatInput.first().isVisible().catch(() => false)) {
+          await chatInput.first().fill(text, {timeout: 2500});
+          await chatInput.first().press('Enter', {timeout: 2000}).catch(() => {});
+          return true;
+        }
+      } catch {
+        // chat intro is non-critical
       }
-      if (await chatInput.first().isVisible().catch(() => false)) {
-        await chatInput.first().fill(text, {timeout: 2500});
-        await chatInput.first().press('Enter', {timeout: 2000}).catch(() => {});
-        this.chatSent = true;
-      }
-    } catch {
-      // chat intro is non-critical
-    }
+      return false;
+    });
   }
 
   async join() {
@@ -289,7 +267,7 @@ export class ZoomBrowser {
             await this.page.keyboard.type(this.bootstrap.zoom.display_name, {delay: 30});
           }
         }
-        if (await zoomHumanVerificationVisible(this.page)) {
+        if (await hasVisibleRecaptcha(this.page)) {
           this.reason = 'human_verification_required';
           throw new MeetError('human_verification_required');
         }
@@ -325,7 +303,7 @@ export class ZoomBrowser {
     if (!isZoomOrigin(url) || /^\/signin\b/i.test(url.pathname)) {
       this.reason = this.bootstrap.zoom.auth_mode === 'account' ? 'auth_session_missing' : 'zoom_auth_required';
     }
-    if (!this.reason && await zoomHumanVerificationVisible(this.page)) {
+    if (!this.reason && await hasVisibleRecaptcha(this.page)) {
       this.reason = 'human_verification_required';
     }
     const leaveVisible = await this.page.locator(
@@ -378,13 +356,13 @@ export class ZoomBrowser {
     if (inCall) {
       this.capturing = true;
       await this.ensureComputerAudioJoined();
-      if (!this.videoStarted) await this.ensureOutgoingVideoStarted();
+      await this.ensureOutgoingVideoStarted();
       // Defer slower non-essential UI interactions (roster/chat) until after the first
       // monitor status report so participation='capturing' reaches the API promptly.
       if (this.capturingSeenInMonitor) {
         if (!this.videoStopped && this.bootstrap.enable_keyframes === false) await this.stopIncomingVideoIfPossible();
-        if (!this.rosterOpened) await this.ensureRosterOpen();
-        if (!this.chatSent) await this.sendChatIntro();
+        await this.ensureRosterOpen();
+        await this.sendChatIntro();
       }
     }
 

@@ -204,6 +204,33 @@ export async function visibleSystemText(page: Page, pattern: RegExp): Promise<bo
   return (await visibleSystemTextMatch(page, pattern)) !== null;
 }
 
+/**
+ * Detect whether a visible interactive reCAPTCHA challenge is blocking join.
+ * Background anchors/badges do not mean a person must solve a challenge.
+ */
+export async function hasVisibleRecaptcha(page: Page): Promise<boolean> {
+  for (const frame of await page.locator('iframe[src*="/recaptcha/"]').all()) {
+    if (
+      !(await frame
+        .evaluate((element) =>
+          element.checkVisibility({checkOpacity: true, checkVisibilityCSS: true}),
+        )
+        .catch(() => false))
+    ) {
+      continue;
+    }
+    const path = new URL((await frame.getAttribute('src')) ?? '', page.url()).pathname;
+    if (/\/recaptcha\/(?:api2|enterprise)\/bframe$/.test(path)) return true;
+    if (
+      /\/recaptcha\/(?:api2|enterprise)\/anchor$/.test(path) &&
+      (await frame.contentFrame().getByRole('checkbox').first().isVisible().catch(() => false))
+    ) {
+      return true;
+    }
+  }
+  return false;
+}
+
 export async function launchBrowser(provider: 'google_meet' | 'webex' | 'teams' | 'zoom', locale = 'en-US', webexBrowser = false) {
   if (provider === 'webex' && !webexBrowser) return chromium.launch({headless: true, chromiumSandbox: true,
     args: ['--autoplay-policy=no-user-gesture-required']});

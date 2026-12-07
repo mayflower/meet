@@ -1,6 +1,10 @@
 import type {Page} from 'playwright';
 import {readSystemScreenText} from './browser.js';
-import {BrowserCaptureSession, CaptureError as MeetError} from './capture-session.js';
+import {
+  BrowserCaptureSession,
+  CaptureError as MeetError,
+  InCallBootstrapTracker,
+} from './capture-session.js';
 import {isTeamsOrigin, sanitizeTeamsDisplayName} from '../src/teams-url.js';
 import type {VideoTilePatch} from './video-tile.js';
 
@@ -20,18 +24,13 @@ const waiting = /Someone.*(?:will|should) let you in\b|We['’]ve let people.*kn
 // Join flow reference: Vexa f1a62fbbdfd2c98cb162582d82c31fe8102acc89.
 export class TeamsBrowser {
   private readonly session: BrowserCaptureSession;
+  private readonly postJoin = new InCallBootstrapTracker();
   private stopping?: Promise<void>;
   private reason = '';
   private initialized = false;
   private joined = false;
   private capturing = false;
   private browserClicked = false;
-  private chatSent = false;
-  private chatAttempts = 0;
-  private rosterOpened = false;
-  private chatRestored = false;
-  private videoCheckedInCall = false;
-  private videoCheckAttempts = 0;
   private drained: boolean | null = null;
 
   constructor(private readonly page: Page, private readonly bootstrap: TeamsBootstrap,
@@ -102,14 +101,7 @@ export class TeamsBrowser {
     }
 
     // Forbid any live outbound audio sender or any non-virtual video sender.
-    if (await this.page.evaluate(() => [...(window.meetCaptureReceivers?.connections ?? [])]
-      .some(pc => pc.getSenders().some(sender => {
-        const track = sender.track as (MediaStreamTrack & {__meetVirtualVideo?: boolean}) | null;
-        if (!track || track.readyState !== 'live' || !track.enabled) return false;
-        return track.kind === 'audio' || !track.__meetVirtualVideo;
-      })))) {
-      throw new MeetError('teams_sending_device_active');
-    }
+    await this.session.assertNoOutboundMedia('teams_sending_device_active');
   }
 
   async join() {
@@ -187,12 +179,9 @@ export class TeamsBrowser {
     if (!this.stopping) throw new MeetError('teams_prejoin_timeout');
   }
 
-  private async sendChatIntro() {
+  private async sendChatIntro(): Promise<boolean> {
     const text = this.bootstrap.chat_intro?.trim();
-    if (!text) {
-      this.chatSent = true;
-      return;
-    }
+    if (!text) return true;
     try {
       const chatBox = this.page.getByRole('textbox', {
         name: /type a message|send a message|nachricht.*eingeben|nachricht.*senden|chat/i,
@@ -201,11 +190,11 @@ export class TeamsBrowser {
         const chatToggle = this.page.getByRole('button', {
           name: /^(?:Chat|Show conversation|Unterhaltung anzeigen)(?:\b|\s|$)/i,
         }).and(this.page.locator('[aria-expanded="false"], [aria-pressed="false"], :not([aria-expanded="true"]):not([aria-pressed="true"])')).first();
-        if (!await chatToggle.isVisible().catch(() => false)) return;
+        if (!await chatToggle.isVisible().catch(() => false)) return false;
         await chatToggle.click({timeout: 2000}).catch(() => {});
         await chatBox.first().waitFor({state: 'visible', timeout: 2500}).catch(() => {});
       }
-      if (!await chatBox.first().isVisible().catch(() => false)) return;
+      if (!await chatBox.first().isVisible().catch(() => false)) return false;
       await chatBox.first().fill(text, {timeout: 2500});
       const sendBtn = this.page.getByRole('button', {
         name: /^(?:Send|Send message|Senden|Nachricht senden)(?:\b|\s|$)/i,
@@ -215,8 +204,10 @@ export class TeamsBrowser {
       } else {
         await chatBox.first().press('Enter', {timeout: 2000}).catch(() => {});
       }
-      this.chatSent = true;
-    } catch { /* chat intro is non-critical */ }
+      return true;
+    } catch {
+      return false; /* chat intro is non-critical */
+    }
   }
 
   async inspect() {
@@ -262,41 +253,38 @@ export class TeamsBrowser {
       if (this.capturing || (hasLeave && (hasRtpOrParticipants || hasInCallControls))) {
         this.capturing = true;
         participation = 'capturing';
-        if (!this.videoCheckedInCall && this.videoCheckAttempts < 6) {
-          this.videoCheckAttempts += 1;
+        await this.postJoin.run('video', 6, async () => {
           const camOff = this.page.getByRole('button', {
             name: /^(Turn off camera|Turn camera off|Turn off video|Turn video off|Kamera ausschalten|Video ausschalten)(?: \(.*\))?$/i,
           }).first();
-          if (await camOff.isVisible().catch(() => false)) {
-            this.videoCheckedInCall = true;
-          } else {
-            const camOn = this.page.getByRole('button', {
-              name: /^(Turn on camera|Turn camera on|Turn on video|Turn video on|Kamera einschalten|Video einschalten)(?: \(.*\))?$/i,
-            }).first();
-            if (await camOn.isVisible().catch(() => false)) {
-              try {
-                await camOn.click({timeout: 2000});
-                this.videoCheckedInCall = true;
-              } catch {
-                // retry on next inspect tick
-              }
-            }
+          if (await camOff.isVisible().catch(() => false)) return true;
+          const camOn = this.page.getByRole('button', {
+            name: /^(Turn on camera|Turn camera on|Turn on video|Turn video on|Kamera einschalten|Video einschalten)(?: \(.*\))?$/i,
+          }).first();
+          if (await camOn.isVisible().catch(() => false)) {
+            return await camOn.click({timeout: 2000}).then(() => true).catch(() => false);
           }
-        }
-        if (!this.chatSent && this.chatAttempts < 8) {
-          this.chatAttempts += 1;
-          await this.sendChatIntro();
-        }
-        if (!this.rosterOpened && (this.chatSent || !this.bootstrap.chat_intro?.trim() || this.chatAttempts >= 3)) {
-          this.rosterOpened = true;
+          return false;
+        });
+        await this.postJoin.run('chat', 8, () => this.sendChatIntro());
+        if (
+          !this.postJoin.isDone('roster') &&
+          (this.postJoin.isDone('chat') || !this.bootstrap.chat_intro?.trim() || this.postJoin.attempts('chat') >= 3)
+        ) {
+          this.postJoin.markDone('roster');
           const toggle = this.page.getByRole('button', {
             name: /^(?:People|Participants|Show participants|Teilnehmer|Personen|Teilnehmer anzeigen)(?:\b|\s|$)/i,
           }).and(this.page.locator('[aria-expanded="false"], [aria-pressed="false"]')).first();
           if (await toggle.isVisible().catch(() => false)) {
             await toggle.click({timeout: 2000}).catch(() => {});
           }
-        } else if (this.rosterOpened && this.chatSent && this.bootstrap.chat_intro?.trim() && !this.chatRestored) {
-          this.chatRestored = true;
+        } else if (
+          this.postJoin.isDone('roster') &&
+          this.postJoin.isDone('chat') &&
+          this.bootstrap.chat_intro?.trim() &&
+          !this.postJoin.isDone('chatRestored')
+        ) {
+          this.postJoin.markDone('chatRestored');
           const chatToggle = this.page.getByRole('button', {
             name: /^(?:Chat|Show conversation|Unterhaltung anzeigen)(?:\b|\s|$)/i,
           }).and(this.page.locator('[aria-expanded="false"], [aria-pressed="false"]')).first();

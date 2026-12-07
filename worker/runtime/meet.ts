@@ -1,6 +1,10 @@
 import type {Locator, Page} from 'playwright';
-import {visibleSystemText, visibleSystemTextMatch, type MeetInput} from './browser.js';
-import {BrowserCaptureSession, CaptureError as MeetError} from './capture-session.js';
+import {hasVisibleRecaptcha, visibleSystemText, visibleSystemTextMatch, type MeetInput} from './browser.js';
+import {
+  BrowserCaptureSession,
+  CaptureError as MeetError,
+  InCallBootstrapTracker,
+} from './capture-session.js';
 import type {VideoTilePatch} from './video-tile.js';
 
 export type MeetBootstrap = {provider: 'google_meet'; meeting_id: string; attempt_id: string;
@@ -51,33 +55,14 @@ function leaveButton(page: Page) {
 
 async function visible(locator: Locator) { return locator.first().isVisible(); }
 
-// Background anchors/badges do not mean that a person must solve a challenge.
-async function humanVerificationVisible(page: Page) {
-  for (const frame of await page.locator('iframe[src*="/recaptcha/"]').all()) {
-    if (!await frame.evaluate(element => element.checkVisibility({checkOpacity: true, checkVisibilityCSS: true}))) continue;
-    const path = new URL(await frame.getAttribute('src') ?? '', page.url()).pathname;
-    if (/\/recaptcha\/(?:api2|enterprise)\/bframe$/.test(path)) return true;
-    if (/\/recaptcha\/(?:api2|enterprise)\/anchor$/.test(path) &&
-        await frame.contentFrame().getByRole('checkbox').first().isVisible()) return true;
-  }
-  return false;
-}
-
 export class MeetBrowser {
   private participation = 'joining';
   private reason = '';
   private stopping: Promise<void> | undefined;
   private readonly session: BrowserCaptureSession;
+  private readonly postJoin = new InCallBootstrapTracker();
   private drained = false;
   private joinSent = false;
-  private chatSent = false;
-  private chatAttempts = 0;
-  private videoCheckedInCall = false;
-  private videoCheckAttempts = 0;
-  private fullVideoChecked = false;
-  private fullVideoAttempts = 0;
-  private rosterOpened = false;
-  private chatRestored = false;
   private exitLogged = false;
 
   constructor(private readonly page: Page, private readonly bootstrap: MeetBootstrap,
@@ -222,14 +207,7 @@ export class MeetBrowser {
           await this.dismissWithoutMedia().catch(() => {});
         }
       }
-      if (await this.page.evaluate(() => [...(window.meetCaptureReceivers?.connections ?? [])]
-        .some(pc => pc.getSenders().some(sender => {
-          const track = sender.track as (MediaStreamTrack & {__meetVirtualVideo?: boolean}) | null;
-          if (!track || track.readyState !== 'live' || !track.enabled) return false;
-          return track.kind === 'audio' || !track.__meetVirtualVideo;
-        }))).catch(() => false)) {
-        throw new MeetError('meet_sending_device_active');
-      }
+      await this.session.assertNoOutboundMedia('meet_sending_device_active');
     }
     if (this.stopping) return;
     await this.dismissWithoutMedia()
@@ -252,7 +230,7 @@ export class MeetBrowser {
       while (!this.stopping && !this.reason && await visible(this.page.getByText(emptyPrejoin))) {
         if (await visibleSystemText(this.page, denied)) throw new MeetError('prejoin_denied');
         if (await visibleSystemText(this.page, ended)) throw new MeetError('meeting_ended');
-        if (await humanVerificationVisible(this.page)) throw new MeetError('human_verification_required');
+        if (await hasVisibleRecaptcha(this.page)) throw new MeetError('human_verification_required');
         await this.dismissWithoutMedia().catch(() => {});
         await this.page.waitForTimeout(500);
       }
@@ -267,12 +245,9 @@ export class MeetBrowser {
     this.joinSent = true;
   }
 
-  private async sendChatIntro() {
+  private async sendChatIntro(): Promise<boolean> {
     const text = this.bootstrap.chat_intro?.trim();
-    if (!text) {
-      this.chatSent = true;
-      return;
-    }
+    if (!text) return true;
     try {
       await this.dismissWithoutMedia().catch(() => {});
       const chatBox = this.page.getByRole('textbox', {
@@ -286,13 +261,13 @@ export class MeetBrowser {
           name: /^(?:Chat with everyone|Mit allen chatten|Chat|Nachricht an alle|In-call messages|Nachrichten im Anruf)(?:\b|\s|\d|$)/i,
         }).or(this.page.locator('button[data-panel-id="2"]:not([aria-label*="Organisator" i]):not([aria-label*="organizer" i]):not([aria-label*="Host" i]):not([aria-label*="Gastgeber" i])'))
           .and(this.page.locator(':not([aria-expanded="true"]):not([aria-pressed="true"])')).first();
-        if (!await visible(chatToggle)) return;
+        if (!await visible(chatToggle)) return false;
         await chatToggle.click({timeout: 2500}).catch(async () => {
           await chatToggle.evaluate((el: HTMLElement) => el.click()).catch(() => {});
         });
         await chatBox.first().waitFor({state: 'visible', timeout: 2500}).catch(() => {});
       }
-      if (!await visible(chatBox)) return;
+      if (!await visible(chatBox)) return false;
       await chatBox.first().fill(text, {timeout: 2500});
       const sendBtn = this.page.getByRole('button', {
         name: /^(?:Send a message|Send message|Send|Nachricht senden|Senden)(?:\b|\s|$)/i,
@@ -302,21 +277,20 @@ export class MeetBrowser {
       } else {
         await chatBox.first().press('Enter', {timeout: 2000}).catch(() => {});
       }
-      this.chatSent = true;
-    } catch { /* chat intro is non-critical */ }
+      return true;
+    } catch {
+      return false; /* chat intro is non-critical */
+    }
   }
 
-  private async ensureUncroppedSelfVideo() {
+  private async ensureUncroppedSelfVideo(): Promise<boolean> {
     try {
       const alreadyFull = this.page.locator(
         'button[aria-label*="crop my video" i], ' +
         'button[aria-label*="durch Meet zuschneiden" i], ' +
         'button[aria-label*="Videofeed für andere zuschneiden" i]',
       );
-      if ((await alreadyFull.count()) > 0) {
-        this.fullVideoChecked = true;
-        return;
-      }
+      if ((await alreadyFull.count()) > 0) return true;
       const showFullSelector =
         'button[aria-label*="Show my full video" i], ' +
         'button[aria-label*="full video to others" i], ' +
@@ -332,11 +306,12 @@ export class MeetBrowser {
       }
       if ((await showFullBtn.count()) > 0) {
         await showFullBtn.evaluate((el: HTMLElement) => el.click()).catch(() => {});
-        this.fullVideoChecked = true;
+        return true;
       }
     } catch {
       // non-critical UI hint; retried on next inspect tick
     }
+    return false;
   }
 
   async inspect() {
@@ -357,7 +332,7 @@ export class MeetBrowser {
         this.reason = 'meeting_ended';
       } else if (!inActiveCallToolbar && (matchedExitText = await visibleSystemTextMatch(this.page, removed))) {
         this.reason = 'removed';
-      } else if (await humanVerificationVisible(this.page)) {
+      } else if (await hasVisibleRecaptcha(this.page)) {
         this.reason = 'human_verification_required';
       } else if (await visible(this.page.getByRole('dialog').filter({hasText: consentPrompt}))) {
         this.reason = 'consent_required';
@@ -398,31 +373,25 @@ export class MeetBrowser {
               (hasLeave && !isPrewarmedLobbyChannel && (hasRtpOrDomParticipants || hasInCallControls) &&
                 await this.page.locator('[data-self-name], [data-participant-id], [data-requested-participant-id]').count() > 0)) {
             this.participation = 'capturing';
-            if (!this.videoCheckedInCall && this.videoCheckAttempts < 6) {
-              this.videoCheckAttempts += 1;
-              if (await visible(this.page.getByRole('button', {name: actions.cameraOff}))) {
-                this.videoCheckedInCall = true;
-              } else {
-                const enableCamera = this.page.getByRole('button', {
-                  name: /^(Turn on camera|Kamera einschalten|Kamera aktivieren)(?: \(.*\))?$/i,
-                }).first();
-                if (await visible(enableCamera)) {
-                  await this.input.click(enableCamera).then(() => {
-                    this.videoCheckedInCall = true;
-                  }).catch(() => {});
-                }
+            await this.postJoin.run('video', 6, async () => {
+              if (await visible(this.page.getByRole('button', {name: actions.cameraOff}))) return true;
+              const enableCamera = this.page.getByRole('button', {
+                name: /^(Turn on camera|Kamera einschalten|Kamera aktivieren)(?: \(.*\))?$/i,
+              }).first();
+              if (await visible(enableCamera)) {
+                return await this.input.click(enableCamera).then(() => true).catch(() => false);
               }
+              return false;
+            });
+            if (this.postJoin.isDone('video')) {
+              await this.postJoin.run('fullVideo', 8, () => this.ensureUncroppedSelfVideo());
             }
-            if (this.videoCheckedInCall && !this.fullVideoChecked && this.fullVideoAttempts < 8) {
-              this.fullVideoAttempts += 1;
-              await this.ensureUncroppedSelfVideo();
-            }
-            if (!this.chatSent && this.chatAttempts < 8) {
-              this.chatAttempts += 1;
-              await this.sendChatIntro();
-            }
-            if (!this.rosterOpened && (this.chatSent || !this.bootstrap.chat_intro?.trim() || this.chatAttempts >= 3)) {
-              this.rosterOpened = true;
+            await this.postJoin.run('chat', 8, () => this.sendChatIntro());
+            if (
+              !this.postJoin.isDone('roster') &&
+              (this.postJoin.isDone('chat') || !this.bootstrap.chat_intro?.trim() || this.postJoin.attempts('chat') >= 3)
+            ) {
+              this.postJoin.markDone('roster');
               const toggle = this.page.getByRole('button', {
                 name: /^(?:People|Participants|Show everyone|Alle anzeigen|Teilnehmer|Personen)(?:\b|\s|\d|$)/i,
               }).or(this.page.locator('[data-panel-id="1"]'))
@@ -430,8 +399,13 @@ export class MeetBrowser {
               if (await visible(toggle)) {
                 await this.input.click(toggle).catch(() => {});
               }
-            } else if (this.rosterOpened && this.chatSent && this.bootstrap.chat_intro?.trim() && !this.chatRestored) {
-              this.chatRestored = true;
+            } else if (
+              this.postJoin.isDone('roster') &&
+              this.postJoin.isDone('chat') &&
+              this.bootstrap.chat_intro?.trim() &&
+              !this.postJoin.isDone('chatRestored')
+            ) {
+              this.postJoin.markDone('chatRestored');
               const chatToggle = this.page.getByRole('button', {
                 name: /^(?:Chat with everyone|Mit allen chatten|Chat|Nachricht an alle|In-call messages|Nachrichten im Anruf)(?:\b|\s|\d|$)/i,
               }).or(this.page.locator('button[data-panel-id="2"]:not([aria-label*="Organisator" i]):not([aria-label*="organizer" i]):not([aria-label*="Host" i]):not([aria-label*="Gastgeber" i])'))

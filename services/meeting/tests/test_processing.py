@@ -8,7 +8,7 @@ from sqlalchemy.orm import Session
 from test_ingest import authenticate, begin, frame, source
 from test_recordings import API
 
-from meet.asr import finalize_processing
+from meet.finalization import finalize_processing
 from meet.models import AsrJob, Attempt, AudioChunk, AudioStream
 from meet.processing import read_pcm, segmentation_pass, timeline
 from meet.settings import get_settings
@@ -1746,6 +1746,7 @@ def test_finalize_processing_transient_llm_summary_retry_and_permanent_bypass(
     from test_recordings import create
 
     from meet import summary as summary_mod
+    from meet.llm import LlmCallError
     from meet.models import Recording
 
     monkeypatch.setenv("MEET_ENABLE_LLM_SUMMARY", "true")
@@ -1765,7 +1766,7 @@ def test_finalize_processing_transient_llm_summary_retry_and_permanent_bypass(
     def fake_gen_recover(db, rec_id):
         calls1["n"] += 1
         if calls1["n"] == 1:
-            raise RuntimeError("llm_http_502")
+            raise LlmCallError("llm_http_502", transient=True, status_code=502)
         rec = db.get(Recording, rec_id)
         meta = dict(rec.protocol_meta or {})
         meta["summary"] = {"summary": "Erfolgreiche Zusammenfassung nach Retry."}
@@ -1807,7 +1808,7 @@ def test_finalize_processing_transient_llm_summary_retry_and_permanent_bypass(
         db.commit()
 
     def fake_gen_401(db, rec_id):
-        raise RuntimeError("llm_http_401")
+        raise LlmCallError("llm_http_401", transient=False, status_code=401)
 
     monkeypatch.setattr(summary_mod, "generate_protocol_summary", fake_gen_401)
     finalize_processing(database)
@@ -1828,7 +1829,7 @@ def test_finalize_processing_transient_llm_summary_retry_and_permanent_bypass(
 
     def fake_gen_timeout(db, rec_id):
         calls3["n"] += 1
-        raise RuntimeError("llm_timeout")
+        raise LlmCallError("llm_timeout", transient=True)
 
     monkeypatch.setattr(summary_mod, "generate_protocol_summary", fake_gen_timeout)
     for expected_retry in (1, 2):

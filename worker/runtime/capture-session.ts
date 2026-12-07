@@ -829,6 +829,77 @@ export async function installMeetCapture(
  * Shared transport, video-tile, capture-bridge, diagnostics-merge, and drain lifecycle
  * used across all four Playwright browser drivers (Meet, Teams, Webex, Zoom).
  */
+export function toAttemptDiagnostics(
+  state: {
+    capability?: unknown;
+    streams?: unknown;
+    configured_speaker_slots?: unknown;
+    configured_share_slots?: unknown;
+    audio_samples?: unknown;
+    active_audio_samples?: unknown;
+    receiver_sources?: unknown;
+    participant_sources?: unknown;
+    data_channels?: unknown;
+    sdp?: unknown;
+    audio_clock?: unknown;
+    keyframes?: unknown;
+    media?: unknown;
+    stopped?: unknown;
+    drained?: unknown;
+  },
+  fallbackKeyframes: KeyframeDiagnostics,
+  options?: {final?: boolean; previous?: Record<string, unknown>},
+): Record<string, unknown> {
+  const media = state.media ?? (options?.final ? options.previous?.media : undefined);
+  return {
+    capability: state.capability,
+    streams: state.streams,
+    configured_speaker_slots: state.configured_speaker_slots,
+    configured_share_slots: state.configured_share_slots,
+    audio_samples: state.audio_samples,
+    active_audio_samples: state.active_audio_samples ?? 0,
+    receiver_sources: state.receiver_sources,
+    participant_sources: state.participant_sources,
+    data_channels: state.data_channels ?? [],
+    sdp: state.sdp ?? EMPTY_SDP_SUMMARY,
+    audio_clock: state.audio_clock,
+    keyframes:
+      state.keyframes ?? (options?.final ? options.previous?.keyframes : undefined) ?? fallbackKeyframes,
+    ...(media ? {media} : {}),
+    drained: options?.final ? state.drained : state.stopped ? state.drained : null,
+  };
+}
+
+/**
+ * Bounded retry tracker for non-critical post-join UI tasks (video, chat intro, roster).
+ */
+export class InCallBootstrapTracker {
+  private readonly done = new Set<string>();
+  private readonly counts = new Map<string, number>();
+
+  isDone(task: string): boolean {
+    return this.done.has(task);
+  }
+
+  attempts(task: string): number {
+    return this.counts.get(task) ?? 0;
+  }
+
+  markDone(task: string): void {
+    this.done.add(task);
+  }
+
+  async run(task: string, maxAttempts: number, fn: () => Promise<boolean>): Promise<boolean> {
+    if (this.done.has(task)) return true;
+    const prev = this.counts.get(task) ?? 0;
+    if (prev >= maxAttempts) return false;
+    this.counts.set(task, prev + 1);
+    const completed = await fn();
+    if (completed) this.done.add(task);
+    return completed;
+  }
+}
+
 export class BrowserCaptureSession {
   readonly transport: AudioTransport;
   readonly keyframes: KeyframeTransport;
@@ -902,6 +973,65 @@ export class BrowserCaptureSession {
 
   async updateVideoTile(patch: VideoTilePatch): Promise<void> {
     await this.pushVideoTile?.(patch);
+  }
+
+  /**
+   * Verify that no live outbound audio track or non-virtual video track is active on any
+   * peer connection before requesting admission.
+   */
+  async assertNoOutboundMedia(errorReason: string, target?: Frame | Page): Promise<void> {
+    const evalTarget = target ?? (this.targetFrame ? this.targetFrame() : this.page);
+    const offending = await evalTarget
+      ?.evaluate(() => {
+        const issuedVirtualTracks = window.meetVideoTile?.getSnapshot?.().issuedVirtualTracks ?? 0;
+        for (const pc of window.meetCaptureReceivers?.connections ?? []) {
+          for (const sender of pc.getSenders()) {
+            const track = sender.track as
+              | (MediaStreamTrack & {__meetVirtualVideo?: boolean})
+              | null;
+            if (!track || track.readyState !== 'live' || !track.enabled) continue;
+            const settings = track.getSettings?.() ?? {};
+            const ctor = track.constructor?.name ?? '';
+            if (track.kind === 'audio') {
+              return {
+                kind: track.kind,
+                ctor,
+                hasGroupId: Boolean(settings.groupId),
+                virtual: false,
+                issuedVirtualTracks,
+              };
+            }
+            if (track.__meetVirtualVideo) continue;
+            // Web clients with a WebWorker/WASM video pipeline (notably Zoom) re-encode our
+            // sealed virtual camera via MediaStreamTrackGenerator or canvas.captureStream(),
+            // creating a derived synthetic video track without a hardware groupId.
+            const isSyntheticDerivedVideo =
+              track.kind === 'video' &&
+              issuedVirtualTracks > 0 &&
+              !settings.groupId &&
+              (ctor === 'CanvasCaptureMediaStreamTrack' ||
+                ctor === 'MediaStreamTrackGenerator' ||
+                !settings.deviceId ||
+                settings.deviceId === track.label);
+            if (isSyntheticDerivedVideo) {
+              continue;
+            }
+            return {
+              kind: track.kind,
+              ctor,
+              hasGroupId: Boolean(settings.groupId),
+              virtual: false,
+              issuedVirtualTracks,
+            };
+          }
+        }
+        return null;
+      })
+      .catch(() => null);
+    if (offending) {
+      console.warn(`Outbound media rejected (${errorReason}):`, offending);
+      throw new CaptureError(errorReason);
+    }
   }
 
   async stopAndDrain(target?: Frame | Page): Promise<boolean> {

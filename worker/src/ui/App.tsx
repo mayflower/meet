@@ -612,8 +612,9 @@ export function App() {
     queryClient.invalidateQueries();
   };
 
-  const handleManualRefresh = () => {
-    queryClient.invalidateQueries();
+  const invalidateRecordingsAndCalendar = () => {
+    void queryClient.invalidateQueries({ queryKey: ['recordings'] });
+    void queryClient.invalidateQueries({ queryKey: ['calendar'] });
   };
 
   const handleOpenRecording = useCallback(
@@ -751,7 +752,6 @@ export function App() {
               transcript={transcriptQuery.data || null}
               isLoading={detailQuery.isLoading || transcriptQuery.isLoading}
               loadError={detailLoadError}
-              onRefresh={handleManualRefresh}
               onDeleted={() => {}}
             />
           )}
@@ -901,7 +901,6 @@ export function App() {
               focusSection={focusSection}
               isLoading={detailQuery.isLoading || transcriptQuery.isLoading}
               loadError={detailLoadError}
-              onRefresh={handleManualRefresh}
               onBackToOverview={() => {
                 setSelectedId(null);
                 setFocusKeyframeId(null);
@@ -923,15 +922,11 @@ export function App() {
                 setFocusSection(null);
                 setActiveNav('glossary');
               }}
-              onGlossaryUpdated={() => {
-                queryClient.invalidateQueries({ queryKey: ['glossary'] });
-              }}
               onDeleted={() => {
                 setSelectedId(null);
                 setFocusKeyframeId(null);
                 setFocusTimestampSeconds(null);
                 setFocusSection(null);
-                handleManualRefresh();
               }}
             />
           ) : (
@@ -965,7 +960,7 @@ export function App() {
                 setActiveNav('calendar');
               }}
               onCreatedRecording={(id) => {
-                handleManualRefresh();
+                invalidateRecordingsAndCalendar();
                 handleOpenRecording(id);
               }}
               isLoading={recordingsQuery.isLoading}
@@ -999,11 +994,11 @@ export function App() {
             initialTab={newRecordingTab}
             summaryTemplates={summaryTemplates}
             onCreatedRecording={(id) => {
-              handleManualRefresh();
+              invalidateRecordingsAndCalendar();
               handleOpenRecording(id);
             }}
             onImportedCalendar={(recId) => {
-              handleManualRefresh();
+              invalidateRecordingsAndCalendar();
               if (recId) {
                 handleOpenRecording(recId);
               } else {

@@ -29,6 +29,7 @@ from meet.calendar_oauth import (
 from meet.controller import request_cancellation
 from meet.domain import query_calendar_overview
 from meet.exports import sanitize_summary_payload
+from meet.llm import llm_error_reason
 from meet.models import (
     CalendarConnection,
     CalendarSeriesRule,
@@ -386,12 +387,9 @@ def preview_summary_template_endpoint(
     except ValueError as exc:
         raise HTTPException(409, str(exc)) from None
     except Exception as exc:
-        reason = (
-            str(exc)
-            if isinstance(exc, RuntimeError) and str(exc).startswith(("ollama_", "llm_"))
-            else type(exc).__name__
-        )
-        raise HTTPException(502, f"Vorlagen-Vorschau fehlgeschlagen ({reason})") from None
+        raise HTTPException(
+            502, f"Vorlagen-Vorschau fehlgeschlagen ({llm_error_reason(exc)})"
+        ) from None
     _AUDIT_LOGGER.info(
         "audit_event=template.preview recording_id=%s principal_kind=%s "
         "principal_sub=%s principal_email=%s",

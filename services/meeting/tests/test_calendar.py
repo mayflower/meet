@@ -445,7 +445,8 @@ def test_oauth_calendar_to_asr_summary_mail_and_writeback_end_to_end(
     from test_processing import audio, send_pcm
 
     import meet.calendar_oauth as cal_oauth
-    from meet.asr import finalize_processing, inference_pass
+    from meet.asr import inference_pass
+    from meet.finalization import finalize_processing
     from meet.mail import smtp_pass
     from meet.models import CalendarConnection, CalendarSyncedEvent
     from meet.processing import segmentation_pass

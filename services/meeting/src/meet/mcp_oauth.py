@@ -17,6 +17,16 @@ from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse
 from sqlalchemy import delete, func, or_, select
 from sqlalchemy.orm import Session
 
+from meet.auth import (
+    MCP_ACCESS_TOKEN_PREFIX as ACCESS_TOKEN_PREFIX,
+)
+from meet.auth import (
+    MCP_SCOPES as MCP_SCOPES,
+)
+from meet.auth import (
+    AuthError,
+    authenticate_bearer,
+)
 from meet.i18n import t as i18n_t
 from meet.i18n import text_dir as i18n_text_dir
 from meet.languages import normalize_ui_locale, parse_accept_language
@@ -31,10 +41,8 @@ from meet.oidc import (
     get_configured_auth_providers,
     get_provider_authorization_endpoint,
     has_any_auth_provider,
-    is_admin_email,
     is_allowed_user_email,
     provider_extra_auth_params,
-    verify_bearer_oidc_id_token,
     verify_user_session_token,
 )
 from meet.rate_limit import SlidingWindowRateLimiter
@@ -46,9 +54,7 @@ from meet.ui import (
     STONE_THEME_VARS_CSS,
 )
 
-MCP_SCOPES: tuple[str, ...] = ("mcp:read", "mcp:write")
 DEFAULT_SCOPE_STRING = "mcp:read"
-ACCESS_TOKEN_PREFIX = "meet-mcp-at-"  # noqa: S105
 REFRESH_TOKEN_PREFIX = "meet-mcp-rt-"  # noqa: S105
 CLIENT_ID_PREFIX = "meet-mcp-client-"
 CONSENT_COOKIE_NAME = "meet_mcp_consent"
@@ -1392,148 +1398,40 @@ def revoke_oauth_token(
     return Response(status_code=200, headers=cors_oauth_headers())
 
 
-def verify_mcp_access_token_principal(
-    db: Session,
-    raw_token: str,
-    *,
-    required_scope: str = "mcp:read",
-) -> Principal | None:
-    if not raw_token.startswith(ACCESS_TOKEN_PREFIX):
-        return None
-    now = datetime.now(UTC)
-    grant = db.scalar(
-        select(McpOAuthGrant).where(McpOAuthGrant.access_token_hash == _token_hash(raw_token))
-    )
-    if grant is None or grant.revoked_at is not None or grant.access_expires_at <= now:
-        return None
-    scopes = set(grant.scopes or ["mcp:read"])
-    if required_scope and required_scope not in scopes:
-        return None
-    if grant.is_operator:
-        return Principal(kind="operator", is_admin=True)
-    if not grant.owner_email or not is_allowed_user_email(grant.owner_email):
-        return None
-    clean_email = grant.owner_email.strip().lower()
-    return Principal(
-        kind="user",
-        sub=grant.owner_sub,
-        email=clean_email,
-        name=grant.owner_name or clean_email,
-        is_admin=is_admin_email(clean_email),
-    )
-
-
 def authenticate_mcp_request(
     request: Request,
     db: Session,
     authorization: str | None,
 ) -> McpAuthContext:
     origin = public_origin(request)
-    if not authorization or not authorization.startswith("Bearer "):
-        raise McpAuthError(
-            401,
-            "MCP Bearer token required",
-            www_authenticate=mcp_www_authenticate(origin),
+    try:
+        auth = authenticate_bearer(
+            authorization,
+            db=db,
+            allow_mcp=True,
+            touch_grant=True,
+            strip_token=True,
         )
-    token = authorization[7:].strip()
-    if not token:
-        raise McpAuthError(
-            401,
-            "MCP Bearer token required",
-            www_authenticate=mcp_www_authenticate(origin),
-        )
-
-    now = datetime.now(UTC)
-    if token.startswith(ACCESS_TOKEN_PREFIX):
-        grant = db.scalar(
-            select(McpOAuthGrant).where(McpOAuthGrant.access_token_hash == _token_hash(token))
-        )
-        if grant is None or grant.revoked_at is not None or grant.access_expires_at <= now:
+    except AuthError as exc:
+        if exc.code == "missing_bearer":
             raise McpAuthError(
                 401,
-                "Invalid or expired MCP access token",
-                www_authenticate=mcp_www_authenticate(
-                    origin,
-                    error="invalid_token",
-                    error_description="Access token expired or revoked",
-                ),
-            )
-        if grant.is_operator:
-            principal = Principal(kind="operator", is_admin=True)
-        else:
-            if not grant.owner_email or not is_allowed_user_email(grant.owner_email):
-                raise McpAuthError(
-                    401,
-                    "MCP user is no longer authorized",
-                    www_authenticate=mcp_www_authenticate(
-                        origin,
-                        error="invalid_token",
-                        error_description="User authorization revoked",
-                    ),
-                )
-            clean_email = grant.owner_email.strip().lower()
-            principal = Principal(
-                kind="user",
-                sub=grant.owner_sub,
-                email=clean_email,
-                name=grant.owner_name or clean_email,
-                is_admin=is_admin_email(clean_email),
-            )
-        if grant.last_used_at is None or (now - grant.last_used_at).total_seconds() >= 60:
-            grant.last_used_at = now
-            db.commit()
-        return McpAuthContext(
-            principal=principal,
-            scopes=frozenset(grant.scopes or ["mcp:read"]),
-            grant_id=grant.id,
-        )
-
-    # Also support direct operator API token, user session token, or Dex OIDC ID token
-    settings = get_settings()
-    if secrets.compare_digest(
-        token.encode("utf-8"), settings.api_token.get_secret_value().encode("utf-8")
-    ):
-        return McpAuthContext(
-            principal=Principal(kind="operator", is_admin=True),
-            scopes=frozenset(MCP_SCOPES),
-        )
-
-    session_principal = verify_user_session_token(token)
-    if session_principal is not None:
-        return McpAuthContext(
-            principal=session_principal,
-            scopes=frozenset(MCP_SCOPES),
-        )
-
-    if token.count(".") == 2 and not token.startswith("meet-read-"):
-        try:
-            claims = verify_bearer_oidc_id_token(token)
-        except HTTPException as exc:
-            raise McpAuthError(
-                401,
-                str(exc.detail),
-                www_authenticate=mcp_www_authenticate(
-                    origin, error="invalid_token", error_description=str(exc.detail)
-                ),
+                "MCP Bearer token required",
+                www_authenticate=mcp_www_authenticate(origin),
             ) from None
-        email = claims["email"].strip().lower()
-        return McpAuthContext(
-            principal=Principal(
-                kind="user",
-                sub=claims["sub"],
-                email=email,
-                name=claims.get("name") or email,
-                is_admin=is_admin_email(email),
+        raise McpAuthError(
+            401,
+            exc.detail,
+            www_authenticate=mcp_www_authenticate(
+                origin,
+                error="invalid_token",
+                error_description=exc.error_description or exc.detail,
             ),
-            scopes=frozenset(MCP_SCOPES),
-        )
-
-    raise McpAuthError(
-        401,
-        "Invalid MCP credential",
-        www_authenticate=mcp_www_authenticate(
-            origin, error="invalid_token", error_description="Unrecognized Bearer token"
-        ),
+        ) from None
+    return McpAuthContext(
+        principal=auth.principal,
+        scopes=auth.scopes,
+        grant_id=auth.grant_id,
     )
 
 

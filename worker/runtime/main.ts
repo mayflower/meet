@@ -2,7 +2,7 @@ import {randomUUID} from 'node:crypto';
 import type {Browser} from 'playwright';
 import {shouldStopForEmptyRoom, type KeyframeDiagnostics} from '../src/keyframes.js';
 import {launchBrowser} from './browser.js';
-import {CaptureError} from './capture-session.js';
+import {CaptureError, toAttemptDiagnostics} from './capture-session.js';
 import {
   createConferenceDriver,
   resolveDriverLaunchPlan,
@@ -141,29 +141,7 @@ async function run(api: string, credential: string) {
     while (!stopping) {
       const state = await driver.inspect();
       await driver.updateVideoTile({participation: state.participation});
-      diagnostics = {
-        capability: state.capability,
-        streams: state.streams,
-        configured_speaker_slots: state.configured_speaker_slots,
-        configured_share_slots: state.configured_share_slots,
-        audio_samples: state.audio_samples,
-        active_audio_samples: state.active_audio_samples ?? 0,
-        receiver_sources: state.receiver_sources,
-        participant_sources: state.participant_sources,
-        data_channels: state.data_channels ?? [],
-        sdp: state.sdp ?? {
-          descriptions: 0,
-          audio_sections: 0,
-          video_sections: 0,
-          ssrc_count: 0,
-          cname_count: 0,
-          msid_count: 0,
-        },
-        audio_clock: state.audio_clock,
-        keyframes: state.keyframes ?? fallbackKeyframes,
-        ...(state.media ? {media: state.media} : {}),
-        drained: state.stopped ? state.drained : null,
-      };
+      diagnostics = toAttemptDiagnostics(state, fallbackKeyframes);
       if (performance.now() - lastMediaLogAt >= 10_000) {
         lastMediaLogAt = performance.now();
         // One line per 10 s: the time series of receive counters that the
@@ -362,29 +340,10 @@ async function run(api: string, credential: string) {
     await stopping;
     try {
       const state = driver.finalInspect ? await driver.finalInspect() : await driver.inspect();
-      diagnostics = {
-        capability: state.capability,
-        streams: state.streams,
-        configured_speaker_slots: state.configured_speaker_slots,
-        configured_share_slots: state.configured_share_slots,
-        audio_samples: state.audio_samples,
-        active_audio_samples: state.active_audio_samples ?? 0,
-        receiver_sources: state.receiver_sources,
-        participant_sources: state.participant_sources,
-        data_channels: state.data_channels ?? [],
-        sdp: state.sdp ?? {
-          descriptions: 0,
-          audio_sections: 0,
-          video_sections: 0,
-          ssrc_count: 0,
-          cname_count: 0,
-          msid_count: 0,
-        },
-        audio_clock: state.audio_clock,
-        drained: state.drained,
-        keyframes: state.keyframes ?? diagnostics.keyframes ?? fallbackKeyframes,
-        ...((state.media ?? diagnostics.media) ? {media: state.media ?? diagnostics.media} : {}),
-      };
+      diagnostics = toAttemptDiagnostics(state, fallbackKeyframes, {
+        final: true,
+        previous: diagnostics,
+      });
     } catch {
       /* preserve last known diagnostics */
     }

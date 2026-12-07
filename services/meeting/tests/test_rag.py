@@ -1704,7 +1704,7 @@ def test_protocol_ask_security_rbac_opt_out_injection_and_error_gates(
 
     # 5. 502 sanitized upstream LLM error
     def boom(**kwargs):
-        raise RuntimeError("llm_timeout")
+        raise llm.LlmCallError("llm_timeout", transient=True)
 
     monkeypatch.setattr(llm, "chat_completion_json", boom)
     r_502 = client.post(

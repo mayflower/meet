@@ -1,4 +1,4 @@
-import { Suspense, lazy, useRef, useState } from 'react';
+import { Suspense, lazy, useState } from 'react';
 import {
   Check,
   Copy,
@@ -36,22 +36,14 @@ import { Token } from '@astryxdesign/core/Token';
 import { EmptyState } from '@astryxdesign/core/EmptyState';
 import {
   ApiError,
-  cancelRecording,
-  deleteRecording,
-  downloadExportFile,
   fetchExportText,
   formatDurationHuman,
   formatRecordingTitle,
-  formatWallClockTime,
   getFailureReasons,
   getInstanceInfo,
-  issueReaderToken,
-  linkRecordingInCalendar,
-  rejoinRecording,
-  retryMailDelivery,
   startCalendarOAuthConnect,
-  updateRecordingProtocol,
 } from '../api';
+import { useRecordingMutations } from '../hooks/useRecordingMutations';
 import {
   buildAsrLanguageOptions,
   formatAsrLanguageLabel,
@@ -65,6 +57,7 @@ import {
   type SummaryTemplateItem,
   type TranscriptExport,
 } from '../types';
+import { formatLiveProtocolMarkdown } from '../utils/formatProtocolMarkdown';
 import { MeetingStatusBanners } from './MeetingStatusBanners';
 import { TranscriptTab } from './TranscriptTab';
 import { LiveWaveform, ProviderBadge, StatusBadge } from './ui/primitives';
@@ -87,12 +80,10 @@ export interface MeetingDetailViewProps {
   focusSection?: 'summary' | 'notes' | null;
   isLoading: boolean;
   loadError?: unknown;
-  onRefresh: () => void;
   onDeleted: () => void;
   onBackToOverview?: () => void;
   onOpenCalendar?: () => void;
   onOpenGlossary?: () => void;
-  onGlossaryUpdated?: () => void;
 }
 
 export function MeetingDetailView({
@@ -106,21 +97,16 @@ export function MeetingDetailView({
   focusSection,
   isLoading,
   loadError,
-  onRefresh,
   onDeleted,
   onBackToOverview,
   onOpenCalendar,
   onOpenGlossary,
-  onGlossaryUpdated,
 }: MeetingDetailViewProps) {
   const { lang, localeTag, tr } = useI18n();
   const [activeTab, setActiveTab] = useState<
     'transcript' | 'sources' | 'diagnostics'
   >('transcript');
   const [selectedSourceFilter, setSelectedSourceFilter] = useState('');
-  const [busyAction, setBusyAction] = useState<string | null>(null);
-  const busyActionRef = useRef(false);
-  const [actionError, setActionError] = useState<string | null>(null);
   const [dismissedCalendarScopeNotice, setDismissedCalendarScopeNotice] =
     useState(false);
   const [copiedTranscript, setCopiedTranscript] = useState(false);
@@ -142,6 +128,22 @@ export function MeetingDetailView({
   const token = authMode.kind === 'unauthenticated' ? '' : authMode.token;
   const instance = getInstanceInfo();
   const failureReasons = getFailureReasons(lang);
+  const {
+    busyAction,
+    actionError,
+    setActionError,
+    runExclusiveAction,
+    invalidateRecordingDetail,
+    switchAsrLanguage,
+    saveTitle,
+    issueShareUrl,
+    rejoin,
+    cancel,
+    remove,
+    retryMail,
+    linkInCalendar,
+    downloadExport,
+  } = useRecordingMutations(token, recording?.id);
 
   if (!recording || !transcript) {
     if (isLoading) {
@@ -219,7 +221,7 @@ export function MeetingDetailView({
                     size="sm"
                     icon={<RotateCcw className="h-3.5 w-3.5" />}
                     label={tr('Erneut laden', 'Retry')}
-                    onClick={onRefresh}
+                    onClick={() => invalidateRecordingDetail({ includeList: true })}
                   />
                   {isOperator && onBackToOverview && (
                     <Button
@@ -252,8 +254,6 @@ export function MeetingDetailView({
 
   const handleCopyTranscript = async () => {
     setActionError(null);
-    const singleLine = (val?: string | null) =>
-      (val || '').replace(/\s+/g, ' ').trim();
     let body: string;
     if (
       token &&
@@ -267,157 +267,12 @@ export function MeetingDetailView({
         return;
       }
     } else {
-      const mdLines: string[] = [
-        `# ${singleLine(formatRecordingTitle(recording))}`,
-        '',
-      ];
-      const protocolViewUrl = `${window.location.origin}/ui#view=meetings&id=${encodeURIComponent(recording.id)}`;
-      const formatMdCitation = (item: {
-        timestamp?: string;
-        offset_seconds?: number;
-      }): string => {
-        const tsVal = singleLine(item.timestamp);
-        if (!tsVal) return '';
-        if (
-          typeof item.offset_seconds === 'number' &&
-          Number.isFinite(item.offset_seconds)
-        ) {
-          return ` · [\`${tsVal}\`](${protocolViewUrl}&t=${Math.max(0, Math.round(item.offset_seconds))})`;
-        }
-        return ` · \`${tsVal}\``;
-      };
-      const sum = transcript.summary;
-      const sumText = sum?.summary?.trim() || '';
-      const sumDecisions = (sum?.decisions || []).filter((d) =>
-        singleLine(d.text)
+      body = formatLiveProtocolMarkdown(
+        recording,
+        transcript,
+        window.location.origin,
+        tr
       );
-      const sumTopics = (sum?.topics || []).filter(
-        (t) => singleLine(t.title) || singleLine(t.details)
-      );
-      const sumActions = (sum?.action_items || []).filter((a) =>
-        singleLine(a.task)
-      );
-      if (sumText || sumDecisions.length > 0 || sumTopics.length > 0) {
-        mdLines.push(`## ${tr('Zusammenfassung', 'Summary')}`, '');
-        if (sumText) {
-          mdLines.push(sumText, '');
-        }
-        if (sumDecisions.length > 0) {
-          mdLines.push(`### ${tr('Entscheidungen', 'Decisions')}`, '');
-          for (const d of sumDecisions) {
-            mdLines.push(`- ${singleLine(d.text)}${formatMdCitation(d)}`);
-          }
-          mdLines.push('');
-        }
-        if (sumTopics.length > 0) {
-          mdLines.push(
-            `### ${tr('Besprochene Themen & Ergebnisse', 'Key Topics & Outcomes')}`,
-            ''
-          );
-          for (const t of sumTopics) {
-            const titlePart = singleLine(t.title) || tr('Thema', 'Topic');
-            const detailPart = singleLine(t.details);
-            const citeSuffix = formatMdCitation(t);
-            mdLines.push(
-              detailPart
-                ? `- **${titlePart}:** ${detailPart}${citeSuffix}`
-                : `- **${titlePart}**${citeSuffix}`
-            );
-          }
-          mdLines.push('');
-        }
-      }
-      if (sumActions.length > 0) {
-        mdLines.push(`## ${tr('To-Do-Liste', 'To-Do List')}`, '');
-        for (const item of sumActions) {
-          const owner = singleLine(item.owner) || tr('Team', 'Team');
-          const dueVal = singleLine(item.due);
-          const dueSuffix = dueVal ? ` _(${tr('Fällig', 'Due')}: ${dueVal})_` : '';
-          mdLines.push(
-            `- [ ] **${owner}:** ${singleLine(item.task)}${dueSuffix}${formatMdCitation(item)}`
-          );
-        }
-        mdLines.push('');
-      }
-      const notesVal = (transcript.notes || '').trim();
-      if (notesVal) {
-        mdLines.push(`## ${tr('Notizen', 'Notes')}`, '', notesVal, '');
-      }
-      mdLines.push(`## ${tr('Transkript', 'Transcript')}`, '');
-      const segs = transcript.segments || [];
-      const kfs = transcript.keyframes || [];
-      const pauses = transcript.pause_windows || [];
-      const optOuts = transcript.opted_out_windows || [];
-      if (
-        segs.length === 0 &&
-        kfs.length === 0 &&
-        pauses.length === 0 &&
-        optOuts.length === 0
-      ) {
-        mdLines.push(
-          tr(
-            '_Noch keine transkribierten Segmente vorhanden._',
-            '_No transcribed segments yet._'
-          )
-        );
-      } else {
-        const timeline = [
-          ...pauses.map((pw) => {
-            const startLbl = formatWallClockTime(
-              pw.offset_seconds,
-              timeOriginUtc
-            );
-            const endLbl =
-              pw.end_offset_seconds != null
-                ? formatWallClockTime(pw.end_offset_seconds, timeOriginUtc)
-                : tr('laufend', 'ongoing');
-            const bySuffix = singleLine(pw.by) ? ` (${singleLine(pw.by)})` : '';
-            return {
-              offset: pw.offset_seconds,
-              rank: 0,
-              line: `> **[${startLbl} – ${endLbl}] ${tr('Off-the-Record-Pause', 'Off-the-Record Pause')}${bySuffix}:** ${tr('Aufnahme im Chat pausiert.', 'Recording paused via chat.')}`,
-            };
-          }),
-          ...optOuts.map((ow) => {
-            const startLbl = formatWallClockTime(
-              ow.offset_seconds,
-              timeOriginUtc
-            );
-            const endLbl =
-              ow.end_offset_seconds != null
-                ? formatWallClockTime(ow.end_offset_seconds, timeOriginUtc)
-                : tr('laufend', 'ongoing');
-            return {
-              offset: ow.offset_seconds,
-              rank: 1,
-              line: `> **[${startLbl} – ${endLbl}] (OPTED OUT COMMENT):** ${tr('Beitrag aufgrund von Opt-out nicht aufgezeichnet.', 'Contribution omitted due to opt-out.')}`,
-            };
-          }),
-          ...kfs.map((kf, idx) => {
-            const kfTarget = kf.id
-              ? `${protocolViewUrl}&keyframe=${encodeURIComponent(kf.id)}`
-              : protocolViewUrl;
-            const slideSuffix =
-              kfs.length > 1
-                ? ` _(${tr('Folie', 'Slide')} ${idx + 1}/${kfs.length})_`
-                : '';
-            return {
-              offset: kf.offset_seconds,
-              rank: 1,
-              line: `> **[${formatWallClockTime(kf.offset_seconds, timeOriginUtc)}] ${tr('Bildschirmfreigabe', 'Screen share')} (${singleLine(kf.presenter)}):** [${protocolViewUrl}](${kfTarget})${slideSuffix}`,
-            };
-          }),
-          ...segs.map((s) => ({
-            offset: s.start,
-            rank: 2,
-            line: `**${singleLine(s.speaker_label)}** (\`${formatWallClockTime(s.start, timeOriginUtc)} – ${formatWallClockTime(s.end, timeOriginUtc)}\`): ${singleLine(s.text)}`,
-          })),
-        ].sort((a, b) => a.offset - b.offset || a.rank - b.rank);
-        for (const item of timeline) {
-          mdLines.push(item.line, '');
-        }
-      }
-      body = mdLines.join('\n').trimEnd() + '\n';
     }
     if (navigator.clipboard?.writeText) {
       try {
@@ -436,112 +291,63 @@ export function MeetingDetailView({
     });
   };
 
-  const runExclusiveAction = async (
-    actionKey: string,
-    fn: () => Promise<void>
-  ) => {
-    if (!token || busyActionRef.current) return;
-    busyActionRef.current = true;
-    setActionError(null);
-    setBusyAction(actionKey);
-    try {
-      await fn();
-    } catch (err) {
-      setActionError(err instanceof Error ? err.message : String(err));
-    } finally {
-      busyActionRef.current = false;
-      setBusyAction(null);
-    }
-  };
-
   const handleSwitchAsrLanguage = async (nextLang: string) => {
-    if (!nextLang) return;
-    await runExclusiveAction('language', async () => {
-      await updateRecordingProtocol(token, recording.id, {
-        language: nextLang,
-      });
-      onRefresh();
-    });
+    await switchAsrLanguage(nextLang);
   };
 
   const handleSaveTitle = async () => {
-    if (!titleDraft.trim()) return;
-    await runExclusiveAction('title', async () => {
-      await updateRecordingProtocol(token, recording.id, {
-        title: titleDraft.trim().slice(0, 240),
-      });
+    if (await saveTitle(titleDraft)) {
       setIsEditingTitle(false);
-      onRefresh();
-    });
+    }
   };
 
   const handleShareReaderLink = async () => {
-    await runExclusiveAction('share', async () => {
-      const res = await issueReaderToken(token, recording.id);
-      const shareUrl = `${window.location.origin}/ui#token=${encodeURIComponent(res.ui_token)}`;
-      if (navigator.clipboard?.writeText) {
-        try {
-          await navigator.clipboard.writeText(shareUrl);
-          setCopiedShareLink(true);
-          setTimeout(() => setCopiedShareLink(false), 2500);
-          return;
-        } catch {
-          // Fallback to manual selectable copy dialog below
-        }
+    const shareUrl = await issueShareUrl();
+    if (!shareUrl) return;
+    if (navigator.clipboard?.writeText) {
+      try {
+        await navigator.clipboard.writeText(shareUrl);
+        setCopiedShareLink(true);
+        setTimeout(() => setCopiedShareLink(false), 2500);
+        return;
+      } catch {
+        // Fallback to manual selectable copy dialog below
       }
-      setManualCopyPayload({
-        title: tr('Leselink manuell kopieren', 'Copy read-only link manually'),
-        value: shareUrl,
-        multiline: false,
-      });
+    }
+    setManualCopyPayload({
+      title: tr('Leselink manuell kopieren', 'Copy read-only link manually'),
+      value: shareUrl,
+      multiline: false,
     });
   };
 
   const handleRejoin = async () => {
-    await runExclusiveAction('rejoin', async () => {
-      await rejoinRecording(token, recording.id);
-      onRefresh();
-    });
+    await rejoin();
   };
 
   const handleCancelConfirmed = async () => {
-    await runExclusiveAction('cancel', async () => {
-      await cancelRecording(token, recording.id);
+    if (await cancel()) {
       setConfirmCancelOpen(false);
-      onRefresh();
-    });
-  };
-
-  const handleDeleteConfirmed = async () => {
-    await runExclusiveAction('delete', async () => {
-      await deleteRecording(token, recording.id);
-      setConfirmDeleteOpen(false);
-      onDeleted();
-    });
-  };
-
-  const handleRetryMail = async () => {
-    await runExclusiveAction('retry-mail', async () => {
-      await retryMailDelivery(token, recording.id);
-      onRefresh();
-    });
-  };
-
-  const handleDownload = async (format: 'txt' | 'vtt' | 'json' | 'md') => {
-    if (!token) return;
-    setActionError(null);
-    try {
-      await downloadExportFile(token, recording.id, format);
-    } catch (err) {
-      setActionError(err instanceof Error ? err.message : String(err));
     }
   };
 
+  const handleDeleteConfirmed = async () => {
+    if (await remove()) {
+      setConfirmDeleteOpen(false);
+      onDeleted();
+    }
+  };
+
+  const handleRetryMail = async () => {
+    await retryMail();
+  };
+
+  const handleDownload = async (format: 'txt' | 'vtt' | 'json' | 'md') => {
+    await downloadExport(format);
+  };
+
   const handleLinkInCalendar = async () => {
-    await runExclusiveAction('calendar-link', async () => {
-      await linkRecordingInCalendar(token, recording.id);
-      onRefresh();
-    });
+    await linkInCalendar();
   };
 
   const lastAttempt =
@@ -1063,9 +869,7 @@ export function MeetingDetailView({
                         sources={transcript.sources_summary || []}
                         selectedSourceFilter={selectedSourceFilter}
                         onSelectedSourceFilterChange={setSelectedSourceFilter}
-                        onProtocolUpdated={onRefresh}
                         onOpenGlossary={onOpenGlossary}
-                        onGlossaryUpdated={onGlossaryUpdated}
                       />
                     </div>
                   )}

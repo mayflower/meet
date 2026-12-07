@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
 import {audioFrame, type Chunk, Chunker} from '../src/chunks';
-import {classifyRecentRtpSources} from '../src/meet/rtp-sources';
+import {classifyRecentRtpSources} from '../src/capture-core/source-binding-registry';
 
 const identity = {meeting_id: 'meeting', attempt_id: 'attempt', stream_id: 'stream', epoch: 'epoch',
   sample_rate: 16000 as const, channels: 1 as const, encoding: 'pcm_s16le' as const,

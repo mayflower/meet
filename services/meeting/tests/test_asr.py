@@ -22,10 +22,10 @@ from meet.asr import (
     asr_span,
     claim_job,
     commit_result,
-    finalize_processing,
     inference_pass,
     segment_result,
 )
+from meet.finalization import finalize_processing
 from meet.models import AsrJob, AudioStream, TranscriptSegment
 from meet.processing import segmentation_pass
 from meet.settings import get_settings

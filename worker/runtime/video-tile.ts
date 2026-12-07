@@ -52,6 +52,7 @@ declare global {
         segmentCount: number;
         lastRenderedText: string;
         activeTracks: number;
+        issuedVirtualTracks: number;
       };
       canvas: HTMLCanvasElement;
     };
@@ -120,6 +121,7 @@ function browserInitVideoTile(cfg: InitTileConfig) {
   let activeSpeakerUntil = -Infinity;
   const optedOutNorm = new Set<string>();
   const liveTracks = new Set<MediaStreamTrack>();
+  let issuedVirtualTracks = 0;
 
   const isSpeakerOptedOut = (name?: string | null): boolean => {
     if (!optedOutNorm.size || !name) return false;
@@ -883,10 +885,16 @@ function browserInitVideoTile(cfg: InitTileConfig) {
         baseTrack = masterStream.getVideoTracks()[0] as CanvasCaptureMediaStreamTrack;
       }
       const cloned = decorateVirtualVideoTrack(baseTrack.clone());
+      issuedVirtualTracks += 1;
       const stream = new MediaStream([cloned]);
       flushFrameBurst();
       return stream;
     };
+    if ('getDisplayMedia' in navigator.mediaDevices) {
+      navigator.mediaDevices.getDisplayMedia = async () => {
+        throw new DOMException('Display capture disabled', 'NotAllowedError');
+      };
+    }
 
     const origQuery = navigator.permissions.query.bind(navigator.permissions);
     navigator.permissions.query = async (descriptor: PermissionDescriptor) => {
@@ -1058,6 +1066,7 @@ function browserInitVideoTile(cfg: InitTileConfig) {
         segmentCount: segments.length,
         lastRenderedText,
         activeTracks: [...liveTracks].filter((t) => t.readyState === 'live').length,
+        issuedVirtualTracks,
       };
     },
   };

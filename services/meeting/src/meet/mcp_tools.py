@@ -1,8 +1,6 @@
 """MCP tool specifications, validation helpers, and 11 tool handlers."""
 
 import base64
-import hashlib
-import json
 import logging
 import uuid
 from collections.abc import Callable, Sequence
@@ -11,10 +9,8 @@ from datetime import UTC, datetime, timedelta
 from typing import Any
 
 import mcp.types as mcp_types
-from botocore.exceptions import ClientError
 from fastapi import Request
 from sqlalchemy import and_, desc, or_, select
-from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from meet import llm
@@ -25,26 +21,20 @@ from meet.calendar_oauth import (
     toggle_synced_event,
 )
 from meet.domain import (
-    apply_protocol_metadata_fields,
     apply_recordings_search_filters,
     cancel_recording_and_unlink_calendar,
     parse_date_bound,
     query_synced_calendar_events,
 )
 from meet.exports import export_data
-from meet.ingest import capacity_reached
 from meet.languages import (
     effective_recording_language,
     normalize_asr_language,
 )
 from meet.mcp_oauth import McpAuthContext, public_origin
-from meet.models import Recording, RecordingKeyframe
+from meet.models import Recording
 from meet.oidc import Principal, can_access_recording
-from meet.processing import is_keyframe_opted_out
 from meet.protocol_text import (
-    normalize_action_items_list,
-    normalize_decisions_list,
-    normalize_topics_list,
     short_timestamp,
     wall_clock_time_de,
 )
@@ -52,12 +42,22 @@ from meet.rag import (
     MAX_VECTOR_SCAN_CHUNKS,
     VALID_PROVIDERS,
     VALID_SEARCH_KINDS,
-    invalidate_recording_rag_index,
     search_protocol_chunks,
 )
+from meet.recording_commands import (
+    DomainCapacityError,
+    DomainConflictError,
+    DomainExpiredError,
+    DomainNotFoundError,
+    DomainStorageError,
+    DomainValidationError,
+    SummaryPatch,
+    load_verified_keyframe,
+    schedule_recording_command,
+    update_protocol_command,
+)
 from meet.settings import get_settings
-from meet.storage import ObjectConflict, get_storage
-from meet.validation import add_inviter_email, normalize_meeting_url
+from meet.validation import normalize_meeting_url
 
 _AUDIT_LOGGER = logging.getLogger("meet.audit")
 _MAX_TRANSCRIPT_PAGE_CHARS = 24_000
@@ -648,32 +648,6 @@ def _get_accessible_recording(
     return rec
 
 
-def _load_verified_keyframe(
-    db: Session,
-    rec: Recording,
-    kf_id: uuid.UUID,
-) -> tuple[RecordingKeyframe, bytes]:
-    kf = db.get(RecordingKeyframe, kf_id)
-    if (
-        kf is None
-        or kf.recording_id != rec.id
-        or kf.deleted_at is not None
-        or not kf.object_key
-        or is_keyframe_opted_out(db, rec, kf)
-    ):
-        raise LookupError(
-            f"Keyframe {kf_id} not found or opted out. "
-            f"Call get_recording(recording_id='{rec.id}') to list available keyframe IDs."
-        )
-    try:
-        png_bytes = get_storage().read(kf.object_key)
-    except ClientError, ObjectConflict:
-        raise LookupError(f"Keyframe {kf_id} object unavailable in storage.") from None
-    if hashlib.sha256(png_bytes).hexdigest() != kf.sha256:
-        raise LookupError("Invalid keyframe object integrity.")
-    return kf, png_bytes
-
-
 def _tool_result(
     text_body: str,
     *,
@@ -727,65 +701,7 @@ def _human_status_label(rec: Recording) -> str:
     return f"active ({rec.participation}/{rec.processing})"
 
 
-def _clean_decisions_list(
-    raw_list: Any,
-    *,
-    origin_utc: str | None,
-    segments: list[dict[str, Any]],
-    keyframes: list[dict[str, Any]],
-) -> list[dict[str, Any]]:
-    return normalize_decisions_list(
-        raw_list,
-        origin_utc=origin_utc,
-        segments=segments,
-        keyframes=keyframes,
-        strict=True,
-        prefer_timestamp=True,
-    )
-
-
-def _clean_topics_list(
-    raw_list: Any,
-    *,
-    origin_utc: str | None,
-    segments: list[dict[str, Any]],
-    keyframes: list[dict[str, Any]],
-) -> list[dict[str, Any]]:
-    return normalize_topics_list(
-        raw_list,
-        origin_utc=origin_utc,
-        segments=segments,
-        keyframes=keyframes,
-        strict=True,
-        prefer_timestamp=True,
-    )
-
-
-def _clean_actions_list(
-    raw_list: Any,
-    *,
-    origin_utc: str | None,
-    segments: list[dict[str, Any]],
-    keyframes: list[dict[str, Any]],
-) -> list[dict[str, Any]]:
-    return normalize_action_items_list(
-        raw_list,
-        origin_utc=origin_utc,
-        segments=segments,
-        keyframes=keyframes,
-        strict=True,
-        prefer_timestamp=True,
-    )
-
-
-def _merge_mcp_summary_fields(
-    existing_raw: Any,
-    arguments: dict[str, Any],
-    *,
-    origin_utc: str | None,
-    segments: list[dict[str, Any]],
-    keyframes: list[dict[str, Any]],
-) -> tuple[bool, dict[str, Any] | None]:
+def _build_mcp_summary_patch(arguments: dict[str, Any]) -> SummaryPatch:
     nested = arguments.get("summary")
     if nested is not None and not isinstance(nested, dict):
         raise ValueError(
@@ -793,64 +709,29 @@ def _merge_mcp_summary_fields(
             "action_items fields)."
         )
     nested_dict: dict[str, Any] = nested if isinstance(nested, dict) else {}
-
     has_summary_text = "summary_text" in arguments or "summary" in nested_dict
     has_decisions = "decisions" in arguments or "decisions" in nested_dict
     has_topics = "topics" in arguments or "topics" in nested_dict
     has_actions = "action_items" in arguments or "action_items" in nested_dict
-
-    if not (has_summary_text or has_decisions or has_topics or has_actions):
-        return False, None
-
-    cur = dict(existing_raw) if isinstance(existing_raw, dict) else {}
-    summary_text = str(cur.get("summary") or "").strip()
-    decisions = list(cur.get("decisions") or [])
-    topics = list(cur.get("topics") or [])
-    action_items = list(cur.get("action_items") or [])
-
-    if has_summary_text:
-        raw_st = (
+    return SummaryPatch(
+        summary_text=(
             arguments["summary_text"] if "summary_text" in arguments else nested_dict.get("summary")
-        )
-        summary_text = str(raw_st or "").strip()
-    if has_decisions:
-        raw_dec = (
+        ),
+        has_summary_text=has_summary_text,
+        decisions=(
             arguments["decisions"] if "decisions" in arguments else nested_dict.get("decisions")
-        )
-        decisions = _clean_decisions_list(
-            raw_dec, origin_utc=origin_utc, segments=segments, keyframes=keyframes
-        )
-    if has_topics:
-        raw_top = arguments["topics"] if "topics" in arguments else nested_dict.get("topics")
-        topics = _clean_topics_list(
-            raw_top, origin_utc=origin_utc, segments=segments, keyframes=keyframes
-        )
-    if has_actions:
-        raw_act = (
+        ),
+        has_decisions=has_decisions,
+        topics=arguments["topics"] if "topics" in arguments else nested_dict.get("topics"),
+        has_topics=has_topics,
+        action_items=(
             arguments["action_items"]
             if "action_items" in arguments
             else nested_dict.get("action_items")
-        )
-        action_items = _clean_actions_list(
-            raw_act, origin_utc=origin_utc, segments=segments, keyframes=keyframes
-        )
-
-    if not (summary_text or decisions or topics or action_items):
-        return True, None
-    merged: dict[str, Any] = {
-        "summary": summary_text,
-        "decisions": decisions,
-        "topics": topics,
-        "action_items": action_items,
-        "generated_at": datetime.now(UTC).isoformat(),
-    }
-    if cur.get("model"):
-        merged["model"] = cur["model"]
-    if cur.get("template_id"):
-        merged["template_id"] = cur["template_id"]
-    if cur.get("template_name"):
-        merged["template_name"] = cur["template_name"]
-    return True, merged
+        ),
+        has_action_items=has_actions,
+        strict=True,
+    )
 
 
 def _tool_list_recordings(
@@ -1343,7 +1224,17 @@ def _tool_get_keyframe(scope: _McpCallScope, arguments: dict[str, Any]) -> mcp_t
     rec = _get_accessible_recording(scope.db, scope.auth.principal, rec_id)
     if rec.transcript_deleted_at is not None:
         return _tool_error("Transcript retention window has expired for this recording.")
-    kf, png_bytes = _load_verified_keyframe(scope.db, rec, kf_id)
+    try:
+        kf, png_bytes = load_verified_keyframe(scope.db, rec, kf_id)
+    except DomainNotFoundError:
+        raise LookupError(
+            f"Keyframe {kf_id} not found or opted out. "
+            f"Call get_recording(recording_id='{rec.id}') to list available keyframe IDs."
+        ) from None
+    except DomainExpiredError:
+        return _tool_error("Transcript retention window has expired for this recording.")
+    except DomainStorageError as exc:
+        raise LookupError(exc.detail) from None
     exp = export_data(scope.db, rec)
     kf_meta = next(
         (item for item in (exp.get("keyframes") or []) if item.get("id") == str(kf.id)),
@@ -1414,47 +1305,21 @@ def _tool_schedule_recording(
         except ValueError as exc:
             return _tool_error(str(exc))
 
-    if capacity_reached(scope.db):
-        return _tool_error("Recording capacity limit reached on this meet instance.")
-
-    idempotency_key = f"mcp-{uuid.uuid4()}"
-    digest_payload: dict[str, Any] = {
-        "meeting_url": normalized_url,
-        "starts_at": starts_at.isoformat(),
-        "ends_at": ends_at.isoformat(),
-    }
-    if provider != "webex":
-        digest_payload["provider"] = provider
-    if title is not None:
-        digest_payload["title"] = title
-    if norm_lang is not None:
-        digest_payload["language"] = norm_lang
-    digest = hashlib.sha256(json.dumps(digest_payload, sort_keys=True).encode()).hexdigest()
-
-    meta: dict[str, Any] = {}
-    if principal.name and principal.name.strip():
-        meta["owner_name"] = " ".join(principal.name.split())[:120]
-    if norm_lang is not None:
-        meta["asr_language"] = norm_lang
-    meta = add_inviter_email(meta, principal.email)
-
-    rec = Recording(
-        idempotency_key=idempotency_key,
-        request_digest=digest,
-        meeting_url=normalized_url,
-        provider=provider,
-        title=title,
-        owner_sub=principal.sub,
-        owner_email=principal.email.lower() if principal.email else None,
-        starts_at=starts_at,
-        ends_at=ends_at,
-        protocol_meta=meta,
-    )
-    scope.db.add(rec)
     try:
-        scope.db.commit()
-    except IntegrityError:
-        scope.db.rollback()
+        rec = schedule_recording_command(
+            scope.db,
+            principal,
+            idempotency_key=f"mcp-{uuid.uuid4()}",
+            meeting_url=normalized_url,
+            provider=provider,
+            starts_at=starts_at,
+            ends_at=ends_at,
+            title=title,
+            language=norm_lang,
+        )
+    except DomainCapacityError:
+        return _tool_error("Recording capacity limit reached on this meet instance.")
+    except DomainConflictError:
         _audit_mcp_write(scope, tool="schedule_recording", outcome="conflict")
         return _tool_error("Conflicting recording schedule request.")
 
@@ -1501,26 +1366,28 @@ def _tool_update_protocol(
     scope: _McpCallScope, arguments: dict[str, Any]
 ) -> mcp_types.CallToolResult:
     rec_id = _parse_uuid(arguments.get("recording_id"))
-    rec = _get_accessible_recording(scope.db, scope.auth.principal, rec_id, for_update=True)
-    if rec.transcript_deleted_at is not None:
+    try:
+        summary_patch = _build_mcp_summary_patch(arguments)
+    except ValueError as exc:
         _audit_mcp_write(
             scope,
             tool="update_protocol",
-            outcome="expired",
-            recording_id=str(rec.id),
+            outcome="invalid_input",
+            recording_id=str(rec_id),
         )
-        return _tool_error("Transcript retention window has expired for this recording.")
-    meta = dict(rec.protocol_meta or {})
+        return _tool_error(str(exc))
     try:
-        meta = apply_protocol_metadata_fields(
-            rec,
-            meta,
+        rec = update_protocol_command(
+            scope.db,
+            scope.auth.principal,
+            rec_id,
             title=arguments.get("title"),
             has_title="title" in arguments and arguments["title"] is not None,
             language=arguments.get("language"),
             has_language="language" in arguments and arguments["language"] is not None,
             notes=arguments.get("notes"),
             has_notes="notes" in arguments and arguments["notes"] is not None,
+            summary_patch=summary_patch,
             speaker_overrides=(
                 arguments["speaker_overrides"]
                 if isinstance(arguments.get("speaker_overrides"), dict)
@@ -1531,31 +1398,29 @@ def _tool_update_protocol(
                 if isinstance(arguments.get("term_replacements"), dict)
                 else None
             ),
+            always_invalidate_rag=True,
         )
-        exp = export_data(scope.db, rec)
-        touched_summary, merged_summary = _merge_mcp_summary_fields(
-            meta.get("summary"),
-            arguments,
-            origin_utc=exp.get("time_origin_utc"),
-            segments=exp.get("segments") or [],
-            keyframes=exp.get("keyframes") or [],
+    except DomainNotFoundError:
+        raise LookupError(
+            f"Recording {rec_id} not found or not accessible. "
+            "Call list_recordings first to inspect accessible recording UUIDs."
+        ) from None
+    except DomainExpiredError:
+        _audit_mcp_write(
+            scope,
+            tool="update_protocol",
+            outcome="expired",
+            recording_id=str(rec_id),
         )
-        if touched_summary:
-            if merged_summary is not None:
-                meta["summary"] = merged_summary
-            else:
-                meta.pop("summary", None)
-    except ValueError as exc:
+        return _tool_error("Transcript retention window has expired for this recording.")
+    except DomainValidationError as exc:
         _audit_mcp_write(
             scope,
             tool="update_protocol",
             outcome="invalid_input",
-            recording_id=str(rec.id),
+            recording_id=str(rec_id),
         )
-        return _tool_error(str(exc))
-    invalidate_recording_rag_index(meta)
-    rec.protocol_meta = meta
-    scope.db.commit()
+        return _tool_error(exc.detail)
     _audit_mcp_write(
         scope,
         tool="update_protocol",

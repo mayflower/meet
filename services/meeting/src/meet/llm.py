@@ -38,6 +38,36 @@ class LlmBusyError(RuntimeError):
     """Raised when all concurrent Q&A LLM slots are currently occupied."""
 
 
+class LlmCallError(RuntimeError):
+    """Typed upstream LLM failure carrying machine code, retryability, and HTTP status."""
+
+    def __init__(
+        self,
+        code: str,
+        *,
+        transient: bool,
+        status_code: int | None = None,
+    ) -> None:
+        super().__init__(code)
+        self.code = code
+        self.transient = transient
+        self.status_code = status_code
+
+
+def is_transient_llm_error(exc: Exception) -> bool:
+    """Return True when an upstream LLM call error warrants a bounded retry."""
+    if isinstance(exc, LlmCallError):
+        return exc.transient
+    return isinstance(exc, (httpx.HTTPError, TimeoutError))
+
+
+def llm_error_reason(exc: Exception) -> str:
+    """Return a sanitized machine-readable error reason for API responses and logs."""
+    if isinstance(exc, LlmCallError):
+        return exc.code
+    return type(exc).__name__
+
+
 @contextmanager
 def qa_concurrency_slot() -> Iterator[None]:
     """Acquire a non-blocking Q&A concurrency slot, raising ``LlmBusyError`` when full."""
@@ -84,7 +114,7 @@ def _is_reasoning_model(model_name: str) -> bool:
 def _extract_json_object(raw_text: str, *, error_code: str = "llm_invalid_json") -> dict[str, Any]:
     cleaned = _FENCE_RE.sub("", (raw_text or "").strip()).strip()
     if not cleaned:
-        raise RuntimeError(error_code)
+        raise LlmCallError(error_code, transient=True)
     try:
         parsed = json.loads(cleaned)
         if isinstance(parsed, dict):
@@ -100,21 +130,21 @@ def _extract_json_object(raw_text: str, *, error_code: str = "llm_invalid_json")
                 return parsed
         except ValueError:
             pass
-    raise RuntimeError(error_code)
+    raise LlmCallError(error_code, transient=True)
 
 
 def _extract_openai_content(payload: object) -> str:
     if not isinstance(payload, dict):
-        raise RuntimeError("llm_invalid_json")
+        raise LlmCallError("llm_invalid_json", transient=True)
     choices = payload.get("choices")
     if not isinstance(choices, list) or not choices:
-        raise RuntimeError("llm_invalid_json")
+        raise LlmCallError("llm_invalid_json", transient=True)
     first = choices[0]
     if not isinstance(first, dict):
-        raise RuntimeError("llm_invalid_json")
+        raise LlmCallError("llm_invalid_json", transient=True)
     msg = first.get("message")
     if not isinstance(msg, dict):
-        raise RuntimeError("llm_invalid_json")
+        raise LlmCallError("llm_invalid_json", transient=True)
     content = msg.get("content")
     if isinstance(content, str):
         return content
@@ -125,7 +155,7 @@ def _extract_openai_content(payload: object) -> str:
             if isinstance(item, dict) and isinstance(item.get("text"), str)
         ]
         return "\n".join(parts)
-    raise RuntimeError("llm_invalid_json")
+    raise LlmCallError("llm_invalid_json", transient=True)
 
 
 def chat_completion_json(
@@ -144,7 +174,7 @@ def chat_completion_json(
     """Execute a JSON chat completion against OpenAI `/chat/completions` or Ollama `/api/chat`."""
     settings = settings or get_settings()
     if require_summary_opt_in and not settings.enable_llm_summary:
-        raise RuntimeError("llm_summary_disabled")
+        raise LlmCallError("llm_summary_disabled", transient=False)
 
     if settings.openai_chat_configured():
         url = (settings.openai_base_url or "").strip().rstrip("/") + "/chat/completions"
@@ -204,17 +234,22 @@ def chat_completion_json(
                         timeout=remaining,
                     )
         except httpx.TimeoutException as exc:
-            raise RuntimeError("llm_timeout") from exc
+            raise LlmCallError("llm_timeout", transient=True) from exc
         except httpx.HTTPError as exc:
-            raise RuntimeError("llm_unreachable") from exc
+            raise LlmCallError("llm_unreachable", transient=True) from exc
 
         if resp.status_code != 200:
-            raise RuntimeError(f"llm_http_{resp.status_code}")
+            code = resp.status_code
+            raise LlmCallError(
+                f"llm_http_{code}",
+                transient=(code == 429 or 500 <= code <= 599),
+                status_code=code,
+            )
 
         try:
             payload = resp.json()
         except ValueError as exc:
-            raise RuntimeError("llm_invalid_json") from exc
+            raise LlmCallError("llm_invalid_json", transient=True) from exc
         raw_content = _extract_openai_content(payload)
         return _extract_json_object(raw_content, error_code="llm_invalid_json")
 
@@ -250,19 +285,24 @@ def chat_completion_json(
                 timeout=float(timeout_seconds),
             )
         except httpx.TimeoutException as exc:
-            raise RuntimeError("ollama_timeout") from exc
+            raise LlmCallError("ollama_timeout", transient=True) from exc
         except httpx.HTTPError as exc:
-            raise RuntimeError("ollama_unreachable") from exc
+            raise LlmCallError("ollama_unreachable", transient=True) from exc
 
         if resp.status_code != 200:
-            raise RuntimeError(f"ollama_http_{resp.status_code}")
+            code = resp.status_code
+            raise LlmCallError(
+                f"ollama_http_{code}",
+                transient=(code == 429 or 500 <= code <= 599),
+                status_code=code,
+            )
         try:
             raw_content = (resp.json().get("message") or {}).get("content") or ""
         except (ValueError, AttributeError, TypeError) as exc:
-            raise RuntimeError("ollama_invalid_json") from exc
+            raise LlmCallError("ollama_invalid_json", transient=True) from exc
         return _extract_json_object(str(raw_content), error_code="ollama_invalid_json")
 
-    raise RuntimeError("llm_not_configured")
+    raise LlmCallError("llm_not_configured", transient=False)
 
 
 def expand_search_query(

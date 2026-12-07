@@ -39,7 +39,6 @@ from meet.mcp_tools import (
     _TOOL_HANDLERS,
     _audit_mcp_write,
     _get_accessible_recording,
-    _load_verified_keyframe,
     _McpCallScope,
     _parse_uuid,
     _tool_error,
@@ -54,15 +53,13 @@ from meet.mcp_tools import (
 from meet.mcp_tools import (
     _human_status_label as _human_status_label,
 )
-from meet.mcp_tools import (
-    _merge_mcp_summary_fields as _merge_mcp_summary_fields,
-)
 from meet.models import Recording
 from meet.oidc import Principal, user_recording_access_predicate
 from meet.rag import (
     search_protocol_chunks,
 )
 from meet.rate_limit import SlidingWindowRateLimiter, principal_rate_key
+from meet.recording_commands import DomainCommandError, load_verified_keyframe
 from meet.settings import derive_subkey, get_settings
 
 SUPPORTED_PROTOCOL_VERSIONS: tuple[str, ...] = tuple(
@@ -366,8 +363,8 @@ def _sdk_read_resource(scope: _McpCallScope, uri: str) -> mcp_types.ReadResource
         raw_kf_id = subpath.removeprefix("keyframes/").removesuffix(".png")
         try:
             kf_id = _parse_uuid(raw_kf_id, "keyframe_id")
-            _, png_bytes = _load_verified_keyframe(scope.db, rec, kf_id)
-        except (ValueError, LookupError) as exc:
+            _, png_bytes = load_verified_keyframe(scope.db, rec, kf_id)
+        except (ValueError, DomainCommandError) as exc:
             raise MCPError(-32002, str(exc)) from None
         blob_contents: list[mcp_types.TextResourceContents | mcp_types.BlobResourceContents] = [
             mcp_types.BlobResourceContents(
