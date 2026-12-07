@@ -4,7 +4,7 @@ import asyncio
 import logging
 from contextlib import asynccontextmanager, suppress
 
-from fastapi import FastAPI
+from fastapi import FastAPI, Response
 from fastapi.staticfiles import StaticFiles
 from sqlalchemy import text
 from starlette.concurrency import run_in_threadpool
@@ -149,3 +149,25 @@ def ready():
         storage = get_storage()
         storage.client.head_bucket(Bucket=storage.bucket)
     return {"status": "ready"}
+
+
+@app.get("/.well-known/security.txt", include_in_schema=False)
+def security_txt():
+    base = (get_settings().api_url or "").strip().rstrip("/")
+    canonical = (
+        f"{base}/.well-known/security.txt"
+        if base.startswith(("https://", "http://"))
+        else "https://mayflower.github.io/meet/.well-known/security.txt"
+    )
+    body = (
+        "Contact: https://github.com/mayflower/meet/security/advisories/new\n"
+        "Expires: 2027-12-07T00:00:00.000Z\n"
+        "Preferred-Languages: de, en\n"
+        f"Canonical: {canonical}\n"
+        "Policy: https://github.com/mayflower/meet/blob/main/SECURITY.md\n"
+    )
+    return Response(
+        body,
+        media_type="text/plain; charset=utf-8",
+        headers={"Cache-Control": "public, max-age=3600"},
+    )

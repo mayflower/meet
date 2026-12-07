@@ -2274,3 +2274,19 @@ def test_hybrid_notes_blending_toggle_sanitization_and_lossless_persistence(
         generate_protocol_summary(db, rec_id)
     p_empty = captured_prompts[-1]
     assert "<untrusted_user_notes>" not in p_empty["user"]
+
+
+def test_well_known_security_txt_follows_rfc9116(client, monkeypatch):
+    from meet.settings import get_settings
+
+    monkeypatch.setenv("MEET_API_URL", "https://meet.example.org")
+    get_settings.cache_clear()
+    resp = client.get("/.well-known/security.txt")
+    assert resp.status_code == 200
+    assert resp.headers["content-type"].startswith("text/plain")
+    body = resp.text
+    assert "Contact: https://github.com/mayflower/meet/security/advisories/new" in body
+    assert "Canonical: https://meet.example.org/.well-known/security.txt" in body
+    assert "Policy: https://github.com/mayflower/meet/blob/main/SECURITY.md" in body
+    assert "Expires: " in body
+    assert "Preferred-Languages: de, en" in body
