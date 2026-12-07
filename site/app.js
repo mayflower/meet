@@ -193,12 +193,18 @@
 
       comp_title: "Audit, Compliance & Supply-Chain Pack",
       comp_sub: "Ready-to-review artifacts for DPOs, works councils, and security teams",
-      comp_c1_t: "DPIA, TOMs & RoPA Templates",
+      comp_c1_t: "RoPA, TOMs, DPIA & Notices",
       comp_c1_d:
-        "Data protection impact assessment, technical-organizational measures, and retention matrix.",
-      comp_c2_t: "EU AI Act & Works Council Brief",
+        "Bilingual Art. 30 RoPA, Art. 32 TOM catalog, Art. 35 DPIA with risk matrix, and Art. 13/14 notice templates.",
+      comp_c2_t: "EU AI Act & Works Council Pack",
       comp_c2_d:
-        "No emotion recognition or biometric profiling, Art. 50 transparency, and Betriebsvereinbarung guide.",
+        "Art. 4/5/50 analysis, 10 verifiable technical guarantees, and 10 model works-agreement clauses.",
+      href_gdpr:
+        "https://github.com/mayflower/meet/blob/main/docs/compliance/gdpr-dpia-toms.md",
+      href_aiact:
+        "https://github.com/mayflower/meet/blob/main/docs/compliance/eu-ai-act-and-works-council.md",
+      href_compliance:
+        "https://github.com/mayflower/meet/blob/main/docs/compliance/README.md",
       comp_c3_t: "Security Threat Model",
       comp_c3_d:
         "End-to-end threat analysis for OAuth 2.1 PKCE MCP, WebRTC workers, and local RAG pipelines.",
@@ -462,12 +468,18 @@
 
       comp_title: "Audit-, Compliance- & Supply-Chain-Paket",
       comp_sub: "Prüffertige Nachweise für Datenschutz, Betriebsrat und Security-Teams",
-      comp_c1_t: "DSFA-, TOM- & VVT-Vorlagen",
+      comp_c1_t: "VVT, TOMs, DSFA & Hinweise",
       comp_c1_d:
-        "Datenschutz-Folgenabschätzung, technische & organisatorische Maßnahmen sowie Löschfristen.",
-      comp_c2_t: "EU-AI-Act & Betriebsrat-Brief",
+        "Zweisprachiges Art.-30-VVT, Art.-32-TOM-Katalog, Art.-35-DSFA mit Risikomatrix und Art.-13/14-Musterhinweise.",
+      comp_c2_t: "EU-AI-Act & Betriebsrats-Paket",
       comp_c2_d:
-        "Keine Emotionserkennung oder Biometrie, Art.-50-Transparenz und Leitfaden für die Betriebsvereinbarung.",
+        "Art.-4/5/50-Einordnung, 10 prüfbare Garantien und 10 Muster-Paragrafen für die Betriebs-/Dienstvereinbarung.",
+      href_gdpr:
+        "https://github.com/mayflower/meet/blob/main/docs/compliance/gdpr-dpia-toms.de.md",
+      href_aiact:
+        "https://github.com/mayflower/meet/blob/main/docs/compliance/eu-ai-act-and-works-council.de.md",
+      href_compliance:
+        "https://github.com/mayflower/meet/blob/main/docs/compliance/README.de.md",
       comp_c3_t: "Sicherheits-Bedrohungsmodell",
       comp_c3_d:
         "End-to-End-Bedrohungsanalyse für OAuth-2.1-PKCE-MCP, WebRTC-Worker und lokales RAG.",
@@ -802,6 +814,13 @@
       const key = el.getAttribute("data-i18n-html");
       if (key && dict[key] !== undefined) {
         el.innerHTML = dict[key];
+      }
+    });
+
+    document.querySelectorAll("[data-i18n-href]").forEach((el) => {
+      const key = el.getAttribute("data-i18n-href");
+      if (key && dict[key] !== undefined) {
+        el.setAttribute("href", dict[key]);
       }
     });
 

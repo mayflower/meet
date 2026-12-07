@@ -14,7 +14,7 @@
 [![Website](https://img.shields.io/badge/Website-mayflower.github.io/meet-205EA5)](https://mayflower.github.io/meet/)
 [![License: AGPL v3](https://img.shields.io/badge/License-AGPL_v3-blue.svg)](LICENSE)
 
-**[English](README.md) · Deutsch** | **Website:** [mayflower.github.io/meet](https://mayflower.github.io/meet/) · **Docker-Quickstart:** [`docker-compose.yml`](docker-compose.yml) · **Helm Chart:** [`charts/meet`](charts/meet/README.md) · **Konfiguration:** [`docs/configuration.md`](docs/configuration.md) · **Compliance (DSGVO / AI Act):** [`docs/compliance/`](docs/compliance/README.md) · **Betrieb:** [`docs/operations.md`](docs/operations.md) · **Threat Model:** [`docs/security-threat-model.md`](docs/security-threat-model.md) · **Changelog:** [`CHANGELOG.md`](CHANGELOG.md) · **Security:** [`SECURITY.md`](SECURITY.md)
+**[English](README.md) · Deutsch** | **Website:** [mayflower.github.io/meet](https://mayflower.github.io/meet/) · **Docker-Quickstart:** [`docker-compose.yml`](docker-compose.yml) · **Helm Chart:** [`charts/meet`](charts/meet/README.md) · **Konfiguration:** [`docs/configuration.md`](docs/configuration.md) · **Compliance (DSGVO / AI Act):** [`docs/compliance/`](docs/compliance/README.de.md) · **Betrieb:** [`docs/operations.md`](docs/operations.md) · **Threat Model:** [`docs/security-threat-model.md`](docs/security-threat-model.md) · **Changelog:** [`CHANGELOG.md`](CHANGELOG.md) · **Security:** [`SECURITY.md`](SECURITY.md)
 
 **Sprechergenaue Wortprotokolle für Google Meet, Microsoft Teams, Cisco Webex und Zoom — zu 100 % selbstgehostet auf Ihrer eigenen Infrastruktur.**
 
@@ -249,7 +249,7 @@ flowchart LR
 ## Supply-Chain-Verifikation, Compliance & Betrieb
 
 - **Signierte Images, OCI-Helm-Chart & CycloneDX-SBOMs:** Alle Container-Images (`ghcr.io/mayflower/meet-{meeting,worker,asr,asr-cpu}`) sowie das OCI-Helm-Chart (`oci://ghcr.io/mayflower/charts/meet`) sind keyless mit **Sigstore Cosign** signiert und liefern **SLSA-Build-Provenance** sowie **CycloneDX-SBOM**-Attestierungen mit (Prüfbefehle in [`SECURITY.md`](SECURITY.md)).
-- **Enterprise-Compliance-Paket:** Kopierfertige Bausteine für DSFA (Art. 35 DSGVO), TOMs (Art. 32), VVT (Art. 30), EU AI Act (Art. 4 & Art. 50) und Betriebsrats-Kurzblatt unter [`docs/compliance/`](docs/compliance/README.md).
+- **Enterprise-Compliance-Paket (DE / EN):** Kopierfertige Bausteine für VVT (Art. 30 DSGVO), TOM-Katalog (Art. 32), DSFA-Vorlage (Art. 35), Datenschutzhinweise (Art. 13/14), EU AI Act (Art. 4, 5, 50) und Betriebsrats-/Dienstvereinbarungs-Muster unter [`docs/compliance/`](docs/compliance/README.de.md).
 - **Produktionsbetrieb & Zero-Egress:** Backup/Restore, Secret-Rotation und abgeschotteter `NetworkPolicy`-Betrieb in [`docs/operations.md`](docs/operations.md); Lizenzübersicht inkl. KI-Modelle in [`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md).
 
 ---

@@ -1,48 +1,175 @@
-# GDPR Compliance Pack: RoPA (Art. 30), TOMs (Art. 32) & DPIA Template (Art. 35)
+# GDPR Compliance Pack: RoPA (Art. 30), TOMs (Art. 32), DPIA (Art. 35) & Notices (Art. 13/14)
 
-*German / English reference template for self-hosted **mAIstack meet** deployments.*
+**English · [Deutsch](gdpr-dpia-toms.de.md)** · [Compliance Index](README.md)
+
+*Copy-ready, source-verified GDPR compliance package for self-hosted **mAIstack meet** deployments. Replace bracketed placeholders (`[…]`) with your organization's specifics and have your Data Protection Officer (DPO) review before sign-off.*
 
 ---
 
-## 1. Record of Processing Activities / Verarbeitungsverzeichnis-Baustein (Art. 30 DSGVO)
+## 1. Record of Processing Activities (RoPA) — Art. 30 GDPR
 
-| Field / Feld | Template Entry / Musterangabe |
+| Statutory Field (Art. 30(1) GDPR) | Template Entry for Self-Hosted mAIstack meet |
 | :--- | :--- |
-| **Processing activity / Verarbeitungstätigkeit** | Automated speaker-attributed meeting transcription, optional AI protocol summarization, and calendar writeback (mAIstack meet). |
-| **Controller / Verantwortlicher** | Operating organization (100 % self-hosted; no external ASR/transcription processor). |
-| **Data subjects / Betroffene Personen** | Internal employees and external meeting participants joining recorded online calls (Google Meet, Microsoft Teams, Cisco Webex, Zoom). |
-| **Categories of personal data / Datenkategorien** | Spoken audio (temporary PCM16 chunks), verbatim transcript text, speaker display names & provider participant session IDs, meeting titles/timestamps/attendee emails, optional settled screen-share slide PNGs (never camera video), optional user notes and AI summaries, OAuth2 calendar tokens (encrypted at rest). |
-| **Special categories (Art. 9)?** | Not targeted; **no biometric voiceprints or facial templates** are created or stored. |
-| **Recipients / Empfänger** | Authorized meeting organizers/attendees (strictly tenant- & recording-scoped via OIDC RBAC or scoped `meet-read-…` share token); no third-party AI cloud processors when using local ASR + local Ollama. |
-| **Third-country transfers / Drittlandübermittlung** | None by mAIstack meet itself. The ephemeral browser worker connects only to the conference platform already chosen by the meeting organizer (Meet/Teams/Webex/Zoom). |
-| **Retention periods / Löschfristen** | Raw audio chunks (S3/RustFS): **24 h** (`MEET_AUDIO_RETENTION_HOURS=24`); transcripts & slide keyframes: **30 days** (`MEET_TRANSCRIPT_RETENTION_DAYS=30`); metadata: **90 days** (`MEET_METADATA_RETENTION_DAYS=90`). Immediate deletion available via `DELETE /v1/recordings/{id}` or in-call chat `no` / `opt out`. |
+| **a) Controller & Contact** | `[Organization Name, Legal Form, Street, Postal Code, City, Country]`<br/>Contact: `[privacy@organization.example]` |
+| **a) Data Protection Officer (DPO)** | `[Name / External DPO Firm, Address, Email, Phone]` |
+| **b) Name & Purpose of Processing** | **Automated Meeting Transcription & Protocol Assistance (mAIstack meet):** Recording isolated remote participant WebRTC audio streams in online conferences (Google Meet, Microsoft Teams, Cisco Webex, Zoom) to generate speaker-attributed verbatim transcripts, optional structured meeting minutes/summaries, optional settled screen-share slide snapshots, calendar link writeback, and authorized internal full-text/semantic protocol search.<br/>**Explicit Non-Purposes:** No employee performance or behavioral monitoring, no emotion or sentiment analysis, no biometric speaker recognition/voiceprinting, no training of external AI models. |
+| **b) Lawful Basis (Art. 6 GDPR)** | Choose the basis applicable to your use case:<br/>• **Internal meetings (employees):** Works / Staff Agreement (*Betriebs-/Dienstvereinbarung*, Art. 88 GDPR / § 26(4) BDSG) or voluntary informed consent (Art. 6(1)(a) GDPR, § 26(2) BDSG) with instant mid-call opt-out.<br/>• **External meetings (customers, partners, vendors):** Informed consent of attendees (Art. 6(1)(a) GDPR; reinforced by visible participant presence, chat notice, and instant `no`/`opt out`) or legitimate interest in accurate project/contract documentation (Art. 6(1)(f) GDPR) where legally permissible and subject to opt-out.<br/>• **Calendar OAuth2 Sync:** User-initiated OAuth2 PKCE consent (Art. 6(1)(a) / Art. 6(1)(b) GDPR), revocable per account at any time. |
+| **c) Categories of Data Subjects** | • Internal employees (hosts, organizers, meeting participants)<br/>• External meeting participants (customers, suppliers, partners, guests) joining recorded online calls |
+| **c) Categories of Personal Data** | • **Audio data (transient):** Isolated per-speaker 16 kHz PCM16 audio chunks (24h retention for ASR & verification playback)<br/>• **Transcript & protocol data:** Verbatim spoken text segments with timestamps, word-level ASR confidences, optional AI-generated summary/decisions/action items, optional user scratchpad notes<br/>• **Participant & meeting metadata:** Display names, conference participant session IDs, organizer/attendee email addresses, meeting titles, join URLs, start/end timestamps, pause windows, opt-out markers<br/>• **Optional screen-share slides (`MEET_ENABLE_KEYFRAMES=true`):** Settled static PNG snapshots (`<= 1280×720`) strictly from verified screen-share tracks (never participant webcams)<br/>• **Auth & integration data:** OIDC subject/email claims, encrypted Google/M365 OAuth2 refresh tokens, revocable OAuth 2.1 MCP client grants, structured security audit logs (`meet.audit`, no raw transcripts/secrets)<br/>• **Special categories (Art. 9 GDPR):** **Not targeted.** No biometric voiceprints, speaker embeddings, or facial templates are generated or stored. Incidental mentions of sensitive topics in speech can be avoided via `#pause` (Off-the-Record) or removed immediately via `no` / `opt out` or `DELETE /v1/recordings/{id}`. |
+| **d) Categories of Recipients** | • **Authorized internal users:** Strictly scoped to the recording owner and invited meeting attendees via OIDC/Entra ID/Google RBAC (`can_access_recording`)<br/>• **Read-only link recipients (optional):** Anyone holding a scoped `meet-read-<id>.<hmac>` token explicitly generated by an authorized user (read-only access to one protocol)<br/>• **Conference platform (already chosen by host):** Ephemeral worker joins Google Meet / Microsoft Teams / Cisco Webex / Zoom as a regular browser client<br/>• **Calendar / mail provider (optional):** Google Calendar / Microsoft Graph API (if OAuth2 sync enabled) or internal SMTP/IMAP server (if mail delivery enabled)<br/>• **External LLM gateway (optional, OFF by default):** Only if operator explicitly sets `MEET_OPENAI_BASE_URL` + `MEET_ENABLE_LLM_SUMMARY=true` (requires DPA/AVV and is disclosed automatically on `/privacy`). In default local mode (local ASR + local Ollama or `MEET_ENABLE_LLM_SUMMARY=false`), **zero third-party AI processors** receive meeting content.<br/>• **External MCP clients (optional, user-consented):** Only tools explicitly authorized by a user via OAuth 2.1 PKCE (`mcp:read` / opt-in `mcp:write`), strictly constrained to that user's recordings. |
+| **e) Third-Country Transfers (Art. 44 ff. GDPR)** | **None initiated by mAIstack meet in standard self-hosted EU deployment.** All speech recognition (Qwen3-ASR / Parakeet ONNX), Hybrid RAG embeddings (local CPU ONNX), database (PostgreSQL), object storage (RustFS/S3), and optional Ollama LLM run exclusively on operator infrastructure. Conference platform connectivity follows the meeting organizer's existing contract (e.g., EU Data Boundary / SCCs for Google Workspace, M365, Webex, or Zoom). If an external non-EU OpenAI-compatible API is configured, the operator must document Art. 44–49 safeguards (e.g., EU-US DPF / SCCs + TIA) and disclose it on `/privacy`. |
+| **f) Erasure & Retention Schedule** | • **Raw isolated audio chunks (S3):** Automatic purge after **24 hours** (`MEET_AUDIO_RETENTION_HOURS=24`, configurable)<br/>• **Transcripts, summaries, RAG chunks & slide keyframes:** Automatic purge after **30 days** (`MEET_TRANSCRIPT_RETENTION_DAYS=30`, configurable)<br/>• **Recording metadata & audit trail:** Automatic purge after **90 days** (`MEET_METADATA_RETENTION_DAYS=90`, configurable)<br/>• **Instant erasure:** In-call `no` / `opt out` immediately purges that participant's segments, audio chunks, keyframes, and RAG entries; `DELETE /v1/recordings/{id}` immediately deletes the entire recording across PostgreSQL and S3; single slides can be deleted via `DELETE /v1/recordings/{id}/keyframes/{kf_id}`. |
+| **g) Technical & Organizational Measures** | See [Section 2 (Art. 32 TOM Catalog)](#2-technical-and-organizational-measures-toms--art-32-gdpr) below. |
 
 ---
 
-## 2. Technical and Organizational Measures / TOM-Übersicht (Art. 32 DSGVO)
+## 2. Technical and Organizational Measures (TOMs) — Art. 32 GDPR
 
-Every measure below maps directly to an auditable control in this repository:
+Every measure below is structured according to Art. 32(1) GDPR / German Standard Data Protection Model (SDM) guarantee goals and mapped directly to auditable files in this repository.
 
-| GDPR Control Area | Concrete Implementation in mAIstack meet | Code / Manifest Reference |
+### 2.1 Confidentiality (Access, Authorization, Separation & Encryption)
+
+| Control Area | Concrete Technical Implementation in mAIstack meet | Verifiable Source / Manifest |
 | :--- | :--- | :--- |
-| **Confidentiality & Access Control (Zugangs-/Zugriffskontrolle)** | Multi-provider OIDC PKCE sign-in (Google, Microsoft Entra ID, generic OIDC) with email-domain/tenant allowlists; per-recording ownership & attendee authorization (`can_access_recording`); scoped HMAC-SHA256 `meet-read-…` tokens with per-recording rotatable nonce; OAuth 2.1 PKCE with explicit scopes (`mcp:read`, `mcp:write`) for MCP clients. | [`oidc.py`](../../services/meeting/src/meet/oidc.py), [`reader_tokens.py`](../../services/meeting/src/meet/reader_tokens.py), [`mcp_oauth.py`](../../services/meeting/src/meet/mcp_oauth.py) |
-| **Encryption in Transit & at Rest** | HTTPS/TLS via Ingress/reverse proxy; WebRTC DTLS-SRTP for media; AES-GCM / Fernet application-layer encryption for stored Google/M365 calendar OAuth2 refresh tokens using dedicated `MEET_ENCRYPTION_KEY`; non-root containers & Kubernetes Secrets. | [`calendar_oauth.py`](../../services/meeting/src/meet/calendar_oauth.py), [`settings.py`](../../services/meeting/src/meet/settings.py), [`charts/meet`](../../charts/meet/templates/workloads.yaml) |
-| **Isolation & Least Privilege** | Every recording runs in an ephemeral, single-attempt Kubernetes `Job` or unprivileged Docker container (`CapDrop: ALL`, `no-new-privileges`, `readOnlyRootFilesystem` where applicable) with a short-lived attempt credential. `NetworkPolicy` isolates `meet-asr`, PostgreSQL, and S3 from external egress and isolates `meet-worker` from RFC1918/cloud metadata endpoints (`169.254.169.254`). | [`controller.py`](../../services/meeting/src/meet/controller.py), [`networkpolicies.yaml`](../../charts/meet/templates/networkpolicies.yaml), [`docker-compose.yml`](../../docker-compose.yml) |
-| **Data Minimization & Purpose Limitation** | Isolated pre-mix WebRTC audio capture without biometrics; outbound worker microphone strictly rejected (`NotFoundError`); participant camera streams rejected fail-closed by the slide keyframe sampler; automatic 24h raw-audio purge (`retention_pass`). | [`capture.ts`](../../worker/src/capture.ts), [`keyframe-sampler.ts`](../../worker/src/keyframe-sampler.ts), [`retention.py`](../../services/meeting/src/meet/retention.py) |
-| **Transparency & Intervention Rights (Art. 12–21)** | Visible `1280×720` live video tile announcing active transcription and chat controls (`no` / `opt out`, `#pause` / `#resume`), localized chat intro linking to `/privacy`, instant per-speaker purge on `no` / `opt out`, RAM-zeroing during `#pause`, full deletion via `DELETE /v1/recordings/{id}` (including RAG chunks & S3 objects). | [`video-tile.ts`](../../worker/runtime/video-tile.ts), [`processing.py`](../../services/meeting/src/meet/processing.py), [`routes/recordings.py`](../../services/meeting/src/meet/routes/recordings.py) |
-| **Accountability & Auditability** | Structured `meet.audit` log events for security- and privacy-relevant mutations (`summary.generate`, `rag.ask`, `mcp.tool.write`, `mail.delivery.retry`, `template.*`) with log-injection sanitization (`audit_safe`) and without logging raw transcripts, questions, answers, or secrets. | [`audit.py`](../../services/meeting/src/meet/audit.py), [`routes/recordings.py`](../../services/meeting/src/meet/routes/recordings.py) |
-| **Supply-Chain Integrity** | Keyless Sigstore Cosign signatures, SLSA Build Provenance, CycloneDX SBOM attestations, CodeQL, Semgrep, Trivy, Gitleaks, Zizmor, and OpenSSF Scorecard. | [`release.yml`](../../.github/workflows/release.yml), [`security.yml`](../../.github/workflows/security.yml), [`scorecard.yml`](../../.github/workflows/scorecard.yml) |
+| **Authentication & Access Control (*Zugangskontrolle*)** | Multi-provider OIDC Authorization Code + PKCE (`S256`) supporting Generic OIDC (Keycloak, Authentik, Dex, Zitadel), Microsoft Entra ID, and Google Sign-In; cryptographic ID token verification via provider JWKS; mandatory `MEET_OIDC_ALLOWED_DOMAINS` / `MEET_OIDC_ADMIN_EMAILS` allowlists; Entra ID `nOAuth` cross-tenant spoofing protection (`xms_edov=1` / `email_verified=true` + tenant pinning). | [`oidc.py`](../../services/meeting/src/meet/oidc.py), [`docs/configuration.md`](../configuration.md) |
+| **Authorization & Tenant Isolation (*Zugriffskontrolle*)** | Strict per-recording authorization (`can_access_recording`) checking ownership, verified organizer/attendee email, or admin role across REST API, Web-UI, exports, keyframes, Hybrid RAG SQL queries, Ask AI, and MCP tools. Shared protocol links (`meet-read-<id>.<hmac>`) are HMAC-SHA256 bound to a single `recording_id` + per-recording rotatable nonce and grant read-only access only. | [`routes/recordings.py`](../../services/meeting/src/meet/routes/recordings.py), [`reader_tokens.py`](../../services/meeting/src/meet/reader_tokens.py), [`mcp_server.py`](../../services/meeting/src/meet/mcp_server.py) |
+| **MCP OAuth 2.1 Least Privilege** | Streamable HTTP MCP server (`/mcp`) enforces OAuth 2.1 PKCE (`S256`) with explicit per-user browser consent, default read-only scope (`mcp:read`), unchecked opt-in write scope (`mcp:write`), per-principal write rate limits, and 1-click grant revocation in `/ui#view=mcp` (`DELETE /v1/mcp/grants/{id}`). | [`mcp_oauth.py`](../../services/meeting/src/meet/mcp_oauth.py), [`mcp_server.py`](../../services/meeting/src/meet/mcp_server.py) |
+| **Execution & Network Separation (*Trennungskontrolle*)** | Every recording attempt spawns an ephemeral, isolated Kubernetes `Job` or unprivileged Docker container (`CapDrop: ALL`, `no-new-privileges`, scoped single-attempt bootstrap credential). In Docker Compose, `meet-meeting` runs as non-root UID `10001` via a restricted `docker-socket-proxy` (`PRIVILEGED=0`, `VOLUMES=0`, `EXEC=0`). Built-in Kubernetes `NetworkPolicy` isolates `meet-asr`, PostgreSQL, and RustFS/S3 from external traffic and blocks worker egress to RFC1918 private networks and cloud metadata (`169.254.169.254`). | [`controller.py`](../../services/meeting/src/meet/controller.py), [`networkpolicies.yaml`](../../charts/meet/templates/networkpolicies.yaml), [`docker-compose.yml`](../../docker-compose.yml) |
+| **Encryption in Transit & at Rest (Art. 32(1)(a))** | TLS/HTTPS termination at Ingress/reverse proxy; WebRTC DTLS-SRTP media transport; application-layer encryption (HKDF-SHA256 + Fernet/AES) for stored Google/M365 OAuth2 refresh tokens via dedicated `MEET_ENCRYPTION_KEY`; credentials stored exclusively in Kubernetes Secrets / `.env` (never in logs, URLs, ConfigMaps, or container images). | [`calendar_oauth.py`](../../services/meeting/src/meet/calendar_oauth.py), [`settings.py`](../../services/meeting/src/meet/settings.py), [`workloads.yaml`](../../charts/meet/templates/workloads.yaml) |
+
+### 2.2 Integrity (Transfer, Input, Prompt Isolation & Auditability)
+
+| Control Area | Concrete Technical Implementation in mAIstack meet | Verifiable Source / Manifest |
+| :--- | :--- | :--- |
+| **Transfer Control (*Weitergabekontrolle*)** | Local ASR (`meet-asr` bearer token authenticated) and local CPU ONNX RAG prevent external transmission by default. Email delivery uses optional DKIM sender verification (`MEET_MAIL_SENDER_AUTH=dkim`) and strips login-free bearer tokens from external/internal notification emails; failed joins and empty transcripts suppress mail delivery. | [`mail.py`](../../services/meeting/src/meet/mail.py), [`calendar.py`](../../services/meeting/src/meet/calendar.py), [`services/asr/app.py`](../../services/asr/app.py) |
+| **Input & Mutation Auditability (*Eingabekontrolle*)** | Structured `meet.audit` logs record security- and privacy-relevant actions (`summary.generate`, `rag.ask`, `mcp.tool.write`, `template.create|update|delete|preview`, `mail.delivery.retry`) with principal metadata and CRLF/control-character log-injection sanitization (`audit_safe`) while **never** logging secrets, raw transcripts, questions, or answers. | [`audit.py`](../../services/meeting/src/meet/audit.py), [`routes/recordings.py`](../../services/meeting/src/meet/routes/recordings.py) |
+| **AI Prompt-Injection & Output Integrity** | All untrusted inputs (transcripts, slide OCR text, user notes, custom template instructions, Ask AI queries & evidence) are wrapped with deterministic XML tag sanitization (`wrap_untrusted_data`), executed in single-turn JSON synthesis with **zero server-side tool execution**, and post-processed to strip unsafe URLs and control characters. | [`llm.py`](../../services/meeting/src/meet/llm.py), [`qa.py`](../../services/meeting/src/meet/qa.py), [`docs/security-threat-model.md`](../security-threat-model.md) |
+
+### 2.3 Privacy by Design & Data Minimization (Art. 25 GDPR)
+
+| Control Area | Concrete Technical Implementation in mAIstack meet | Verifiable Source / Manifest |
+| :--- | :--- | :--- |
+| **Zero Biometrics / Pre-Mix Isolation** | Captures per-participant WebRTC `RTCRtpReceiver` tracks before mixing; zero voiceprints, zero speaker embeddings, zero active-speaker guessing. Missing provider bindings explicitly render as `attribution_unknown: true`. | [`worker/src/capture.ts`](../../worker/src/capture.ts), [`exports.py`](../../services/meeting/src/meet/exports.py) |
+| **Fail-Closed Camera & Mic Exclusion** | Slide keyframe sampler strictly validates verified screen-share tracks (`a=content:slides` / `applicationsharing-video` / verified share DOM) and drops participant webcams and self-tiles fail-closed. Outbound worker microphone capture (`getUserMedia` audio) is rejected with `NotFoundError`. | [`worker/src/keyframes.ts`](../../worker/src/keyframes.ts), [`worker/runtime/video-tile.ts`](../../worker/runtime/video-tile.ts) |
+| **Real-Time Consent Controls (`no` / `#pause`)** | Chat command `no` / `opt out` immediately halts capture for that participant and purges their segments, audio, keyframes, and RAG chunks. `#pause` zeroes PCM audio buffers in worker RAM, halts slide capture, and switches the `1280×720` video tile to amber **OFF THE RECORD**. | [`worker/src/meet-page.ts`](../../worker/src/meet-page.ts), [`processing.py`](../../services/meeting/src/meet/processing.py), [`worker/runtime/video-tile.ts`](../../worker/runtime/video-tile.ts) |
+| **Automated Retention Enforcement** | Periodic `retention_pass` automatically deletes expired raw audio chunks (24h), transcripts/keyframes/RAG chunks (30d), and metadata (90d), and enforces configurable storage caps (`MEET_MAX_STORED_AUDIO_BYTES`). | [`retention.py`](../../services/meeting/src/meet/retention.py), [`settings.py`](../../services/meeting/src/meet/settings.py) |
+
+### 2.4 Availability, Resilience & Regular Verification (Art. 32(1)(b)–(d))
+
+| Control Area | Concrete Technical Implementation in mAIstack meet | Verifiable Source / Manifest |
+| :--- | :--- | :--- |
+| **Availability & Recovery (*Verfügbarkeit*)** | Health probes (`/health/live`, `/health/ready`), Prometheus telemetry (`/metrics`), PostgreSQL logical backup/restore runbook, single-head Alembic schema migrations verified in CI, and bounded worker concurrency & overtime ceilings (`MEET_MAX_OVERTIME_SECONDS`). | [`app.py`](../../services/meeting/src/meet/app.py), [`docs/operations.md`](../operations.md) |
+| **Continuous Security & Effectiveness Testing (Art. 32(1)(d))** | Automated CI/CD verification on every change: real PostgreSQL 17 + RustFS integration tests (265+ tests), Chromium browser capture fixtures, CodeQL SAST (Python & JS/TS), Semgrep custom security rules, Trivy vulnerability & IaC gates, Gitleaks secret scanning, Zizmor workflow security audit, Schemathesis OpenAPI property-based fuzzing, OpenSSF Scorecard, CycloneDX SBOMs, SLSA Build Provenance, and keyless Sigstore Cosign signing. | [`checks.yml`](../../.github/workflows/checks.yml), [`security.yml`](../../.github/workflows/security.yml), [`release.yml`](../../.github/workflows/release.yml), [`api-fuzz.yml`](../../.github/workflows/api-fuzz.yml), [`scorecard.yml`](../../.github/workflows/scorecard.yml) |
 
 ---
 
-## 3. Data Protection Impact Assessment / DSFA-Risikomatrix (Art. 35 DSGVO)
+## 3. Data Protection Impact Assessment (DPIA) — Art. 35 GDPR
 
-| Risk Scenario | Likelihood / Severity (Unmitigated) | Built-In Technical Mitigation | Residual Risk |
-| :--- | :--- | :--- | :--- |
-| **Covert recording without participant awareness** | High / High | Visible named participant (`meet (<Inviter>)`), live `1280×720` status/command video tile, automatic chat intro linking to `/privacy`, waiting-room hold until host admits. | Low |
-| **Recording a participant who objects mid-call** | Medium / High | Live chat `no` / `opt out` immediately halts capture for that participant and purges their segments, keyframes, audio chunks, and RAG index entries from PostgreSQL & S3. | Low |
-| **Sensitive off-the-record discussion during a call** | Medium / Medium | Any participant can type `#pause` in chat → immediate PCM zeroing in worker RAM, slide sampling paused, amber `OFF THE RECORD` video tile until `#resume`. | Low |
-| **Biometric voice profiling / unauthorized speaker guessing** | Medium / High | No voiceprints, no diarization, no embeddings of voices; unattributable tracks are explicitly marked `attribution_unknown: true` instead of guessed. | Negligible |
-| **Unintended capture of participant webcams** | Medium / High | Keyframe sampler is fail-closed: only verified screen-share tracks are sampled; participant camera feeds and mAIstack meet's own self-tile are rejected. | Negligible |
-| **Prompt injection exfiltrating transcript data via LLM** | Medium / High | XML untrusted-data boundary sanitization (`wrap_untrusted_data`), stateless synthesis with zero server-side LLM tool calls, deterministic URL/control-character output stripping. | Low |
-| **Cross-tenant data access or token leakage** | Low / High | Per-recording RBAC checks, Entra ID `nOAuth` defense, single-recording HMAC reader tokens, encrypted OAuth tokens, scoped ephemeral worker credentials, `NetworkPolicy` isolation. | Low |
+### 3.1 Threshold Analysis (Art. 35(1) & (3) GDPR)
+
+Recording spoken conversations in workplace meetings and transcribing them using local AI speech-to-text models involves:
+1. Processing of personal data of **vulnerable data subjects** (employees in an employment relationship, WP29 / EDPB Guidelines WP 248 rev.01); and
+2. Use of **innovative technological solutions** (neural ASR and optional local LLM summarization).
+
+Conducting and documenting a DPIA prior to organizational rollout is therefore strongly recommended (and regularly required by German/EU supervisory authorities and Works Councils).
+
+### 3.2 Systematic Description & Data Flow (Art. 35(7)(a) GDPR)
+
+```mermaid
+flowchart LR
+    ROOM["Online Meeting Room<br/>(Google Meet · Teams · Webex · Zoom)<br/>Visible Tile + Chat /privacy Link"] -->|"Isolated Pre-Mix WebRTC Audio<br/>+ Verified Screen-Share Slides<br/>(Cameras & Mic Blocked)"| WORKER["Ephemeral Browser Worker<br/>(Short-lived K8s Job / Container)<br/>#pause zeroes RAM · no/opt out halts"]
+    WORKER -->|"HTTPS · Single-Attempt Token"| API["mAIstack meet Control Plane<br/>(FastAPI · OIDC RBAC · /mcp)"]
+    API -->|"PCM16 16kHz (Internal Bearer)"| ASR["Local ASR Service<br/>(Qwen3-ASR / Parakeet ONNX)<br/>Zero Internet Egress"]
+    API -->|"Transcripts · Metadata<br/>30d / 90d TTL · Encrypted OAuth"| PG["PostgreSQL 17<br/>(Local CPU ONNX RAG Index)"]
+    API -->|"Raw Audio 24h TTL<br/>Slide PNGs 30d TTL"| S3["RustFS / S3<br/>(Internal Storage)"]
+    API -.->|"Optional (MEET_ENABLE_LLM_SUMMARY=true)<br/>Local Ollama or Approved Gateway"| LLM["Protocol Summary / Ask AI LLM<br/>(Disclosed on /privacy)"]
+    API <-->|"Optional OAuth2 PKCE<br/>Link Writeback & Sync"| CAL["Google / M365 Calendar<br/>& Internal SMTP/IMAP"]
+```
+
+### 3.3 Necessity, Proportionality & Alternatives Analysis (Art. 35(7)(b) GDPR)
+
+| Criterion | Assessment |
+| :--- | :--- |
+| **Purpose & Necessity** | Accurate documentation of technical decisions, project actions, and customer alignments reduces misunderstandings and manual note-taking overhead, allowing all attendees to participate actively. |
+| **Comparison with Alternatives** | • **Manual note-taking:** Lower technical exposure, but high human workload, incomplete attribution, and distraction of the note-taker.<br/>• **Commercial Cloud Meeting Bots (SaaS):** Significantly higher risk — audio leaves EU/corporate control, vendor clouds often create persistent biometric voiceprints, store full MP4 webcam videos, and expose data to third-country subprocessors.<br/>• **Self-Hosted mAIstack meet (chosen):** Strictly the mildest technical means achieving verbatim speaker-attributed documentation — zero third-party speech clouds, zero biometric voiceprints, fail-closed webcam exclusion, 24h raw-audio expiry, visible status tile, and real-time opt-out/`#pause`. |
+| **Data Subject Rights (Art. 12–22 GDPR)** | • **Information (Art. 13/14):** Calendar invite notice + visible live video tile + automatic localized chat link to `/privacy` (30 languages).<br/>• **Access (Art. 15):** Authorized users view and export their protocols directly in `/ui` (`.md`, `.txt`, `.vtt`, `.json`); admins/operators can export all records for a data subject from PostgreSQL.<br/>• **Rectification (Art. 16):** Built-in protocol editor supports speaker renaming (`speaker_overrides`), term corrections (`term_replacements`), and manual note/summary edits.<br/>• **Erasure (Art. 17):** Immediate mid-call self-erasure via `no` / `opt out` in chat; immediate full erasure via `DELETE /v1/recordings/{id}`; per-slide erasure via `DELETE /v1/recordings/{id}/keyframes/{kf_id}`; automatic TTL purge via `retention_pass`.<br/>• **Restriction & Objection (Art. 18, 21):** Per-event calendar toggle (`Recording OFF`), waiting-room admission gate, mid-call `#pause`, and permanent per-speaker `no` / `opt out`.<br/>• **Data Portability (Art. 20):** Structured `.json`, `.md`, `.vtt`, and `.txt` exports.<br/>• **No Automated Individual Decision-Making (Art. 22):** Outputs are informational minutes only; no automated decisions with legal or similarly significant effect. |
+
+### 3.4 Risk Assessment Matrix (Art. 35(7)(c)–(d) GDPR)
+
+*Scale: **Negligible** · **Low** · **Medium** · **High** (Likelihood × Severity).*
+
+| # | Risk Scenario | Inherent Risk (Unmitigated) | Technical & Organizational Mitigations | Residual Risk |
+| :--- | :--- | :--- | :--- | :--- |
+| **1** | **Covert recording without participant awareness** | High × High = **High** | Visible named participant (`mAIstack meet (<Inviter>)`), waiting-room hold until admitted, `1280×720` live status/command video tile, automatic localized chat intro linking to `/privacy`, plus mandatory host announcement policy. | **Low** |
+| **2** | **Continued capture after participant objects mid-call** | Medium × High = **High** | Live chat `no` / `opt out` / `stop` immediately halts capture for that participant and purges their segments, audio chunks, shared keyframes, and RAG index entries across PostgreSQL & S3. | **Low** |
+| **3** | **Recording confidential / HR / salary side-discussions** | Medium × High = **High** | Any participant types `#pause` in chat → worker immediately zeroes live PCM audio in RAM, stops slide capture, and switches the video tile to amber **OFF THE RECORD** until `#resume`. | **Low** |
+| **4** | **Biometric voice profiling or erroneous speaker guessing** | Medium × High = **High** | Zero voiceprints, zero speaker embeddings, zero mixed-audio diarization; isolated WebRTC receiver tracks bound to verified session IDs; unattributable streams explicitly flagged `attribution_unknown: true`. | **Negligible** |
+| **5** | **Unintended capture of participant webcams / faces** | Medium × High = **High** | Fail-closed keyframe sampler accepts only verified screen-share tracks (`MEET_ENABLE_KEYFRAMES=true`); camera tracks and self-tile are discarded; 1-click single-slide deletion + 30d TTL. | **Negligible** |
+| **6** | **ASR transcription error or LLM summary hallucination misquoting a speaker** | Medium × Medium = **Medium** | Clickable `[HH:MM:SS]` citations link every summary decision back to the verbatim transcript; 24h isolated audio verification snippet allows human spot-check; clear visual separation between verbatim transcript, AI summary, and user notes; Ask AI abstains fail-closed (`no_evidence`). | **Low** |
+| **7** | **Indirect prompt injection exfiltrating transcript data via LLM** | Medium × High = **High** | XML untrusted-data boundary sanitization (`wrap_untrusted_data`), single-turn JSON synthesis with zero server-side LLM tool execution, deterministic URL & control-character output stripping (see [Threat Model](../security-threat-model.md)). | **Low** |
+| **8** | **Cross-tenant data exposure or leaked read-only share links** | Low × High = **Medium** | Per-recording OIDC RBAC (`can_access_recording`), Entra ID `nOAuth` verification, single-recording HMAC-SHA256 reader tokens with rotatable per-recording nonce, linkless external notification emails. | **Low** |
+| **9** | **Over-privileged external AI agent accessing recordings via MCP** | Medium × High = **High** | OAuth 2.1 PKCE with explicit user consent, default read-only scope (`mcp:read`), opt-in `mcp:write`, strict per-user SQL scoping, write rate limits, structured `meet.audit` logs, and 1-click grant revocation at `/ui#view=mcp`. | **Low** |
+| **10** | **Compromised OAuth calendar tokens or excessive retention** | Low × High = **Medium** | Application-layer encryption of refresh tokens via dedicated `MEET_ENCRYPTION_KEY`, Kubernetes `NetworkPolicy` isolation, automated `retention_pass` (24h/30d/90d), and instant calendar disconnect/reconnect in UI. | **Low** |
+
+**Overall Residual Risk Conclusion:** With the built-in technical safeguards and organizational rollout controls in place, the residual risk to the rights and freedoms of data subjects is **Low**. Prior consultation with the supervisory authority pursuant to Art. 36 GDPR is therefore not required.
+
+### 3.5 Consultation & Sign-Off (Art. 35(2) GDPR)
+
+| Role | Name | Review Date | Decision / Comments | Signature |
+| :--- | :--- | :--- | :--- | :--- |
+| **System Owner / Controller Representative** | `[Name]` | `[YYYY-MM-DD]` | `[Approved / Conditions]` | |
+| **Data Protection Officer (DPO / DSB)** | `[Name]` | `[YYYY-MM-DD]` | `[Statement pursuant to Art. 35(2)]` | |
+| **Information Security (CISO / InfoSec)** | `[Name]` | `[YYYY-MM-DD]` | `[Approved / Conditions]` | |
+| **Works / Staff Council (if applicable)** | `[Name]` | `[YYYY-MM-DD]` | `[Reference to Works Agreement]` | |
+
+---
+
+## 4. Copy-Ready Participant Privacy Notices (Art. 13 & 14 GDPR)
+
+### 4.1 Calendar Invite Notice (Short — Copy & Paste)
+
+> **Meeting Transcription Notice (mAIstack meet):**
+> This meeting may be documented using our self-hosted transcription assistant **mAIstack meet** (`100%` on our own servers; no external transcription cloud, no biometric voiceprints, no participant webcam recording).
+> - **Opt out at any time:** Type **`no`** or **`opt out`** in the meeting chat to exclude your voice and shared slides immediately (existing segments are deleted automatically).
+> - **Pause confidential topics:** Type **`#pause`** in the chat for Off-the-Record mode (`#resume` to continue).
+> - **Details & retention:** `https://[your-meet-domain]/privacy`
+
+### 4.2 Verbal Host Announcement (20 Seconds at Meeting Start)
+
+> *"Quick transparency note before we start: our self-hosted protocol assistant **mAIstack meet** is joining to take meeting minutes on our own servers — no cameras are recorded and no voiceprints are created. If anyone prefers not to be transcribed, just drop **`no`** or **`opt out`** in the chat at any time and your contributions are immediately excluded. And if we hit an off-the-record topic, anyone can type **`#pause`**. Is everyone okay to proceed?"*
+
+### 4.3 Full Intranet / Public Privacy Notice Template (Art. 13 & 14 GDPR)
+
+```markdown
+## Privacy Notice: Online Meeting Transcription with mAIstack meet (Art. 13 & 14 GDPR)
+
+### 1. Controller & Data Protection Officer
+Responsible for processing is **[Organization Name, Address, Email]**.
+You can reach our Data Protection Officer at **[DPO Email / Address]**.
+
+### 2. Purpose of Processing & Legal Basis
+We use the self-hosted meeting assistant **mAIstack meet** to produce accurate, speaker-attributed meeting transcripts, optional structured summaries/action items, and optional static screen-share slide snapshots for online meetings (Google Meet, Microsoft Teams, Cisco Webex, Zoom).
+- **Legal basis:** [Art. 6(1)(a) GDPR (voluntary consent) / Art. 6(1)(f) GDPR (legitimate interest in accurate business documentation) / Works Agreement pursuant to Art. 88 GDPR, § 26(4) BDSG — select as applicable].
+- **No surveillance or biometrics:** mAIstack meet does **not** record participant webcams, does **not** build biometric voiceprints, and is **not** used for employee performance, emotion, or behavioral evaluation.
+
+### 3. Categories of Personal Data Processed
+- Isolated spoken audio tracks during the call (automatically deleted after **[24 hours]**);
+- Verbatim transcript text with speaker display names and timestamps;
+- Meeting metadata (title, date/time, organizer, invited attendees);
+- Optional static PNG snapshots of active screen-shares (participant cameras are technically excluded);
+- Optional structured protocol summaries generated via **[self-hosted Ollama / approved LLM gateway]**.
+
+### 4. Recipients & Hosting Location
+All speech recognition, indexing, and storage run exclusively on **[our own servers / EU Kubernetes cluster in Germany/EU]**. Access to each protocol is restricted strictly to the meeting organizer and invited attendees (unless an authorized user explicitly shares a scoped read-only protocol link). No meeting audio is sent to third-party transcription clouds.
+
+### 5. Storage Duration
+- Raw audio verification snippets: **[24 hours]**
+- Verbatim transcripts, summaries & screen-share slide snapshots: **[30 days]**
+- Recording metadata: **[90 days]**
+- Earlier deletion is possible at any time via chat opt-out (`no` / `opt out`) or deletion request.
+
+### 6. Your Rights (Art. 15–22 GDPR) & Live Controls
+- **Immediate in-call opt-out:** Type `no` or `opt out` in the meeting chat at any time to stop capture and delete your contributions from the current meeting.
+- **Off-the-Record pause:** Type `#pause` in the meeting chat (`#resume` to continue).
+- **Statutory rights:** You have the right to access (Art. 15), rectification (Art. 16), erasure (Art. 17), restriction (Art. 18), data portability (Art. 20), objection (Art. 21), and withdrawal of consent at any time with future effect (Art. 7(3)). You also have the right to lodge a complaint with a data protection supervisory authority (Art. 77 GDPR).
+```

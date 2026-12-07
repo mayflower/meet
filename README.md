@@ -271,7 +271,7 @@ curl --fail-with-body "http://127.0.0.1:34601/v1/recordings/$RECORDING_ID/export
 ## Supply-Chain Verification, Compliance & Operations
 
 - **Signed Images, OCI Helm Chart & CycloneDX SBOMs:** Every container image (`ghcr.io/mayflower/meet-{meeting,worker,asr,asr-cpu}`) and OCI Helm chart (`oci://ghcr.io/mayflower/charts/meet`) is signed keylessly via **Sigstore Cosign** and ships with **SLSA Build Provenance** + **CycloneDX SBOM** attestations (verification commands in [`SECURITY.md`](SECURITY.md)).
-- **Enterprise Compliance Pack:** Copy-ready GDPR DPIA (Art. 35), TOMs (Art. 32), RoPA (Art. 30), EU AI Act (Art. 4 & Art. 50) mapping, and works-council brief in [`docs/compliance/`](docs/compliance/README.md).
+- **Enterprise Compliance Pack (EN / DE):** Copy-ready GDPR RoPA (Art. 30), TOM catalog (Art. 32), DPIA template (Art. 35), participant privacy notices (Art. 13/14), EU AI Act mapping, works-council guarantee sheet, and model works-agreement clauses in [`docs/compliance/`](docs/compliance/README.md).
 - **Production Operations & Zero-Egress:** Backup/restore, secret rotation, and air-gapped `NetworkPolicy` hardening in [`docs/operations.md`](docs/operations.md); dependency & model licenses in [`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md).
 
 ---
