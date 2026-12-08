@@ -6,7 +6,7 @@ COPY worker/ ./
 RUN npm run build
 RUN npm prune --omit=dev --no-audit --no-fund && rm -rf node_modules/@typescript
 
-FROM mcr.microsoft.com/playwright:v1.65.1-noble@sha256:1507cbfc550a63a6b7396791ca4f00df17beb56342d2447b3f106c306f525579
+FROM mcr.microsoft.com/playwright:v1.65.2-noble@sha256:d25b33f3d4d72b7cdc149823ebe8ced8df5d9cd2ceb543cfc92e1bfac071d2e5
 RUN apt-get -o Acquire::Retries=5 update \
     && apt-get -o Acquire::Retries=5 upgrade -y --no-install-recommends \
     && apt-get -o Acquire::Retries=5 install -y --no-install-recommends xdotool \
