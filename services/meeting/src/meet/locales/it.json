@@ -91,7 +91,14 @@
     "chooser_title": "Accedi – {assistant_name}",
     "chooser_heading": "Accedi per collegare {client_name}",
     "chooser_subtitle": "Scegli il tuo provider di identità per continuare.",
-    "sign_in_with": "Accedi con {provider_label}"
+    "sign_in_with": "Accedi con {provider_label}",
+    "email_signin_label": "Accedi con e-mail o passkey",
+    "email_placeholder": "nome@azienda.it",
+    "send_code_btn": "Invia codice",
+    "code_placeholder": "123 456",
+    "verify_code_btn": "Verifica",
+    "passkey_signin_btn": "Accedi con passkey",
+    "code_sent_hint": "Se l’indirizzo è autorizzato, è stato inviato un codice a 6 cifre."
   },
   "mail": {
     "subject_with_title": "meet · Verbale: {title} ({date_short})",
@@ -238,5 +245,14 @@
         }
       ]
     }
+  },
+  "email_auth": {
+    "subject": "{code} – Il tuo codice di accesso per {assistant_name}",
+    "heading": "Accedi a {assistant_name}",
+    "intro": "Usa il codice monouso a 6 cifre qui sotto oppure fai clic sul pulsante per accedere a {assistant_name}. Il codice scade tra {minutes} minuti.",
+    "code_label": "Codice monouso",
+    "button_label": "Accedi a {assistant_name}",
+    "alt_link": "Se il pulsante non funziona, apri questo link:",
+    "ignore_note": "Se non hai richiesto questo accesso, puoi ignorare questa e-mail."
   }
 }

@@ -91,7 +91,14 @@
     "chooser_title": "サインイン – {assistant_name}",
     "chooser_heading": "{client_name} を接続するにはサインインしてください",
     "chooser_subtitle": "続行する ID プロバイダーを選択してください。",
-    "sign_in_with": "{provider_label} でサインイン"
+    "sign_in_with": "{provider_label} でサインイン",
+    "email_signin_label": "メールまたはパスキーでサインイン",
+    "email_placeholder": "name@company.com",
+    "send_code_btn": "コードを送信",
+    "code_placeholder": "123 456",
+    "verify_code_btn": "確認",
+    "passkey_signin_btn": "パスキーでサインイン",
+    "code_sent_hint": "対象アドレスであれば6桁のコードを送信しました。"
   },
   "mail": {
     "subject_with_title": "meet · 議事録：{title}（{date_short}）",
@@ -238,5 +245,14 @@
         }
       ]
     }
+  },
+  "email_auth": {
+    "subject": "{code} – {assistant_name} のサインインコード",
+    "heading": "{assistant_name} にサインイン",
+    "intro": "以下の6桁のワンタイムコードを入力するか、ボタンをクリックして {assistant_name} にサインインしてください。コードの有効期限は {minutes} 分です。",
+    "code_label": "ワンタイムコード",
+    "button_label": "{assistant_name} にサインイン",
+    "alt_link": "ボタンが機能しない場合は、次のリンクを開いてください：",
+    "ignore_note": "このサインインに心当たりがない場合は、このメールを無視してください。"
   }
 }

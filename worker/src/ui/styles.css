@@ -131,6 +131,18 @@
   min-height: 24px;
 }
 
+/* WCAG 2.4.7: clear keyboard focus ring on Astryx TextInput containers & language switcher */
+.astryx-text-input:focus-within {
+  outline: 2px solid var(--wl-accent);
+  outline-offset: 2px;
+  border-color: var(--wl-accent);
+}
+
+[data-testid='language-switcher'] button:focus-visible {
+  outline: 2px solid var(--wl-accent);
+  outline-offset: 2px;
+}
+
 .wl-break-anywhere {
   overflow-wrap: anywhere;
   word-break: break-word;
@@ -182,6 +194,17 @@
   .wl-detail-actions button {
     min-height: 40px;
     min-width: 40px;
+  }
+
+  .wl-auth-surface button,
+  .wl-auth-surface .astryx-text-input {
+    min-height: 44px;
+  }
+
+  .wl-auth-surface .wl-auth-icon-btn,
+  dialog [aria-label='Close'] {
+    min-width: 44px;
+    min-height: 44px;
   }
 }
 

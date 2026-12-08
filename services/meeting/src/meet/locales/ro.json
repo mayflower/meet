@@ -91,7 +91,14 @@
     "chooser_title": "Autentificare – {assistant_name}",
     "chooser_heading": "Autentificați-vă pentru a conecta {client_name}",
     "chooser_subtitle": "Alegeți furnizorul de identitate pentru a continua.",
-    "sign_in_with": "Autentificare cu {provider_label}"
+    "sign_in_with": "Autentificare cu {provider_label}",
+    "email_signin_label": "Conectare cu e-mail sau cheie de acces",
+    "email_placeholder": "nume@companie.ro",
+    "send_code_btn": "Trimite codul",
+    "code_placeholder": "123 456",
+    "verify_code_btn": "Verifică",
+    "passkey_signin_btn": "Conectare cu cheie de acces",
+    "code_sent_hint": "Dacă adresa este eligibilă, a fost trimis un cod de 6 cifre."
   },
   "mail": {
     "subject_with_title": "meet · Proces-verbal: {title} ({date_short})",
@@ -238,5 +245,14 @@
         }
       ]
     }
+  },
+  "email_auth": {
+    "subject": "{code} – Codul tău de conectare pentru {assistant_name}",
+    "heading": "Conectare la {assistant_name}",
+    "intro": "Folosește codul unic de 6 cifre de mai jos sau apasă butonul pentru a te conecta la {assistant_name}. Codul expiră în {minutes} minute.",
+    "code_label": "Cod de unică folosință",
+    "button_label": "Conectează-te la {assistant_name}",
+    "alt_link": "Dacă butonul nu funcționează, deschide acest link:",
+    "ignore_note": "Dacă nu ai solicitat această conectare, poți ignora acest e-mail."
   }
 }

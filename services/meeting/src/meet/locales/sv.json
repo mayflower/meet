@@ -91,7 +91,14 @@
     "chooser_title": "Logga in – {assistant_name}",
     "chooser_heading": "Logga in för att ansluta {client_name}",
     "chooser_subtitle": "Välj din identitetsleverantör för att fortsätta.",
-    "sign_in_with": "Logga in med {provider_label}"
+    "sign_in_with": "Logga in med {provider_label}",
+    "email_signin_label": "Logga in med e-post eller passkey",
+    "email_placeholder": "namn@foretag.se",
+    "send_code_btn": "Skicka kod",
+    "code_placeholder": "123 456",
+    "verify_code_btn": "Verifiera",
+    "passkey_signin_btn": "Logga in med passkey",
+    "code_sent_hint": "Om din e-post är behörig har en 6-siffrig kod skickats."
   },
   "mail": {
     "subject_with_title": "meet · Protokoll: {title} ({date_short})",
@@ -238,5 +245,14 @@
         }
       ]
     }
+  },
+  "email_auth": {
+    "subject": "{code} – Din inloggningskod för {assistant_name}",
+    "heading": "Logga in på {assistant_name}",
+    "intro": "Använd den 6-siffriga engångskoden nedan eller klicka på knappen för att logga in på {assistant_name}. Koden gäller i {minutes} minuter.",
+    "code_label": "Engångskod",
+    "button_label": "Logga in på {assistant_name}",
+    "alt_link": "Om knappen inte fungerar, öppna denna länk:",
+    "ignore_note": "Om du inte begärde den här inloggningen kan du ignorera detta mejl."
   }
 }

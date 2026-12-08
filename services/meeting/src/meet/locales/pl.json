@@ -91,7 +91,14 @@
     "chooser_title": "Zaloguj się – {assistant_name}",
     "chooser_heading": "Zaloguj się, aby połączyć {client_name}",
     "chooser_subtitle": "Wybierz dostawcę tożsamości, aby kontynuować.",
-    "sign_in_with": "Zaloguj się przez {provider_label}"
+    "sign_in_with": "Zaloguj się przez {provider_label}",
+    "email_signin_label": "Zaloguj się przez e-mail lub klucz dostępu",
+    "email_placeholder": "imie@firma.pl",
+    "send_code_btn": "Wyślij kod",
+    "code_placeholder": "123 456",
+    "verify_code_btn": "Zweryfikuj",
+    "passkey_signin_btn": "Zaloguj się kluczem dostępu",
+    "code_sent_hint": "Jeśli adres jest uprawniony, wysłano 6-cyfrowy kod."
   },
   "mail": {
     "subject_with_title": "meet · Protokół: {title} ({date_short})",
@@ -238,5 +245,14 @@
         }
       ]
     }
+  },
+  "email_auth": {
+    "subject": "{code} – Twój kod logowania do {assistant_name}",
+    "heading": "Logowanie do {assistant_name}",
+    "intro": "Użyj poniższego 6-cyfrowego kodu jednorazowego lub kliknij przycisk, aby zalogować się do {assistant_name}. Kod wygasa za {minutes} min.",
+    "code_label": "Kod jednorazowy",
+    "button_label": "Zaloguj się do {assistant_name}",
+    "alt_link": "Jeśli przycisk nie działa, otwórz ten link:",
+    "ignore_note": "Jeśli nie prosiłeś o logowanie, możesz zignorować tę wiadomość."
   }
 }

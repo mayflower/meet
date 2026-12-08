@@ -91,7 +91,14 @@
     "chooser_title": "登入 – {assistant_name}",
     "chooser_heading": "登入以連接 {client_name}",
     "chooser_subtitle": "揀選你嘅身分驗證提供者以繼續。",
-    "sign_in_with": "用 {provider_label} 登入"
+    "sign_in_with": "用 {provider_label} 登入",
+    "email_signin_label": "用電郵或者通行密鑰登入",
+    "email_placeholder": "name@company.com",
+    "send_code_btn": "傳送驗證碼",
+    "code_placeholder": "123 456",
+    "verify_code_btn": "驗證",
+    "passkey_signin_btn": "用通行密鑰登入",
+    "code_sent_hint": "如果電郵地址合資格，已經傳送咗 6 位驗證碼。"
   },
   "mail": {
     "subject_with_title": "meet · 會議紀錄：{title}（{date_short}）",
@@ -238,5 +245,14 @@
         }
       ]
     }
+  },
+  "email_auth": {
+    "subject": "{code} – 你嘅 {assistant_name} 登入驗證碼",
+    "heading": "登入 {assistant_name}",
+    "intro": "請輸入以下 6 位一次性驗證碼，或者撳掣登入 {assistant_name}。驗證碼會喺 {minutes} 分鐘後失效。",
+    "code_label": "一次性驗證碼",
+    "button_label": "登入 {assistant_name}",
+    "alt_link": "如果個掣撳唔到，請打開呢條連結：",
+    "ignore_note": "如果唔係你本人要求登入，可以安全忽略呢封電郵。"
   }
 }

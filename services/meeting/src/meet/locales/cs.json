@@ -91,7 +91,14 @@
     "chooser_title": "Přihlášení – {assistant_name}",
     "chooser_heading": "Přihlaste se pro připojení {client_name}",
     "chooser_subtitle": "Pro pokračování vyberte svého poskytovatele identity.",
-    "sign_in_with": "Přihlásit se přes {provider_label}"
+    "sign_in_with": "Přihlásit se přes {provider_label}",
+    "email_signin_label": "Přihlásit se e-mailem nebo přístupovým klíčem",
+    "email_placeholder": "jmeno@firma.cz",
+    "send_code_btn": "Odeslat kód",
+    "code_placeholder": "123 456",
+    "verify_code_btn": "Ověřit",
+    "passkey_signin_btn": "Přihlásit se přístupovým klíčem",
+    "code_sent_hint": "Pokud má adresa oprávnění, byl odeslán 6místný kód."
   },
   "mail": {
     "subject_with_title": "meet · Zápis: {title} ({date_short})",
@@ -238,5 +245,14 @@
         }
       ]
     }
+  },
+  "email_auth": {
+    "subject": "{code} – Váš přihlašovací kód pro {assistant_name}",
+    "heading": "Přihlášení do {assistant_name}",
+    "intro": "Použijte 6místný jednorázový kód níže nebo klikněte na tlačítko pro přihlášení do {assistant_name}. Platnost kódu vyprší za {minutes} minut.",
+    "code_label": "Jednorázový kód",
+    "button_label": "Přihlásit se do {assistant_name}",
+    "alt_link": "Pokud tlačítko nefunguje, otevřete tento odkaz:",
+    "ignore_note": "Pokud jste o přihlášení nežádali, můžete tento e-mail ignorovat."
   }
 }

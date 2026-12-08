@@ -91,7 +91,14 @@
     "chooser_title": "Log masuk – {assistant_name}",
     "chooser_heading": "Log masuk untuk menyambungkan {client_name}",
     "chooser_subtitle": "Pilih penyedia identiti anda untuk meneruskan.",
-    "sign_in_with": "Log masuk dengan {provider_label}"
+    "sign_in_with": "Log masuk dengan {provider_label}",
+    "email_signin_label": "Log masuk dengan e-mel atau kunci laluan",
+    "email_placeholder": "nama@syarikat.com",
+    "send_code_btn": "Hantar kod",
+    "code_placeholder": "123 456",
+    "verify_code_btn": "Sahkan",
+    "passkey_signin_btn": "Log masuk dengan kunci laluan",
+    "code_sent_hint": "Jika e-mel anda layak, kod 6 digit telah dihantar."
   },
   "mail": {
     "subject_with_title": "meet · Minit: {title} ({date_short})",
@@ -238,5 +245,14 @@
         }
       ]
     }
+  },
+  "email_auth": {
+    "subject": "{code} – Kod log masuk anda untuk {assistant_name}",
+    "heading": "Log masuk ke {assistant_name}",
+    "intro": "Gunakan kod sekali guna 6 digit di bawah atau klik butang untuk log masuk ke {assistant_name}. Kod ini tamat tempoh dalam {minutes} minit.",
+    "code_label": "Kod sekali guna",
+    "button_label": "Log masuk ke {assistant_name}",
+    "alt_link": "Jika butang tidak berfungsi, buka pautan ini:",
+    "ignore_note": "Jika anda tidak meminta log masuk ini, anda boleh mengabaikan e-mel ini."
   }
 }

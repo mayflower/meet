@@ -91,7 +91,14 @@
     "chooser_title": "Sign in – {assistant_name}",
     "chooser_heading": "Sign in to connect {client_name}",
     "chooser_subtitle": "Choose your identity provider to continue.",
-    "sign_in_with": "Sign in with {provider_label}"
+    "sign_in_with": "Sign in with {provider_label}",
+    "email_signin_label": "Sign in with email or passkey",
+    "email_placeholder": "name@company.com",
+    "send_code_btn": "Send code",
+    "code_placeholder": "123 456",
+    "verify_code_btn": "Verify",
+    "passkey_signin_btn": "Sign in with passkey",
+    "code_sent_hint": "If your email is eligible, a 6-digit sign-in code was sent."
   },
   "mail": {
     "subject_with_title": "meet · Transcript: {title} ({date_short})",
@@ -238,5 +245,14 @@
         }
       ]
     }
+  },
+  "email_auth": {
+    "subject": "{code} – Your sign-in code for {assistant_name}",
+    "heading": "Sign in to {assistant_name}",
+    "intro": "Use the 6-digit one-time code below or click the button to sign in to {assistant_name}. The code expires in {minutes} minutes.",
+    "code_label": "One-time code",
+    "button_label": "Sign in to {assistant_name}",
+    "alt_link": "If the button does not work, open this link:",
+    "ignore_note": "If you did not request this sign-in, you can safely ignore this email."
   }
 }

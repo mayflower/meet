@@ -35,6 +35,20 @@ oidc:
   # MEET_GOOGLE_AUTH_CLIENT_SECRET, and/or MEET_ENTRA_AUTH_CLIENT_SECRET:
   secretName: meet-auth
 
+emailAuth:
+  # Passwordless email magic link + 6-digit OTP sign-in (requires configured SMTP).
+  enabled: false
+  # Optional individual email allowlist (in addition to oidc.allowedDomains and oidc.adminEmails).
+  allowedEmails: []
+  # Explicitly allow open self-signup without allowedDomains/allowedEmails (not recommended for prod).
+  allowOpen: false
+  # WebAuthn / FIDO2 Passkeys for one-click sign-in after first login.
+  passkeysEnabled: true
+  # Optional WebAuthn Relying Party ID override (defaults to public host).
+  rpId: ""
+  # User session lifetime in hours (default 168h = 7 days).
+  sessionTtlHours: 168
+
 calendarOAuth:
   googleClientId: ""
   microsoftClientId: ""

@@ -7,13 +7,18 @@ import {
   useRef,
   useState,
 } from 'react';
+import { Fingerprint, X } from 'lucide-react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { AppShell } from '@astryxdesign/core/AppShell';
 import { Banner } from '@astryxdesign/core/Banner';
 import { Button } from '@astryxdesign/core/Button';
+import { HStack } from '@astryxdesign/core/HStack';
+import { Text } from '@astryxdesign/core/Text';
+import { VStack } from '@astryxdesign/core/VStack';
 import {
   ApiError,
   claimRecordingAccess,
+  completeEmailMagicLinkIfPresent,
   completeOidcCallbackIfPresent,
   exitReaderModeToAccount,
   fetchCalendar,
@@ -23,16 +28,20 @@ import {
   fetchRecordings,
   fetchSummaryTemplates,
   fetchTranscript,
+  getInstanceInfo,
   getSavedAccountToken,
+  isPasskeySupported,
   isProblemRecording,
   loadInitialToken,
   parseTokenAuthMode,
   readNavStateFromHash,
+  registerPasskey,
   saveTokenToStorage,
   startOidcLogin,
   writeNavStateToHash,
 } from './api';
 import { isPastCalendarSlot } from './components/CalendarSeriesContext';
+import { isOnboardingDismissed } from './components/FirstRunOnboarding';
 import {
   HeaderBar,
   ReaderTopBar,
@@ -49,7 +58,7 @@ import {
   useThemeMode,
 } from './components/ui/primitives';
 import { getUiLanguageMeta, useI18n } from './i18n';
-import type { AuthProviderId } from './types';
+import type { AuthProviderId, PasswordlessAuthResult } from './types';
 
 const AuthGateDialog = lazy(() =>
   import('./components/AuthGateDialog').then((m) => ({
@@ -118,6 +127,21 @@ export function App() {
   const [token, setToken] = useState<string>(() => loadInitialToken());
   const [authDialogOpen, setAuthDialogOpen] = useState<boolean>(false);
   const [authError, setAuthError] = useState<string | null>(null);
+  const [showPasskeyPrompt, setShowPasskeyPrompt] = useState<boolean>(false);
+  const [passkeyPromptBusy, setPasskeyPromptBusy] = useState<boolean>(false);
+  const [passkeyPromptError, setPasskeyPromptError] = useState<string | null>(null);
+  const [onboardingDismissed, setOnboardingDismissed] = useState<boolean>(() =>
+    isOnboardingDismissed()
+  );
+  const passkeyPromptBusyRef = useRef<boolean>(false);
+
+  useEffect(() => {
+    const syncOnboarding = () => setOnboardingDismissed(isOnboardingDismissed());
+    window.addEventListener('meet:onboarding-changed', syncOnboarding);
+    return () => {
+      window.removeEventListener('meet:onboarding-changed', syncOnboarding);
+    };
+  }, []);
 
   const initialNav = useMemo(() => readNavStateFromHash(), []);
   const [activeNav, setActiveNav] = useState<NavSection>(initialNav.view);
@@ -185,9 +209,41 @@ export function App() {
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [authMode.kind]);
 
-  // Complete Dex OIDC or Calendar OAuth2 Authorization Code + PKCE callback
+  const maybePromptPasskeyUpgrade = useCallback(
+    (hasPasskeys: boolean | undefined) => {
+      const inst = getInstanceInfo();
+      if (
+        hasPasskeys === false &&
+        inst.emailAuth?.passkeysEnabled &&
+        isPasskeySupported() &&
+        localStorage.getItem('meet_passkey_prompt_dismissed') !== '1'
+      ) {
+        setShowPasskeyPrompt(true);
+      } else {
+        setShowPasskeyPrompt(false);
+      }
+    },
+    []
+  );
+
+  // Complete Dex OIDC, Calendar OAuth2, or Email Magic Link callback
   useEffect(() => {
     let cancelled = false;
+    completeEmailMagicLinkIfPresent().then((emailRes) => {
+      if (cancelled || !emailRes) return;
+      if (emailRes.error) {
+        setAuthError(emailRes.error);
+      } else if (emailRes.token) {
+        setAuthError(null);
+        setToken(emailRes.token);
+        if (emailRes.claimedRecordingId) {
+          setActiveNav('meetings');
+          setSelectedId(emailRes.claimedRecordingId);
+        }
+        queryClient.invalidateQueries();
+        maybePromptPasskeyUpgrade(emailRes.hasPasskeys);
+      }
+    });
     completeOidcCallbackIfPresent().then((res) => {
       if (cancelled || !res) return;
       if (res.error) {
@@ -212,7 +268,7 @@ export function App() {
     return () => {
       cancelled = true;
     };
-  }, [queryClient]);
+  }, [maybePromptPasskeyUpgrade, queryClient]);
 
   // Keep browser Back/Forward history and hash token links in sync with UI state
   useEffect(() => {
@@ -600,6 +656,10 @@ export function App() {
     saveTokenToStorage(nextToken);
     setToken(nextToken);
     setAuthError(null);
+    if (!nextToken.trim()) {
+      setShowPasskeyPrompt(false);
+      setPasskeyPromptError(null);
+    }
     queryClient.invalidateQueries();
   };
 
@@ -714,6 +774,121 @@ export function App() {
     </div>
   ) : null;
 
+  const handlePasswordlessAuth = useCallback(
+    (result: PasswordlessAuthResult) => {
+      setAuthError(null);
+      setToken(result.token);
+      queryClient.invalidateQueries();
+      maybePromptPasskeyUpgrade(result.has_passkeys);
+    },
+    [maybePromptPasskeyUpgrade, queryClient]
+  );
+
+  const handlePromptSavePasskey = useCallback(async () => {
+    if (!token || passkeyPromptBusyRef.current) return;
+    passkeyPromptBusyRef.current = true;
+    setPasskeyPromptBusy(true);
+    setPasskeyPromptError(null);
+    try {
+      await registerPasskey(token);
+      setShowPasskeyPrompt(false);
+    } catch (err) {
+      const name = (err as { name?: string })?.name;
+      if (name === 'NotAllowedError') {
+        setPasskeyPromptError(
+          tr(
+            'Passkey-Abfrage abgebrochen oder abgelaufen. Bitte erneut versuchen.',
+            'Passkey prompt was cancelled or timed out. Please try again.'
+          )
+        );
+      } else if (name !== 'AbortError') {
+        setPasskeyPromptError(
+          err instanceof Error
+            ? err.message
+            : tr('Passkey konnte nicht gespeichert werden.', 'Could not save passkey.')
+        );
+      }
+    } finally {
+      passkeyPromptBusyRef.current = false;
+      setPasskeyPromptBusy(false);
+    }
+  }, [token, tr]);
+
+  const isFirstRunOnboardingActive =
+    activeNav === 'meetings' &&
+    !selectedId &&
+    !recordingsQuery.isLoading &&
+    rawRecordings.length === 0 &&
+    !onboardingDismissed;
+
+  const passkeyUpgradeBanner =
+    showPasskeyPrompt &&
+    !isFirstRunOnboardingActive &&
+    authMode.kind === 'operator' &&
+    authMode.user ? (
+      <div className="px-4 pt-3 wl-auth-surface" data-testid="passkey-upgrade-banner">
+        <div className="wl-page-container">
+          <section
+            role={passkeyPromptError ? 'alert' : 'status'}
+            aria-live="polite"
+            className="rounded-xl border border-[var(--color-border)] bg-[var(--color-background-surface)] px-4 py-3"
+          >
+            <HStack justify="between" vAlign="center" wrap="wrap" gap={3}>
+              <HStack gap={2} vAlign="start" className="min-w-0 flex-1">
+                <Fingerprint className="mt-0.5 h-4 w-4 shrink-0 wl-text-accent" />
+                <VStack gap={0.5} className="min-w-0">
+                  <Text type="supporting" weight="semibold" color="primary">
+                    {passkeyPromptError ||
+                      tr(
+                        'Nächstes Mal ohne E-Mail anmelden?',
+                        'Sign in next time without email?'
+                      )}
+                  </Text>
+                  <Text type="supporting" color="secondary">
+                    {tr(
+                      'Speichern Sie einen Passkey für 1-Klick-Anmeldung (Touch ID, Face ID, Windows Hello oder Sicherheitsschlüssel) — bleibt lokal auf Ihrem Gerät.',
+                      'Save a passkey for one-click sign-in (Touch ID, Face ID, Windows Hello, or security key) — stays local to your device.'
+                    )}
+                  </Text>
+                </VStack>
+              </HStack>
+
+              <HStack gap={1.5} vAlign="center">
+                <Button
+                  variant="primary"
+                  size="sm"
+                  isLoading={passkeyPromptBusy}
+                  isDisabled={passkeyPromptBusy}
+                  label={
+                    passkeyPromptBusy
+                      ? tr('Wird gespeichert…', 'Saving…')
+                      : tr('Passkey speichern', 'Save passkey')
+                  }
+                  onClick={() => void handlePromptSavePasskey()}
+                />
+                <button
+                  type="button"
+                  data-testid="passkey-upgrade-dismiss"
+                  aria-label={tr('Hinweis schließen', 'Dismiss notice')}
+                  title={tr(
+                    'Später jederzeit unter Konto & Zugang einrichtbar',
+                    'Can be added later anytime under Account & Access'
+                  )}
+                  onClick={() => {
+                    localStorage.setItem('meet_passkey_prompt_dismissed', '1');
+                    setShowPasskeyPrompt(false);
+                  }}
+                  className="wl-auth-icon-btn inline-flex h-8 w-8 items-center justify-center rounded-md text-[var(--color-text-secondary)] hover:bg-[var(--color-background-muted)] hover:text-[var(--color-text-primary)] cursor-pointer transition-colors"
+                >
+                  <X className="h-4 w-4" aria-hidden="true" />
+                </button>
+              </HStack>
+            </HStack>
+          </section>
+        </div>
+      </div>
+    ) : null;
+
   // Reader or unauthenticated top-bar shell
   if (authMode.kind === 'unauthenticated' || authMode.kind === 'reader') {
     return (
@@ -741,6 +916,7 @@ export function App() {
                 healthy={Boolean(healthQuery.data) && isOnline}
                 authError={authError}
                 onConnectToken={handleSaveToken}
+                onPasswordlessAuth={handlePasswordlessAuth}
                 onStartOidcLogin={handleStartOidcLogin}
                 onOpenAuthDialog={() => setAuthDialogOpen(true)}
               />
@@ -767,6 +943,7 @@ export function App() {
               authMode={authMode}
               authError={authError}
               onSaveToken={handleSaveToken}
+              onPasswordlessAuth={handlePasswordlessAuth}
               onStartOidcLogin={handleStartOidcLogin}
             />
           </Suspense>
@@ -825,6 +1002,7 @@ export function App() {
       <div id="main-content" tabIndex={-1} className="h-full outline-none">
         {offlineBanner}
         {localeErrorBanner}
+        {passkeyUpgradeBanner}
       <UiErrorBoundary
         resetKey={`${activeNav}:${selectedId || 'list'}`}
         onResetView={() => {
@@ -1018,6 +1196,8 @@ export function App() {
             authMode={authMode}
             authError={authError}
             onSaveToken={handleSaveToken}
+            onPasswordlessAuth={handlePasswordlessAuth}
+            onPasskeyRegistered={() => setShowPasskeyPrompt(false)}
             onStartOidcLogin={handleStartOidcLogin}
           />
         </Suspense>

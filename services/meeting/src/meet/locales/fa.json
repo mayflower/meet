@@ -91,7 +91,14 @@
     "chooser_title": "ورود – {assistant_name}",
     "chooser_heading": "برای اتصال {client_name} وارد شوید",
     "chooser_subtitle": "برای ادامه ارائه‌دهنده هویت خود را انتخاب کنید.",
-    "sign_in_with": "ورود با {provider_label}"
+    "sign_in_with": "ورود با {provider_label}",
+    "email_signin_label": "ورود با ایمیل یا کلید عبور",
+    "email_placeholder": "name@company.com",
+    "send_code_btn": "ارسال کد",
+    "code_placeholder": "123 456",
+    "verify_code_btn": "تأیید",
+    "passkey_signin_btn": "ورود با کلید عبور",
+    "code_sent_hint": "اگر ایمیل شما مجاز باشد، کد ۶ رقمی ارسال شد."
   },
   "mail": {
     "subject_with_title": "meet · صورت‌جلسه: {title} ({date_short})",
@@ -238,5 +245,14 @@
         }
       ]
     }
+  },
+  "email_auth": {
+    "subject": "{code} – کد ورود شما به {assistant_name}",
+    "heading": "ورود به {assistant_name}",
+    "intro": "از کد یک‌بارمصرف ۶ رقمی زیر استفاده کنید یا روی دکمه کلیک کنید تا وارد {assistant_name} شوید. این کد تا {minutes} دقیقه معتبر است.",
+    "code_label": "کد یک‌بارمصرف",
+    "button_label": "ورود به {assistant_name}",
+    "alt_link": "اگر دکمه کار نکرد، این پیوند را باز کنید:",
+    "ignore_note": "اگر شما این ورود را درخواست نکرده‌اید، این ایمیل را نادیده بگیرید."
   }
 }

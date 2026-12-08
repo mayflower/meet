@@ -91,7 +91,14 @@
     "chooser_title": "Mag-sign in – {assistant_name}",
     "chooser_heading": "Mag-sign in upang ikonekta ang {client_name}",
     "chooser_subtitle": "Piliin ang iyong identity provider upang magpatuloy.",
-    "sign_in_with": "Mag-sign in gamit ang {provider_label}"
+    "sign_in_with": "Mag-sign in gamit ang {provider_label}",
+    "email_signin_label": "Mag-sign in gamit ang email o passkey",
+    "email_placeholder": "pangalan@kumpanya.com",
+    "send_code_btn": "Ipadala ang code",
+    "code_placeholder": "123 456",
+    "verify_code_btn": "I-verify",
+    "passkey_signin_btn": "Mag-sign in gamit ang passkey",
+    "code_sent_hint": "Kung kwalipikado ang iyong email, nagpadala ng 6-digit code."
   },
   "mail": {
     "subject_with_title": "meet · Transcript: {title} ({date_short})",
@@ -238,5 +245,14 @@
         }
       ]
     }
+  },
+  "email_auth": {
+    "subject": "{code} – Ang iyong sign-in code para sa {assistant_name}",
+    "heading": "Mag-sign in sa {assistant_name}",
+    "intro": "Gamitin ang 6-digit one-time code sa ibaba o i-click ang button upang mag-sign in sa {assistant_name}. Mawawalan ng bisa ang code sa loob ng {minutes} minuto.",
+    "code_label": "One-time code",
+    "button_label": "Mag-sign in sa {assistant_name}",
+    "alt_link": "Kung hindi gumana ang button, buksan ang link na ito:",
+    "ignore_note": "Kung hindi ikaw ang nag-request ng sign-in na ito, maaari mong balewalain ang email na ito."
   }
 }

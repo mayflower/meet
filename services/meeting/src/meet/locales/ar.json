@@ -28,7 +28,7 @@
     "open_ui_btn": "فتح واجهة الويب ←",
     "language_label": "اللغة",
     "hero_title": "إشعار الخصوصية والشفافية ({assistant_name})",
-    "hero_subtitle": "معلومات للمشاركين حول النسخ النصي التلقائي للاجتماعات في \u2066Google Meet\u2069 و \u2066Microsoft Teams\u2069 و \u2066Zoom\u2069 و \u2066Cisco Webex\u2069.",
+    "hero_subtitle": "معلومات للمشاركين حول النسخ النصي التلقائي للاجتماعات في ⁦Google Meet⁩ و ⁦Microsoft Teams⁩ و ⁦Zoom⁩ و ⁦Cisco Webex⁩.",
     "sec1_heading": "1. لماذا ينضم {assistant_name} إلى هذا الاجتماع؟",
     "sec1_body": "تمت دعوة المساعد {assistant_name_strong} من قِبل أحد المشاركين لإنشاء محضر نصي مكتوب مع نسبة كل حديث إلى قائله. عند الانضمام يقدّم نفسه في دردشة الاجتماع، ويذكر الشخص الذي دعاه، ويشارك رابطًا لهذا الإشعار.",
     "asr_local_parakeet": "نموذج Parakeet TDT v3 ONNX محلي",
@@ -91,7 +91,14 @@
     "chooser_title": "تسجيل الدخول – {assistant_name}",
     "chooser_heading": "سجّل الدخول لربط {client_name}",
     "chooser_subtitle": "اختر مزود الهوية للمتابعة.",
-    "sign_in_with": "تسجيل الدخول باستخدام {provider_label}"
+    "sign_in_with": "تسجيل الدخول باستخدام {provider_label}",
+    "email_signin_label": "تسجيل الدخول بالبريد الإلكتروني أو مفتاح المرور",
+    "email_placeholder": "name@company.com",
+    "send_code_btn": "إرسال الرمز",
+    "code_placeholder": "123 456",
+    "verify_code_btn": "تحقق",
+    "passkey_signin_btn": "تسجيل الدخول بمفتاح المرور",
+    "code_sent_hint": "إذا كان بريدك مؤهلاً، فقد تم إرسال رمز من 6 أرقام."
   },
   "mail": {
     "subject_with_title": "meet · محضر: {title} ({date_short})",
@@ -238,5 +245,14 @@
         }
       ]
     }
+  },
+  "email_auth": {
+    "subject": "{code} – رمز تسجيل الدخول إلى {assistant_name}",
+    "heading": "تسجيل الدخول إلى {assistant_name}",
+    "intro": "استخدم رمز التحقق المكوّن من 6 أرقام أدناه أو انقر على الزر لتسجيل الدخول إلى {assistant_name}. تنتهي صلاحية الرمز خلال {minutes} دقائق.",
+    "code_label": "رمز لمرة واحدة",
+    "button_label": "تسجيل الدخول إلى {assistant_name}",
+    "alt_link": "إذا لم يعمل الزر، افتح هذا الرابط:",
+    "ignore_note": "إذا لم تطلب تسجيل الدخول هذا، يمكنك تجاهل هذا البريد الإلكتروني بأمان."
   }
 }

@@ -91,7 +91,14 @@
     "chooser_title": "Anmelden – {assistant_name}",
     "chooser_heading": "Anmelden, um {client_name} zu verbinden",
     "chooser_subtitle": "Wählen Sie einen Anmeldeanbieter aus, um fortzufahren.",
-    "sign_in_with": "Mit {provider_label} anmelden"
+    "sign_in_with": "Mit {provider_label} anmelden",
+    "email_signin_label": "Per E-Mail oder Passkey anmelden",
+    "email_placeholder": "name@firma.de",
+    "send_code_btn": "Code senden",
+    "code_placeholder": "123 456",
+    "verify_code_btn": "Bestätigen",
+    "passkey_signin_btn": "Mit Passkey anmelden",
+    "code_sent_hint": "Falls deine Adresse berechtigt ist, wurde ein 6-stelliger Code gesendet."
   },
   "mail": {
     "subject_with_title": "meet · Wortprotokoll: {title} ({date_short})",
@@ -238,5 +245,14 @@
         }
       ]
     }
+  },
+  "email_auth": {
+    "subject": "{code} – Dein Anmeldecode für {assistant_name}",
+    "heading": "Anmeldung bei {assistant_name}",
+    "intro": "Verwende den folgenden 6-stelligen Einmalcode oder klicke auf den Button, um dich bei {assistant_name} anzumelden. Der Code ist {minutes} Minuten gültig.",
+    "code_label": "Einmalcode",
+    "button_label": "Bei {assistant_name} anmelden",
+    "alt_link": "Falls der Button nicht funktioniert, öffne diesen Link:",
+    "ignore_note": "Falls du diese Anmeldung nicht angefordert hast, kannst du diese E-Mail ignorieren."
   }
 }

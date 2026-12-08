@@ -8,6 +8,8 @@ import type {
   CalendarConnectionInfo,
   CalendarSyncedEventInfo,
   InstanceInfo,
+  PasskeyItem,
+  PasswordlessAuthResult,
 } from './types';
 
 const STORAGE_KEY = 'meet_api_token';
@@ -38,6 +40,17 @@ function encodeBase64Url(bytes: Uint8Array): string {
     binary += String.fromCharCode(bytes[i]);
   }
   return btoa(binary).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+}
+
+function decodeBase64UrlBytes(b64url: string): Uint8Array<ArrayBuffer> {
+  const padded = b64url.replace(/-/g, '+').replace(/_/g, '/');
+  const padLen = (4 - (padded.length % 4)) % 4;
+  const raw = atob(padded + '='.repeat(padLen));
+  const bytes = new Uint8Array(new ArrayBuffer(raw.length));
+  for (let i = 0; i < raw.length; i++) {
+    bytes[i] = raw.charCodeAt(i);
+  }
+  return bytes;
 }
 
 function randomBase64Url(byteLength = 32): string {
@@ -559,4 +572,330 @@ export function exitReaderModeToAccount(): string {
   if (typeof window === 'undefined') return '';
   sessionStorage.removeItem(READER_SESSION_KEY);
   return getSavedAccountToken();
+}
+
+async function claimPendingReaderForToken(token: string): Promise<string | null> {
+  const activeReader = (sessionStorage.getItem(READER_SESSION_KEY) || '').trim();
+  const readerMatch = activeReader ? READER_TOKEN_RE.exec(activeReader) : null;
+  if (!readerMatch) return null;
+  const recId = readerMatch[1].toLowerCase();
+  await claimRecordingAccess(token, recId, `meet-read-${readerMatch[2]}`).catch(() => {});
+  return recId;
+}
+
+export async function startEmailAuth(
+  email: string,
+  locale?: string
+): Promise<{ challenge_id: string; expires_in: number; cooldown_seconds: number }> {
+  return apiRequest('/v1/auth/email/start', '', {
+    method: 'POST',
+    body: JSON.stringify({ email: email.trim(), locale }),
+  });
+}
+
+async function finalizePasswordlessLogin(res: PasswordlessAuthResult): Promise<string | null> {
+  const claimedRecordingId = await claimPendingReaderForToken(res.token);
+  saveTokenToStorage(res.token);
+  if (claimedRecordingId && typeof window !== 'undefined') {
+    window.history.replaceState(
+      null,
+      '',
+      `/ui#view=meetings&id=${encodeURIComponent(claimedRecordingId)}`
+    );
+  }
+  return claimedRecordingId;
+}
+
+async function verifyEmailAuthWithClaim(payload: {
+  challengeId: string;
+  code?: string;
+  token?: string;
+}): Promise<{ res: PasswordlessAuthResult; claimedRecordingId: string | null }> {
+  const res = await apiRequest<PasswordlessAuthResult>('/v1/auth/email/verify', '', {
+    method: 'POST',
+    body: JSON.stringify({
+      challenge_id: payload.challengeId,
+      ...(payload.code ? { code: payload.code } : {}),
+      ...(payload.token ? { token: payload.token } : {}),
+    }),
+  });
+  const claimedRecordingId = await finalizePasswordlessLogin(res);
+  return { res, claimedRecordingId };
+}
+
+export async function verifyEmailAuth(payload: {
+  challengeId: string;
+  code?: string;
+  token?: string;
+}): Promise<PasswordlessAuthResult> {
+  const { res } = await verifyEmailAuthWithClaim(payload);
+  return res;
+}
+
+export async function completeEmailMagicLinkIfPresent(): Promise<{
+  token?: string;
+  hasPasskeys?: boolean;
+  claimedRecordingId?: string | null;
+  error?: string;
+} | null> {
+  if (typeof window === 'undefined') return null;
+  if (!window.location.pathname.endsWith('/auth/email')) return null;
+  const hash = window.location.hash.replace(/^#/, '');
+  const params = new URLSearchParams(hash);
+  const challengeId = (params.get('c') || '').trim();
+  const linkToken = (params.get('t') || '').trim();
+  // Immediately clear the magic-link fragment from browser history.
+  window.history.replaceState(null, '', '/ui');
+  if (!challengeId || !linkToken) {
+    return {
+      error: translateStatic(
+        'Der Anmeldelink ist unvollständig oder ungültig.',
+        'The sign-in link is incomplete or invalid.'
+      ),
+    };
+  }
+  try {
+    const { res, claimedRecordingId } = await verifyEmailAuthWithClaim({
+      challengeId,
+      token: linkToken,
+    });
+    return { token: res.token, hasPasskeys: res.has_passkeys, claimedRecordingId };
+  } catch (err) {
+    return {
+      error:
+        err instanceof Error
+          ? err.message
+          : translateStatic(
+              'Der Anmeldelink ist ungültig oder abgelaufen.',
+              'The sign-in link is invalid or expired.'
+            ),
+    };
+  }
+}
+
+export function isPasskeySupported(): boolean {
+  return (
+    typeof window !== 'undefined' &&
+    typeof window.PublicKeyCredential !== 'undefined' &&
+    Boolean(navigator.credentials)
+  );
+}
+
+export async function isConditionalPasskeySupported(): Promise<boolean> {
+  if (!isPasskeySupported()) return false;
+  const pkc = window.PublicKeyCredential as typeof PublicKeyCredential & {
+    isConditionalMediationAvailable?: () => Promise<boolean>;
+  };
+  if (typeof pkc.isConditionalMediationAvailable !== 'function') return false;
+  try {
+    return await pkc.isConditionalMediationAvailable();
+  } catch {
+    return false;
+  }
+}
+
+function defaultPasskeyDeviceLabel(): string {
+  if (typeof navigator === 'undefined') return 'Passkey';
+  const ua = navigator.userAgent || '';
+  const browser = /Edg\//i.test(ua)
+    ? 'Edge'
+    : /Firefox\//i.test(ua)
+      ? 'Firefox'
+      : /Chrome\//i.test(ua) && !/Chromium/i.test(ua)
+        ? 'Chrome'
+        : /Safari\//i.test(ua) && !/Chrome|Chromium/i.test(ua)
+          ? 'Safari'
+          : '';
+  const os = /iPhone/i.test(ua)
+    ? 'iPhone'
+    : /iPad/i.test(ua)
+      ? 'iPad'
+      : /Mac OS X|Macintosh/i.test(ua)
+        ? 'Mac'
+        : /Android/i.test(ua)
+          ? 'Android'
+          : /Windows/i.test(ua)
+            ? 'Windows'
+            : /Linux/i.test(ua)
+              ? 'Linux'
+              : '';
+  if (browser && os) return `${browser} · ${os}`;
+  return os || browser || 'Passkey';
+}
+
+export async function loginWithPasskey(opts?: {
+  conditional?: boolean;
+  signal?: AbortSignal;
+}): Promise<PasswordlessAuthResult> {
+  if (!isPasskeySupported()) {
+    throw new Error(
+      translateStatic(
+        'Passkeys werden von diesem Browser nicht unterstützt.',
+        'Passkeys are not supported by this browser.'
+      )
+    );
+  }
+  const startRes = await apiRequest<{
+    challenge_id: string;
+    options: Record<string, unknown>;
+  }>('/v1/auth/passkeys/login/options', '', {
+    method: 'POST',
+    body: '{}',
+    signal: opts?.signal,
+  });
+
+  const rawOpts = startRes.options as {
+    challenge: string;
+    rpId?: string;
+    timeout?: number;
+    userVerification?: UserVerificationRequirement;
+    allowCredentials?: Array<{
+      id: string;
+      type: PublicKeyCredentialType;
+      transports?: AuthenticatorTransport[];
+    }>;
+  };
+  const publicKey: PublicKeyCredentialRequestOptions = {
+    challenge: decodeBase64UrlBytes(rawOpts.challenge),
+    rpId: rawOpts.rpId,
+    timeout: rawOpts.timeout,
+    userVerification: rawOpts.userVerification,
+    allowCredentials: rawOpts.allowCredentials?.map((c) => ({
+      ...c,
+      id: decodeBase64UrlBytes(c.id),
+    })),
+  };
+
+  const credential = (await navigator.credentials.get({
+    publicKey,
+    mediation: opts?.conditional ? ('conditional' as CredentialMediationRequirement) : 'optional',
+    signal: opts?.signal,
+  })) as PublicKeyCredential | null;
+
+  if (!credential) {
+    throw new Error(
+      translateStatic('Passkey-Anmeldung abgebrochen.', 'Passkey sign-in cancelled.')
+    );
+  }
+  const assertion = credential.response as AuthenticatorAssertionResponse;
+  const payload = {
+    id: credential.id,
+    rawId: encodeBase64Url(new Uint8Array(credential.rawId)),
+    type: credential.type,
+    response: {
+      clientDataJSON: encodeBase64Url(new Uint8Array(assertion.clientDataJSON)),
+      authenticatorData: encodeBase64Url(new Uint8Array(assertion.authenticatorData)),
+      signature: encodeBase64Url(new Uint8Array(assertion.signature)),
+      userHandle: assertion.userHandle
+        ? encodeBase64Url(new Uint8Array(assertion.userHandle))
+        : null,
+    },
+  };
+
+  const res = await apiRequest<PasswordlessAuthResult>('/v1/auth/passkeys/login/verify', '', {
+    method: 'POST',
+    body: JSON.stringify({
+      challenge_id: startRes.challenge_id,
+      credential: payload,
+    }),
+  });
+  await finalizePasswordlessLogin(res);
+  return res;
+}
+
+export async function registerPasskey(
+  token: string,
+  deviceLabel?: string
+): Promise<PasskeyItem> {
+  if (!isPasskeySupported()) {
+    throw new Error(
+      translateStatic(
+        'Passkeys werden von diesem Browser nicht unterstützt.',
+        'Passkeys are not supported by this browser.'
+      )
+    );
+  }
+  const startRes = await apiRequest<{
+    challenge_id: string;
+    options: Record<string, unknown>;
+  }>('/v1/auth/passkeys/register/options', token, {
+    method: 'POST',
+    body: '{}',
+  });
+
+  const rawOpts = startRes.options as {
+    challenge: string;
+    rp: PublicKeyCredentialRpEntity;
+    user: { id: string; name: string; displayName: string };
+    pubKeyCredParams: PublicKeyCredentialParameters[];
+    timeout?: number;
+    attestation?: AttestationConveyancePreference;
+    authenticatorSelection?: AuthenticatorSelectionCriteria;
+    excludeCredentials?: Array<{
+      id: string;
+      type: PublicKeyCredentialType;
+      transports?: AuthenticatorTransport[];
+    }>;
+  };
+  const publicKey: PublicKeyCredentialCreationOptions = {
+    challenge: decodeBase64UrlBytes(rawOpts.challenge),
+    rp: rawOpts.rp,
+    user: {
+      ...rawOpts.user,
+      id: decodeBase64UrlBytes(rawOpts.user.id),
+    },
+    pubKeyCredParams: rawOpts.pubKeyCredParams,
+    timeout: rawOpts.timeout,
+    attestation: rawOpts.attestation,
+    authenticatorSelection: rawOpts.authenticatorSelection,
+    excludeCredentials: rawOpts.excludeCredentials?.map((c) => ({
+      ...c,
+      id: decodeBase64UrlBytes(c.id),
+    })),
+  };
+
+  const credential = (await navigator.credentials.create({
+    publicKey,
+  })) as PublicKeyCredential | null;
+
+  if (!credential) {
+    throw new Error(
+      translateStatic('Passkey-Registrierung abgebrochen.', 'Passkey registration cancelled.')
+    );
+  }
+  const attestation = credential.response as AuthenticatorAttestationResponse & {
+    getTransports?: () => string[];
+  };
+  const transports =
+    typeof attestation.getTransports === 'function' ? attestation.getTransports() : [];
+  const payload = {
+    id: credential.id,
+    rawId: encodeBase64Url(new Uint8Array(credential.rawId)),
+    type: credential.type,
+    response: {
+      clientDataJSON: encodeBase64Url(new Uint8Array(attestation.clientDataJSON)),
+      attestationObject: encodeBase64Url(new Uint8Array(attestation.attestationObject)),
+      transports,
+    },
+  };
+
+  return apiRequest<PasskeyItem>('/v1/auth/passkeys/register/verify', token, {
+    method: 'POST',
+    body: JSON.stringify({
+      challenge_id: startRes.challenge_id,
+      credential: payload,
+      device_label: (deviceLabel || defaultPasskeyDeviceLabel()).trim(),
+    }),
+  });
+}
+
+export async function listPasskeys(token: string): Promise<PasskeyItem[]> {
+  const res = await apiRequest<{ passkeys: PasskeyItem[] }>('/v1/auth/passkeys', token);
+  return res.passkeys || [];
+}
+
+export async function deletePasskey(token: string, passkeyId: string): Promise<void> {
+  await apiRequest(`/v1/auth/passkeys/${encodeURIComponent(passkeyId)}`, token, {
+    method: 'DELETE',
+  });
 }

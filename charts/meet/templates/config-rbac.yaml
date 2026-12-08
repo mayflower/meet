@@ -69,9 +69,27 @@ data:
   MEET_ENTRA_AUTH_ALLOWED_TENANTS: {{ .Values.oidc.entraAllowedTenants | toJson | quote }}
 {{- end }}
 {{- end }}
-{{- if or .Values.oidc.issuer .Values.oidc.googleClientId (and .Values.oidc.entraClientId .Values.oidc.entraTenantId) }}
+{{- if or .Values.oidc.issuer .Values.oidc.googleClientId (and .Values.oidc.entraClientId .Values.oidc.entraTenantId) .Values.emailAuth.enabled }}
   MEET_OIDC_ALLOWED_DOMAINS: {{ .Values.oidc.allowedDomains | toJson | quote }}
   MEET_OIDC_ADMIN_EMAILS: {{ .Values.oidc.adminEmails | toJson | quote }}
+{{- end }}
+{{- if .Values.emailAuth.enabled }}
+  MEET_ENABLE_EMAIL_AUTH: "true"
+{{- if .Values.emailAuth.allowedEmails }}
+  MEET_EMAIL_AUTH_ALLOWED_EMAILS: {{ .Values.emailAuth.allowedEmails | toJson | quote }}
+{{- end }}
+{{- if .Values.emailAuth.allowOpen }}
+  MEET_EMAIL_AUTH_ALLOW_OPEN: "true"
+{{- end }}
+{{- end }}
+{{- if not .Values.emailAuth.passkeysEnabled }}
+  MEET_ENABLE_PASSKEYS: "false"
+{{- end }}
+{{- if .Values.emailAuth.rpId }}
+  MEET_PASSKEY_RP_ID: {{ .Values.emailAuth.rpId | quote }}
+{{- end }}
+{{- if .Values.emailAuth.sessionTtlHours }}
+  MEET_USER_SESSION_TTL_HOURS: {{ .Values.emailAuth.sessionTtlHours | int64 | toString | quote }}
 {{- end }}
 {{- if .Values.otlpEndpoint }}
   MEET_OTLP_ENDPOINT: {{ .Values.otlpEndpoint | quote }}

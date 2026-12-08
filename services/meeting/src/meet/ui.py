@@ -21,6 +21,7 @@ from meet.oidc import (
     get_configured_auth_providers,
     provider_extra_auth_params,
 )
+from meet.passwordless_auth import passkeys_enabled
 from meet.settings import get_settings
 
 
@@ -482,6 +483,10 @@ def _build_instance_info() -> dict:
             "transcriptDays": s.transcript_retention_days,
         },
         "oidc": _build_oidc_instance_info(s),
+        "emailAuth": {
+            "enabled": s.email_auth_configured(),
+            "passkeysEnabled": passkeys_enabled(s),
+        },
         "calendarOAuth": {
             "googleEnabled": bool(s.google_calendar_client_id and s.google_calendar_client_secret),
             "microsoftEnabled": bool(s.microsoft_calendar_client_id),

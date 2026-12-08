@@ -91,7 +91,14 @@
     "chooser_title": "Најава – {assistant_name}",
     "chooser_heading": "Најавете се за да го поврзете {client_name}",
     "chooser_subtitle": "Изберете го вашиот давател на идентитет за да продолжите.",
-    "sign_in_with": "Најава со {provider_label}"
+    "sign_in_with": "Најава со {provider_label}",
+    "email_signin_label": "Најава со е-пошта или passkey",
+    "email_placeholder": "name@company.com",
+    "send_code_btn": "Испрати код",
+    "code_placeholder": "123 456",
+    "verify_code_btn": "Потврди",
+    "passkey_signin_btn": "Најава со passkey",
+    "code_sent_hint": "Ако адресата е дозволена, испратен е 6-цифрен код."
   },
   "mail": {
     "subject_with_title": "meet · Записник: {title} ({date_short})",
@@ -238,5 +245,14 @@
         }
       ]
     }
+  },
+  "email_auth": {
+    "subject": "{code} – Вашиот код за најава во {assistant_name}",
+    "heading": "Најава во {assistant_name}",
+    "intro": "Користете го 6-цифрениот еднократен код подолу или кликнете на копчето за да се најавите во {assistant_name}. Кодот важи {minutes} минути.",
+    "code_label": "Еднократен код",
+    "button_label": "Најави се во {assistant_name}",
+    "alt_link": "Ако копчето не работи, отворете ја оваа врска:",
+    "ignore_note": "Ако не ја побаравте оваа најава, слободно игнорирајте ја пораката."
   }
 }

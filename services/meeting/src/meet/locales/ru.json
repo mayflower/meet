@@ -91,7 +91,14 @@
     "chooser_title": "Вход – {assistant_name}",
     "chooser_heading": "Войдите, чтобы подключить {client_name}",
     "chooser_subtitle": "Выберите провайдера удостоверений для продолжения.",
-    "sign_in_with": "Войти через {provider_label}"
+    "sign_in_with": "Войти через {provider_label}",
+    "email_signin_label": "Войти по e-mail или ключу доступа",
+    "email_placeholder": "name@company.com",
+    "send_code_btn": "Отправить код",
+    "code_placeholder": "123 456",
+    "verify_code_btn": "Подтвердить",
+    "passkey_signin_btn": "Войти с ключом доступа",
+    "code_sent_hint": "Если адрес разрешён, отправлен 6-значный код."
   },
   "mail": {
     "subject_with_title": "meet · Протокол: {title} ({date_short})",
@@ -238,5 +245,14 @@
         }
       ]
     }
+  },
+  "email_auth": {
+    "subject": "{code} – Код входа в {assistant_name}",
+    "heading": "Вход в {assistant_name}",
+    "intro": "Используйте 6-значный одноразовый код ниже или нажмите кнопку для входа в {assistant_name}. Код действителен {minutes} мин.",
+    "code_label": "Одноразовый код",
+    "button_label": "Войти в {assistant_name}",
+    "alt_link": "Если кнопка не работает, откройте эту ссылку:",
+    "ignore_note": "Если вы не запрашивали вход, просто проигнорируйте это письмо."
   }
 }

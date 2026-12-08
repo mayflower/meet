@@ -5,11 +5,13 @@ import hashlib
 import hmac
 import html
 import ipaddress
+import json
 import re
 import secrets
 import uuid
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
+from typing import Literal
 from urllib.parse import urlencode, urlsplit, urlunsplit
 
 from fastapi import HTTPException, Request, Response
@@ -45,6 +47,7 @@ from meet.oidc import (
     provider_extra_auth_params,
     verify_user_session_token,
 )
+from meet.passwordless_auth import passkeys_enabled
 from meet.rate_limit import SlidingWindowRateLimiter
 from meet.settings import derive_subkey, get_settings
 from meet.ui import (
@@ -679,6 +682,137 @@ def _render_oauth_card_html(*, lang: str, title: str, body_html: str) -> str:
 </html>"""
 
 
+def _render_email_passkey_consent_block(loc: str, *, passkey_active: bool) -> str:
+    """Render inline Email OTP + Passkey sign-in controls for the MCP OAuth consent page."""
+    email_heading = html.escape(i18n_t(loc, "oauth.email_signin_label"))
+    email_placeholder = html.escape(i18n_t(loc, "oauth.email_placeholder"))
+    send_code_btn = html.escape(i18n_t(loc, "oauth.send_code_btn"))
+    code_placeholder = html.escape(i18n_t(loc, "oauth.code_placeholder"))
+    verify_code_btn = html.escape(i18n_t(loc, "oauth.verify_code_btn"))
+    signed_in_json = json.dumps(i18n_t(loc, "oauth.signed_in_label"))
+    passkey_btn_html = (
+        '<button type="button" id="mcp-passkey-btn" class="btn-secondary" '
+        'style="display:none;margin-top:8px;width:100%">'
+        f"{html.escape(i18n_t(loc, 'oauth.passkey_signin_btn'))}</button>"
+        if passkey_active
+        else ""
+    )
+    input_style = (
+        "flex:1;min-width:160px;min-height:40px;padding:8px 10px;border:1px solid var(--border);"
+        "border-radius:8px;background:var(--surface);color:var(--text);font-size:13px"
+    )
+    code_sent_json = json.dumps(i18n_t(loc, "oauth.code_sent_hint"))
+    return (
+        '<div id="mcp-email-auth" '
+        'style="border-bottom:1px solid var(--border);padding-bottom:14px;margin-bottom:14px">'
+        f'<div style="font-size:13px;font-weight:600;margin-bottom:8px">{email_heading}</div>'
+        '<div id="mcp-email-step1" style="display:flex;gap:8px;flex-wrap:wrap">'
+        '<input id="mcp-email-input" type="email" autocomplete="email webauthn" '
+        f'placeholder="{email_placeholder}" style="{input_style}">'
+        f'<button type="button" id="mcp-send-code-btn" class="btn-secondary">'
+        f"{send_code_btn}</button></div>"
+        '<div id="mcp-email-step2" '
+        'style="display:none;gap:8px;margin-top:8px;flex-wrap:wrap">'
+        '<input id="mcp-code-input" type="text" inputmode="numeric" '
+        f'autocomplete="one-time-code" maxlength="12" placeholder="{code_placeholder}" '
+        f'style="{input_style};letter-spacing:0.15em">'
+        f'<button type="button" id="mcp-verify-code-btn" class="btn-primary">'
+        f"{verify_code_btn}</button>"
+        '<button type="button" id="mcp-reset-email-btn" class="btn-secondary" '
+        'style="flex:0 0 auto;padding:8px 12px" aria-label="Reset">&#8617;</button></div>'
+        f"{passkey_btn_html}"
+        '<div id="mcp-email-status" role="status" aria-live="polite" '
+        'style="font-size:12.5px;margin-top:8px;color:var(--muted)"></div></div>'
+        "<script>(function(){"
+        "var cid='',tokInput=document.getElementById('operator_token'),"
+        "tokDetails=document.getElementById('mcp-token-details'),"
+        "emailInput=document.getElementById('mcp-email-input'),"
+        "codeInput=document.getElementById('mcp-code-input'),"
+        "step1El=document.getElementById('mcp-email-step1'),"
+        "step2El=document.getElementById('mcp-email-step2'),"
+        "statusEl=document.getElementById('mcp-email-status'),"
+        "sendBtn=document.getElementById('mcp-send-code-btn'),"
+        "verifyBtn=document.getElementById('mcp-verify-code-btn'),"
+        "resetBtn=document.getElementById('mcp-reset-email-btn'),"
+        "pkBtn=document.getElementById('mcp-passkey-btn');"
+        "function setStatus(msg,isErr){if(!statusEl)return;"
+        "statusEl.setAttribute('role',isErr?'alert':'status');"
+        "statusEl.style.color=isErr?'var(--danger-text)':'var(--muted)';"
+        "statusEl.style.fontWeight='400';statusEl.textContent=msg;}"
+        "function b64uToBuf(s){var p=s.replace(/-/g,'+').replace(/_/g,'/');"
+        "while(p.length%4)p+='=';var bin=atob(p),a=new Uint8Array(bin.length);"
+        "for(var i=0;i<bin.length;i++)a[i]=bin.charCodeAt(i);return a.buffer;}"
+        "function bufToB64u(buf){var a=new Uint8Array(buf),s='';"
+        "for(var i=0;i<a.length;i++)s+=String.fromCharCode(a[i]);"
+        "return btoa(s).replace(/\\+/g,'-').replace(/\\//g,'_').replace(/=+$/,'');}"
+        "function parseRes(r){return r.json().then(function(d){return{ok:r.ok,d:d};});}"
+        "function onSignedIn(d){if(tokInput&&d&&d.token){tokInput.value=d.token;"
+        "if(step1El)step1El.style.display='none';"
+        "if(step2El)step2El.style.display='none';"
+        "if(pkBtn)pkBtn.style.display='none';"
+        "if(tokDetails)tokDetails.style.display='none';"
+        "if(statusEl){statusEl.setAttribute('role','status');"
+        "statusEl.style.color='var(--text)';statusEl.style.fontWeight='600';"
+        f"statusEl.textContent={signed_in_json}+': '+"
+        "(d.user&&d.user.email?d.user.email+' \\u2713':'\\u2713');}}}"
+        "if(emailInput)emailInput.addEventListener('keydown',function(e){"
+        "if(e.key==='Enter'){e.preventDefault();if(sendBtn)sendBtn.click();}});"
+        "if(codeInput)codeInput.addEventListener('keydown',function(e){"
+        "if(e.key==='Enter'){e.preventDefault();if(verifyBtn)verifyBtn.click();}});"
+        "if(resetBtn)resetBtn.addEventListener('click',function(){"
+        "cid='';if(step2El)step2El.style.display='none';"
+        "if(codeInput)codeInput.value='';setStatus('',false);"
+        "if(emailInput)emailInput.focus();});"
+        "if(sendBtn)sendBtn.addEventListener('click',function(){"
+        "var email=(emailInput&&emailInput.value||'').trim();"
+        "if(!email)return;sendBtn.disabled=true;setStatus('',false);"
+        "fetch('/v1/auth/email/start',{method:'POST',"
+        "headers:{'Content-Type':'application/json'},"
+        f"body:JSON.stringify({{email:email,locale:{json.dumps(loc)}}})}})"
+        ".then(parseRes).then(function(res){sendBtn.disabled=false;"
+        "if(!res.ok){setStatus(res.d.detail||'Error',true);return;}"
+        "cid=res.d.challenge_id||'';"
+        "if(step2El)step2El.style.display='flex';"
+        "if(codeInput)codeInput.focus();"
+        f"setStatus({code_sent_json},false);}})"
+        ".catch(function(){sendBtn.disabled=false;"
+        "setStatus('Network error. Please try again.',true);});});"
+        "if(verifyBtn)verifyBtn.addEventListener('click',function(){"
+        "var code=(codeInput&&codeInput.value||'').trim();"
+        "if(!cid||!code)return;verifyBtn.disabled=true;setStatus('',false);"
+        "fetch('/v1/auth/email/verify',{method:'POST',"
+        "headers:{'Content-Type':'application/json'},"
+        "body:JSON.stringify({challenge_id:cid,code:code})})"
+        ".then(parseRes).then(function(res){verifyBtn.disabled=false;"
+        "if(!res.ok){setStatus(res.d.detail||'Invalid code',true);return;}"
+        "onSignedIn(res.d);}).catch(function(){verifyBtn.disabled=false;"
+        "setStatus('Network error. Please try again.',true);});});"
+        "if(pkBtn&&window.PublicKeyCredential&&navigator.credentials){"
+        "pkBtn.style.display='block';"
+        "pkBtn.addEventListener('click',function(){pkBtn.disabled=true;setStatus('',false);"
+        "fetch('/v1/auth/passkeys/login/options',{method:'POST',"
+        "headers:{'Content-Type':'application/json'},body:'{}'})"
+        ".then(function(r){return r.json();}).then(function(res){"
+        "var o=res.options;o.challenge=b64uToBuf(o.challenge);"
+        "if(o.allowCredentials)o.allowCredentials=o.allowCredentials.map("
+        "function(c){return Object.assign({},c,{id:b64uToBuf(c.id)});});"
+        "return navigator.credentials.get({publicKey:o}).then(function(cr){"
+        "var rsp=cr.response;return fetch('/v1/auth/passkeys/login/verify',{"
+        "method:'POST',headers:{'Content-Type':'application/json'},"
+        "body:JSON.stringify({challenge_id:res.challenge_id,credential:{"
+        "id:cr.id,rawId:bufToB64u(cr.rawId),type:cr.type,response:{"
+        "clientDataJSON:bufToB64u(rsp.clientDataJSON),"
+        "authenticatorData:bufToB64u(rsp.authenticatorData),"
+        "signature:bufToB64u(rsp.signature),"
+        "userHandle:rsp.userHandle?bufToB64u(rsp.userHandle):null}}})});});})"
+        ".then(parseRes).then(function(res){pkBtn.disabled=false;"
+        "if(!res.ok){setStatus(res.d.detail||'Passkey failed',true);return;}"
+        "onSignedIn(res.d);}).catch(function(){pkBtn.disabled=false;"
+        "setStatus('Passkey sign-in cancelled or failed.',true);});});}"
+        "})();</script>"
+    )
+
+
 def _render_consent_html(
     *,
     auth_row: McpOAuthAuthorization,
@@ -732,13 +866,39 @@ def _render_consent_html(
         else ""
     )
     err_block = f'<div class="err-box">{html.escape(error_message)}</div>' if error_message else ""
-    user_or_token_block = (
+    email_auth_active = require_local_token and settings.email_auth_configured()
+    passkey_active = require_local_token and passkeys_enabled(settings)
+    email_block = (
+        _render_email_passkey_consent_block(loc, passkey_active=passkey_active)
+        if email_auth_active
+        else ""
+    )
+    token_field_block = (
         f"""
+        <details id="mcp-token-details" style="margin-bottom:14px">
+          <summary style="cursor:pointer;font-size:12.5px;color:var(--muted);margin-bottom:8px">
+            {token_label}
+          </summary>
+          <div class="field-group" style="margin-bottom:0">
+            <label for="operator_token">{token_label}</label>
+            <input id="operator_token" name="operator_token" type="password" required
+                   autocomplete="off" placeholder="{token_placeholder}">
+          </div>
+        </details>
+        """
+        if email_auth_active
+        else f"""
         <div class="field-group">
           <label for="operator_token">{token_label}</label>
           <input id="operator_token" name="operator_token" type="password" required
                  autocomplete="off" placeholder="{token_placeholder}">
         </div>
+        """
+    )
+    user_or_token_block = (
+        f"""
+        {email_block}
+        {token_field_block}
         """
         if require_local_token
         else f"""
@@ -834,6 +994,13 @@ def _render_provider_chooser_html(
         buttons.append(
             f'<a class="{cls}" href="{html.escape(href, quote=True)}">{html.escape(label)}</a>'
         )
+    if settings.email_auth_configured():
+        href = f"/oauth/login?{urlencode({'auth_id': str(auth_row.id), 'provider': 'email'})}"
+        label = i18n_t(loc, "oauth.email_signin_label")
+        cls = "btn btn-primary" if not buttons else "btn btn-secondary"
+        buttons.append(
+            f'<a class="{cls}" href="{html.escape(href, quote=True)}">{html.escape(label)}</a>'
+        )
     buttons_html = "\n      ".join(buttons)
     body_html = f"""      <h1>{heading}</h1>
       <p class="sub">{subtitle}</p>
@@ -848,7 +1015,7 @@ def select_mcp_oidc_provider(
     db: Session,
     *,
     auth_id_raw: str,
-    provider_id: AuthProviderId,
+    provider_id: AuthProviderId | Literal["email"],
 ) -> Response:
     try:
         auth_id = uuid.UUID(auth_id_raw)
@@ -860,11 +1027,25 @@ def select_mcp_oidc_provider(
         auth_row is None
         or auth_row.expires_at <= now
         or auth_row.code_hash is not None
-        or not auth_row.upstream_verifier
-        or not auth_row.upstream_nonce
         or not _verify_consent_cookie(request, auth_id)
     ):
         raise HTTPException(400, "MCP authorization session expired or invalid browser binding")
+    if provider_id == "email":
+        settings = get_settings()
+        if not settings.email_auth_configured():
+            raise HTTPException(503, "Email sign-in is not configured")
+        client = db.get(McpOAuthClient, auth_row.client_id)
+        if client is None:
+            raise HTTPException(400, "MCP client no longer exists")
+        html_body = _render_consent_html(
+            auth_row=auth_row,
+            client=client,
+            require_local_token=True,
+            lang=_resolve_oauth_lang(request, settings),
+        )
+        return HTMLResponse(html_body, headers={"Cache-Control": "no-store"})
+    if not auth_row.upstream_verifier or not auth_row.upstream_nonce:
+        raise HTTPException(400, "MCP authorization session missing OIDC state")
     provider = get_auth_provider(provider_id)
     return _build_mcp_oidc_redirect(
         provider=provider,
@@ -943,7 +1124,13 @@ def start_oauth_authorization(
     db.add(auth_row)
     db.commit()
 
-    if len(auth_providers) == 1 and upstream_verifier and upstream_nonce:
+    settings = get_settings()
+    if (
+        len(auth_providers) == 1
+        and not settings.email_auth_configured()
+        and upstream_verifier
+        and upstream_nonce
+    ):
         resp: Response = _build_mcp_oidc_redirect(
             provider=auth_providers[0],
             auth_row=auth_row,
@@ -952,8 +1139,12 @@ def start_oauth_authorization(
         _set_consent_cookie(resp, auth_row.id, origin)
         return resp
 
-    req_lang = _resolve_oauth_lang(request, get_settings())
-    if len(auth_providers) > 1 and upstream_verifier and upstream_nonce:
+    req_lang = _resolve_oauth_lang(request, settings)
+    if (
+        (len(auth_providers) > 1 or (len(auth_providers) == 1 and settings.email_auth_configured()))
+        and upstream_verifier
+        and upstream_nonce
+    ):
         chooser_html = _render_provider_chooser_html(
             auth_row=auth_row,
             client=client,
@@ -1103,12 +1294,14 @@ def submit_oauth_consent(
 
     settings = get_settings()
     if not auth_row.user_email and not auth_row.is_operator:
-        if has_any_auth_provider():
-            raise HTTPException(401, "OIDC authentication has not completed")
         supplied = (operator_token or "").strip()
+        if has_any_auth_provider() and not settings.email_auth_configured():
+            raise HTTPException(401, "OIDC authentication has not completed")
         expected_api = settings.api_token.get_secret_value()
-        if supplied and secrets.compare_digest(
-            supplied.encode("utf-8"), expected_api.encode("utf-8")
+        if (
+            not has_any_auth_provider()
+            and supplied
+            and secrets.compare_digest(supplied.encode("utf-8"), expected_api.encode("utf-8"))
         ):
             auth_row.is_operator = True
             auth_row.user_name = "Operator"
@@ -1119,6 +1312,8 @@ def submit_oauth_consent(
                 auth_row.user_email = session_principal.email
                 auth_row.user_name = session_principal.name
             else:
+                if has_any_auth_provider() and not supplied:
+                    raise HTTPException(401, "Authentication has not completed")
                 err_lang = _resolve_oauth_lang(request, settings)
                 html_body = _render_consent_html(
                     auth_row=auth_row,

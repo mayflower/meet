@@ -91,7 +91,14 @@
     "chooser_title": "Connexion – {assistant_name}",
     "chooser_heading": "Se connecter pour associer {client_name}",
     "chooser_subtitle": "Choisissez votre fournisseur d’identité pour continuer.",
-    "sign_in_with": "Se connecter avec {provider_label}"
+    "sign_in_with": "Se connecter avec {provider_label}",
+    "email_signin_label": "Se connecter par e-mail ou clé d’accès",
+    "email_placeholder": "nom@entreprise.fr",
+    "send_code_btn": "Envoyer le code",
+    "code_placeholder": "123 456",
+    "verify_code_btn": "Vérifier",
+    "passkey_signin_btn": "Se connecter avec une clé d’accès",
+    "code_sent_hint": "Si votre adresse est autorisée, un code à 6 chiffres a été envoyé."
   },
   "mail": {
     "subject_with_title": "meet · Compte rendu : {title} ({date_short})",
@@ -238,5 +245,14 @@
         }
       ]
     }
+  },
+  "email_auth": {
+    "subject": "{code} – Votre code de connexion pour {assistant_name}",
+    "heading": "Connexion à {assistant_name}",
+    "intro": "Utilisez le code unique à 6 chiffres ci-dessous ou cliquez sur le bouton pour vous connecter à {assistant_name}. Ce code expire dans {minutes} minutes.",
+    "code_label": "Code à usage unique",
+    "button_label": "Se connecter à {assistant_name}",
+    "alt_link": "Si le bouton ne fonctionne pas, ouvrez ce lien :",
+    "ignore_note": "Si vous n’êtes pas à l’origine de cette demande, vous pouvez ignorer cet e-mail."
   }
 }

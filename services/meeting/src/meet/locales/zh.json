@@ -91,7 +91,14 @@
     "chooser_title": "登录 – {assistant_name}",
     "chooser_heading": "登录以连接 {client_name}",
     "chooser_subtitle": "请选择您的身份提供方以继续。",
-    "sign_in_with": "使用 {provider_label} 登录"
+    "sign_in_with": "使用 {provider_label} 登录",
+    "email_signin_label": "使用邮箱或通行密钥登录",
+    "email_placeholder": "name@company.com",
+    "send_code_btn": "发送验证码",
+    "code_placeholder": "123 456",
+    "verify_code_btn": "验证",
+    "passkey_signin_btn": "使用通行密钥登录",
+    "code_sent_hint": "如果该邮箱具备权限，已发送 6 位验证码。"
   },
   "mail": {
     "subject_with_title": "meet · 会议纪要：{title}（{date_short}）",
@@ -238,5 +245,14 @@
         }
       ]
     }
+  },
+  "email_auth": {
+    "subject": "{code} – 您的 {assistant_name} 登录验证码",
+    "heading": "登录 {assistant_name}",
+    "intro": "请使用下方 6 位一次性验证码，或点击按钮登录 {assistant_name}。验证码将在 {minutes} 分钟后失效。",
+    "code_label": "一次性验证码",
+    "button_label": "登录 {assistant_name}",
+    "alt_link": "如果按钮无法点击，请打开以下链接：",
+    "ignore_note": "如果这不是您本人发起的登录请求，请忽略此邮件。"
   }
 }

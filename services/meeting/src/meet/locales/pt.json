@@ -91,7 +91,14 @@
     "chooser_title": "Iniciar sessão – {assistant_name}",
     "chooser_heading": "Iniciar sessão para ligar {client_name}",
     "chooser_subtitle": "Escolha o seu fornecedor de identidade para continuar.",
-    "sign_in_with": "Iniciar sessão com {provider_label}"
+    "sign_in_with": "Iniciar sessão com {provider_label}",
+    "email_signin_label": "Entrar com e-mail ou passkey",
+    "email_placeholder": "nome@empresa.com",
+    "send_code_btn": "Enviar código",
+    "code_placeholder": "123 456",
+    "verify_code_btn": "Verificar",
+    "passkey_signin_btn": "Entrar com passkey",
+    "code_sent_hint": "Se o seu e-mail estiver autorizado, um código de 6 dígitos foi enviado."
   },
   "mail": {
     "subject_with_title": "meet · Ata: {title} ({date_short})",
@@ -238,5 +245,14 @@
         }
       ]
     }
+  },
+  "email_auth": {
+    "subject": "{code} – Seu código de acesso para {assistant_name}",
+    "heading": "Entrar no {assistant_name}",
+    "intro": "Use o código de uso único de 6 dígitos abaixo ou clique no botão para entrar no {assistant_name}. O código expira em {minutes} minutos.",
+    "code_label": "Código de uso único",
+    "button_label": "Entrar no {assistant_name}",
+    "alt_link": "Se o botão não funcionar, abra este link:",
+    "ignore_note": "Se você não solicitou este acesso, pode ignorar este e-mail."
   }
 }

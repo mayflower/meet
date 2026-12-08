@@ -91,7 +91,14 @@
     "chooser_title": "Iniciar sesión – {assistant_name}",
     "chooser_heading": "Inicie sesión para conectar {client_name}",
     "chooser_subtitle": "Elija su proveedor de identidad para continuar.",
-    "sign_in_with": "Iniciar sesión con {provider_label}"
+    "sign_in_with": "Iniciar sesión con {provider_label}",
+    "email_signin_label": "Iniciar sesión con correo o passkey",
+    "email_placeholder": "nombre@empresa.com",
+    "send_code_btn": "Enviar código",
+    "code_placeholder": "123 456",
+    "verify_code_btn": "Verificar",
+    "passkey_signin_btn": "Iniciar sesión con passkey",
+    "code_sent_hint": "Si tu dirección está autorizada, se ha enviado un código de 6 dígitos."
   },
   "mail": {
     "subject_with_title": "meet · Acta: {title} ({date_short})",
@@ -238,5 +245,14 @@
         }
       ]
     }
+  },
+  "email_auth": {
+    "subject": "{code} – Tu código de acceso para {assistant_name}",
+    "heading": "Iniciar sesión en {assistant_name}",
+    "intro": "Usa el siguiente código de un solo uso de 6 dígitos o haz clic en el botón para iniciar sesión en {assistant_name}. El código caduca en {minutes} minutos.",
+    "code_label": "Código de un solo uso",
+    "button_label": "Iniciar sesión en {assistant_name}",
+    "alt_link": "Si el botón no funciona, abre este enlace:",
+    "ignore_note": "Si no solicitaste este inicio de sesión, puedes ignorar este correo."
   }
 }

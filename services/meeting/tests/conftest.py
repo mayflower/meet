@@ -52,6 +52,7 @@ def reset_settings_cache():
     from meet import mcp_oauth as mcp_oauth_module
     from meet import mcp_server as mcp_server_module
     from meet import oidc as oidc_module
+    from meet import passwordless_auth as passwordless_auth_module
     from meet import rag as rag_module
     from meet.routes import recordings as recordings_routes
     from meet.settings import get_settings
@@ -61,6 +62,7 @@ def reset_settings_cache():
     oidc_module._DISCOVERY_CACHE.clear()
     mcp_oauth_module._REGISTER_RATE_LIMITER.reset()
     mcp_server_module._MCP_WRITE_RATE_LIMITER.reset()
+    passwordless_auth_module.reset_passwordless_rate_limiters()
     recordings_routes._QA_RATE_LIMITER.reset()
     rag_module._reset_embedder_for_tests()
     rag_module.set_embedder_override_for_tests(_deterministic_test_embedder)
@@ -70,6 +72,7 @@ def reset_settings_cache():
     oidc_module._DISCOVERY_CACHE.clear()
     mcp_oauth_module._REGISTER_RATE_LIMITER.reset()
     mcp_server_module._MCP_WRITE_RATE_LIMITER.reset()
+    passwordless_auth_module.reset_passwordless_rate_limiters()
     recordings_routes._QA_RATE_LIMITER.reset()
     rag_module._reset_embedder_for_tests()
 

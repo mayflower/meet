@@ -91,7 +91,14 @@
     "chooser_title": "Kirjaudu sisään – {assistant_name}",
     "chooser_heading": "Kirjaudu yhdistääksesi sovelluksen {client_name}",
     "chooser_subtitle": "Valitse tunnistuspalvelusi jatkaaksesi.",
-    "sign_in_with": "Kirjaudu palvelulla {provider_label}"
+    "sign_in_with": "Kirjaudu palvelulla {provider_label}",
+    "email_signin_label": "Kirjaudu sähköpostilla tai pääsyavaimella",
+    "email_placeholder": "nimi@yritys.fi",
+    "send_code_btn": "Lähetä koodi",
+    "code_placeholder": "123 456",
+    "verify_code_btn": "Vahvista",
+    "passkey_signin_btn": "Kirjaudu pääsyavaimella",
+    "code_sent_hint": "Jos osoitteesi on sallittu, 6-numeroinen koodi on lähetetty."
   },
   "mail": {
     "subject_with_title": "meet · Pöytäkirja: {title} ({date_short})",
@@ -238,5 +245,14 @@
         }
       ]
     }
+  },
+  "email_auth": {
+    "subject": "{code} – Kirjautumiskoodisi palveluun {assistant_name}",
+    "heading": "Kirjaudu palveluun {assistant_name}",
+    "intro": "Käytä alla olevaa 6-numeroista kertakäyttökoodia tai napsauta painiketta kirjautuaksesi palveluun {assistant_name}. Koodi vanhenee {minutes} minuutissa.",
+    "code_label": "Kertakäyttökoodi",
+    "button_label": "Kirjaudu palveluun {assistant_name}",
+    "alt_link": "Jos painike ei toimi, avaa tämä linkki:",
+    "ignore_note": "Jos et pyytänyt kirjautumista, voit ohittaa tämän viestin."
   }
 }

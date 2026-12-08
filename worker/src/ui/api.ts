@@ -33,15 +33,24 @@ import type {
 
 export {
   claimRecordingAccess,
+  completeEmailMagicLinkIfPresent,
   completeOidcCallbackIfPresent,
+  deletePasskey,
   exitReaderModeToAccount,
   getConfiguredAuthProviders,
   getSavedAccountToken,
+  isConditionalPasskeySupported,
+  isPasskeySupported,
+  listPasskeys,
   loadInitialToken,
+  loginWithPasskey,
   parseTokenAuthMode,
+  registerPasskey,
   saveTokenToStorage,
   startCalendarOAuthConnect,
+  startEmailAuth,
   startOidcLogin,
+  verifyEmailAuth,
 } from './auth';
 export { ApiError } from './http';
 export {

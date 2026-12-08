@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Check, Copy, KeyRound } from 'lucide-react';
+import { Check, Copy, KeyRound, Mail } from 'lucide-react';
 import { Center } from '@astryxdesign/core/Center';
 import { Card } from '@astryxdesign/core/Card';
 import { Heading } from '@astryxdesign/core/Heading';
@@ -14,17 +14,22 @@ import { Divider } from '@astryxdesign/core/Divider';
 import { Avatar } from '@astryxdesign/core/Avatar';
 import { getConfiguredAuthProviders, getInstanceInfo } from '../api';
 import { formatPercent, useI18n } from '../i18n';
-import type { AuthProviderId } from '../types';
+import type { AuthProviderId, PasswordlessAuthResult } from '../types';
 import {
   AuthProviderIcon,
   formatAuthProviderLabel,
 } from './AuthGateDialog';
+import {
+  hasPendingEmailAuthChallenge,
+  PasswordlessSignInPanel,
+} from './PasswordlessSignInPanel';
 import { LiveWaveform, ProviderBadge, ProviderIcon } from './ui/primitives';
 
 export interface WelcomeLandingViewProps {
   healthy: boolean;
   authError: string | null;
   onConnectToken: (token: string) => void;
+  onPasswordlessAuth?: (result: PasswordlessAuthResult) => void;
   onStartOidcLogin: (providerId?: AuthProviderId) => void;
   onOpenAuthDialog: () => void;
 }
@@ -41,14 +46,21 @@ function extractTokenInput(raw: string): string {
 export function WelcomeLandingView({
   authError,
   onConnectToken,
+  onPasswordlessAuth,
   onStartOidcLogin,
 }: WelcomeLandingViewProps) {
   const { lang, tr } = useI18n();
   const instance = getInstanceInfo();
   const authProviders = getConfiguredAuthProviders(instance);
   const oidcEnabled = authProviders.length > 0;
+  const emailAuthEnabled = Boolean(instance.emailAuth?.enabled);
+  const passkeysEnabled = Boolean(instance.emailAuth?.passkeysEnabled);
+  const hasInteractiveAuth = oidcEnabled || emailAuthEnabled || passkeysEnabled;
   const [tokenInput, setTokenInput] = useState('');
-  const [showTokenForm, setShowTokenForm] = useState(!oidcEnabled);
+  const [showTokenForm, setShowTokenForm] = useState(!hasInteractiveAuth);
+  const [showHybridPasswordless, setShowHybridPasswordless] = useState(() =>
+    hasPendingEmailAuthChallenge()
+  );
   const [copiedMail, setCopiedMail] = useState(false);
 
   const exampleLines = [
@@ -141,12 +153,17 @@ export function WelcomeLandingView({
             </div>
           </VStack>
 
-          <Card>
+          <Card className="wl-auth-surface">
             <VStack gap={3}>
               <Heading level={2}>{tr('Anmelden', 'Sign in')}</Heading>
 
               {authError && (
-                <Banner status="error" container="card" title={authError} />
+                <Banner
+                  status="error"
+                  container="card"
+                  role="alert"
+                  title={authError}
+                />
               )}
 
               {oidcEnabled && (
@@ -172,57 +189,130 @@ export function WelcomeLandingView({
                 </VStack>
               )}
 
-              {oidcEnabled && !showTokenForm ? (
-                <Button
-                  type="button"
-                  variant="ghost"
-                  size="sm"
-                  label={tr(
-                    'Lese-Token oder API-Schlüssel verwenden',
-                    'Use read-only token or API key'
+              {oidcEnabled && (emailAuthEnabled || passkeysEnabled) && (
+                <>
+                  <Divider variant="subtle" />
+                  {!showHybridPasswordless ? (
+                    <Button
+                      type="button"
+                      variant="secondary"
+                      size="md"
+                      width="fill"
+                      icon={<Mail className="h-4 w-4" />}
+                      label={tr(
+                        'Mit E-Mail oder Passkey anmelden',
+                        'Sign in with email or passkey'
+                      )}
+                      onClick={() => setShowHybridPasswordless(true)}
+                    />
+                  ) : (
+                    <VStack gap={2}>
+                      <PasswordlessSignInPanel
+                        emailEnabled={emailAuthEnabled}
+                        passkeysEnabled={passkeysEnabled}
+                        primary={false}
+                        onAuthenticated={(result) => {
+                          if (onPasswordlessAuth) {
+                            onPasswordlessAuth(result);
+                          } else {
+                            onConnectToken(result.token);
+                          }
+                        }}
+                      />
+                      <Text type="supporting" color="secondary">
+                        {tr(
+                          'Gleiche E-Mail-Adresse greift auf dasselbe Konto zu.',
+                          'Using the same email address accesses the same account.'
+                        )}
+                      </Text>
+                    </VStack>
                   )}
-                  onClick={() => setShowTokenForm(true)}
+                </>
+              )}
+
+              {!oidcEnabled && (emailAuthEnabled || passkeysEnabled) && (
+                <PasswordlessSignInPanel
+                  emailEnabled={emailAuthEnabled}
+                  passkeysEnabled={passkeysEnabled}
+                  primary
+                  onAuthenticated={(result) => {
+                    if (onPasswordlessAuth) {
+                      onPasswordlessAuth(result);
+                    } else {
+                      onConnectToken(result.token);
+                    }
+                  }}
                 />
+              )}
+
+              {hasInteractiveAuth && !showTokenForm ? (
+                <div className="pt-1 border-t border-[var(--color-border)]">
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="sm"
+                    width="fill"
+                    label={tr(
+                      'Zugangs-Token oder API-Schlüssel verwenden',
+                      'Use access token or API key'
+                    )}
+                    onClick={() => setShowTokenForm(true)}
+                  />
+                </div>
               ) : (
                 <form onSubmit={handleSubmit}>
                   <FormLayout direction="vertical">
-                    {oidcEnabled && <Divider variant="subtle" />}
+                    {hasInteractiveAuth && <Divider variant="subtle" />}
                     <div id="landing-token-input">
                       <TextInput
                         type="password"
                         label={tr(
-                          'Lese-Token oder API-Schlüssel',
-                          'Read-only token or API key'
+                          'Zugangs-Token oder API-Schlüssel',
+                          'Access token or API key'
                         )}
                         value={tokenInput}
                         onChange={setTokenInput}
                         placeholder={tr(
-                          'meet-read-… oder API-Schlüssel',
-                          'meet-read-… or API key'
+                          'Token oder API-Schlüssel einfügen…',
+                          'Paste token or API key…'
                         )}
                       />
                     </div>
-                    <Button
-                      type="submit"
-                      variant={oidcEnabled ? 'secondary' : 'primary'}
-                      size="sm"
-                      width="fill"
-                      isDisabled={!tokenInput.trim()}
-                      icon={<KeyRound className="h-3.5 w-3.5" />}
-                      label={tr('Mit Token öffnen', 'Open with token')}
-                    />
+                    <HStack gap={2} vAlign="center">
+                      {hasInteractiveAuth && (
+                        <Button
+                          type="button"
+                          variant="ghost"
+                          size="sm"
+                          label={tr('Abbrechen', 'Cancel')}
+                          onClick={() => {
+                            setShowTokenForm(false);
+                            setTokenInput('');
+                          }}
+                        />
+                      )}
+                      <Button
+                        type="submit"
+                        variant={hasInteractiveAuth ? 'secondary' : 'primary'}
+                        size="sm"
+                        width="fill"
+                        isDisabled={!tokenInput.trim()}
+                        icon={<KeyRound className="h-3.5 w-3.5" />}
+                        label={tr('Mit Token öffnen', 'Open with token')}
+                      />
+                    </HStack>
                   </FormLayout>
                 </form>
               )}
             </VStack>
           </Card>
 
-          <VStack gap={1.5} hAlign="start">
+          <VStack gap={1} hAlign="start">
             {instance.botEmail && (
               <button
                 type="button"
                 onClick={handleCopyBotMail}
-                className="inline-flex min-h-[28px] items-center gap-1.5 rounded-md text-[13px] text-[var(--color-text-secondary)] hover:text-[var(--color-text-primary)] cursor-pointer transition-colors"
+                className="inline-flex min-h-[44px] sm:min-h-[28px] items-center gap-1.5 rounded-md text-[13px] text-[var(--color-text-secondary)] hover:text-[var(--color-text-primary)] cursor-pointer transition-colors"
               >
                 {copiedMail ? (
                   <Check className="h-3.5 w-3.5 shrink-0 wl-copy-pop wl-text-accent" />
@@ -238,7 +328,7 @@ export function WelcomeLandingView({
             )}
             <a
               href={`/privacy?lang=${lang}`}
-              className="inline-flex min-h-[28px] items-center text-[13px] text-[var(--color-text-secondary)] hover:text-[var(--color-text-primary)] underline"
+              className="inline-flex min-h-[44px] sm:min-h-[28px] items-center text-[13px] text-[var(--color-text-secondary)] hover:text-[var(--color-text-primary)] underline"
             >
               {tr('Datenschutz & Löschfristen', 'Privacy & retention')}
             </a>
@@ -265,7 +355,13 @@ export function WelcomeLandingView({
                 <React.Fragment key={line.time}>
                   <div className="py-3">
                     <HStack gap={3} vAlign="start">
-                      <Avatar size="sm" shape="circle" name={line.speaker} />
+                      <Avatar
+                        size="sm"
+                        shape="circle"
+                        name={line.speaker}
+                        tabIndex={-1}
+                        aria-hidden="true"
+                      />
                       <VStack gap={0.5} className="flex-1 min-w-0">
                         <HStack justify="between" vAlign="center" gap={2}>
                           <Text

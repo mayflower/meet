@@ -91,7 +91,14 @@
     "chooser_title": "Masuk – {assistant_name}",
     "chooser_heading": "Masuk untuk menghubungkan {client_name}",
     "chooser_subtitle": "Pilih penyedia identitas Anda untuk melanjutkan.",
-    "sign_in_with": "Masuk dengan {provider_label}"
+    "sign_in_with": "Masuk dengan {provider_label}",
+    "email_signin_label": "Masuk dengan email atau kunci sandi",
+    "email_placeholder": "nama@perusahaan.com",
+    "send_code_btn": "Kirim kode",
+    "code_placeholder": "123 456",
+    "verify_code_btn": "Verifikasi",
+    "passkey_signin_btn": "Masuk dengan kunci sandi",
+    "code_sent_hint": "Jika email Anda memenuhi syarat, kode 6 digit telah dikirim."
   },
   "mail": {
     "subject_with_title": "meet · Notulen: {title} ({date_short})",
@@ -238,5 +245,14 @@
         }
       ]
     }
+  },
+  "email_auth": {
+    "subject": "{code} – Kode masuk Anda untuk {assistant_name}",
+    "heading": "Masuk ke {assistant_name}",
+    "intro": "Gunakan kode sekali pakai 6 digit di bawah ini atau klik tombol untuk masuk ke {assistant_name}. Kode berlaku selama {minutes} menit.",
+    "code_label": "Kode sekali pakai",
+    "button_label": "Masuk ke {assistant_name}",
+    "alt_link": "Jika tombol tidak berfungsi, buka tautan ini:",
+    "ignore_note": "Jika Anda tidak meminta masuk ini, abaikan saja email ini."
   }
 }

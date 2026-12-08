@@ -19,6 +19,7 @@ from meet.models import (
     CalendarEntry,
     Delivery,
     DeliveryRecipient,
+    EmailAuthChallenge,
     MailImport,
     McpOAuthAuthorization,
     McpOAuthClient,
@@ -27,6 +28,7 @@ from meet.models import (
     Recording,
     RecordingKeyframe,
     TranscriptSegment,
+    WebAuthnChallenge,
 )
 from meet.recording_commands import has_sending_delivery
 from meet.settings import get_settings
@@ -286,6 +288,15 @@ def retention_pass(engine):
             db.commit()
     calendar_retention(engine, now)
     mcp_oauth_retention(engine, now)
+    passwordless_auth_retention(engine, now)
+
+
+def passwordless_auth_retention(engine, now):
+    with Session(engine) as db:
+        cutoff = now - timedelta(hours=1)
+        db.execute(delete(EmailAuthChallenge).where(EmailAuthChallenge.expires_at < cutoff))
+        db.execute(delete(WebAuthnChallenge).where(WebAuthnChallenge.expires_at < cutoff))
+        db.commit()
 
 
 def mcp_oauth_retention(engine, now):

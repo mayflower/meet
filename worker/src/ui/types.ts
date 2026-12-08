@@ -444,6 +444,10 @@ export interface InstanceInfo {
     allowedDomains: string[];
     providers?: AuthProviderOption[];
   };
+  emailAuth?: {
+    enabled: boolean;
+    passkeysEnabled: boolean;
+  };
   calendarOAuth?: {
     googleEnabled: boolean;
     microsoftEnabled: boolean;
@@ -479,6 +483,26 @@ export interface InstanceInfo {
   llmModel?: string;
   asrLanguages?: string[];
   defaultAsrLanguage?: string;
+}
+
+export interface PasskeyItem {
+  id: string;
+  device_label: string;
+  transports: string[];
+  created_at: string | null;
+  last_used_at: string | null;
+}
+
+export interface PasswordlessAuthResult {
+  token: string;
+  expires_at: number;
+  user: {
+    sub: string;
+    email: string;
+    name: string;
+    is_admin: boolean;
+  };
+  has_passkeys: boolean;
 }
 
 export interface McpGrantItem {

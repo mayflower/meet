@@ -97,8 +97,14 @@ def is_allowed_user_email(email: str | None) -> bool:
     clean = email.strip().lower()
     if is_admin_email(clean):
         return True
-    domains = {d.strip().lower() for d in get_settings().oidc_allowed_domains if d.strip()}
+    cfg = get_settings()
+    allowed_emails = {e.strip().lower() for e in cfg.email_auth_allowed_emails if e.strip()}
+    if clean in allowed_emails:
+        return True
+    domains = {d.strip().lower() for d in cfg.oidc_allowed_domains if d.strip()}
     if not domains:
+        if cfg.email_auth_configured() and not has_any_auth_provider(cfg):
+            return bool(cfg.email_auth_allow_open)
         return True
     domain = clean.rsplit("@", 1)[-1]
     return domain in domains
@@ -178,9 +184,12 @@ def is_internal_recipient(db: Session, email: str, settings: Settings | None = N
     if not clean or "@" not in clean:
         return False
     cfg = settings or get_settings()
-    if not has_any_auth_provider(cfg):
+    if not has_any_auth_provider(cfg) and not cfg.email_auth_configured():
         return False
     if is_admin_email(clean, cfg):
+        return True
+    allowed_emails = {e.strip().lower() for e in cfg.email_auth_allowed_emails if e.strip()}
+    if clean in allowed_emails:
         return True
     allowed = {d.strip().lower() for d in cfg.oidc_allowed_domains if d.strip()}
     if allowed:
@@ -253,7 +262,8 @@ def issue_user_session_token(
     exp: int | None = None,
 ) -> tuple[str, dict]:
     now = int(time.time())
-    expires = exp if exp and exp > now else now + 12 * 3600
+    ttl_seconds = get_settings().user_session_ttl_hours * 3600
+    expires = exp if exp and exp > now else now + ttl_seconds
     clean_email = email.strip().lower()
     admin = is_admin_email(clean_email)
     payload = {

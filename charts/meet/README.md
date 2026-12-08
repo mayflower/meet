@@ -126,6 +126,12 @@ helm upgrade --install meet ./charts/meet \
 | `oidc.allowedDomains` | `[]` | Shared allowed user email domains across all enabled sign-in providers |
 | `oidc.adminEmails` | `[]` | Shared admin email addresses across all enabled sign-in providers |
 | `oidc.secretName` | `meet-auth` | Optional Kubernetes Secret holding `MEET_OIDC_CLIENT_SECRET`, `MEET_GOOGLE_AUTH_CLIENT_SECRET`, and/or `MEET_ENTRA_AUTH_CLIENT_SECRET` |
+| `emailAuth.enabled` | `false` | Enable passwordless email Magic Link + 6-digit OTP sign-in (requires configured SMTP and an access policy) |
+| `emailAuth.allowedEmails` | `[]` | Individual allowed email addresses for passwordless sign-in (in addition to `oidc.allowedDomains` and `oidc.adminEmails`) |
+| `emailAuth.allowOpen` | `false` | Explicitly allow open self-signup without `oidc.allowedDomains`/`emailAuth.allowedEmails` (not recommended for production) |
+| `emailAuth.passkeysEnabled` | `true` | Enable WebAuthn / FIDO2 Passkeys (Conditional UI & 1-click sign-in) when `emailAuth.enabled=true` |
+| `emailAuth.rpId` | `""` | Optional WebAuthn Relying Party ID override (defaults to public `host`) |
+| `emailAuth.sessionTtlHours` | `168` | User session token lifetime in hours (`1..720`, default `168` = 7 days) |
 
 ### Optional Secret Keys (`meet-runtime` / `meet-auth`)
 

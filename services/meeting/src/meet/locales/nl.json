@@ -91,7 +91,14 @@
     "chooser_title": "Aanmelden – {assistant_name}",
     "chooser_heading": "Aanmelden om {client_name} te verbinden",
     "chooser_subtitle": "Kies uw identiteitsprovider om door te gaan.",
-    "sign_in_with": "Aanmelden met {provider_label}"
+    "sign_in_with": "Aanmelden met {provider_label}",
+    "email_signin_label": "Inloggen met e-mail of passkey",
+    "email_placeholder": "naam@bedrijf.nl",
+    "send_code_btn": "Code sturen",
+    "code_placeholder": "123 456",
+    "verify_code_btn": "Bevestigen",
+    "passkey_signin_btn": "Inloggen met passkey",
+    "code_sent_hint": "Als je e-mailadres is toegestaan, is er een 6-cijferige code verzonden."
   },
   "mail": {
     "subject_with_title": "meet · Verslag: {title} ({date_short})",
@@ -238,5 +245,14 @@
         }
       ]
     }
+  },
+  "email_auth": {
+    "subject": "{code} – Je inlogcode voor {assistant_name}",
+    "heading": "Inloggen bij {assistant_name}",
+    "intro": "Gebruik de 6-cijferige eenmalige code hieronder of klik op de knop om in te loggen bij {assistant_name}. De code is {minutes} minuten geldig.",
+    "code_label": "Eenmalige code",
+    "button_label": "Inloggen bij {assistant_name}",
+    "alt_link": "Als de knop niet werkt, open dan deze link:",
+    "ignore_note": "Als je deze aanmelding niet hebt aangevraagd, kun je deze e-mail negeren."
   }
 }

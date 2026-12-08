@@ -91,7 +91,14 @@
     "chooser_title": "Giriş yap – {assistant_name}",
     "chooser_heading": "{client_name} bağlantısı için giriş yapın",
     "chooser_subtitle": "Devam etmek için kimlik sağlayıcınızı seçin.",
-    "sign_in_with": "{provider_label} ile giriş yap"
+    "sign_in_with": "{provider_label} ile giriş yap",
+    "email_signin_label": "E-posta veya geçiş anahtarıyla oturum aç",
+    "email_placeholder": "ad@sirket.com",
+    "send_code_btn": "Kod gönder",
+    "code_placeholder": "123 456",
+    "verify_code_btn": "Doğrula",
+    "passkey_signin_btn": "Geçiş anahtarıyla oturum aç",
+    "code_sent_hint": "E-posta adresiniz uygunsa 6 haneli bir kod gönderildi."
   },
   "mail": {
     "subject_with_title": "meet · Tutanak: {title} ({date_short})",
@@ -238,5 +245,14 @@
         }
       ]
     }
+  },
+  "email_auth": {
+    "subject": "{code} – {assistant_name} oturum açma kodunuz",
+    "heading": "{assistant_name} oturum açma",
+    "intro": "{assistant_name} hesabında oturum açmak için aşağıdaki 6 haneli tek kullanımlık kodu girin veya düğmeye tıklayın. Kod {minutes} dakika içinde geçerliliğini yitirir.",
+    "code_label": "Tek kullanımlık kod",
+    "button_label": "{assistant_name} ile oturum aç",
+    "alt_link": "Düğme çalışmıyorsa bu bağlantıyı açın:",
+    "ignore_note": "Bu oturum açma isteğini siz yapmadıysanız bu e-postayı yok sayabilirsiniz."
   }
 }

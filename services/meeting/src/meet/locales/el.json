@@ -91,7 +91,14 @@
     "chooser_title": "Σύνδεση – {assistant_name}",
     "chooser_heading": "Συνδεθείτε για να συνδέσετε το {client_name}",
     "chooser_subtitle": "Επιλέξτε τον πάροχο ταυτότητάς σας για να συνεχίσετε.",
-    "sign_in_with": "Σύνδεση με {provider_label}"
+    "sign_in_with": "Σύνδεση με {provider_label}",
+    "email_signin_label": "Σύνδεση με email ή passkey",
+    "email_placeholder": "name@company.com",
+    "send_code_btn": "Αποστολή κωδικού",
+    "code_placeholder": "123 456",
+    "verify_code_btn": "Επαλήθευση",
+    "passkey_signin_btn": "Σύνδεση με passkey",
+    "code_sent_hint": "Αν το email είναι εξουσιοδοτημένο, στάλθηκε 6ψήφιος κωδικός."
   },
   "mail": {
     "subject_with_title": "meet · Πρακτικά: {title} ({date_short})",
@@ -238,5 +245,14 @@
         }
       ]
     }
+  },
+  "email_auth": {
+    "subject": "{code} – Ο κωδικός σύνδεσής σας για {assistant_name}",
+    "heading": "Σύνδεση στο {assistant_name}",
+    "intro": "Χρησιμοποιήστε τον παρακάτω 6ψήφιο κωδικό μίας χρήσης ή πατήστε το κουμπί για να συνδεθείτε στο {assistant_name}. Ο κωδικός λήγει σε {minutes} λεπτά.",
+    "code_label": "Κωδικός μίας χρήσης",
+    "button_label": "Σύνδεση στο {assistant_name}",
+    "alt_link": "Αν το κουμπί δεν λειτουργεί, ανοίξτε αυτόν τον σύνδεσμο:",
+    "ignore_note": "Αν δεν ζητήσατε αυτήν τη σύνδεση, μπορείτε να αγνοήσετε αυτό το email."
   }
 }

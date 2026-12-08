@@ -2,7 +2,7 @@
 
 import json
 import uuid
-from typing import Annotated
+from typing import Annotated, Any, Literal
 from urllib.parse import parse_qs
 
 from fastapi import APIRouter, Header, HTTPException, Query, Request, Response
@@ -49,6 +49,16 @@ from meet.oidc import (
     get_provider_authorization_endpoint,
     provider_extra_auth_params,
 )
+from meet.passwordless_auth import (
+    begin_passkey_login,
+    begin_passkey_registration,
+    delete_user_passkey,
+    finish_passkey_login,
+    finish_passkey_registration,
+    list_user_passkeys,
+    start_email_auth,
+    verify_email_auth,
+)
 from meet.routes.deps import AuthPrincipal, Db, current_engine
 from meet.ui import render_privacy, render_ui
 
@@ -61,6 +71,23 @@ class OidcExchangeRequest(BaseModel):
     redirect_uri: str = Field(min_length=1, max_length=1024)
     nonce: str | None = Field(default=None, max_length=256)
     provider: AuthProviderId = "oidc"
+
+
+class EmailAuthStartRequest(BaseModel):
+    email: str = Field(min_length=3, max_length=320)
+    locale: str | None = Field(default=None, max_length=32)
+
+
+class EmailAuthVerifyRequest(BaseModel):
+    challenge_id: str = Field(min_length=1, max_length=64)
+    code: str | None = Field(default=None, max_length=32)
+    token: str | None = Field(default=None, max_length=256)
+
+
+class PasskeyVerifyRequest(BaseModel):
+    challenge_id: str = Field(min_length=1, max_length=64)
+    credential: dict[str, Any]
+    device_label: str | None = Field(default=None, max_length=120)
 
 
 class GlossaryUpsertRequest(BaseModel):
@@ -78,6 +105,7 @@ class GlossaryUpsertRequest(BaseModel):
 
 @router.get("/", response_class=HTMLResponse)
 @router.get("/ui", response_class=HTMLResponse)
+@router.get("/auth/email", response_class=HTMLResponse)
 def web_ui():
     return HTMLResponse(render_ui(), headers={"Cache-Control": "no-store"})
 
@@ -186,7 +214,7 @@ def oauth_login_provider_endpoint(
     request: Request,
     db: Db,
     auth_id: str,
-    provider: AuthProviderId,
+    provider: AuthProviderId | Literal["email"],
 ):
     return select_mcp_oidc_provider(request, db, auth_id_raw=auth_id, provider_id=provider)
 
@@ -337,6 +365,129 @@ def oidc_exchange(body: OidcExchangeRequest, response: Response):
         nonce=body.nonce,
         provider_id=body.provider,
     )
+
+
+@router.post("/v1/auth/email/start")
+async def email_auth_start_endpoint(
+    body: EmailAuthStartRequest,
+    request: Request,
+    db: Db,
+    response: Response,
+):
+    response.headers["Cache-Control"] = "no-store"
+    return await run_in_threadpool(
+        start_email_auth,
+        db,
+        email=body.email,
+        locale=body.locale,
+        origin=public_origin(request),
+        client_ip=extract_client_ip(request),
+    )
+
+
+@router.post("/v1/auth/email/verify")
+def email_auth_verify_endpoint(
+    body: EmailAuthVerifyRequest,
+    request: Request,
+    db: Db,
+    response: Response,
+):
+    response.headers["Cache-Control"] = "no-store"
+    return verify_email_auth(
+        db,
+        challenge_id=body.challenge_id,
+        code=body.code,
+        token=body.token,
+        client_ip=extract_client_ip(request),
+    )
+
+
+@router.post("/v1/auth/passkeys/login/options")
+def passkey_login_options_endpoint(
+    request: Request,
+    db: Db,
+    response: Response,
+):
+    response.headers["Cache-Control"] = "no-store"
+    return begin_passkey_login(
+        db,
+        origin=public_origin(request),
+        client_ip=extract_client_ip(request),
+    )
+
+
+@router.post("/v1/auth/passkeys/login/verify")
+def passkey_login_verify_endpoint(
+    body: PasskeyVerifyRequest,
+    request: Request,
+    db: Db,
+    response: Response,
+):
+    response.headers["Cache-Control"] = "no-store"
+    return finish_passkey_login(
+        db,
+        challenge_id=body.challenge_id,
+        credential=body.credential,
+        origin=public_origin(request),
+        client_ip=extract_client_ip(request),
+    )
+
+
+@router.post("/v1/auth/passkeys/register/options")
+def passkey_register_options_endpoint(
+    request: Request,
+    db: Db,
+    response: Response,
+    principal: AuthPrincipal,
+):
+    response.headers["Cache-Control"] = "no-store"
+    return begin_passkey_registration(
+        db,
+        principal,
+        origin=public_origin(request),
+    )
+
+
+@router.post("/v1/auth/passkeys/register/verify")
+def passkey_register_verify_endpoint(
+    body: PasskeyVerifyRequest,
+    request: Request,
+    db: Db,
+    response: Response,
+    principal: AuthPrincipal,
+):
+    response.headers["Cache-Control"] = "no-store"
+    return finish_passkey_registration(
+        db,
+        principal,
+        challenge_id=body.challenge_id,
+        credential=body.credential,
+        device_label=body.device_label,
+        origin=public_origin(request),
+    )
+
+
+@router.get("/v1/auth/passkeys")
+def list_passkeys_endpoint(
+    db: Db,
+    response: Response,
+    principal: AuthPrincipal,
+):
+    response.headers["Cache-Control"] = "no-store"
+    return {"passkeys": list_user_passkeys(db, principal)}
+
+
+@router.delete("/v1/auth/passkeys/{passkey_id}")
+def delete_passkey_endpoint(
+    passkey_id: uuid.UUID,
+    db: Db,
+    response: Response,
+    principal: AuthPrincipal,
+):
+    response.headers["Cache-Control"] = "no-store"
+    if not delete_user_passkey(db, principal, passkey_id):
+        raise HTTPException(404, "Passkey not found")
+    return {"deleted": True, "id": str(passkey_id)}
 
 
 @router.get("/v1/auth/me")

@@ -91,7 +91,14 @@
     "chooser_title": "Bejelentkezés – {assistant_name}",
     "chooser_heading": "Jelentkezzen be a(z) {client_name} csatlakoztatásához",
     "chooser_subtitle": "A folytatáshoz válasszon identitásszolgáltatót.",
-    "sign_in_with": "Bejelentkezés ezzel: {provider_label}"
+    "sign_in_with": "Bejelentkezés ezzel: {provider_label}",
+    "email_signin_label": "Bejelentkezés e-maillel vagy jelkulccsal",
+    "email_placeholder": "nev@ceg.hu",
+    "send_code_btn": "Kód küldése",
+    "code_placeholder": "123 456",
+    "verify_code_btn": "Ellenőrzés",
+    "passkey_signin_btn": "Bejelentkezés jelkulccsal",
+    "code_sent_hint": "Ha a cím jogosult, elküldtünk egy 6 jegyű kódot."
   },
   "mail": {
     "subject_with_title": "meet · Jegyzőkönyv: {title} ({date_short})",
@@ -238,5 +245,14 @@
         }
       ]
     }
+  },
+  "email_auth": {
+    "subject": "{code} – Bejelentkezési kódod: {assistant_name}",
+    "heading": "Bejelentkezés: {assistant_name}",
+    "intro": "Használd az alábbi 6 jegyű egyszeri kódot vagy kattints a gombra a {assistant_name} fiókba való bejelentkezéshez. A kód {minutes} percig érvényes.",
+    "code_label": "Egyszeri kód",
+    "button_label": "Bejelentkezés ({assistant_name})",
+    "alt_link": "Ha a gomb nem működik, nyisd meg ezt a hivatkozást:",
+    "ignore_note": "Ha nem te kérted ezt a bejelentkezést, nyugodtan figyelmen kívül hagyhatod az e-mailt."
   }
 }

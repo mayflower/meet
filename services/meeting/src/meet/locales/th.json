@@ -91,7 +91,14 @@
     "chooser_title": "ลงชื่อเข้าใช้ – {assistant_name}",
     "chooser_heading": "ลงชื่อเข้าใช้เพื่อเชื่อมต่อ {client_name}",
     "chooser_subtitle": "เลือกผู้ให้บริการระบุตัวตนเพื่อดำเนินการต่อ",
-    "sign_in_with": "ลงชื่อเข้าใช้ด้วย {provider_label}"
+    "sign_in_with": "ลงชื่อเข้าใช้ด้วย {provider_label}",
+    "email_signin_label": "เข้าสู่ระบบด้วยอีเมลหรือพาสคีย์",
+    "email_placeholder": "name@company.com",
+    "send_code_btn": "ส่งรหัส",
+    "code_placeholder": "123 456",
+    "verify_code_btn": "ยืนยัน",
+    "passkey_signin_btn": "เข้าสู่ระบบด้วยพาสคีย์",
+    "code_sent_hint": "หากอีเมลของคุณมีสิทธิ์ ระบบได้ส่งรหัส 6 หลักไปแล้ว"
   },
   "mail": {
     "subject_with_title": "meet · บันทึกการประชุม: {title} ({date_short})",
@@ -238,5 +245,14 @@
         }
       ]
     }
+  },
+  "email_auth": {
+    "subject": "{code} – รหัสเข้าสู่ระบบสำหรับ {assistant_name}",
+    "heading": "เข้าสู่ระบบ {assistant_name}",
+    "intro": "ใช้รหัสแบบใช้ครั้งเดียว 6 หลักด้านล่างหรือคลิกปุ่มเพื่อเข้าสู่ระบบ {assistant_name} รหัสจะหมดอายุใน {minutes} นาที",
+    "code_label": "รหัสแบบใช้ครั้งเดียว",
+    "button_label": "เข้าสู่ระบบ {assistant_name}",
+    "alt_link": "หากปุ่มไม่ทำงาน ให้เปิดลิงก์นี้:",
+    "ignore_note": "หากคุณไม่ได้ร้องขอการเข้าสู่ระบบนี้ คุณสามารถละเว้นอีเมลนี้ได้"
   }
 }

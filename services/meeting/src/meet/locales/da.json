@@ -91,7 +91,14 @@
     "chooser_title": "Log ind – {assistant_name}",
     "chooser_heading": "Log ind for at forbinde {client_name}",
     "chooser_subtitle": "Vælg din identitetsudbyder for at fortsætte.",
-    "sign_in_with": "Log ind med {provider_label}"
+    "sign_in_with": "Log ind med {provider_label}",
+    "email_signin_label": "Log ind med e-mail eller adgangsnøgle",
+    "email_placeholder": "navn@firma.dk",
+    "send_code_btn": "Send kode",
+    "code_placeholder": "123 456",
+    "verify_code_btn": "Bekræft",
+    "passkey_signin_btn": "Log ind med adgangsnøgle",
+    "code_sent_hint": "Hvis din e-mail er godkendt, er en 6-cifret kode sendt."
   },
   "mail": {
     "subject_with_title": "meet · Referat: {title} ({date_short})",
@@ -238,5 +245,14 @@
         }
       ]
     }
+  },
+  "email_auth": {
+    "subject": "{code} – Din loginkode til {assistant_name}",
+    "heading": "Log ind på {assistant_name}",
+    "intro": "Brug den 6-cifrede engangskode nedenfor, eller klik på knappen for at logge ind på {assistant_name}. Koden udløber om {minutes} minutter.",
+    "code_label": "Engangskode",
+    "button_label": "Log ind på {assistant_name}",
+    "alt_link": "Hvis knappen ikke virker, åbn dette link:",
+    "ignore_note": "Hvis du ikke bad om at logge ind, kan du trygt ignorere denne e-mail."
   }
 }

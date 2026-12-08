@@ -35,6 +35,13 @@ class Settings(BaseSettings):
     entra_auth_allowed_tenants: list[str] = []
     oidc_allowed_domains: list[str] = []
     oidc_admin_emails: list[str] = []
+    enable_email_auth: bool = False
+    email_auth_allowed_emails: list[str] = []
+    email_auth_allow_open: bool = False
+    enable_passkeys: bool = True
+    passkey_rp_id: str = ""
+    passkey_rp_name: str = ""
+    user_session_ttl_hours: int = Field(default=168, ge=1, le=720)
     mcp_allowed_origins: list[str] = []
     mcp_write_rate_limit_per_minute: int = Field(default=30, ge=1, le=600)
     trusted_proxy_ips: list[str] = []
@@ -179,6 +186,17 @@ class Settings(BaseSettings):
             self.openai_timeout_seconds
             if self.openai_chat_configured()
             else self.ollama_timeout_seconds
+        )
+
+    def email_auth_configured(self) -> bool:
+        """True when email sign-in is enabled, SMTP is configured, and a policy exists."""
+        if not (self.enable_email_auth and self.enable_smtp and self.smtp_host):
+            return False
+        return bool(
+            self.email_auth_allow_open
+            or any(d.strip() for d in self.oidc_allowed_domains)
+            or any(e.strip() for e in self.oidc_admin_emails)
+            or any(e.strip() for e in self.email_auth_allowed_emails)
         )
 
     @field_validator("default_locale", mode="before")

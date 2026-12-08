@@ -36,6 +36,7 @@ export function isOnboardingDismissed(): boolean {
 function persistOnboardingDismissed(): void {
   try {
     window.localStorage.setItem(DISMISS_STORAGE_KEY, '1');
+    window.dispatchEvent(new Event('meet:onboarding-changed'));
   } catch {
     // ignore private-mode storage errors
   }

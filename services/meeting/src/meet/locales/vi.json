@@ -91,7 +91,14 @@
     "chooser_title": "Đăng nhập – {assistant_name}",
     "chooser_heading": "Đăng nhập để kết nối {client_name}",
     "chooser_subtitle": "Chọn nhà cung cấp danh tính để tiếp tục.",
-    "sign_in_with": "Đăng nhập bằng {provider_label}"
+    "sign_in_with": "Đăng nhập bằng {provider_label}",
+    "email_signin_label": "Đăng nhập bằng email hoặc khóa truy cập",
+    "email_placeholder": "ten@congty.com",
+    "send_code_btn": "Gửi mã",
+    "code_placeholder": "123 456",
+    "verify_code_btn": "Xác minh",
+    "passkey_signin_btn": "Đăng nhập bằng khóa truy cập",
+    "code_sent_hint": "Nếu email hợp lệ, mã 6 chữ số đã được gửi."
   },
   "mail": {
     "subject_with_title": "meet · Biên bản: {title} ({date_short})",
@@ -238,5 +245,14 @@
         }
       ]
     }
+  },
+  "email_auth": {
+    "subject": "{code} – Mã đăng nhập {assistant_name} của bạn",
+    "heading": "Đăng nhập vào {assistant_name}",
+    "intro": "Nhập mã dùng một lần gồm 6 chữ số bên dưới hoặc nhấn nút để đăng nhập vào {assistant_name}. Mã hết hạn sau {minutes} phút.",
+    "code_label": "Mã dùng một lần",
+    "button_label": "Đăng nhập vào {assistant_name}",
+    "alt_link": "Nếu nút không hoạt động, hãy mở liên kết này:",
+    "ignore_note": "Nếu bạn không yêu cầu đăng nhập này, bạn có thể bỏ qua email này."
   }
 }
