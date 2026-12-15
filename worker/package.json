@@ -17,17 +17,17 @@
   },
   "dependencies": {
     "@alexanderolsen/libsamplerate-js": "2.1.2",
-    "@astryxdesign/core": "^0.7.17",
-    "@astryxdesign/theme-stone": "^0.7.17",
+    "@astryxdesign/core": "^0.7.20",
+    "@astryxdesign/theme-stone": "^0.7.20",
     "@stylexjs/stylex": "^0.19.2",
-    "@tanstack/react-query": "^5.108.4",
+    "@tanstack/react-query": "^5.108.6",
     "clsx": "^2.1.1",
-    "lucide-react": "^1.78.0",
-    "playwright": "1.65.1",
+    "lucide-react": "^1.88.0",
+    "playwright": "1.65.2",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
-    "tailwind-merge": "^3.7.1",
-    "webex": "3.13.0"
+    "tailwind-merge": "^3.7.3",
+    "webex": "3.13.1"
   },
   "overrides": {
     "cross-spawn": "^7.1.0",
@@ -47,18 +47,18 @@
     "ws": "^8.21.0"
   },
   "devDependencies": {
-    "@astryxdesign/cli": "^0.7.17",
-    "@biomejs/biome": "2.6.9",
+    "@astryxdesign/cli": "^0.7.20",
+    "@biomejs/biome": "2.6.10",
     "@tailwindcss/vite": "^4.3.5",
-    "@types/node": "^26.6.6",
-    "@types/react": "^19.3.0",
+    "@types/node": "^26.6.11",
+    "@types/react": "^19.3.3",
     "@types/react-dom": "^19.3.0",
-    "@vitejs/plugin-react": "^6.3.0",
+    "@vitejs/plugin-react": "^6.3.1",
     "fast-check": "^4.11.0",
-    "knip": "6.48.0",
+    "knip": "6.53.0",
     "tailwindcss": "^4.3.5",
     "tsx": "^4.20.0",
     "typescript": "7.0.2",
-    "vite": "^8.3.8"
+    "vite": "^8.4.1"
   }
 }
