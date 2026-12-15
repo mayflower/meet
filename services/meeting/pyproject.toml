@@ -16,7 +16,7 @@ dependencies = [
   "icalendar==7.3.2",
   "recurring-ical-events==3.8.2",
   "dkimpy==1.1.8",
-  "cryptography>=44,<51",
+  "cryptography>=44,<52",
   "PyJWT>=2.9,<3",
   "webauthn>=3.0,<4",
   "mcp>=2.3,<3",
